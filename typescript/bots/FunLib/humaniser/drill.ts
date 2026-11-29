@@ -455,6 +455,38 @@ export const TABLE: Record<string, Entry> = {
             ],
         },
     },
+    // The primed harass (D18, harass_row.ts; slice oha-harass): execution. One cast per lane against one enemy hero the rig
+    // drives, waves untouched, everyone else benched (lane-trade's shape): our mid against theirs, our pos5 in our safe lane
+    // against their pos3, their pos5 in their safe lane against our pos3 (lineup C: Necrophos against Dragon Knight, Lion
+    // against Axe, Witch Doctor against Windranger; melee and ranged targets). Each actor stands at its last-hit place and walks
+    // up to the cast's dying creeps and back (`lasthit`: the hero last hitting that D18 names); it never retreats or hits back.
+    // The cast stands at its own last-hit place (`front`) until the row's stage-1 read passes (`harass`); then the decider
+    // (farm's host) and idle, so the row runs against the creep row above it and nothing of OHA's. Full HP each rep (recipe:
+    // rig_hp_all before each rep). Truth beside the row's job line: `watch` (the cast's attacks fired at the enemy hero, and
+    // their creeps' attacks fired at it).
+    harass: {
+        note: "rig: Radiant pos2 mid against the Dire pos2, Radiant pos5 in our safe lane against the Dire pos3, Dire pos5 in its safe lane against the Radiant pos3; the enemy hero last hits our dying creeps (lasthit); the cast at its last-hit place until the harass read passes, then the decider and idle; full HP each rep; 30 s reps from 1:00; lineup C",
+        cast: { r: [2, 5], d: [5] },
+        others: "bench",
+        rep: { every: 30, from: 60 },
+        rig: {
+            half: "execution",
+            switch: "LaneHarass",
+            window: 600,
+            spots: {},
+            timeout: 20,
+            keeps: ["levelup"],
+            watch: true,
+            release: { modes: ["farm", "idle"] },
+            reps: [
+                {
+                    name: "lasthit",
+                    setup: { r2: ["front"], r5: ["front"], d5: ["front"], d2: ["lasthit"], d3: ["lasthit"], r3: ["lasthit"] },
+                    ready: { harass: true, hpAtLeast: 0.9 },
+                },
+            ],
+        },
+    },
     // The lane ladder (master docs/proposals/2026-11-19-lane-ladder.md, step C): one hero per lane, per side, playing its
     // full decision (ours or OHA's) in-lane: no mode, teleport or global spell that leaves the lane. `sided`: `r` is our
     // side (Ours.Team), so each rung is one entry played from both sides. Natural reps (each wave); 10:00 recipes.
@@ -1225,6 +1257,12 @@ export interface RigReady {
      * (RuneDetour.ReadPass: out of its lane, within 1,800, before 10:00) finds a detour within the budget. Fails `bounty`.
      */
     bounty?: boolean;
+    /**
+     * The primed harass's situation (D18, `Ours.LaneHarass`): the row's stage-1 read (HarassOffer.ReadNow: an enemy hero seen
+     * within the walk, a spot in our reach that their creeps would not answer, no own last hit due inside the quiet, not deadly)
+     * passes now. Fails `harass`.
+     */
+    harass?: boolean;
 }
 
 /** One kind of rep; a rig's reps cycle through these (rep n takes entry (n - 1) mod length). */
@@ -2163,6 +2201,11 @@ function failingCheck(bot: Unit, st: RigState, rr: RigRep): string | undefined {
         const RD = require("bots/FunLib/humaniser/rune_detour") as typeof import("bots/FunLib/humaniser/rune_detour");
         const rd = RD.ReadPass(bot);
         if (rd === undefined || rd.ex > RD.SETTINGS.Budget) return "bounty";
+    }
+    if (r.harass === true) {
+        // Lazy: harass_offer imports the drill.
+        const HO = require("bots/FunLib/humaniser/harass_offer") as typeof import("bots/FunLib/humaniser/harass_offer");
+        if (HO.ReadNow(bot) === undefined) return "harass";
     }
     if (r.courier === true && !courierFree(bot)) return "courier";
     if (r.tree !== undefined && ((bot as unknown as TreeBot).GetNearbyTrees(r.tree) ?? []).length === 0) return "tree";
