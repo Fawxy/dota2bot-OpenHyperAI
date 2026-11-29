@@ -1,7 +1,7 @@
 'use strict';
 // @mid_missed_log_rows / @mid_missed_log (queries/mid_missed_log*.sql, fragment mml_rows): one row per enemy mid-lane creep a mid did not last-hit, linked
 // success / take / position from the mid's snapshots, job lines and attack targets. A synthetic game, our sniper (pid 0, Radiant, pos 2, ranged, ar 550)
-// against stock zuus (pid 5, Dire, pos 2, ar 365); every creep dies at the origin so a hero's distance is its x. The reach rule is ar + 98 (648 for sniper):
+// against OHA zuus (pid 5, Dire, pos 2, ar 365); every creep dies at the origin so a hero's distance is its x. The reach rule is ar + 98 (648 for sniper):
 // C1 100  success  swing in the last 2 s (snap act 4 on u41), took by our tower        tower
 // C2 130  take     600 away (inside 648), idle (a target set while the hero idles is no swing), the creep row refused (kind)
 // C3 160  position 700 away (outside 648)                                              near
@@ -11,7 +11,7 @@
 // C7 280  success  no attack target logged, the creep row's job ordered its swing at T - 0.9; denied by zuus   job, begun
 // C8 310  take     a job ran and never ordered a swing (so -1), creep killed by a creep  begun, idle
 // C9 340  position the sniper is dead at tl                                            dead
-// S1 100  stock zuus: in reach (300 of ar 365 + 98), no swing                          take idle
+// S1 100  oha zuus: in reach (300 of ar 365 + 98), no swing                          take idle
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -59,7 +59,7 @@ function gameLines() {
     L.push(...kill(310, 48, 3, 'none'), ...around(310, 0, 200), job(307.5, 'start', 48), job(309.9, 'end', 48, 'why=taken_by_other so=-1 ps=-1'), offer(310.3, 48, 'kind'));
     // C9: dead at tl
     L.push(...kill(340, 49, 3, 'none'), ...around(340, 0, 200, { alive: 0 }));
-    // S1: the stock mid
+    // S1: the oha mid
     L.push(...kill(100, 51, 2, 'none'), ...around(100, 5, 300));
     return L;
 }
@@ -81,7 +81,7 @@ test('mid_missed_log_rows: the link follows the swing evidence, then the reach a
     const rows = load().query(sqlOf('mid_missed_log_rows'), { like, lh: 1 }).map(r => ({ ...r }));
     assert.deepStrictEqual(rows.map(r => [r.arm, r.td, r.who, r.link, r.cause, r.detail, r.said, r.said_why, r.said_lw]), [
         ['ours', 100, 'tower', 'success', 'tower', 'snap', 'none', null, null],
-        ['stock', 100, 'creep', 'take', 'idle', null, null, null, null],
+        ['oha', 100, 'creep', 'take', 'idle', null, null, null, null],
         ['ours', 130, 'creep', 'take', 'idle', null, 'refused', 'kind', 'kind'],
         ['ours', 160, 'creep', 'position', 'near', null, 'none', null, null],
         ['ours', 190, 'creep', 'position', 'away', 'top', 'none', null, null],
@@ -102,5 +102,5 @@ test('mid_missed_log: cells per arm; the lh link is not a miss', () => {
     assert.strictEqual(cells['ours.position_per_game'], 3);
     assert.strictEqual(cells['ours.success_per_game'], 2);
     assert.strictEqual(cells['ours.share_position_near'], 0.1111);
-    assert.strictEqual(cells['stock.take_idle_per_game'], 1);
+    assert.strictEqual(cells['oha.take_idle_per_game'], 1);
 });

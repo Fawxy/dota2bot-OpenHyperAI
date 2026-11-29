@@ -1,10 +1,12 @@
 -- Why a mid did not get each enemy mid-lane creep before 10:00, from the bot logs (the log twin of @mid_missed, over the replay store): one cell per arm. Rows: @mid_missed_log_rows.
--- Columns: arm (ours, stock; with split=1 ours_on, ours_off, stock_on, stock_off: the batch's switch under test, the label's arm), cell, n (mid-games for a per-game cell, creeps for a share), value.
+-- Columns: arm (ours, oha; with split=1 ours_on, ours_off, oha_on, oha_off: the batch's switch under test, the label's arm), cell, n (mid-games for a per-game cell, creeps for a share), value.
 -- Creeps: every enemy lane creep of lane mid that died before 10:00 (fragment mml_rows), one row per mid. Cells, as @mid_missed: mid_games, creeps_per_game, lh_per_game, share_lh, <link>_per_game and share_<link>
 -- (links success, take, position), <link>_<cause>_per_game and share_<link>_<cause>, who_<who>_per_game and share_who_<who> (the killer, over the missed creeps), busy_<what>_per_game and away_<where>_per_game;
 -- for ours also said_<said>_per_game and share_said_<said> (over the missed creeps), take_said_<said>_per_game and near_said_<said>_per_game (position/near creeps), and chance_missed_per_game.
 -- Shares are of the creeps the params leave in (a split with none in a mid-game does not count that game).
 -- Params: like or batch (run names, comma-joined; one is required), pid, arm, chance (1: only creeps that died within the mid's attack range + 300), reach (1: only creeps that died within 860 of the mid's own tier-1 tower), split (1), until.
+-- Known differences from @mid_missed (the replay twin): (1) swings are seen at 1 Hz for oha (snap attack target only) and by snap or job for ours, so success reads low and take high against the twin; success + take is the comparable sum.
+-- (2) reach and chance use the snap's current attack range; the twin uses base range and, for chance, a clean 1v1 second.
 WITH gm AS MATERIALIZED (SELECT +game_id AS game_id, label, CASE run_label_part(label, 'seat') WHEN 'rad' THEN 2 WHEN 'dire' THEN 3 END AS seat_team,
         run_label_part(label, 'batch') AS bat, run_label_part(label, 'arm') AS sw FROM games
     WHERE bots > 0 AND (file LIKE coalesce(:like, '') OR instr(',' || coalesce(:batch, '') || ',', ',' || run_label_part(label, 'batch') || ',') > 0)),

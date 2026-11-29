@@ -3,7 +3,7 @@
 -- Creeps: the owner team's own `unit_seen` / `unit_gone` rows of lane mid (fragment unit_life_lane: every creep its team ever saw, with its death time and place whoever was near), so the denominator
 -- needs no inference. `who` (killer, from the taker's creep_death `by`, the owner's `by`, a tower flag): lh (this mid's last hit), deny, ally_hero (another hero of the mid's team), tower, creep
 -- (nobody logged: a creep, or a spell nobody logged; in an unrecorded game the two are one class).
--- Mids: lineup pos 2 of each team; arm `ours` is the team of the label's seat, `stock` the other.
+-- Mids: lineup pos 2 of each team; arm `ours` is the team of the label's seat, `oha` the other.
 -- The hero's state at a moment is its snapshots (once a second) at or up to 1.5 s before and the first after, interpolated; the creep is at its death place (the log holds no creep position before the death).
 --   b2 = td - 2, tl = td - 0.5 (0.9 for a hero whose base attack range, the least `ar` of its snaps, is over 320: ASSUMED lead a swing needs, as the twin), e0 = td.
 --   chance: alive and within snap `ar` + 300 of the death place at td (current range; the twin uses base range and clean seconds).
@@ -13,7 +13,7 @@
 --   whose attack target `tid` is u<mcid>: once a second, so a swing that starts and ends between two snapshots is missed, both arms), `both`.
 --   success cause: who (tower, deny, ally_hero, creep). take: busy (a snapshot in (tl - 1.5, tl + 0.25] shows a cast, or an attack target that is not this creep, or act 4 with no target logged (detail unseen): `detail` what) or idle.
 --   position: dead (not alive at tl), away (over 1,500 from the place: `detail` base (within 2,500 of own fountain), river (|x + y| <= 900), else the snapshot's nearest lane, else elsewhere), near.
--- said (ours only; NULL for stock): none (no creep line for the cid), refused (the creep row's `go` 0: `said_why` its why, `said_lw` its lw), decider_refused (go 1 and a decider `ref` for creep:<cid>:
+-- said (ours only; NULL for oha): none (no creep line for the cid), refused (the creep row's `go` 0: `said_why` its why, `said_lw` its lw), decider_refused (go 1 and a decider `ref` for creep:<cid>:
 --   `said_why` the refusal's why, `said_lw` bfrom, the mode Valve held), begun (a decider `beg` for creep:<cid> or a job start: `said_why` the job's end why, `said_lw` the begin's bfrom), went_unbegun (go 1, neither).
 -- ensure: ev_snap(pid, x, y, alive, hp, ar, tgt, tid, act, mode, ed, ln)
 -- ensure: ev_choice(pid, kind, src, go, why, lw, cid, ref, beg, held, btgt, bfrom)
@@ -27,11 +27,11 @@ ml_b AS MATERIALIZED (
     WHERE game_id IN (SELECT game_id FROM gm) GROUP BY game_id, pid
 ),
 ml_m AS MATERIALIZED (
-    SELECT b.game_id, b.pid, b.team, b.hero, gm.bat, gm.sw, CASE WHEN b.team = gm.seat_team THEN 'ours' ELSE 'stock' END AS arm,
+    SELECT b.game_id, b.pid, b.team, b.hero, gm.bat, gm.sw, CASE WHEN b.team = gm.seat_team THEN 'ours' ELSE 'oha' END AS arm,
         (SELECT min(s.ar) FROM ev_snap s WHERE s.game_id = b.game_id AND s.pid = b.pid AND s.t < 600 AND s.ar IS NOT NULL) AS bar
     FROM ml_b b JOIN gm ON gm.game_id = b.game_id
     WHERE b.pos = 2 AND (:pid IS NULL OR b.pid = :pid)
-        AND (:arm IS NULL OR instr(',' || :arm || ',', ',' || CASE WHEN b.team = gm.seat_team THEN 'ours' ELSE 'stock' END || ',') > 0)
+        AND (:arm IS NULL OR instr(',' || :arm || ',', ',' || CASE WHEN b.team = gm.seat_team THEN 'ours' ELSE 'oha' END || ',') > 0)
 ),
 ml_o AS MATERIALIZED (SELECT game_id, pid, team, who, cid, muid, walk FROM creep_offer_rows WHERE muid IS NOT NULL),
 ml_ow AS MATERIALIZED (SELECT game_id, pid, muid, walk FROM ml_o WHERE pid IN (SELECT pid FROM ml_m)),
