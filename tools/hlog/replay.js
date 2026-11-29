@@ -35,6 +35,8 @@
 //              something that is no rp_unit row: a ward, a courier, a summon. An enemy's (tt not the hero's team) counts in the game's last hits
 //   unit_vis   game_id, uid, t, v2, v3   when a lane creep's or neutral's visibility to Radiant / Dire (1 / 0) changes, and its first second:
 //              the value at t is the latest row at or before it. Beside unit_pos, whose rows are unchanged
+//   rp_tower   game_id, t, team, name, x, y   a tower's death (the `tower` line: a combat log DEATH entry of a tower); x y from map_towers.json
+//   rs_lane, rs_hero   the per-second derived layer, built from the same lines in the same pass (replay_sec.js holds every column)
 //   rp_hero    game_id, pid, hero, team, lane (top | mid | bot), pos (1-5), nw10 (gold gained by 10:00), swap (1: the game's lanes do not
 //              hold 2-1-2 for a team; pos is NULL for that team); written only for a game with no log (replay_roles.js)
 // A game with no log has a `games` row (label `<arm>_<match id>`, mode replay) and ev_bot rows (pid, hero, team, pos), made by Store.registerReplayGame.
@@ -45,6 +47,7 @@ const { spawn } = require('child_process');
 const { laneLabel } = require('./dynamic');
 const { REPLAY_FULL } = require('./store');
 const { heroRoles } = require('./replay_roles');
+const { buildSec } = require('./replay_sec');
 
 const EXE = process.env.UNITTRUTH_EXE ||
     path.join(__dirname, '../../../../docs/team/research/replay-index/data/bin/unittruth');
@@ -133,6 +136,9 @@ function ingestReplay(store, gameId, dem, lines, stat = { size: null, mtimeMs: n
         const p = track.find(r => r[0] >= tl) || track[track.length - 1];
         return laneLabel(p ? [p[1], p[2]] : [u.x0, u.y0]);
     };
+    const lanes = new Map(units.map(u => [u.uid, laneOf(u)]));
+    const creepOf = new Map(units.filter(u => u.kind === 'lane').map(u => [u.uid, [u.team, lanes.get(u.uid)]]));
+    const sec = buildSec(lines, creepOf, Math.floor(end?.t ?? until ?? 720));
     const db = store.db;
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -141,7 +147,7 @@ function ingestReplay(store, gameId, dem, lines, stat = { size: null, mtimeMs: n
         const ins = (sql, rows) => { const st = db.prepare(sql); for (const r of rows) st.run(...r.map(bind)); };
         ins(`INSERT INTO rp_unit VALUES (${Array(27).fill('?').join(', ')})`, units.map(u => {
             const dead = u.end === 'death';
-            return [gameId, u.uid, u.ent, u.kind, u.team, u.type, u.name, laneOf(u), u.kind === 'lane' ? Math.floor(u.t0 / 30) : null,
+            return [gameId, u.uid, u.ent, u.kind, u.team, u.type, u.name, lanes.get(u.uid), u.kind === 'lane' ? Math.floor(u.t0 / 30) : null,
                 u.kind === 'neutral' ? nearestCamp(u.x0, u.y0) : null, u.t0, u.x0, u.y0, dead ? u.t1 : null, dead ? u.x1 : null, dead ? u.y1 : null,
                 u.hp ?? null, u.maxhp, u.end, dead ? u.by_kind ?? 'unknown' : null, u.by_team, u.by_name, u.by_pid, u.by_illusion, u.amb, u.kdt, u.by_own];
         }));
@@ -151,6 +157,9 @@ function ingestReplay(store, gameId, dem, lines, stat = { size: null, mtimeMs: n
         const hits = lines.filter(l => l.k === 'hit');
         ins('INSERT INTO unit_hit VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', hits.map(h => [gameId, h.t, h.ak, h.at, h.ap, h.an, h.tk, h.tt, h.tp, h.tn, h.dmg, h.inf]));
         fillHeroTables(db, gameId, lines, ins);
+        ins('INSERT INTO rs_lane VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', sec.laneRows.map(r => [gameId, ...r]));
+        ins(`INSERT INTO rs_hero VALUES (${Array(30).fill('?').join(', ')})`, sec.heroRows.map(r => [gameId, ...r]));
+        ins('INSERT INTO rp_tower VALUES (?, ?, ?, ?, ?, ?)', sec.towerRows.map(r => [gameId, ...r]));
         db.prepare('INSERT INTO rp_game VALUES (?, ?, ?, ?, ?, ?, ?)').run(gameId, dem, bind(stat.size), stat.mtimeMs, until, units.length, hits.length);
         db.exec('COMMIT');
     } catch (e) {
@@ -174,7 +183,8 @@ const DEM = /\.dem(\.zst)?$/;
 function current(store, gameId, stat, until) {
     const r = store.db.prepare('SELECT size, mtime, until FROM rp_game WHERE game_id = ?').get(gameId);
     return !!r && Number(r.size) === stat.size && r.mtime === stat.mtimeMs && (until === undefined || Number(r.until) === until)
-        && store.db.prepare('SELECT 1 FROM hero_pos WHERE game_id = ? LIMIT 1').get(gameId) !== undefined;
+        && store.db.prepare('SELECT 1 FROM hero_pos WHERE game_id = ? LIMIT 1').get(gameId) !== undefined
+        && store.db.prepare('SELECT 1 FROM rs_hero WHERE game_id = ? LIMIT 1').get(gameId) !== undefined;
 }
 
 /** `hlog.js replay` for one .dem or .dem.zst: its log (same basename, .log, or game.log beside a remote job's replay) is ingested, then the last
