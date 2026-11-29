@@ -14,19 +14,7 @@
 -- gold by 10:00 (total, passive in), a tie is left out), passive (gold/s, default 1.46: the rate replay_check.js uses).
 -- ensure: ev_bot(pid, team, pos)
 WITH k AS (SELECT coalesce(:passive, 1.46) AS passive),
-gm AS MATERIALIZED (
-    SELECT +g.game_id AS game_id, g.label, r.seat_team,
-        CASE WHEN g.label LIKE 'pro\_%' ESCAPE '\' THEN 'pro' WHEN g.label LIKE 'pub\_%' ESCAPE '\' THEN 'pub' END AS rarm
-    FROM games g JOIN run_label r ON r.game_id = g.game_id
-    WHERE g.file LIKE coalesce(:like, '%') AND EXISTS (SELECT 1 FROM rp_game p WHERE p.game_id = g.game_id)
-),
-bots AS MATERIALIZED (
-    SELECT gm.game_id, b.pid, b.team, b.pos, CASE WHEN b.team = gm.seat_team THEN 'ours' ELSE 'oha' END AS arm
-    FROM gm JOIN (
-        SELECT game_id, pid, team, pos, row_number() OVER (PARTITION BY game_id, pid ORDER BY seq DESC) AS rn
-        FROM ev_bot WHERE pos IS NOT NULL AND team IS NOT NULL AND game_id IN (SELECT game_id FROM gm WHERE rarm IS NULL AND seat_team IS NOT NULL)
-    ) b ON b.game_id = gm.game_id AND b.rn = 1
-),
+-- include: replay_heroes
 pts AS (
     SELECT 'sec' AS kind, b.game_id * 16 + b.pid AS k, CAST(round(p.t) AS INT) AS seq, p.t, p.x, p.y
     FROM bots b CROSS JOIN hero_pos p ON p.game_id = b.game_id AND p.pid = b.pid AND p.t >= 60 AND p.t < 300

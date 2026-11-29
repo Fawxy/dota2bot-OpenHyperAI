@@ -634,8 +634,23 @@ class Store {
         return filled;
     }
 
+    /**
+     * TEMP TABLE hero_base(hero PRIMARY KEY, range, bat, ranged) from hero_data.json (the danger slice's base stats), made on first use by SQL that
+     * names it. `ranged`: base attack range over 300 (Monkey King, the longest melee, is 300; Morphling, the shortest ranged, 350).
+     */
+    heroBaseTable() {
+        if (this.heroBaseMade) return;
+        const heroes = JSON.parse(fs.readFileSync(path.join(__dirname, 'hero_data.json'), 'utf8')).heroes;
+        this.db.exec('CREATE TEMP TABLE IF NOT EXISTS hero_base (hero TEXT PRIMARY KEY, range, bat, ranged)');
+        this.db.exec('DELETE FROM temp.hero_base');
+        const ins = this.db.prepare('INSERT INTO temp.hero_base VALUES (?, ?, ?, ?)');
+        for (const [hero, h] of Object.entries(heroes)) ins.run(hero, h.range, h.bat, h.range > 300 ? 1 : 0);
+        this.heroBaseMade = true;
+    }
+
     query(sql, ...args) {
         sql = include(sql);
+        if (/\bhero_base\b/.test(sql)) this.heroBaseTable();
         if (/\bhero_sec\b/.test(sql)) {
             // Only the games a `like` or `file` param names are filled: filling a whole store takes minutes and locks it, so SQL
             // with neither reads what is there and is told on stderr when that is not everything.
