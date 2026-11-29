@@ -687,7 +687,10 @@ function ____exports.OpenWindow(bot, p, src)
         enemy = p.enemy,
         epid = p.epid,
         hp0 = p.enemy:GetHealth(),
-        dead = false
+        hp = p.enemy:GetHealth(),
+        hpm = p.enemy:GetMaxHealth(),
+        dead = false,
+        unseen = false
     }
 end
 --- Each step: the hero's open window ends `WINDOW` after its opening, with its line.
@@ -698,11 +701,17 @@ local function windowStep(bot)
         return
     end
     local now = DotaTime()
-    local alive = not w.enemy:IsNull() and w.enemy:IsAlive()
-    if not alive then
+    local e = w.enemy
+    local vis = not e:IsNull() and e:CanBeSeen()
+    w.unseen = not vis
+    if vis and not e:IsAlive() then
         w.dead = true
+        w.hp = 0
+    elseif vis then
+        w.hp = e:GetHealth()
+        w.hpm = e:GetMaxHealth()
     end
-    if now < w.t0 + ____exports.WINDOW and alive then
+    if now < w.t0 + ____exports.WINDOW and not w.dead then
         return
     end
     wins[pid] = nil
@@ -722,13 +731,14 @@ local function windowStep(bot)
             },
             {
                 "ehp1",
-                alive and math.floor(w.enemy:GetHealth()) or 0
+                math.floor(w.hp)
             },
             {
                 "ehm",
-                alive and math.floor(w.enemy:GetMaxHealth()) or nil
+                math.floor(w.hpm)
             },
             {"edead", w.dead and 1 or 0},
+            {"eunseen", w.unseen and 1 or 0},
             {
                 "wlen",
                 r1(now - w.t0)

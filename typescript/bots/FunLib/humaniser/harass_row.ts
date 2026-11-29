@@ -1,5 +1,5 @@
 /**
- * The primed harass (doctrine D18; docs/reference/theory/creep-aggro.md), a decider row below the draw, switch Ours.LaneHarass. A hero the
+ * The primed harass (doctrine D18; docs/reference/theory/creep-aggro.md), a decider row below the creep row and above the draw, switch Ours.LaneHarass. A hero the
  * trip table lets act on a `harass` row (mid and the supports), with no own last hit or deny due soon and the nearest enemy hero it sees
  * within reach of a spot clear of their creeps' draw, steps to that spot, gives the attack order on the enemy hero there (the order primes
  * the per-hero draw cooldown, `AggroOffer.SETTINGS.Cooldown`: further attack orders inside it draw nothing), hits it inside the cooldown
@@ -337,5 +337,5 @@ function rowSoft(bot: Unit): boolean {
     return running[bot.GetPlayerID()]?.phase !== "hit";
 }
 
-/** The decider's row (registered in index.ts, below the draw, so the decider imports no row). */
+/** The decider's row (registered in index.ts, below the creep row and above the draw, so the decider imports no row). */
 export const ROW: Decider.Row = { name: "harass", wants: rowWants, begin: rowBegin, step: rowStep, soft: rowSoft };

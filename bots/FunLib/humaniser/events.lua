@@ -1962,6 +1962,7 @@ ____exports.EVENTS = {
         ehp1 = "num",
         ehm = "num",
         edead = "num",
+        eunseen = "num",
         wlen = "num"
     },
     gank = {

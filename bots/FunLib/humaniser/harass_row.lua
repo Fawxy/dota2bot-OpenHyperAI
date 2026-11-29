@@ -542,7 +542,7 @@ local function rowSoft(bot)
     local ____opt_2 = running[bot:GetPlayerID()]
     return (____opt_2 and ____opt_2.phase) ~= "hit"
 end
---- The decider's row (registered in index.ts, below the draw, so the decider imports no row).
+--- The decider's row (registered in index.ts, below the creep row and above the draw, so the decider imports no row).
 ____exports.ROW = {
     name = "harass",
     wants = rowWants,

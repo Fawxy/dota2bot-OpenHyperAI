@@ -3395,7 +3395,7 @@ export const EVENTS = {
      * The harass opening's window (harass_offer.ts, slice oha-harass; the batch's line): one line `WINDOW` (4 s) after each opening, a
      * stage-1 pass with no window of the hero's open, opened by the shadow where the row is off (`src=shadow`) and by the row's read where
      * it is on (`src=own`), begun or not. `epid` the enemy hero, `slot` the opening's second, `ehp0` / `ehp1` its HP at the opening and
-     * at the end (0 dead), `ehm` its max HP at the end, `edead` 1 when it died or went out of sight in it, `wlen` the
+     * at the end (0 dead; the last seen while out of sight), `ehm` its max HP last seen, `edead` 1 when it died in it, `eunseen` 1 when out of sight at the end, `wlen` the
      * window's seconds (shorter when it died).
      */
     harass_window: {
@@ -3407,6 +3407,7 @@ export const EVENTS = {
         ehp1: "num",
         ehm: "num",
         edead: "num",
+        eunseen: "num",
         wlen: "num",
     },
     gank: {

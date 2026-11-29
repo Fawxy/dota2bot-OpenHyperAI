@@ -497,7 +497,11 @@ interface Win {
     enemy: Unit;
     epid: number;
     hp0: number;
+    /** Their HP and max HP when last seen (a window keeps them through fog; review of oha-harass). */
+    hp: number;
+    hpm: number;
     dead: boolean;
+    unseen: boolean;
 }
 const wins: Record<number, Win | undefined> = {};
 
@@ -506,7 +510,7 @@ export function OpenWindow(bot: Unit, p: Plan, src: string): void {
     if (!Telemetry.IsEnabled()) return;
     const pid = bot.GetPlayerID();
     if (wins[pid] !== undefined) return;
-    wins[pid] = { t0: DotaTime(), src, enemy: p.enemy, epid: p.epid, hp0: p.enemy.GetHealth(), dead: false };
+    wins[pid] = { t0: DotaTime(), src, enemy: p.enemy, epid: p.epid, hp0: p.enemy.GetHealth(), hp: p.enemy.GetHealth(), hpm: p.enemy.GetMaxHealth(), dead: false, unseen: false };
 }
 
 /** Each step: the hero's open window ends `WINDOW` after its opening, with its line. */
@@ -515,9 +519,17 @@ function windowStep(bot: Unit): void {
     const w = wins[pid];
     if (w === undefined) return;
     const now = DotaTime();
-    const alive = !w.enemy.IsNull() && w.enemy.IsAlive();
-    if (!alive) w.dead = true;
-    if (now < w.t0 + WINDOW && alive) return;
+    const e = w.enemy;
+    const vis = !e.IsNull() && e.CanBeSeen();
+    w.unseen = !vis;
+    if (vis && !e.IsAlive()) {
+        w.dead = true;
+        w.hp = 0;
+    } else if (vis) {
+        w.hp = e.GetHealth();
+        w.hpm = e.GetMaxHealth();
+    }
+    if (now < w.t0 + WINDOW && !w.dead) return;
     wins[pid] = undefined;
     Telemetry.Event("harass_window", [
         ["pid", pid],
@@ -525,9 +537,10 @@ function windowStep(bot: Unit): void {
         ["epid", w.epid],
         ["slot", r1(w.t0)],
         ["ehp0", math.floor(w.hp0)],
-        ["ehp1", alive ? math.floor(w.enemy.GetHealth()) : 0],
-        ["ehm", alive ? math.floor(w.enemy.GetMaxHealth()) : undefined],
+        ["ehp1", math.floor(w.hp)],
+        ["ehm", math.floor(w.hpm)],
         ["edead", w.dead ? 1 : 0],
+        ["eunseen", w.unseen ? 1 : 0],
         ["wlen", r1(now - w.t0)],
     ]);
 }
