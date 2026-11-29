@@ -3084,7 +3084,7 @@ local function failingCheck(bot, st, rr)
     end
     if r.harass == true then
         local HO = require(GetScriptDirectory().."/FunLib/humaniser/harass_offer")
-        if HO.ReadNow(bot) == nil then
+        if HO.ReadNow(bot) == nil and HO.ReadMeet(bot) == nil then
             return "harass"
         end
     end

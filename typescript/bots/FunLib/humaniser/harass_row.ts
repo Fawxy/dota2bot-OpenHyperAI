@@ -16,6 +16,12 @@
  *    next row down (stock's laning, the creep row).
  * The creep row sits above: a creep of ours coming due takes the hero at its own read (`Decider.Offer`), replacing this task.
  *
+ * The meet (the punish, the user 30/11/2026) comes first: their hero coming for our creep is met at its last-hit place
+ * (`HarassOffer.ReadMeet`), primed so our first swing lands as it stands to hit. Late start, early release: the meet is booked
+ * (`Decider.Reserve`, the hero left to Valve) once its start is within the read's `Book`, followed on the forecast every round, and
+ * begun at the round its start falls inside; at the spot the hero waits for the planned prime; the hit phase ends as for any cycle.
+ * With no meet, the general read (`ReadNow`) as above.
+ *
  * Lines: `ev=choice kind=harass src=own go=1` with the attempt's `aid` at the begin (stage 1's facts, as the shadow's line); `ev=job
  * job=harass` start, order and end. The end carries the attacks begun after the prime (`xat`), the enemy's HP lost over the hit phase
  * (`xdh`, any source), the most of their lane creeps naming the hero as their attack target at one step from the prime to the end

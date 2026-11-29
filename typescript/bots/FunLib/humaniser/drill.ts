@@ -2208,7 +2208,7 @@ function failingCheck(bot: Unit, st: RigState, rr: RigRep): string | undefined {
     if (r.harass === true) {
         // Lazy: harass_offer imports the drill.
         const HO = require("bots/FunLib/humaniser/harass_offer") as typeof import("bots/FunLib/humaniser/harass_offer");
-        if (HO.ReadNow(bot) === undefined) return "harass";
+        if (HO.ReadNow(bot) === undefined && HO.ReadMeet(bot) === undefined) return "harass";
     }
     if (r.courier === true && !courierFree(bot)) return "courier";
     if (r.tree !== undefined && ((bot as unknown as TreeBot).GetNearbyTrees(r.tree) ?? []).length === 0) return "tree";
