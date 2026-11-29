@@ -1951,7 +1951,10 @@ ____exports.EVENTS = {
         hrm = "str",
         hrt = "str",
         hmv = "num",
-        hlen = "num"
+        hlen = "num",
+        hmt = "num",
+        hlt = "num",
+        hpw = "num"
     },
     gank = {
         pid = "num",

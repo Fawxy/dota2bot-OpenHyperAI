@@ -48,6 +48,8 @@ export const SETTINGS = {
     WalkSlack: 0.5,
     /** Seconds the row yields after an attempt ends before a new one may start (as the draw's Rest). */
     Rest: 0.5,
+    /** A decider round (s; as the creep row's `DeciderRound`): a booked meet is begun at the round its start falls inside. */
+    Round: 0.32,
 };
 
 /** The task's host: the decider's (farm). */
@@ -75,9 +77,11 @@ interface Attempt {
 const running: Record<number, Attempt | undefined> = {};
 const endedAt: Record<number, number | undefined> = {};
 const pending: Record<number, HarassOffer.Plan | undefined> = {};
+/** A meet booked (`Decider.Reserve`) and not yet begun: the late start's wait. */
+const booked: Record<number, HarassOffer.Plan | undefined> = {};
 
 export function ResetCache(): void {
-    for (const t of [running, endedAt, pending] as Record<number, unknown>[]) for (const [k] of pairs(t)) t[k as number] = undefined;
+    for (const t of [running, endedAt, pending, booked] as Record<number, unknown>[]) for (const [k] of pairs(t)) t[k as number] = undefined;
 }
 
 export function On(bot: Unit): boolean {
@@ -204,6 +208,15 @@ function* cycle(ctx: Lib.Ctx, bot: Unit, a: Attempt): Lib.TaskBody {
         const r = yield* ctx.walkTo(Vector(p.spot.x, p.spot.y, me.z), { tolerance: SETTINGS.Tolerance, timeout: p.walk + SETTINGS.WalkSlack });
         if (!r.success) return r;
     }
+    // The meet primes at its planned time: the hero waits at the spot, at most `Wait` past it.
+    const m = p.meet;
+    if (m !== undefined) {
+        const until = math.min(m.primeAt, ctx.now() + HarassOffer.SETTINGS.Wait);
+        while (ctx.now() < until) {
+            if (!bot.IsAlive()) return ctx.fail("dead");
+            yield;
+        }
+    }
     const fail = HarassOffer.Recheck(bot, p);
     if (fail !== undefined) return ctx.fail("cancelled", fail);
     // Rule 9: an action of the hero's already under way is not ordered over.
@@ -280,6 +293,9 @@ function choiceLine(bot: Unit, a: Attempt): void {
         ["hhp", math.floor(p.hp * 100 + 0.5) / 100],
         ["htw", p.tw !== undefined ? math.floor(p.tw + 0.5) : undefined],
         ["hdl", p.danger],
+        ["hmt", p.meet !== undefined ? 1 : 0],
+        ["hlt", p.meet !== undefined ? r1(p.meet.lastHitAt - p.t0) : undefined],
+        ["hpw", p.meet !== undefined ? r1(p.meet.primeAt - p.t0) : undefined],
     ]);
 }
 
@@ -287,24 +303,97 @@ function target(p: HarassOffer.Plan): string {
     return `hero:${p.epid}`;
 }
 
-/** The row's `wants`: an offer while an attempt runs, or when a fresh read passes the go rule's first bound now. */
+function offerOf(bot: Unit, p: HarassOffer.Plan): Decider.Offer {
+    const loc = bot.GetLocation();
+    const wait = p.meet !== undefined ? math.max(0, p.meet.primeAt - p.meet.startAt - p.walk) : 0;
+    // The spot, held for the walk, the meet's wait, the hit phase and the back walk.
+    return { tgt: target(p), at: Vector(p.spot.x, p.spot.y, loc.z), secs: p.walk + wait + SETTINGS.Free + SETTINGS.BackFor };
+}
+
+/** The booked meet goes: its claim is released and the drop logged with why. */
+function unbook(bot: Unit, why: string): void {
+    const pid = bot.GetPlayerID();
+    const b = booked[pid];
+    if (b === undefined) return;
+    booked[pid] = undefined;
+    Decider.Unreserve(bot, ROW);
+    Telemetry.Event("job", [
+        ["pid", pid],
+        ["job", "harass"],
+        ["phase", "unreserve"],
+        ["why", why],
+        ["host", HOST],
+        ["tgt", target(b)],
+    ]);
+}
+
+/**
+ * The meet (the punish): late start, early release. Booked (`Decider.Reserve`: the claim, the hero left to Valve) once its start is
+ * within `Book`; re-read every round, its times following the forecast; begun at the round its start falls inside; dropped when the
+ * read no longer gives it. Undefined while it waits or there is none; the offer when it is due.
+ */
+function meetWants(bot: Unit, p: HarassOffer.Plan | undefined): Decider.Offer | undefined {
+    const pid = bot.GetPlayerID();
+    const b = booked[pid];
+    if (p === undefined || p.meet === undefined) {
+        if (b !== undefined) unbook(bot, "lost");
+        return undefined;
+    }
+    const lead = p.meet.startAt - DotaTime();
+    if (lead > HarassOffer.SETTINGS.Book) {
+        if (b !== undefined) unbook(bot, "later");
+        return undefined;
+    }
+    if (lead <= SETTINGS.Round) {
+        // Begun now: `begin` takes the reservation's claim with the hero.
+        booked[pid] = undefined;
+        pending[pid] = p;
+        return offerOf(bot, p);
+    }
+    if (b === undefined) {
+        if (!Decider.Reserve(bot, ROW, offerOf(bot, p))) return undefined;
+        Telemetry.Event("job", [
+            ["pid", pid],
+            ["job", "harass"],
+            ["phase", "reserve"],
+            ["host", HOST],
+            ["tgt", target(p)],
+            ["gw", math.floor(lead * 100 + 0.5) / 100],
+        ]);
+    }
+    booked[pid] = p;
+    return undefined;
+}
+
+/**
+ * The row's `wants`: an offer while an attempt runs; else the meet (the punish) when it is due, or nothing while it is booked; else
+ * when the general read passes the go rule's first bound now.
+ */
 function rowWants(bot: Unit, _reads: Reads): Decider.Offer | undefined {
     const pid = bot.GetPlayerID();
     pending[pid] = undefined;
-    if (!On(bot)) return undefined;
+    if (!On(bot)) {
+        unbook(bot, "off");
+        return undefined;
+    }
     Tasks.Tick(bot);
     const a = running[pid];
     if (a !== undefined) return { tgt: target(a.plan) };
-    if (Tasks.Jobs() === undefined || !bot.IsAlive()) return undefined;
+    if (Tasks.Jobs() === undefined || !bot.IsAlive()) {
+        unbook(bot, "dead");
+        return undefined;
+    }
     const ended = endedAt[pid];
     if (ended !== undefined && DotaTime() - ended < SETTINGS.Rest) return undefined;
-    // ReadNow asks the modes a cycle starts from, no task of ours running and no attack on a hero under way.
+    // Both reads ask the modes a cycle starts from, no task of ours running and no attack on a hero under way.
+    const m = HarassOffer.ReadMeet(bot);
+    const mo = meetWants(bot, m);
+    if (mo !== undefined) return mo;
+    if (booked[pid] !== undefined) return undefined;
     const p = HarassOffer.ReadNow(bot);
     if (p === undefined) return undefined;
     pending[pid] = p;
-    const loc = bot.GetLocation();
-    // The spot, held for the walk, the hit phase and the back walk.
-    return { tgt: target(p), at: Vector(p.spot.x, p.spot.y, loc.z), secs: p.walk + SETTINGS.Free + SETTINGS.BackFor };
+    return offerOf(bot, p);
 }
 
 /** The row's `begin`: starts the attempt `rowWants` decided. */

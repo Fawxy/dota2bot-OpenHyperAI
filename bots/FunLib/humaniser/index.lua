@@ -295,8 +295,8 @@ local rows = {
     {"StackRow", StackJob.ROW},
     {"RuneDetourRow", RuneDetour.ROW},
     {"CreepRow", CreepRow.ROW},
-    {"AggroRow", AggroRow.ROW},
-    {"HarassRow", HarassRow.ROW}
+    {"HarassRow", HarassRow.ROW},
+    {"AggroRow", AggroRow.ROW}
 }
 if __TS__ArrayIndexOf(Decider.ROWS, PullJob.ROW) < 0 then
     for ____, ____value in ipairs(rows) do

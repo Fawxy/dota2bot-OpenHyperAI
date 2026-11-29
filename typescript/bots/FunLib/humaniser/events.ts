@@ -3363,7 +3363,8 @@ export const EVENTS = {
          * stage 1 to the prime, `hpf` / `hpi` / `hpe` the nearest creeps and the enemy from the spot then. The free window: `hin` s
          * from the prime to the virtual hero in reach, `hir` s in reach, `hhit` its swings. The real hero over the cycle: `hrh` 1 when
          * it attacked a hero, `hrm` its mode at the end, `hrt` the task of ours running then, `hmv` how far it moved from stage 1's
-         * place, `hlen` the cycle's seconds.
+         * place, `hlen` the cycle's seconds. The row's own line (`src=own go=1`, harass_row.ts): `hmt` 1 for the meet (the punish: their
+         * hero coming for our creep), `hlt` s from the read to their forecast last hit, `hpw` s to the planned prime.
          */
         hep: "num",
         hft: "str",
@@ -3390,6 +3391,9 @@ export const EVENTS = {
         hrt: "str",
         hmv: "num",
         hlen: "num",
+        hmt: "num",
+        hlt: "num",
+        hpw: "num",
     },
     gank: {
         pid: "num",

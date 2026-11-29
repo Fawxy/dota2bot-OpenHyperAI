@@ -205,8 +205,9 @@ const rows: [string, Decider.Row][] = [
     ["StackRow", StackJob.ROW],
     ["RuneDetourRow", RuneDetour.ROW],
     ["CreepRow", CreepRow.ROW],
-    ["AggroRow", AggroRow.ROW],
+    // The harass above the creep-aggro draw (the user 30/11/2026: hitting the hero is worth more than moving the wave).
     ["HarassRow", HarassRow.ROW],
+    ["AggroRow", AggroRow.ROW],
 ];
 if (Decider.ROWS.indexOf(PullJob.ROW) < 0) {
     for (const [where, row] of rows) {
