@@ -479,11 +479,6 @@ function readMeetSteps(bot, now)
                     break
                 end
                 local eReach = reachOn(enemy, r.creep)
-                if ed > eReach + ____exports.SETTINGS.Lure then
-                    __continue116 = true
-                    break
-                end
-                at("coming")
                 local hit = r.creep:GetActualIncomingDamage(
                     enemy:GetAttackDamage(),
                     DamageType.Physical
@@ -503,6 +498,15 @@ function readMeetSteps(bot, now)
                     break
                 end
                 at("lh")
+                local eSpeed = math.max(
+                    100,
+                    enemy:GetCurrentMovementSpeed()
+                )
+                if math.max(0, ed - eReach) / eSpeed > lh + ____exports.SETTINGS.Late then
+                    __continue116 = true
+                    break
+                end
+                at("coming")
                 local eAt = enemy:GetLocation()
                 local place = ____exports.LastHitPlace({x = cAt.x, y = cAt.y}, {x = eAt.x, y = eAt.y}, eReach)
                 local reach = reachOn(bot, enemy)
@@ -875,8 +879,8 @@ MEET_STEPS = {
     "gate",
     "enemy",
     "rows",
-    "coming",
     "lh",
+    "coming",
     "spot",
     "late",
     "own",

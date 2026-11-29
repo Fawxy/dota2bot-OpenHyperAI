@@ -517,13 +517,13 @@ function ownDue(bot: Unit, within: number): number | undefined {
 }
 
 /**
- * The meet's stage 1 (the punish, the user 30/11/2026): our lane creep their nearest seen hero is coming for (within its reach plus
- * `Lure`), the forecast moment it falls into that hero's one hit (`LaneHits`, within its horizon), their last-hit place, a spot read
+ * The meet's stage 1 (the punish, the user 30/11/2026): our lane creep, the forecast moment it falls into the one hit of their
+ * hero nearest it (`LaneHits`, within its horizon), that hero able to walk into its reach of it by then (so taken to come), their last-hit place, a spot read
  * as stage 1's against that place, and the times (`MeetTimes`). The creep whose start comes first; none of the hero's own last hits
  * or denies due until the cooldown after the prime ends. Undefined when no creep gives one.
  */
 /** Diagnosis (rig harass r5: one meet in 23 ready reps): per hero, the furthest step each meet read reached, logged every `ProbeEvery`. */
-const MEET_STEPS = ["gate", "enemy", "rows", "coming", "lh", "spot", "late", "own", "danger", "ok"];
+const MEET_STEPS = ["gate", "enemy", "rows", "lh", "coming", "spot", "late", "own", "danger", "ok"];
 const ProbeEvery = 30;
 const probe: Record<number, { at: number; n: Record<string, number> } | undefined> = {};
 
@@ -590,14 +590,17 @@ function readMeetSteps(bot: Unit, now: number): { step: string; plan?: Cycle } {
         }
         if (enemy === undefined) continue;
         const eReach = reachOn(enemy, r.creep);
-        if (ed > eReach + SETTINGS.Lure) continue;
-        at("coming");
         const hit = r.creep.GetActualIncomingDamage(enemy.GetAttackDamage(), DamageType.Physical);
         let lh: number | undefined;
         if (verbs.forecastHp(r.forecast, 0) <= hit) lh = 0;
         else for (const h of r.forecast.hits) if (lh === undefined && verbs.forecastHp(r.forecast, h.t) <= hit) lh = h.t;
         if (lh === undefined) continue;
         at("lh");
+        // From the forecast alone (the user 30/11/2026, fix 2): their hero is taken to come for it when it can walk into its reach of
+        // the creep by the time the creep falls into its one hit (meet probe r6: "within reach plus Lure" read true too late).
+        const eSpeed = math.max(100, enemy.GetCurrentMovementSpeed());
+        if (math.max(0, ed - eReach) / eSpeed > lh + SETTINGS.Late) continue;
+        at("coming");
         const eAt = enemy.GetLocation();
         const place = LastHitPlace({ x: cAt.x, y: cAt.y }, { x: eAt.x, y: eAt.y }, eReach);
         const reach = reachOn(bot, enemy);
