@@ -7,6 +7,7 @@
 WITH
 -- include: replay_heroes
 -- include: mid_window
+mm_scope AS (SELECT :ctype AS ctype, :reach AS reach),
 -- include: mm_rows
 z AS (SELECT 1)
 SELECT (SELECT label FROM games WHERE game_id = m.game_id) AS game, m.arm, m.pid, m.hero, round(m.td, 2) AS td, m.minute, m.uid, m.type AS kind, m.who, m.link, m.cause, m.detail,

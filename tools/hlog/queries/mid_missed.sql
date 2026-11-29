@@ -1,7 +1,7 @@
 -- Why a mid did not get each enemy mid-lane creep before 10:00, over the replay store: the whole denominator, not only the creeps @mid_creeps counts. Summary cells (this query;
 -- `rows=1` gives one row per missed creep, queries/mid_missed_rows.sql, filterable by game and pid).
 -- Columns: arm (pro, ours, oha), cell, n (the cell's denominator: mid-games for a per-game cell, creeps for a share), value.
--- Params: like, arm, game, pid, rows, and three splits, each 0 or 1: chance (1: only creeps @mid_creeps counts: died in a clean 1v1 second, the mid within base range + 300), reach (1: died within
+-- Params: like, arm, game, pid, rows, ctype (the creep type to keep: melee, ranged, flag, siege; default every type), and three splits, each 0 or 1: chance (1: only creeps @mid_creeps counts: died in a clean 1v1 second, the mid within base range + 300), reach (1: died within
 -- 860 of the mid's own tier-1 mid tower, centre to centre), clean (1: died in a clean 1v1 second). A split narrows the creeps, so the shares are of that split's creeps and a mid-game with none is
 -- not counted.
 -- Mids, clean seconds and `who` classes: as @mid_creeps (fragments mid_window, mid_creep_opps, mm_rows). Creeps: every enemy lane creep of rp_unit.lane mid that died before 600 s, one row per mid.
@@ -17,6 +17,7 @@
 WITH
 -- include: replay_heroes
 -- include: mid_window
+mm_scope AS (SELECT :ctype AS ctype, :reach AS reach),
 -- include: mm_rows
 ar AS MATERIALIZED (SELECT arm, count(DISTINCT game_id * 16 + pid) AS n FROM mm GROUP BY arm),
 ag AS MATERIALIZED (SELECT arm, link, coalesce(cause, '') AS cause, who, coalesce(detail, '') AS detail, count(*) AS c FROM mm GROUP BY 1, 2, 3, 4, 5),
