@@ -51,6 +51,7 @@ ____exports.SETTINGS = {
     Every = 0.2,
     Reach = 200,
     Drawn = 250,
+    DrawnIdle = 500,
     Back = 250,
     Clash = 1200,
     Draw = 2.5,

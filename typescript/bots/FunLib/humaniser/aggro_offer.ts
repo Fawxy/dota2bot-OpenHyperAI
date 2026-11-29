@@ -40,6 +40,8 @@ export const SETTINGS = {
      * nearest at 250 or less, 36 of 37 orders drew; 250 to 350, 7 of 50).
      */
     Drawn: 250,
+    /** Their creeps not fighting are drawn to this of the attacker (centre; probe 3: idle creeps drawn to 490, none at 510). */
+    DrawnIdle: 500,
     /** The hand-over spot is this far behind our ranged creep, away from the clash (measured: 2 of 2 handed over at 250). */
     Back: 250,
     /** Their creeps fighting within this of our ranged creep make the clash (judgement: about a wave's length). */

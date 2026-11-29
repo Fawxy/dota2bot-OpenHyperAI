@@ -509,6 +509,8 @@ export interface AtOpts {
     who?: string;
     /** False: a read-only ask that leaves the lane memory as it was (a shadow's ask, which must not change another reader's answer). */
     remember?: boolean;
+    /** True: the threat read is passive too (`Threat.ReadOpts.passive`): it leaves the seen speeds the missing belief keeps as they were, so a shadow's ask cannot change a later answer. */
+    passive?: boolean;
     /** With `who`: this asker asks many places a frame (a creep pick's walk-ins, the lane spot's candidates), so its lines are a sample, one per level each `CutEvery`, not one per place. */
     sampled?: boolean;
 }
@@ -520,7 +522,7 @@ interface Frame {
 const frames: Record<number, Frame | undefined> = {};
 
 /** The reader for this hero, horizon and engaged option, made once per game-time value: `Threat.Reader` is valid only within the frame it was made in. */
-function frameReader(bot: Unit, horizon: number, engaged: boolean, exclude?: number): (this: void, from: Vector, place: Vector) => Threat.Read {
+function frameReader(bot: Unit, horizon: number, engaged: boolean, exclude?: number, passive?: boolean): (this: void, from: Vector, place: Vector) => Threat.Read {
     const pid = bot.GetPlayerID();
     const now = DotaTime();
     let f = frames[pid];
@@ -528,10 +530,10 @@ function frameReader(bot: Unit, horizon: number, engaged: boolean, exclude?: num
         f = { t: now, readers: {} };
         frames[pid] = f;
     }
-    const key = `${horizon}:${engaged ? 1 : 0}:${exclude ?? "-"}`;
+    const key = `${horizon}:${engaged ? 1 : 0}:${exclude ?? "-"}${passive === true ? ":p" : ""}`;
     let rd = f.readers[key];
     if (rd === undefined) {
-        rd = Threat.Reader(bot, horizon, { engagedWindow: engaged ? Threat.SETTINGS.StayEngaged : undefined, exclude, window: SETTINGS.KillWindow });
+        rd = Threat.Reader(bot, horizon, { engagedWindow: engaged ? Threat.SETTINGS.StayEngaged : undefined, exclude, window: SETTINGS.KillWindow, passive: passive === true ? true : undefined });
         f.readers[key] = rd;
     }
     return rd;
@@ -552,7 +554,7 @@ export function At(bot: Unit, place: Vector, opts?: AtOpts): Safe.Answer {
 function ask(bot: Unit, place: Vector, opts?: AtOpts): { a: Safe.Answer; r: Threat.Read; i: Safe.Inputs } {
     const horizon = opts?.horizon ?? (opts?.held === true || opts?.hold === true ? Threat.SETTINGS.StayHorizon : SETTINGS.FreshHorizon);
     const from = opts?.from ?? bot.GetLocation();
-    const r = frameReader(bot, horizon, opts?.engaged ?? true, opts?.exclude)(from, place);
+    const r = frameReader(bot, horizon, opts?.engaged ?? true, opts?.exclude, opts?.passive)(from, place);
     const i = FromRead(bot, r, { away: opts?.away ?? false, held: opts?.held ?? false, hold: opts?.hold ?? false, remember: opts?.remember });
     const a = Safe.Decide(i);
     const who = opts?.who;

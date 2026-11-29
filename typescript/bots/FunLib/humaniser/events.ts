@@ -3329,6 +3329,46 @@ export const EVENTS = {
         d_side_shop: "mixed",
         /** kind=shadow: as `d_laning`, for mode_outpost_generic. */
         d_outpost: "mixed",
+        /**
+         * kind=harass (harass_offer.ts, slice oha-harass-shadow): one line per primed harass cycle the shadow would have run, at its end;
+         * always `src=shadow go=0 why=off want=1`, `slot` stage 1's second. `hep` the enemy hero's pid; `hft` the fate: `ok` (the
+         * virtual hero swung inside the cooldown), `noreach` (it never came within reach), `filled` (their creeps at the spot at the
+         * prime), `left` (the enemy beyond our reach plus the walk-in at the prime), `gone` (the enemy dead or out of sight), `dead`,
+         * `retreat` (the real hero), `ended` (laning phase over or a drill). Stage 1: `hst` the step to the spot, `walk` its seconds,
+         * `hed` the spot to the enemy, `hrc` our reach on it and `hre` its on us (attack range and both hulls), `hcf` / `hci` the
+         * nearest fighting / idle creep of theirs to the spot (absent none), `hlu` 1 when their hero was near our creep under half HP,
+         * `hdue` the hero's soonest own last hit or deny (s; absent none within the read), `mode` the hero's mode, `hhp` its HP share,
+         * `htw` the spot's gap to the nearest enemy tower's reach (absent none), `hdl` the danger level there. Stage 2: `hpt` s from
+         * stage 1 to the prime, `hpf` / `hpi` / `hpe` the nearest creeps and the enemy from the spot then. The free window: `hin` s
+         * from the prime to the virtual hero in reach, `hir` s in reach, `hhit` its swings. The real hero over the cycle: `hrh` 1 when
+         * it attacked a hero, `hrm` its mode at the end, `hrt` the task of ours running then, `hmv` how far it moved from stage 1's
+         * place, `hlen` the cycle's seconds.
+         */
+        hep: "num",
+        hft: "str",
+        hst: "num",
+        hed: "num",
+        hrc: "num",
+        hre: "num",
+        hcf: "num",
+        hci: "num",
+        hlu: "num",
+        hdue: "num",
+        hhp: "num",
+        htw: "num",
+        hdl: "str",
+        hpt: "num",
+        hpf: "num",
+        hpi: "num",
+        hpe: "num",
+        hin: "num",
+        hir: "num",
+        hhit: "num",
+        hrh: "num",
+        hrm: "str",
+        hrt: "str",
+        hmv: "num",
+        hlen: "num",
     },
     gank: {
         pid: "num",
