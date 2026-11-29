@@ -613,9 +613,9 @@ function onPhase(pid, p, t)
     Claims.Phase(pid, p)
 end
 function offerOf(bot, pd)
-    local ____pd_92 = pd
-    local best = ____pd_92.best
-    local k = ____pd_92.k
+    local ____pd_96 = pd
+    local best = ____pd_96.best
+    local k = ____pd_96.k
     local rank = TripTable.RankOf(
         k == "dn" and "deny" or "creep",
         LaneConfig.PositionOf(bot)
@@ -1478,24 +1478,28 @@ function ____exports.Consider(bot, cands)
             reserved[pid] = {cid = best.cid, pd = pd, at = now}
             best.note(false, "reserved")
             if Telemetry.IsEnabled() then
-                Telemetry.Event(
-                    "job",
+                local ____Telemetry_Event_88 = Telemetry.Event
+                local ____array_87 = __TS__SparseArrayNew(
+                    {"pid", pid},
+                    {"job", "creep"},
+                    {"k", pd.k},
+                    {"phase", "reserve"},
+                    {"host", HOST},
+                    {"cid", best.cid},
                     {
-                        {"pid", pid},
-                        {"job", "creep"},
-                        {"k", pd.k},
-                        {"phase", "reserve"},
-                        {"host", HOST},
-                        {"cid", best.cid},
-                        {
-                            "gd",
-                            r2(best.t.due)
-                        },
-                        {
-                            "gn",
-                            r2(pd.need)
-                        }
+                        "gd",
+                        r2(best.t.due)
+                    },
+                    {
+                        "gn",
+                        r2(pd.need)
                     }
+                )
+                local ____opt_85 = pd.tr
+                __TS__SparseArrayPush(____array_87, {"vd", ____opt_85 and ____opt_85.v.vd})
+                ____Telemetry_Event_88(
+                    "job",
+                    {__TS__SparseArraySpread(____array_87)}
                 )
             end
             return
@@ -1680,23 +1684,23 @@ local function rowBegin(bot)
     local now = pd.now
     local tr = pd.tr
     local cast = pd.cast
-    local ____temp_85
+    local ____temp_89
     if pd.rvAt ~= nil then
-        ____temp_85 = reserved[pid]
+        ____temp_89 = reserved[pid]
     else
-        ____temp_85 = nil
+        ____temp_89 = nil
     end
-    local rv = ____temp_85
+    local rv = ____temp_89
     local t = best.t
     local creep = t.creep
     local age = DotaTime() - now
-    local ____temp_86
+    local ____temp_90
     if cast == nil then
-        ____temp_86 = nil
+        ____temp_90 = nil
     else
-        ____temp_86 = bot:GetAbilityByName(cast.spell.name)
+        ____temp_90 = bot:GetAbilityByName(cast.spell.name)
     end
-    local ability = ____temp_86
+    local ability = ____temp_90
     if k == "sp" and (ability == nil or ability == nil) then
         best.noteCast(false, "refused")
         return false
@@ -1789,18 +1793,18 @@ local function rowBegin(bot)
         end
     end
     local sa = bot:GetAttackTarget()
-    local ____startLine_91 = startLine
-    local ____array_90 = __TS__SparseArrayNew(bot, best.cid, aid, {walk = t.walk, due = t.due - age})
-    local ____temp_89
+    local ____startLine_95 = startLine
+    local ____array_94 = __TS__SparseArrayNew(bot, best.cid, aid, {walk = t.walk, due = t.due - age})
+    local ____temp_93
     if pd.rvAt == nil then
-        ____temp_89 = nil
+        ____temp_93 = nil
     else
-        ____temp_89 = t0 - pd.rvAt
+        ____temp_93 = t0 - pd.rvAt
     end
     __TS__SparseArrayPush(
-        ____array_90,
+        ____array_94,
         {
-            rv = ____temp_89,
+            rv = ____temp_93,
             need = need,
             reach = CreepOffer.Reach(bot, best.creep),
             seen = pd.seen,
@@ -1813,7 +1817,7 @@ local function rowBegin(bot)
             cast = cast
         }
     )
-    ____startLine_91(__TS__SparseArraySpread(____array_90))
+    ____startLine_95(__TS__SparseArraySpread(____array_94))
     return true
 end
 --- The row's `wants`: an offer while an attempt runs (the latch), and while Consider offers its chosen creep to the decider. The

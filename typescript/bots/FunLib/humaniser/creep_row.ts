@@ -898,6 +898,7 @@ export function Consider(this: void, bot: Unit, cands: CreepOffer.Candidate[]): 
                     ["cid", best.cid],
                     ["gd", r2(best.t.due)],
                     ["gn", r2(pd.need)],
+                    ["vd", pd.tr?.v.vd],
                 ]);
             }
             return;

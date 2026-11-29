@@ -1715,7 +1715,7 @@ do -- The reservation: the creep is reserved at the go (claim, no hold) and star
 	end
 	w = towerWorld({})
 	check("tower reserve: a wait verdict due in 2.5 s is reserved at its go, not started, the claim the hero's", w.starts == 0 and claimApi().HeldBy(1) == w.cid
-		and #lines(w.out, "phase=reserve") == 1, w.starts .. " | " .. table.concat(w.out, " | "))
+		and field(lines(w.out, "phase=reserve")[1], "vd") == "wait", w.starts .. " | " .. table.concat(w.out, " | "))
 	check("tower reserve: at a round with 2.5 s spare the decider does not hold the hero", host(w) == 0.123 and w.starts == 0)
 	T = T + 1.6
 	local tst = lines(capture(function() start = host(w) end), "job=creep")[1]
