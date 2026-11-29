@@ -76,7 +76,7 @@ const DECLARED = (() => {
 // about a dozen times a day.
 const STORE_RE = /^hlog-(\d+)\.sqlite$/;
 // The tables `hlog.js replay` fills from unittruth --full and for a game with no log (replay.js); each is dropped with its game.
-const REPLAY_FULL = ['hero_pos', 'hero_order', 'hero_cast', 'hero_item', 'hero_buy', 'hero_gain', 'hero_kill', 'unit_vis', 'rp_hero', 'rp_tower', 'rs_lane', 'rs_hero'];
+const REPLAY_FULL = ['hero_pos', 'hero_order', 'hero_cast', 'hero_item', 'hero_buy', 'hero_gain', 'hero_kill', 'unit_vis', 'rp_hero', 'rp_tower', 'rs_lane', 'rs_hero', 'creep_hp', 'tower_shot'];
 const storeFile = (version = INGEST_VERSION, dir = HOME) => path.join(dir, `hlog-${version}.sqlite`);
 const DB = storeFile();
 const STALE_MS = 7 * 24 * 3600 * 1000;
@@ -547,10 +547,14 @@ class Store {
 
     replayFullTables() {
         if (REPLAY_FULL.every(t => this.hasTable(t))) {
-            this.addColumns('hero_pos', ['lh', 'dn']);
+            this.addColumns('hero_pos', ['lh', 'dn', 'lat']);
             return;
         }
-        this.db.exec(`CREATE TABLE IF NOT EXISTS hero_pos (game_id, t, pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw, alive, v2, v3, act, lh, dn);
+        this.db.exec(`CREATE TABLE IF NOT EXISTS hero_pos (game_id, t, pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw, alive, v2, v3, act, lh, dn, lat);
+            CREATE TABLE IF NOT EXISTS creep_hp (game_id, uid, t, hp);
+            CREATE TABLE IF NOT EXISTS tower_shot (game_id, t, ts, tower, team, uid, dmg, d);
+            CREATE INDEX IF NOT EXISTS creep_hp_uid ON creep_hp (game_id, uid, t);
+            CREATE INDEX IF NOT EXISTS tower_shot_uid ON tower_shot (game_id, uid, t);
             CREATE TABLE IF NOT EXISTS hero_order (game_id, t, pid, type, tp, tu, tc, x, y, ab, q);
             CREATE TABLE IF NOT EXISTS hero_cast (game_id, t, pid, inf, lvl, tn, tp);
             CREATE TABLE IF NOT EXISTS hero_item (game_id, t, pid, inf, tn, tp);
@@ -575,6 +579,7 @@ class Store {
             CREATE INDEX IF NOT EXISTS hero_kill_pid ON hero_kill (game_id, pid, t);
             CREATE INDEX IF NOT EXISTS unit_vis_uid ON unit_vis (game_id, uid, t);
             CREATE INDEX IF NOT EXISTS rp_hero_pid ON rp_hero (game_id, pid)`);
+        this.addColumns('hero_pos', ['lh', 'dn', 'lat']);
     }
 
     heroSecTables() {

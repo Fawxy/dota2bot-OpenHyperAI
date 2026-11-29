@@ -128,12 +128,15 @@ function list(word) {
     return rows;
 }
 
-/** `--p rows=1` on a query with a sibling `<name>_rows.sql` runs that one (a query's summary and its rows have different columns); `rows` is then no param of it. */
+/** `--p rows=1` on a query with a sibling `<name>_rows.sql` runs that one (a query's summary and its rows have different columns); `rows` is then no param of it.
+ *  `--p rows=b` runs `<name>_rows_b.sql` when it exists (a query with more than one kind of row). */
 function sqlOf(arg, p) {
     if (!arg.startsWith('@')) return arg;
     let file = path.join(QUERIES, `${arg.slice(1)}.sql`);
     const rowsFile = path.join(QUERIES, `${arg.slice(1)}_rows.sql`);
-    if (p && p.rows !== undefined && fs.existsSync(rowsFile)) { file = rowsFile; delete p.rows; }
+    const partFile = p && p.rows !== undefined && String(p.rows) !== '1' ? path.join(QUERIES, `${arg.slice(1)}_rows_${p.rows}.sql`) : null;
+    if (partFile && fs.existsSync(partFile)) { file = partFile; delete p.rows; }
+    else if (p && p.rows !== undefined && fs.existsSync(rowsFile)) { file = rowsFile; delete p.rows; }
     else if (p && arg.endsWith('_rows')) delete p.rows;
     if (!fs.existsSync(file)) throw new Error(`no query ${arg}; have: ${fs.readdirSync(QUERIES).filter(f => f.endsWith('.sql')).map(f => '@' + f.replace(/\.sql$/, '')).join(' ')}`);
     return fs.readFileSync(file, 'utf8');

@@ -12,6 +12,15 @@ ld AS MATERIALIZED (
 dd AS MATERIALIZED (
     SELECT m.game_id, m.pid, m.arm, m.hero, m.epid, m.eteam, m.rg, m.erg, m.ranged, m.eranged, d.uid, d.name, d.team AS cteam, d.t1 AS td, cs.t AS s,
         d.maxhp, d.by_kind, d.by_pid, d.by_own, d.by_team,
+        CASE
+            WHEN d.by_own = m.pid AND d.by_team <> d.team THEN 'lh'
+            WHEN d.by_kind = 'hero' AND d.by_pid = m.pid THEN 'lh'
+            WHEN d.by_kind = 'deny' AND d.by_pid = m.epid THEN 'denied'
+            WHEN d.by_own = m.epid AND d.by_team = d.team THEN 'denied'
+            WHEN d.by_kind IN ('hero', 'deny') OR d.by_own IS NOT NULL THEN 'other_hero'
+            WHEN d.by_kind IN ('creep', 'tower') THEN 'creep_or_tower'
+            ELSE 'unknown'
+        END AS outcome,
         coalesce(cp.x, d.x1) AS cx, coalesce(cp.y, d.y1) AS cy, cp.x IS NULL AS cfall, me.x AS mx, me.y AS my,
         me.c_dmg_in AS din0, me.c_dmg_creep AS dcr0
     FROM ld d
@@ -26,15 +35,6 @@ far AS (
 ),
 oc AS MATERIALIZED (
     SELECT d.*,
-        CASE
-            WHEN d.by_own = d.pid AND d.by_team <> d.cteam THEN 'lh'
-            WHEN d.by_kind = 'hero' AND d.by_pid = d.pid THEN 'lh'
-            WHEN d.by_kind = 'deny' AND d.by_pid = d.epid THEN 'denied'
-            WHEN d.by_own = d.epid AND d.by_team = d.cteam THEN 'denied'
-            WHEN d.by_kind IN ('hero', 'deny') OR d.by_own IS NOT NULL THEN 'other_hero'
-            WHEN d.by_kind IN ('creep', 'tower') THEN 'creep_or_tower'
-            ELSE 'unknown'
-        END AS outcome,
         CASE WHEN d.arm = 'pro' THEN (SELECT max(t) FROM hero_order WHERE game_id = d.game_id AND pid = d.pid AND type = 4 AND tu = d.uid AND t BETWEEN d.td - 30 AND d.td) END AS ord_t
     FROM dd d
     WHERE (d.cx - d.mx) * (d.cx - d.mx) + (d.cy - d.my) * (d.cy - d.my) <= (d.rg + 300) * (d.rg + 300)
