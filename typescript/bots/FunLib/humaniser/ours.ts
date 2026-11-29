@@ -4,7 +4,7 @@
  * Every default is off (plan s7, agreed 23/11/2026): none of these has beaten the reference arm, so the default build is
  * the reference arm and a batch arm, drill or test that wants one names it. The exception is a small row (plan s5) merged on
  * as provisional after its audit; its own line is read at the next checkpoint batch and it is deleted there if not above zero:
- * RuneDetour, TowerStay, CreepSpells, FightFirst. A widening (plan s5: more heroes run a behaviour merged on) is merged on the same way after its firing audit, and is
+ * RuneDetour, TowerStay, CreepSpells, FightFirst; and a flag on in its own branch until its batch: TowerForecast. A widening (plan s5: more heroes run a behaviour merged on) is merged on the same way after its firing audit, and is
  * deleted at that checkpoint if the behaviour's line or guards fall: SupportCreeps, AimedCasts.
  */
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -68,6 +68,11 @@ export const DEFAULTS = {
      *  attempt there. Both log the rule's first refusal mid-attempt (`tl`, `tlt`, `tlc`). On: provisional (plan s5's small row); read at
      *  the next checkpoint batch against an arm with it off and every other switch on, and the flag deleted there either way. */
     TowerStay: true,
+    /** Slice oha-tower-leftover, a flag between two versions of our code: on, the leftover rule reads the creep's forecast (creep_row
+     *  `ForecastVerdict`: the tower's shots once phased, our creeps' hits between them), and our creeps on the creep no longer refuse a
+     *  pre-hit (`mates`); HP alone while the tower's phase is unseen. Off: HP and the tower's hit alone (`Verdict`). On in this branch;
+     *  the flag is deleted once its batch judges it. */
+    TowerForecast: true,
     /** The draw (protective aggro), a decider row (aggro_row.ts, slice oha-lane-aggro; no-creep-unpaid proposal s6b): a core (pos 1 to 3)
      *  beside our ranged creep while their lane creeps fight ours gives one attack order on the nearest enemy hero our team sees and walks
      *  back past our ranged creep, so the drawn creeps take it when the draw lets go. Off: the read logs every chance as a shadow and

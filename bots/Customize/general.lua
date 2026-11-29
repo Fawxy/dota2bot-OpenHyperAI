@@ -190,6 +190,9 @@ Customize.Humaniser = {
 -- TowerStay (slice oha-tower-fallthrough): the leftover rule only decides whether to pre-hit; its refusal mid-attempt falls through to the
 -- plain last hit. Off: the rule ends the attempt. On by default: provisional (plan s5's small row), read at the next checkpoint batch against
 -- an arm with it off and every other switch on; the flag is deleted there either way.
+-- TowerForecast (slice oha-tower-leftover, a flag between two versions of our code): the leftover rule reads the creep's forecast (our
+-- creeps' hits between the tower's shots counted) and our creeps on the creep no longer refuse a pre-hit. Off: HP and the tower's hit alone.
+-- On in its branch; deleted once its batch judges it.
 -- LaneAggro (decider row, the draw; slice oha-lane-aggro, no-creep-unpaid proposal s6b): a core (pos 1 to 3) beside our ranged creep while their
 -- lane creeps fight ours orders one attack on the nearest enemy hero our team sees and walks back past our ranged creep, so the drawn creeps
 -- take it (aggro_row). Off: the read logs each chance as a shadow (ev=choice kind=aggro src=shadow) and stock plays. On by default: provisional
@@ -217,7 +220,7 @@ Customize.Humaniser = {
 -- Team (head-to-head scope, unset by default): "radiant" or "dire" (any case, or 2/3) turns every switch above off on the other
 -- team, whose contexts then run OHA's path. Set it per run with
 -- `--set Ours.Team=radiant`; unset or any other value: both teams.
-Customize.Ours = { StackExecute = false, DoubleStack = false, JobChooser = false, RuneRotation = false, RuneSpawn = false, RuneDetour = true, SupportPull = true, LaneCreeps = true, CreepDeny = true, TowerCreeps = true, SupportCreeps = true, CreepSpells = true, AimedCasts = true, TowerStay = true, FightFirst = true, LaneAggro = true, LaneHarass = true, Threat = false, Retreat = false, MidWater = false, BurstReady = false, Sustain = false, ExitWindow = false, IdleBar = false, TowerRead = false, TripRead = false, ChoiceShadow = false }
+Customize.Ours = { StackExecute = false, DoubleStack = false, JobChooser = false, RuneRotation = false, RuneSpawn = false, RuneDetour = true, SupportPull = true, LaneCreeps = true, CreepDeny = true, TowerCreeps = true, SupportCreeps = true, CreepSpells = true, AimedCasts = true, TowerStay = true, TowerForecast = true, FightFirst = true, LaneAggro = true, LaneHarass = true, Threat = false, Retreat = false, MidWater = false, BurstReady = false, Sustain = false, ExitWindow = false, IdleBar = false, TowerRead = false, TripRead = false, ChoiceShadow = false }
 
 -- Test-harness knobs. ClockOffset (s): added to DotaTime() by the humaniser's game-phase clock (Config.Now) only,
 -- so a scenario can make "is it the mid game" logic think it is later; world-timed code (camps, runes) keeps DotaTime().
