@@ -2,7 +2,10 @@
 -- kd: lane creep deaths before 606 s in the games read. cc: each hero_cast by a mid in a clean second, with te, the end of its hit window (the next cast of the
 -- same inf by the pid, or tc + 5). ch: the hits in the window (unit_hit by the pid with the cast's inf; unit_hit has no target id, so a hit is counted, not a creep).
 -- ca: counts and damage by target. ck: the creeps the cast killed (enemy team) or denied (own team): a death credited to the mid (by_pid or by_own) within 0.1 s of
--- a hit of the window on a creep of that name and team; in3 counts those with a death in (floor(tc), floor(tc) + 3]. cz: one row per cast with class, state, price.
+-- a hit of the window on a creep of that name and team; in3 counts those with a death in (floor(tc), floor(tc) + 3]. cz: one row per cast with class, state, price,
+-- and the mana reserve: mana_after (hero_pos mana, first row at or after tc + 0.4), mana_after_share (of that row's max mana), res_cost (the mana cost, at its level, of the
+-- most expensive other ability the mid has already cast in the game: the level is that of its latest cast before tc, a cost per level from regen_data), reserve_k.
+-- include: regen_data
 kd AS MATERIALIZED (
     SELECT u.game_id, u.team, u.name, u.t1, u.by_kind, u.by_pid, u.by_own, u.by_team
     FROM rp_unit u
@@ -51,6 +54,11 @@ cz AS MATERIALIZED (
                 AND (p.x - m1.x) * (p.x - m1.x) + (p.y - m1.y) * (p.y - m1.y) <= 700 * 700) END AS half,
         (SELECT mana FROM hero_pos WHERE game_id = cc.game_id AND pid = cc.pid AND t <= cc.tc AND t > cc.tc - 1 ORDER BY t DESC LIMIT 1)
             - (SELECT mana FROM hero_pos WHERE game_id = cc.game_id AND pid = cc.pid AND t >= cc.tc + 0.4 AND t < cc.tc + 1.4 ORDER BY t LIMIT 1) AS mana_spent,
+        (SELECT mana FROM hero_pos WHERE game_id = cc.game_id AND pid = cc.pid AND t >= cc.tc + 0.4 AND t < cc.tc + 1.4 ORDER BY t LIMIT 1) AS mana_after,
+        (SELECT mana * 1.0 / maxmana FROM hero_pos WHERE game_id = cc.game_id AND pid = cc.pid AND t >= cc.tc + 0.4 AND t < cc.tc + 1.4 ORDER BY t LIMIT 1) AS mana_after_share,
+        (SELECT max(a.mana) FROM (SELECT c2.inf, max(c2.lvl) AS lv FROM hero_cast c2
+                WHERE c2.game_id = cc.game_id AND c2.pid = cc.pid AND c2.t < cc.tc AND c2.inf <> cc.inf GROUP BY c2.inf) k
+            JOIN am a ON a.ab = k.inf AND a.lvl = (SELECT max(b.lvl) FROM am b WHERE b.ab = k.inf AND b.lvl <= k.lv)) AS res_cost,
         coalesce(x3.c_lh + x3.c_dn, (SELECT c_lh + c_dn FROM rs_hero WHERE game_id = cc.game_id AND pid = cc.pid AND t <= cc.s + 3 ORDER BY t DESC LIMIT 1))
             - (m0.c_lh + m0.c_dn) - coalesce(ck.in3, 0) AS followed,
         3 * r.per_sec AS expected,
@@ -71,6 +79,7 @@ cx AS MATERIALIZED (
     SELECT z.*,
         CASE WHEN kills > 0 AND hero_hits > 0 THEN 'lh+hero' WHEN kills > 0 THEN 'lh' WHEN hero_hits > 0 THEN 'hero' WHEN cr_hits > 0 THEN 'creeps' ELSE 'none' END AS class,
         followed - expected AS excess,
+        CASE WHEN res_cost > 0 THEN mana_after * 1.0 / res_cost END AS reserve_k,
         CASE WHEN half IS NULL THEN NULL WHEN half = 0 THEN '0' WHEN half <= 2 THEN '1-2' ELSE '3+' END AS half_band
     FROM cz z
 ),
