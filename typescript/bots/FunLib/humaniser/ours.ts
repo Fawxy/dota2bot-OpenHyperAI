@@ -81,11 +81,6 @@ export const DEFAULTS = {
      *  reason). Off: a row begins from any mode. On: provisional (user 27/11/2026: the check before the batch could not read its
      *  line at 6 pairs); read at the next checkpoint batch against ckpt3, and the flag deleted there either way. */
     FightFirst: true,
-    /** Slice oha-tower-reserve, a flag between two versions of our code: on, the creep row's under-tower last hit whose leftover verdict is
-     *  `wait` reserves its creep at the go and starts at the decider round leaving one round plus the margin, as the ranged creep's; a
-     *  reservation the tower takes is kept on `wait` and dropped on `prehit` (which starts at once). Off: an attempt with a tower read goes
-     *  at once and holds hard from the go. The flag is deleted once judged. */
-    TowerReserve: false,
     /** Slice threat (design docs/proposals/2026-11-09-fights-and-retreat.md s5.1-5.2): the missing-hero and visible-threat
      *  gates of the jobs' trip read (SafeGather.TripGate) read Threat.Read (the missing belief, a
      *  weight per unseen hero by game minute, in place of a count) and log ev=threat. */

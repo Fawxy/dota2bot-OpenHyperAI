@@ -454,13 +454,13 @@ const reserved: Record<number, Reservation | undefined> = {};
 const WAITS: Record<string, boolean> = { acting: true, held: true, fight: true };
 
 /**
- * An attempt the row reserves rather than starts: a right-click with no tower read, or with Ours.TowerReserve (slice oha-tower-reserve) one
- * whose verdict is `wait` (the hero's one hit is the last, so it needs the hero no sooner than the plain one). The leftover rule's pre-hits
- * (`prehit`) start before due and go at once.
+ * An attempt the row reserves rather than starts: a right-click with no tower read, or one whose verdict is `wait` (the hero's one hit is
+ * the last, so it needs the hero no sooner than the plain one; batch trsv1). The leftover rule's pre-hits (`prehit`) start before due and
+ * go at once.
  */
 function reserves(k: Pending["k"], tr: TowerRead | undefined): boolean {
     if (k === "sp") return false;
-    return tr === undefined || (tr.v.vd === "wait" && Ours.On("TowerReserve"));
+    return tr === undefined || tr.v.vd === "wait";
 }
 
 /** The spare (s) left now past the hero's walk to the reserved creep, from the latest read's need and its due (or `at`, its death). */
@@ -490,8 +490,8 @@ function drop(bot: Unit, pid: number, rv: Reservation, why: string): void {
  * A read with a reservation: the creep is read again as any candidate (`whys`), and the reservation drops when the creep is gone
  * from the read (`gone`), no longer about to come due (`early`), not reachable before it dies (`late`: Consider's on-time test reads
  * the reserved creep's death, not its due), another task runs for
- * the hero (`row`), or our tower now attacks it (`tower`: the leftover rule starts at once, so the next read offers it; with
- * Ours.TowerReserve only on a `prehit` verdict, a `wait` keeping the reservation with the read's tower read). Any other
+ * the hero (`row`), or our tower now attacks it with a `prehit` verdict (`tower`: the pre-hit starts at once, so the next read offers it;
+ * a `wait` keeps the reservation with the read's tower read). Any other
  * refusal is kept for the start round. Else the read's view replaces the reservation's. True while it stands.
  */
 function keep(bot: Unit, pid: number, rv: Reservation, cands: CreepOffer.Candidate[], whys: Record<number, string | undefined>, reads: Record<number, TowerRead | undefined>, recs: Record<number, Seen>, lead: number, now: number): boolean {
@@ -502,15 +502,14 @@ function keep(bot: Unit, pid: number, rv: Reservation, cands: CreepOffer.Candida
     else if (why === "early" || why === "kind") out = "early";
     else if (why !== undefined && string.sub(why, 1, 6) === "notime") out = "late";
     else if (why === "row") out = "row";
-    else if (reads[c.cid] !== undefined && !(Ours.On("TowerReserve") && reads[c.cid]!.v.vd !== "prehit")) out = "tower";
+    else if (reads[c.cid]?.v.vd === "prehit") out = "tower";
     if (out !== undefined) {
         drop(bot, pid, rv, out);
         return false;
     }
     rv.why = why;
-    // The tower read is the latest read's (Ours.TowerReserve): the start runs the leftover rule only while a tower is still on the creep.
-    const tr = Ours.On("TowerReserve") ? reads[c!.cid] : rv.pd.tr;
-    rv.pd = { ...rv.pd, best: c!, need: Need(bot, c!.creep), lead, now, seen: recs[c!.cid], tr };
+    // The tower read is the latest read's: the start runs the leftover rule only while a tower is still on the creep.
+    rv.pd = { ...rv.pd, best: c!, need: Need(bot, c!.creep), lead, now, seen: recs[c!.cid], tr: reads[c!.cid] };
     if (why === undefined) c!.note(false, "reserved");
     return true;
 }

@@ -77,7 +77,6 @@ ____exports.DEFAULTS = {
     TowerStay = true,
     LaneAggro = true,
     FightFirst = true,
-    TowerReserve = false,
     Threat = false,
     Retreat = false,
     MidWater = false,
