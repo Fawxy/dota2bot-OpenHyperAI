@@ -19,8 +19,8 @@ function build() {
     const players = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(pid => ({ pid, hero: 'sven', team: pid < 5 ? 2 : 3 }));
     const g = store.registerReplayGame(file, { label: 'pro_3', players });
     store.db.prepare('INSERT INTO rp_game (game_id) VALUES (?)').run(g);
-    const hero = store.db.prepare('INSERT INTO rp_hero (game_id, pid, hero, team, lane, pos, nw10, swap) VALUES (?, ?, ?, ?, ?, ?, 0, 0)');
-    for (const p of players) hero.run(g, p.pid, p.hero, p.team, 'mid', p.pid <= 7 ? 1 : null);
+    const hero = store.db.prepare('INSERT INTO rp_hero (game_id, pid, hero, team, lane, pos, nw10, swap) VALUES (?, ?, ?, ?, ?, CAST(? AS INTEGER), 0, 0)');
+    for (const p of players) hero.run(g, p.pid, p.hero, p.team, 'mid', p.pid <= 7 ? (p.pid % 5) + 1 : null);
     const lane = store.db.prepare("INSERT INTO rs_lane (game_id, t, lane, team, fx, fy) VALUES (?, ?, 'mid', ?, 0, 0)");
     for (let t = 0; t <= 600; t++) for (const team of [2, 3]) lane.run(g, t, team);
     const rs = store.db.prepare("INSERT INTO rs_hero (game_id, t, pid, team, lane, x, y, hp, mhp, c_dmg_in, c_dmg_tower) VALUES (?, ?, ?, ?, 'mid', ?, ?, ?, 1000, ?, ?)");
@@ -70,4 +70,11 @@ test('low spell: one run between the thresholds, ended by a right-kind regen, th
 test('broken: only damage inside the duration counts, hero or tower', () => {
     const rows = build().query(read('regen_rows.sql')).filter(r => r.rec === 'use' && r.pid === 7);
     assert.deepStrictEqual(rows.map(r => [r.what, r.t, r.broken]), [['bottle', 20.5, 1], ['bottle', 40.5, 0], ['flask', 60, 1]]);
+});
+
+test('pos filter: a single position given as a number and a comma list both select heroes', () => {
+    const store = build();
+    const pids = p => [...new Set(store.query(read('regen_rows.sql'), p).filter(r => r.rec === 'low').map(r => r.pid))].sort();
+    assert.deepStrictEqual(pids({ pos: 2 }), [1, 6]);
+    assert.deepStrictEqual(pids({ pos: '1,5' }), [0, 4, 5]);
 });

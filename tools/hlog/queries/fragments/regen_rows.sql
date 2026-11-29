@@ -1,4 +1,5 @@
 -- Fragment (`-- include: regen_rows`; params like, arm, pos, game): the regen funnel's rows, as @regen describes them. Ends with a comma.
+-- (A numeric `--p pos=2` binds as REAL and concatenates as '2.0': replace() takes the '.0' off.)
 -- hr: the heroes read (replay_heroes' pro and bot games, position known, a pro game with a `swap` left out) and fo: each team's fountain (dynamic.js FOUNTAIN).
 -- ux: each hero_item row before 600 s whose item is in regen_data's ri, with the state at floor(t) - 1 (rs_hero row, hero_pos mana row), the nominal restore and
 -- the damage taken inside the item's duration. lw: the seconds that can begin a low spell (alive, in lane: within 2500 of the lane's own front in rs_lane, and HP share under
@@ -13,7 +14,7 @@ hr AS MATERIALIZED (
     UNION ALL SELECT b.game_id, b.pid, b.team, b.arm, b.pos, b.hero FROM bots b
 ),
 hs AS MATERIALIZED (
-    SELECT * FROM hr WHERE (:arm IS NULL OR instr(',' || :arm || ',', ',' || arm || ',') > 0) AND (:pos IS NULL OR instr(',' || :pos || ',', ',' || pos || ',') > 0)
+    SELECT * FROM hr WHERE (:arm IS NULL OR instr(',' || :arm || ',', ',' || arm || ',') > 0) AND (:pos IS NULL OR instr(',' || replace(:pos, '.0', '') || ',', ',' || pos || ',') > 0)
         AND (:game IS NULL OR game_id = :game)
 ),
 fo(team, fx, fy) AS (VALUES (2, -6850, -6461), (3, 7020, 6345)),
