@@ -1956,6 +1956,19 @@ ____exports.EVENTS = {
         hlt = "num",
         hpw = "num"
     },
+    meet_probe = {
+        pid = "num",
+        gate = "num",
+        enemy = "num",
+        rows = "num",
+        coming = "num",
+        lh = "num",
+        spot = "num",
+        late = "num",
+        own = "num",
+        danger = "num",
+        ok = "num"
+    },
     gank = {
         pid = "num",
         pos = "num",

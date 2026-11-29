@@ -3395,6 +3395,25 @@ export const EVENTS = {
         hlt: "num",
         hpw: "num",
     },
+    /**
+     * Diagnosis (harass_offer.ts, rig harass r5: one meet in 23 ready reps): per hero every 30 s, how many of the meet's reads stopped
+     * at each step (the furthest reached): `gate` (mode, task, an attack on a hero), `enemy` (an enemy hero seen near), `rows` (our
+     * creep with a forecast near), `coming` (their hero within its reach plus Lure of it), `lh` (it falls into their one hit inside the
+     * horizon), `spot`, `late` (the start not passed), `own` (none of ours due in the window), `danger`, `ok` (a meet).
+     */
+    meet_probe: {
+        pid: "num",
+        gate: "num",
+        enemy: "num",
+        rows: "num",
+        coming: "num",
+        lh: "num",
+        spot: "num",
+        late: "num",
+        own: "num",
+        danger: "num",
+        ok: "num",
+    },
     gank: {
         pid: "num",
         pos: "num",

@@ -513,18 +513,52 @@ function ownDue(bot: Unit, within: number): number | undefined {
  * as stage 1's against that place, and the times (`MeetTimes`). The creep whose start comes first; none of the hero's own last hits
  * or denies due until the cooldown after the prime ends. Undefined when no creep gives one.
  */
+/** Diagnosis (rig harass r5: one meet in 23 ready reps): per hero, the furthest step each meet read reached, logged every `ProbeEvery`. */
+const MEET_STEPS = ["gate", "enemy", "rows", "coming", "lh", "spot", "late", "own", "danger", "ok"];
+const ProbeEvery = 30;
+const probe: Record<number, { at: number; n: Record<string, number> } | undefined> = {};
+
+function reached(bot: Unit, step: string): void {
+    const pid = bot.GetPlayerID();
+    const now = DotaTime();
+    let p = probe[pid];
+    if (p === undefined) {
+        p = { at: now, n: {} };
+        probe[pid] = p;
+    }
+    p.n[step] = (p.n[step] ?? 0) + 1;
+    if (now - p.at < ProbeEvery) return;
+    const fields: Telemetry.Fields<"meet_probe"> = [["pid", pid]];
+    for (const k of MEET_STEPS) fields.push([k as any, p.n[k] ?? 0]);
+    Telemetry.Event("meet_probe", fields);
+    probe[pid] = undefined;
+}
+
 function readMeet(bot: Unit, now: number): Cycle | undefined {
-    if (!FROM[bot.GetActiveMode()] || Tasks.Running(bot) !== undefined || onHero(bot)) return undefined;
-    if (bot.IsChanneling() || bot.IsUsingAbility() || bot.IsCastingAbility()) return undefined;
+    const c = readMeetSteps(bot, now);
+    if (Telemetry.IsEnabled()) reached(bot, c.step);
+    return c.plan;
+}
+
+function readMeetSteps(bot: Unit, now: number): { step: string; plan?: Cycle } {
+    const rank: Record<string, number> = {};
+    for (let i = 0; i < MEET_STEPS.length; i++) rank[MEET_STEPS[i]] = i;
+    let far = "gate";
+    const at = (s: string): void => {
+        if (rank[s] > rank[far]) far = s;
+    };
+    if (!FROM[bot.GetActiveMode()] || Tasks.Running(bot) !== undefined || onHero(bot)) return { step: far };
+    if (bot.IsChanneling() || bot.IsUsingAbility() || bot.IsCastingAbility()) return { step: far };
     const verbs = Tasks.Verbs();
-    if (verbs === undefined) return undefined;
+    if (verbs === undefined) return { step: far };
     const loc = bot.GetLocation();
     const hero = { x: loc.x, y: loc.y };
     const enemies: Unit[] = [];
     for (const e of GetUnitList(UnitType.EnemyHeroes) ?? []) {
         if (seen(e) && !e.IsIllusion() && e.GetTeam() !== bot.GetTeam() && dist(hero, e.GetLocation()) <= SETTINGS.Radius) enemies.push(e);
     }
-    if (enemies.length === 0) return undefined;
+    if (enemies.length === 0) return { step: far };
+    at("enemy");
     const speed = math.max(100, bot.GetCurrentMovementSpeed());
     const creeps = theirCreeps(bot);
     const towers = towersNear(bot);
@@ -534,6 +568,7 @@ function readMeet(bot: Unit, now: number): Cycle | undefined {
         if (!r.own || !r.creep.IsAlive()) continue;
         const cAt = r.creep.GetLocation();
         if (dist(hero, cAt) > SETTINGS.Radius) continue;
+        at("rows");
         // Their hero nearest the creep, coming for it.
         let enemy: Unit | undefined;
         let ed = math.huge;
@@ -547,11 +582,13 @@ function readMeet(bot: Unit, now: number): Cycle | undefined {
         if (enemy === undefined) continue;
         const eReach = reachOn(enemy, r.creep);
         if (ed > eReach + SETTINGS.Lure) continue;
+        at("coming");
         const hit = r.creep.GetActualIncomingDamage(enemy.GetAttackDamage(), DamageType.Physical);
         let lh: number | undefined;
         if (verbs.forecastHp(r.forecast, 0) <= hit) lh = 0;
         else for (const h of r.forecast.hits) if (lh === undefined && verbs.forecastHp(r.forecast, h.t) <= hit) lh = h.t;
         if (lh === undefined) continue;
+        at("lh");
         const eAt = enemy.GetLocation();
         const place = LastHitPlace({ x: cAt.x, y: cAt.y }, { x: eAt.x, y: eAt.y }, eReach);
         const reach = reachOn(bot, enemy);
@@ -559,10 +596,12 @@ function readMeet(bot: Unit, now: number): Cycle | undefined {
         const own: Vec[] = [{ x: cAt.x, y: cAt.y }];
         const spot = PickSpot({ hero, enemy: place, reach, theirReach, creeps, own, towers, passable });
         if (spot === undefined) continue;
+        at("spot");
         const walk = spot.step / speed;
         const walkIn = math.max(0, dist(spot, place) - reach) / speed;
         const tm = MeetTimes(lh, SETTINGS.Lead, walk, walkIn);
         if (tm === undefined) continue;
+        at("late");
         if (best !== undefined && best.meet!.startAt <= now + tm.start) continue;
         best = {
             t0: now,
@@ -589,16 +628,19 @@ function readMeet(bot: Unit, now: number): Cycle | undefined {
             meet: { creep: r.creep, place, lastHitAt: now + lh, primeAt: now + tm.prime, startAt: now + tm.start },
         };
     }
-    if (best === undefined) return undefined;
+    if (best === undefined) return { step: far };
     // The hero's own last hits and denies come first, until the cooldown after the prime ends.
     const window = best.meet!.primeAt - now + AggroOffer.SETTINGS.Cooldown;
     const soon = ownDue(bot, window);
-    if (soon !== undefined && soon < window) return undefined;
+    if (soon !== undefined && soon < window) return { step: far };
+    at("own");
     best.due = soon;
     const danger = SafeGather.At(bot, Vector(best.spot.x, best.spot.y, loc.z), { remember: false, passive: true }).level;
-    if (danger === "deadly") return undefined;
+    if (danger === "deadly") return { step: far };
+    at("danger");
     best.danger = danger;
-    return best;
+    at("ok");
+    return { step: far, plan: best };
 }
 
 /** The meet's stage 1 now (the punish's first read), else undefined. */

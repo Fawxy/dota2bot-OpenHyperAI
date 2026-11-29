@@ -26,7 +26,7 @@ local function __TS__SparseArraySpread(sparseArray)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local dist, reachOn, onHero, seen, theirCreeps, start, towersNear, towerGap, ownDue, FROM
+local dist, reachOn, onHero, seen, theirCreeps, start, towersNear, towerGap, ownDue, readMeetSteps, FROM, MEET_STEPS
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local DamageType = ____dota.DamageType
@@ -140,6 +140,24 @@ function ____exports.PickSpot(s)
         end
     end
     return best
+end
+--- Their hero's last-hit place on our creep: where it stands now when already within its reach of it, else on the line from the creep to it at that reach.
+function ____exports.LastHitPlace(creep, enemy, reach)
+    local d = dist(creep, enemy)
+    if d <= reach or d == 0 then
+        return {x = enemy.x, y = enemy.y}
+    end
+    return {x = creep.x + (enemy.x - creep.x) / d * reach, y = creep.y + (enemy.y - creep.y) / d * reach}
+end
+--- The meet's times, seconds from now: the prime, so our first swing lands `lead` before their last hit after the walk in from the spot
+-- (`walkIn`), and the start, the walk to the spot (`walkSpot`) before it (the late start). Undefined when the start has passed.
+function ____exports.MeetTimes(lastHit, lead, walkSpot, walkIn)
+    local prime = lastHit - lead - walkIn
+    local start = prime - walkSpot
+    if start < 0 then
+        return nil
+    end
+    return {prime = prime, start = start}
 end
 function reachOn(a, b)
     return Tasks.Verbs().attackReach(a, b)
@@ -373,6 +391,212 @@ function ownDue(bot, within)
     end
     return soon
 end
+function readMeetSteps(bot, now)
+    local rank = {}
+    do
+        local i = 0
+        while i < #MEET_STEPS do
+            rank[MEET_STEPS[i + 1]] = i
+            i = i + 1
+        end
+    end
+    local far = "gate"
+    local function at(s)
+        if rank[s] > rank[far] then
+            far = s
+        end
+    end
+    if not FROM[bot:GetActiveMode()] or Tasks.Running(bot) ~= nil or onHero(bot) then
+        return {step = far}
+    end
+    if bot:IsChanneling() or bot:IsUsingAbility() or bot:IsCastingAbility() then
+        return {step = far}
+    end
+    local verbs = Tasks.Verbs()
+    if verbs == nil then
+        return {step = far}
+    end
+    local loc = bot:GetLocation()
+    local hero = {x = loc.x, y = loc.y}
+    local enemies = {}
+    for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
+        if seen(e) and not e:IsIllusion() and e:GetTeam() ~= bot:GetTeam() and dist(
+            hero,
+            e:GetLocation()
+        ) <= ____exports.SETTINGS.Radius then
+            enemies[#enemies + 1] = e
+        end
+    end
+    if #enemies == 0 then
+        return {step = far}
+    end
+    at("enemy")
+    local speed = math.max(
+        100,
+        bot:GetCurrentMovementSpeed()
+    )
+    local creeps = theirCreeps(bot)
+    local towers = towersNear(bot)
+    local function passable(p)
+        return IsLocationPassable(Vector(p.x, p.y, loc.z))
+    end
+    local best
+    for ____, r in ipairs(LaneHits.Read(
+        bot:GetTeam(),
+        bot:GetAssignedLane()
+    )) do
+        do
+            local __continue115
+            repeat
+                if not r.own or not r.creep:IsAlive() then
+                    __continue115 = true
+                    break
+                end
+                local cAt = r.creep:GetLocation()
+                if dist(hero, cAt) > ____exports.SETTINGS.Radius then
+                    __continue115 = true
+                    break
+                end
+                at("rows")
+                local enemy
+                local ed = math.huge
+                for ____, e in ipairs(enemies) do
+                    local d = dist(
+                        cAt,
+                        e:GetLocation()
+                    )
+                    if d < ed then
+                        ed = d
+                        enemy = e
+                    end
+                end
+                if enemy == nil then
+                    __continue115 = true
+                    break
+                end
+                local eReach = reachOn(enemy, r.creep)
+                if ed > eReach + ____exports.SETTINGS.Lure then
+                    __continue115 = true
+                    break
+                end
+                at("coming")
+                local hit = r.creep:GetActualIncomingDamage(
+                    enemy:GetAttackDamage(),
+                    DamageType.Physical
+                )
+                local lh
+                if verbs.forecastHp(r.forecast, 0) <= hit then
+                    lh = 0
+                else
+                    for ____, h in ipairs(r.forecast.hits) do
+                        if lh == nil and verbs.forecastHp(r.forecast, h.t) <= hit then
+                            lh = h.t
+                        end
+                    end
+                end
+                if lh == nil then
+                    __continue115 = true
+                    break
+                end
+                at("lh")
+                local eAt = enemy:GetLocation()
+                local place = ____exports.LastHitPlace({x = cAt.x, y = cAt.y}, {x = eAt.x, y = eAt.y}, eReach)
+                local reach = reachOn(bot, enemy)
+                local theirReach = reachOn(enemy, bot)
+                local own = {{x = cAt.x, y = cAt.y}}
+                local spot = ____exports.PickSpot({
+                    hero = hero,
+                    enemy = place,
+                    reach = reach,
+                    theirReach = theirReach,
+                    creeps = creeps,
+                    own = own,
+                    towers = towers,
+                    passable = passable
+                })
+                if spot == nil then
+                    __continue115 = true
+                    break
+                end
+                at("spot")
+                local walk = spot.step / speed
+                local walkIn = math.max(
+                    0,
+                    dist(spot, place) - reach
+                ) / speed
+                local tm = ____exports.MeetTimes(lh, ____exports.SETTINGS.Lead, walk, walkIn)
+                if tm == nil then
+                    __continue115 = true
+                    break
+                end
+                at("late")
+                if best ~= nil and best.meet.startAt <= now + tm.start then
+                    __continue115 = true
+                    break
+                end
+                best = {
+                    t0 = now,
+                    lane = bot:GetAssignedLane(),
+                    spot = spot,
+                    enemy = enemy,
+                    epid = enemy:GetPlayerID(),
+                    reach = reach,
+                    theirReach = theirReach,
+                    walk = walk,
+                    speed = speed,
+                    cycle = AttackCycle(bot),
+                    near0 = ____exports.Nearest(spot, creeps),
+                    lure = true,
+                    mode = HDebug.ModeName(bot:GetActiveMode()),
+                    hp = bot:GetHealth() / math.max(
+                        1,
+                        bot:GetMaxHealth()
+                    ),
+                    tw = towerGap(spot, towers),
+                    danger = "",
+                    from = hero,
+                    inSecs = 0,
+                    hits = 0,
+                    nextSwing = 0,
+                    realHit = false,
+                    meet = {
+                        creep = r.creep,
+                        place = place,
+                        lastHitAt = now + lh,
+                        primeAt = now + tm.prime,
+                        startAt = now + tm.start
+                    }
+                }
+                __continue115 = true
+            until true
+            if not __continue115 then
+                break
+            end
+        end
+    end
+    if best == nil then
+        return {step = far}
+    end
+    local window = best.meet.primeAt - now + AggroOffer.SETTINGS.Cooldown
+    local soon = ownDue(bot, window)
+    if soon ~= nil and soon < window then
+        return {step = far}
+    end
+    at("own")
+    best.due = soon
+    local danger = SafeGather.At(
+        bot,
+        Vector(best.spot.x, best.spot.y, loc.z),
+        {remember = false, passive = true}
+    ).level
+    if danger == "deadly" then
+        return {step = far}
+    end
+    at("danger")
+    best.danger = danger
+    at("ok")
+    return {step = far, plan = best}
+end
 ____exports.SETTINGS = {
     Every = 0.2,
     Step = 300,
@@ -401,24 +625,6 @@ function ____exports.Chase(h, e, reach, move)
     end
     local m = math.min(move, d - reach)
     return {x = h.x + (e.x - h.x) / d * m, y = h.y + (e.y - h.y) / d * m}
-end
---- Their hero's last-hit place on our creep: where it stands now when already within its reach of it, else on the line from the creep to it at that reach.
-function ____exports.LastHitPlace(creep, enemy, reach)
-    local d = dist(creep, enemy)
-    if d <= reach or d == 0 then
-        return {x = enemy.x, y = enemy.y}
-    end
-    return {x = creep.x + (enemy.x - creep.x) / d * reach, y = creep.y + (enemy.y - creep.y) / d * reach}
-end
---- The meet's times, seconds from now: the prime, so our first swing lands `lead` before their last hit after the walk in from the spot
--- (`walkIn`), and the start, the walk to the spot (`walkSpot`) before it (the late start). Undefined when the start has passed.
-function ____exports.MeetTimes(lastHit, lead, walkSpot, walkIn)
-    local prime = lastHit - lead - walkIn
-    local start = prime - walkSpot
-    if start < 0 then
-        return nil
-    end
-    return {prime = prime, start = start}
 end
 local open = {}
 local readAt = {}
@@ -654,192 +860,45 @@ function ____exports.MayOffer(bot)
         LaneConfig.PositionOf(bot)
     )
 end
---- The meet's stage 1 (the punish, the user 30/11/2026): our lane creep their nearest seen hero is coming for (within its reach plus
--- `Lure`), the forecast moment it falls into that hero's one hit (`LaneHits`, within its horizon), their last-hit place, a spot read
--- as stage 1's against that place, and the times (`MeetTimes`). The creep whose start comes first; none of the hero's own last hits
--- or denies due until the cooldown after the prime ends. Undefined when no creep gives one.
+MEET_STEPS = {
+    "gate",
+    "enemy",
+    "rows",
+    "coming",
+    "lh",
+    "spot",
+    "late",
+    "own",
+    "danger",
+    "ok"
+}
+local ProbeEvery = 30
+local probe = {}
+local function reached(bot, step)
+    local pid = bot:GetPlayerID()
+    local now = DotaTime()
+    local p = probe[pid]
+    if p == nil then
+        p = {at = now, n = {}}
+        probe[pid] = p
+    end
+    p.n[step] = (p.n[step] or 0) + 1
+    if now - p.at < ProbeEvery then
+        return
+    end
+    local fields = {{"pid", pid}}
+    for ____, k in ipairs(MEET_STEPS) do
+        fields[#fields + 1] = {k, p.n[k] or 0}
+    end
+    Telemetry.Event("meet_probe", fields)
+    probe[pid] = nil
+end
 local function readMeet(bot, now)
-    if not FROM[bot:GetActiveMode()] or Tasks.Running(bot) ~= nil or onHero(bot) then
-        return nil
+    local c = readMeetSteps(bot, now)
+    if Telemetry.IsEnabled() then
+        reached(bot, c.step)
     end
-    if bot:IsChanneling() or bot:IsUsingAbility() or bot:IsCastingAbility() then
-        return nil
-    end
-    local verbs = Tasks.Verbs()
-    if verbs == nil then
-        return nil
-    end
-    local loc = bot:GetLocation()
-    local hero = {x = loc.x, y = loc.y}
-    local enemies = {}
-    for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
-        if seen(e) and not e:IsIllusion() and e:GetTeam() ~= bot:GetTeam() and dist(
-            hero,
-            e:GetLocation()
-        ) <= ____exports.SETTINGS.Radius then
-            enemies[#enemies + 1] = e
-        end
-    end
-    if #enemies == 0 then
-        return nil
-    end
-    local speed = math.max(
-        100,
-        bot:GetCurrentMovementSpeed()
-    )
-    local creeps = theirCreeps(bot)
-    local towers = towersNear(bot)
-    local function passable(p)
-        return IsLocationPassable(Vector(p.x, p.y, loc.z))
-    end
-    local best
-    for ____, r in ipairs(LaneHits.Read(
-        bot:GetTeam(),
-        bot:GetAssignedLane()
-    )) do
-        do
-            local __continue105
-            repeat
-                if not r.own or not r.creep:IsAlive() then
-                    __continue105 = true
-                    break
-                end
-                local cAt = r.creep:GetLocation()
-                if dist(hero, cAt) > ____exports.SETTINGS.Radius then
-                    __continue105 = true
-                    break
-                end
-                local enemy
-                local ed = math.huge
-                for ____, e in ipairs(enemies) do
-                    local d = dist(
-                        cAt,
-                        e:GetLocation()
-                    )
-                    if d < ed then
-                        ed = d
-                        enemy = e
-                    end
-                end
-                if enemy == nil then
-                    __continue105 = true
-                    break
-                end
-                local eReach = reachOn(enemy, r.creep)
-                if ed > eReach + ____exports.SETTINGS.Lure then
-                    __continue105 = true
-                    break
-                end
-                local hit = r.creep:GetActualIncomingDamage(
-                    enemy:GetAttackDamage(),
-                    DamageType.Physical
-                )
-                local lh
-                if verbs.forecastHp(r.forecast, 0) <= hit then
-                    lh = 0
-                else
-                    for ____, h in ipairs(r.forecast.hits) do
-                        if lh == nil and verbs.forecastHp(r.forecast, h.t) <= hit then
-                            lh = h.t
-                        end
-                    end
-                end
-                if lh == nil then
-                    __continue105 = true
-                    break
-                end
-                local eAt = enemy:GetLocation()
-                local place = ____exports.LastHitPlace({x = cAt.x, y = cAt.y}, {x = eAt.x, y = eAt.y}, eReach)
-                local reach = reachOn(bot, enemy)
-                local theirReach = reachOn(enemy, bot)
-                local own = {{x = cAt.x, y = cAt.y}}
-                local spot = ____exports.PickSpot({
-                    hero = hero,
-                    enemy = place,
-                    reach = reach,
-                    theirReach = theirReach,
-                    creeps = creeps,
-                    own = own,
-                    towers = towers,
-                    passable = passable
-                })
-                if spot == nil then
-                    __continue105 = true
-                    break
-                end
-                local walk = spot.step / speed
-                local walkIn = math.max(
-                    0,
-                    dist(spot, place) - reach
-                ) / speed
-                local tm = ____exports.MeetTimes(lh, ____exports.SETTINGS.Lead, walk, walkIn)
-                if tm == nil then
-                    __continue105 = true
-                    break
-                end
-                if best ~= nil and best.meet.startAt <= now + tm.start then
-                    __continue105 = true
-                    break
-                end
-                best = {
-                    t0 = now,
-                    lane = bot:GetAssignedLane(),
-                    spot = spot,
-                    enemy = enemy,
-                    epid = enemy:GetPlayerID(),
-                    reach = reach,
-                    theirReach = theirReach,
-                    walk = walk,
-                    speed = speed,
-                    cycle = AttackCycle(bot),
-                    near0 = ____exports.Nearest(spot, creeps),
-                    lure = true,
-                    mode = HDebug.ModeName(bot:GetActiveMode()),
-                    hp = bot:GetHealth() / math.max(
-                        1,
-                        bot:GetMaxHealth()
-                    ),
-                    tw = towerGap(spot, towers),
-                    danger = "",
-                    from = hero,
-                    inSecs = 0,
-                    hits = 0,
-                    nextSwing = 0,
-                    realHit = false,
-                    meet = {
-                        creep = r.creep,
-                        place = place,
-                        lastHitAt = now + lh,
-                        primeAt = now + tm.prime,
-                        startAt = now + tm.start
-                    }
-                }
-                __continue105 = true
-            until true
-            if not __continue105 then
-                break
-            end
-        end
-    end
-    if best == nil then
-        return nil
-    end
-    local window = best.meet.primeAt - now + AggroOffer.SETTINGS.Cooldown
-    local soon = ownDue(bot, window)
-    if soon ~= nil and soon < window then
-        return nil
-    end
-    best.due = soon
-    local danger = SafeGather.At(
-        bot,
-        Vector(best.spot.x, best.spot.y, loc.z),
-        {remember = false, passive = true}
-    ).level
-    if danger == "deadly" then
-        return nil
-    end
-    best.danger = danger
-    return best
+    return c.plan
 end
 --- The meet's stage 1 now (the punish's first read), else undefined.
 function ____exports.ReadMeet(bot)
