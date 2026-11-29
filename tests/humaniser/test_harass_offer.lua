@@ -44,20 +44,6 @@ do -- the spot
 	check("spot: none when no candidate is walkable", trees == nil)
 end
 
-do -- the meet: their last-hit place and the late start
-	local p = H.LastHitPlace({ x = 0, y = 0 }, { x = 500, y = 0 }, 200)
-	check("meet: their place at their reach from our creep on the line to them", math.abs(p.x - 200) < 1e-6 and p.y == 0, p.x)
-	local q = H.LastHitPlace({ x = 0, y = 0 }, { x = 150, y = 0 }, 200)
-	check("meet: their own place when already within reach", q.x == 150)
-	local t = H.MeetTimes(2.0, 0.4, 0.5, 0.3)
-	check("meet: the prime so the first swing lands the lead before their hit", t ~= nil and math.abs(t.prime - 1.3) < 1e-6, t and t.prime)
-	check("meet: the start the walk to the spot before the prime", t ~= nil and math.abs(t.start - 0.8) < 1e-6, t and t.start)
-	check("meet: none when the start has passed", H.MeetTimes(0.5, 0.4, 0.5, 0) == nil)
-	local l = H.MeetTimes(0.5, 0.4, 0.5, 0, 0.5)
-	check("meet: a start passed by under the lateness goes now", l ~= nil and l.start == 0 and l.prime == 0.5, l and l.start)
-	check("meet: none when passed by more", H.MeetTimes(0.2, 0.4, 0.5, 0, 0.5) == nil)
-end
-
 do -- the chase
 	local h = H.Chase({ x = 0, y = 0 }, { x = 1000, y = 0 }, 600, 300)
 	check("chase: a full step towards the enemy", math.abs(h.x - 300) < 1e-6, h.x)

@@ -3363,8 +3363,7 @@ export const EVENTS = {
          * stage 1 to the prime, `hpf` / `hpi` / `hpe` the nearest creeps and the enemy from the spot then. The free window: `hin` s
          * from the prime to the virtual hero in reach, `hir` s in reach, `hhit` its swings. The real hero over the cycle: `hrh` 1 when
          * it attacked a hero, `hrm` its mode at the end, `hrt` the task of ours running then, `hmv` how far it moved from stage 1's
-         * place, `hlen` the cycle's seconds. The row's own line (`src=own go=1`, harass_row.ts): `hmt` 1 for the meet (the punish: their
-         * hero coming for our creep), `hlt` s from the read to their forecast last hit, `hpw` s to the planned prime.
+         * place, `hlen` the cycle's seconds.
          */
         hep: "num",
         hft: "str",
@@ -3391,28 +3390,6 @@ export const EVENTS = {
         hrt: "str",
         hmv: "num",
         hlen: "num",
-        hmt: "num",
-        hlt: "num",
-        hpw: "num",
-    },
-    /**
-     * Diagnosis (harass_offer.ts, rig harass r5: one meet in 23 ready reps): per hero every 30 s, how many of the meet's reads stopped
-     * at each step (the furthest reached): `gate` (mode, task, an attack on a hero), `enemy` (an enemy hero seen near), `rows` (our
-     * creep with a forecast near), `lh` (it falls into their one hit inside the horizon), `coming` (their hero can walk into its reach of it by then),
-     * `spot`, `late` (the start not passed), `own` (none of ours due in the window), `danger`, `ok` (a meet).
-     */
-    meet_probe: {
-        pid: "num",
-        gate: "num",
-        enemy: "num",
-        rows: "num",
-        coming: "num",
-        lh: "num",
-        spot: "num",
-        late: "num",
-        own: "num",
-        danger: "num",
-        ok: "num",
     },
     gank: {
         pid: "num",

@@ -482,9 +482,7 @@ export const TABLE: Record<string, Entry> = {
                 {
                     name: "lasthit",
                     setup: { r2: ["front"], r5: ["front"], d5: ["front"], d2: ["lasthit"], d3: ["lasthit"], r3: ["lasthit"] },
-                    // The meet only (the user 30/11/2026): the general read's execution is r5 to r7's; run with Ours.CreepDeny off so
-                    // no deny of the cast's own is due (the meet's fact; the choice between the deny and the punish is a decision, not this rig's).
-                    ready: { meet: true, hpAtLeast: 0.9 },
+                    ready: { harass: true, hpAtLeast: 0.9 },
                 },
             ],
         },
@@ -1265,8 +1263,6 @@ export interface RigReady {
      * passes now. Fails `harass`.
      */
     harass?: boolean;
-    /** The meet's read (`HarassOffer.ReadMeet`, the punish) passes now. Fails `meet`. */
-    meet?: boolean;
 }
 
 /** One kind of rep; a rig's reps cycle through these (rep n takes entry (n - 1) mod length). */
@@ -2212,11 +2208,7 @@ function failingCheck(bot: Unit, st: RigState, rr: RigRep): string | undefined {
     if (r.harass === true) {
         // Lazy: harass_offer imports the drill.
         const HO = require("bots/FunLib/humaniser/harass_offer") as typeof import("bots/FunLib/humaniser/harass_offer");
-        if (HO.ReadNow(bot) === undefined && HO.ReadMeet(bot) === undefined) return "harass";
-    }
-    if (r.meet === true) {
-        const HO = require("bots/FunLib/humaniser/harass_offer") as typeof import("bots/FunLib/humaniser/harass_offer");
-        if (HO.ReadMeet(bot) === undefined) return "meet";
+        if (HO.ReadNow(bot) === undefined) return "harass";
     }
     if (r.courier === true && !courierFree(bot)) return "courier";
     if (r.tree !== undefined && ((bot as unknown as TreeBot).GetNearbyTrees(r.tree) ?? []).length === 0) return "tree";

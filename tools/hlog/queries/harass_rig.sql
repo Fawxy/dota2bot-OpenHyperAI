@@ -9,7 +9,6 @@
 -- Params: like (LIKE pattern on games.file).
 -- ensure: ev_drill(ph, name, pid, team, role, rep, ok)
 -- ensure: ev_job(pid, job, aid, phase, why, msg, cut, xat, xag)
--- ensure: ev_choice(pid, kind, aid, hmt)
 WITH
 gm AS MATERIALIZED (SELECT game_id, file FROM games WHERE file LIKE coalesce(:like, '%')),
 rep AS MATERIALIZED (
@@ -43,12 +42,11 @@ jb AS MATERIALIZED (
 r AS (
     SELECT jb.*, e.why || CASE WHEN e.msg IS NOT NULL THEN ':' || e.msg WHEN e.cut IS NOT NULL THEN ':' || e.cut ELSE '' END AS fate, e.xat, e.xag,
         (SELECT count(*) FROM ev_drill a WHERE a.game_id = jb.game_id AND a.pid = jb.pid AND a.ph = 'atk' AND a.t >= jb.ord_t AND a.t <= jb.end_t) AS atk,
-        (SELECT count(*) FROM ev_drill c WHERE c.game_id = jb.game_id AND c.pid = jb.pid AND c.ph = 'chit' AND c.t >= jb.ord_t AND c.t <= jb.end_t + 1) AS chit,
-        (SELECT max(h.hmt) FROM ev_choice h WHERE h.game_id = jb.game_id AND h.pid = jb.pid AND h.kind = 'harass' AND h.aid = jb.aid) AS meet
+        (SELECT count(*) FROM ev_drill c WHERE c.game_id = jb.game_id AND c.pid = jb.pid AND c.ph = 'chit' AND c.t >= jb.ord_t AND c.t <= jb.end_t + 1) AS chit
     FROM jb LEFT JOIN ev_job e ON e.game_id = jb.game_id AND e.pid = jb.pid AND e.job = 'harass' AND e.aid = jb.aid AND e.phase = 'end' AND e.t = jb.end_t
 )
 SELECT gm.file, r.pid, r.rep, round(r.released, 1) AS released, round(r.go_t - r.released, 1) AS go_s,
-    r.meet, r.ord_t IS NOT NULL AS primed, r.fate, r.xat, r.xag, r.atk, r.chit,
+    r.ord_t IS NOT NULL AS primed, r.fate, r.xat, r.xag, r.atk, r.chit,
     (r.ord_t IS NOT NULL AND coalesce(r.atk, 0) > 0) AS done
 FROM r JOIN gm USING (game_id)
 ORDER BY gm.file, r.pid, r.rep;

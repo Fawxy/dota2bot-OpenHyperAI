@@ -1756,44 +1756,44 @@ function ____exports.LowFacts(bot, low)
     local allies = 0
     for ____, h in ipairs(GetUnitList(UnitType.AlliedHeroes) or ({})) do
         do
-            local __continue381
+            local __continue379
             repeat
                 if h:GetPlayerID() == bot:GetPlayerID() or not h:IsAlive() or h:GetLocation() == nil or h:IsIllusion() then
-                    __continue381 = true
+                    __continue379 = true
                     break
                 end
                 if GetUnitToUnitDistance(bot, h) <= 1200 then
                     allies = allies + 1
                 end
-                __continue381 = true
+                __continue379 = true
             until true
-            if not __continue381 then
+            if not __continue379 then
                 break
             end
         end
     end
     for ____, h in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue385
+            local __continue383
             repeat
                 if not h:IsAlive() or h:GetLocation() == nil or not h:CanBeSeen() or h:IsIllusion() then
-                    __continue385 = true
+                    __continue383 = true
                     break
                 end
                 if GetUnitToUnitDistance(bot, h) <= 1200 then
                     foes = foes + 1
                 end
                 if low == nil or hpShare(h) > low[1] then
-                    __continue385 = true
+                    __continue383 = true
                     break
                 end
                 local p = pastReach(bot, h)
                 if p >= low[2] and p <= low[3] then
                     found = true
                 end
-                __continue385 = true
+                __continue383 = true
             until true
-            if not __continue385 then
+            if not __continue383 then
                 break
             end
         end
@@ -1804,23 +1804,23 @@ end
 function ____exports.TowerOnCreep(bot, d)
     for ____, tower in ipairs(bot:GetNearbyTowers(1200, false) or ({})) do
         do
-            local __continue392
+            local __continue390
             repeat
                 local t = tower:GetAttackTarget()
                 if t == nil or t == nil or t:IsNull() or not t:IsAlive() then
-                    __continue392 = true
+                    __continue390 = true
                     break
                 end
                 if t:GetTeam() == bot:GetTeam() or not t:IsCreep() or t:IsHero() then
-                    __continue392 = true
+                    __continue390 = true
                     break
                 end
                 if GetUnitToUnitDistance(bot, t) <= d then
                     return true
                 end
-                __continue392 = true
+                __continue390 = true
             until true
-            if not __continue392 then
+            if not __continue390 then
                 break
             end
         end
@@ -1838,18 +1838,18 @@ function pairFacts(bot, ally, foe)
     local hit
     for ____, a in ipairs(allies) do
         do
-            local __continue400
+            local __continue398
             repeat
                 if GetUnitToUnitDistance(a, bot) > ally or not a:WasRecentlyDamagedByAnyHero(1) then
-                    __continue400 = true
+                    __continue398 = true
                     break
                 end
                 if hit == nil or hpShare(a) < hpShare(hit) then
                     hit = a
                 end
-                __continue400 = true
+                __continue398 = true
             until true
-            if not __continue400 then
+            if not __continue398 then
                 break
             end
         end
@@ -2256,7 +2256,7 @@ ____exports.TABLE = {
                 d2 = {"lasthit"},
                 d3 = {"lasthit"},
                 r3 = {"lasthit"}
-            }, ready = {meet = true, hpAtLeast = 0.9}}}
+            }, ready = {harass = true, hpAtLeast = 0.9}}}
         }
     },
     ["ladder-solo"] = {
@@ -3084,14 +3084,8 @@ local function failingCheck(bot, st, rr)
     end
     if r.harass == true then
         local HO = require(GetScriptDirectory().."/FunLib/humaniser/harass_offer")
-        if HO.ReadNow(bot) == nil and HO.ReadMeet(bot) == nil then
+        if HO.ReadNow(bot) == nil then
             return "harass"
-        end
-    end
-    if r.meet == true then
-        local HO = require(GetScriptDirectory().."/FunLib/humaniser/harass_offer")
-        if HO.ReadMeet(bot) == nil then
-            return "meet"
         end
     end
     if r.courier == true and not courierFree(bot) then
@@ -3104,19 +3098,19 @@ local function failingCheck(bot, st, rr)
         local nearest = math.huge
         for ____, h in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
             do
-                local __continue352
+                local __continue350
                 repeat
                     if not h:IsAlive() or h:GetLocation() == nil then
-                        __continue352 = true
+                        __continue350 = true
                         break
                     end
                     nearest = math.min(
                         nearest,
                         GetUnitToUnitDistance(bot, h)
                     )
-                    __continue352 = true
+                    __continue350 = true
                 until true
-                if not __continue352 then
+                if not __continue350 then
                     break
                 end
             end
@@ -3231,10 +3225,10 @@ local function rigTrace(bot, st, secs)
     local near
     for ____, h in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue419
+            local __continue417
             repeat
                 if not h:IsAlive() or h:GetLocation() == nil or not h:CanBeSeen() or GetUnitToUnitDistance(bot, h) > RIG_TRACE_REACH then
-                    __continue419 = true
+                    __continue417 = true
                     break
                 end
                 n = n + 1
@@ -3242,9 +3236,9 @@ local function rigTrace(bot, st, secs)
                 if near == nil or GetUnitToUnitDistance(bot, h) < GetUnitToUnitDistance(bot, near) then
                     near = h
                 end
-                __continue419 = true
+                __continue417 = true
             until true
-            if not __continue419 then
+            if not __continue417 then
                 break
             end
         end

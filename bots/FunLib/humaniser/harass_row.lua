@@ -117,18 +117,15 @@ ____exports.SETTINGS = {
     BackFor = 1,
     Tolerance = 50,
     WalkSlack = 0.5,
-    Rest = 0.5,
-    Round = 0.32
+    Rest = 0.5
 }
 --- The task's host: the decider's (farm).
 local HOST = BotMode.Farm
 local running = {}
 local endedAt = {}
 local pending = {}
---- A meet booked (`Decider.Reserve`) and not yet begun: the late start's wait.
-local booked = {}
 function ____exports.ResetCache()
-    for ____, t in ipairs({running, endedAt, pending, booked}) do
+    for ____, t in ipairs({running, endedAt, pending}) do
         for k in pairs(t) do
             t[k] = nil
         end
@@ -287,19 +284,6 @@ local cycle = __TS__Generator(function(ctx, bot, a)
         ))
         if not r.success then
             return r
-        end
-    end
-    local m = p.meet
-    if m ~= nil then
-        local ____until = math.min(
-            m.primeAt,
-            ctx.now() + HarassOffer.SETTINGS.Wait
-        )
-        while ctx.now() < ____until do
-            if not bot:IsAlive() then
-                return ctx.fail("dead")
-            end
-            coroutine.yield()
         end
     end
     local fail = HarassOffer.Recheck(bot, p)
@@ -461,115 +445,18 @@ local function choiceLine(bot, a)
                 "htw",
                 p.tw ~= nil and math.floor(p.tw + 0.5) or nil
             },
-            {"hdl", p.danger},
-            {"hmt", p.meet ~= nil and 1 or 0},
-            {
-                "hlt",
-                p.meet ~= nil and r1(p.meet.lastHitAt - p.t0) or nil
-            },
-            {
-                "hpw",
-                p.meet ~= nil and r1(p.meet.primeAt - p.t0) or nil
-            }
+            {"hdl", p.danger}
         }
     )
 end
 local function target(p)
     return "hero:" .. tostring(p.epid)
 end
-local function offerOf(bot, p)
-    local loc = bot:GetLocation()
-    local wait = p.meet ~= nil and math.max(0, p.meet.primeAt - p.meet.startAt - p.walk) or 0
-    return {
-        tgt = target(p),
-        at = Vector(p.spot.x, p.spot.y, loc.z),
-        secs = p.walk + wait + ____exports.SETTINGS.Free + ____exports.SETTINGS.BackFor
-    }
-end
---- The booked meet goes: its claim is released and the drop logged with why.
-local function unbook(bot, why)
-    local pid = bot:GetPlayerID()
-    local b = booked[pid]
-    if b == nil then
-        return
-    end
-    booked[pid] = nil
-    Decider.Unreserve(bot, ____exports.ROW)
-    Telemetry.Event(
-        "job",
-        {
-            {"pid", pid},
-            {"job", "harass"},
-            {"phase", "unreserve"},
-            {"why", why},
-            {"host", HOST},
-            {
-                "tgt",
-                target(b)
-            }
-        }
-    )
-end
---- The meet (the punish): late start, early release. Booked (`Decider.Reserve`: the claim, the hero left to Valve) once its start is
--- within `Book`; re-read every round, its times following the forecast; begun at the round its start falls inside; dropped when the
--- read no longer gives it. Undefined while it waits or there is none; the offer when it is due.
-local function meetWants(bot, p)
-    local pid = bot:GetPlayerID()
-    local b = booked[pid]
-    if p == nil or p.meet == nil then
-        if b ~= nil then
-            unbook(bot, "lost")
-        end
-        return nil
-    end
-    local lead = p.meet.startAt - DotaTime()
-    if lead > HarassOffer.SETTINGS.Book then
-        if b ~= nil then
-            unbook(bot, "later")
-        end
-        return nil
-    end
-    if lead <= ____exports.SETTINGS.Round then
-        booked[pid] = nil
-        pending[pid] = p
-        return offerOf(bot, p)
-    end
-    if b == nil then
-        if not Decider.Reserve(
-            bot,
-            ____exports.ROW,
-            offerOf(bot, p)
-        ) then
-            return nil
-        end
-        Telemetry.Event(
-            "job",
-            {
-                {"pid", pid},
-                {"job", "harass"},
-                {"phase", "reserve"},
-                {"host", HOST},
-                {
-                    "tgt",
-                    target(p)
-                },
-                {
-                    "gw",
-                    math.floor(lead * 100 + 0.5) / 100
-                }
-            }
-        )
-    end
-    booked[pid] = p
-    return nil
-end
---- The row's `wants`: an offer while an attempt runs; else the meet (the punish) when it is due, or nothing while it is booked; else
--- when the general read passes the go rule's first bound now.
+--- The row's `wants`: an offer while an attempt runs, or when a fresh read passes the go rule's first bound now.
 local function rowWants(bot, _reads)
     local pid = bot:GetPlayerID()
     pending[pid] = nil
     if not ____exports.On(bot) then
-        unbook(bot, "off")
         return nil
     end
     Tasks.Tick(bot)
@@ -578,19 +465,10 @@ local function rowWants(bot, _reads)
         return {tgt = target(a.plan)}
     end
     if Tasks.Jobs() == nil or not bot:IsAlive() then
-        unbook(bot, "dead")
         return nil
     end
     local ended = endedAt[pid]
     if ended ~= nil and DotaTime() - ended < ____exports.SETTINGS.Rest then
-        return nil
-    end
-    local m = HarassOffer.ReadMeet(bot)
-    local mo = meetWants(bot, m)
-    if mo ~= nil then
-        return mo
-    end
-    if booked[pid] ~= nil then
         return nil
     end
     local p = HarassOffer.ReadNow(bot)
@@ -598,7 +476,12 @@ local function rowWants(bot, _reads)
         return nil
     end
     pending[pid] = p
-    return offerOf(bot, p)
+    local loc = bot:GetLocation()
+    return {
+        tgt = target(p),
+        at = Vector(p.spot.x, p.spot.y, loc.z),
+        secs = p.walk + ____exports.SETTINGS.Free + ____exports.SETTINGS.BackFor
+    }
 end
 --- The row's `begin`: starts the attempt `rowWants` decided.
 local function rowBegin(bot)

@@ -20,7 +20,7 @@
  * The real hero's attacks on heroes and mode over the cycle are logged beside it, so its own play can be compared. Orders nothing.
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
-import { BotMode, DamageType, Unit, UnitType } from "bots/ts_libs/dota";
+import { BotMode, Unit, UnitType } from "bots/ts_libs/dota";
 import * as AggroOffer from "bots/FunLib/humaniser/aggro_offer";
 import { AttackCycle } from "bots/FunLib/humaniser/creep_offer";
 import * as Drill from "bots/FunLib/humaniser/drill";
@@ -74,22 +74,6 @@ export const SETTINGS = {
     LureHp: 0.5,
     /** Enemy heroes and creeps are read this far from the hero. */
     Radius: 1600,
-    /**
-     * The meet (the punish, the user 30/11/2026): our first swing is planned to land this long before their hero's wind-up on our creep
-     * begins (their attack point before the creep falls into its one hit), our own wind-up counted (judgement: the forecast's error;
-     * rig harass r8: planned from the one hit itself, 2 of 4 meets reached the spot after the creep died).
-     */
-    Lead: 0.2,
-    /** The meet is booked (reserved) only once its start is this near (s; judgement: late start, the forecast firms with time). */
-    Book: 1.0,
-    /** The meet waits at the spot for its prime at most this long past its planned time (s; judgement). */
-    Wait: 0.6,
-    /**
-     * A meet whose start passed this long ago still goes, at once (s): their hero stands at the creep for its turn and attack point
-     * after the creep comes into its one hit. Meet probe (rig harass, seed 25, to 3:30): of the reads that found a spot, 60 of 88 had
-     * the start passed; judgement, lowered from 0.5 with the plan moved to their wind-up (r8).
-     */
-    Late: 0.3,
 };
 
 /** The modes a cycle may start from (as the draw's row): laning, farm or idle. */
@@ -192,36 +176,6 @@ export function Chase(this: void, h: Vec, e: Vec, reach: number, move: number): 
     return { x: h.x + ((e.x - h.x) / d) * m, y: h.y + ((e.y - h.y) / d) * m };
 }
 
-/** Their hero's last-hit place on our creep: where it stands now when already within its reach of it, else on the line from the creep to it at that reach. */
-export function LastHitPlace(this: void, creep: Vec, enemy: Vec, reach: number): Vec {
-    const d = dist(creep, enemy);
-    if (d <= reach || d === 0) return { x: enemy.x, y: enemy.y };
-    return { x: creep.x + ((enemy.x - creep.x) / d) * reach, y: creep.y + ((enemy.y - creep.y) / d) * reach };
-}
-
-/**
- * The meet's times, seconds from now: the prime, so our first swing lands `lead` before their last hit after the walk in from the spot
- * (`walkIn`), and the start, the walk to the spot (`walkSpot`) before it (the late start). A start passed by at most `late` goes now;
- * undefined when it passed longer ago.
- */
-export function MeetTimes(this: void, lastHit: number, lead: number, walkSpot: number, walkIn: number, late?: number): { prime: number; start: number } | undefined {
-    const prime = lastHit - lead - walkIn;
-    const start = prime - walkSpot;
-    if (start < -(late ?? 0)) return undefined;
-    // Late by at most `late`: it starts now, the prime a walk to the spot from now.
-    if (start < 0) return { prime: walkSpot, start: 0 };
-    return { prime, start };
-}
-
-/** The meet's plan (the punish): our creep their hero is coming for, its last-hit place and the booked times (game seconds). */
-export interface Meet {
-    creep: Unit;
-    place: Vec;
-    lastHitAt: number;
-    primeAt: number;
-    startAt: number;
-}
-
 /** One cycle, from stage 1 to its line. */
 interface Cycle {
     t0: number;
@@ -252,7 +206,6 @@ interface Cycle {
     hits: number;
     nextSwing: number;
     realHit: boolean;
-    meet?: Meet;
 }
 
 const open: Record<number, Cycle | undefined> = {};
@@ -374,19 +327,14 @@ export function ReadNow(bot: Unit): Plan | undefined {
 /**
  * Stage 2, the go rule's second bound (still possible), asked again at the hero's place when it reaches the spot: undefined when
  * the prime may go, else the first failed check: `gone` (the enemy dead or unseen), `filled` (their creeps would be drawn), `left`
- * (the enemy beyond our reach plus the walk-in), `danger` (deadly there). A meet asks the reach on their last-hit place while our
- * creep lives; once it has died (their hit landed) the enemy's own place, as the general read's, to catch the walk back (rig r8).
+ * (the enemy beyond our reach plus the walk-in), `danger` (deadly there).
  */
 export function Recheck(bot: Unit, p: Plan): string | undefined {
     if (!seen(p.enemy)) return "gone";
     const loc = bot.GetLocation();
     const here = { x: loc.x, y: loc.y };
     if (!Clear(here, theirCreeps(bot))) return "filled";
-    const alive = p.meet !== undefined && !p.meet.creep.IsNull() && p.meet.creep.IsAlive();
-    if (p.meet !== undefined && alive) {
-        // The meet aims at their last-hit place: the enemy short of it by its own walk in is still coming.
-        if (dist(here, p.meet.place) > p.reach + SETTINGS.WalkIn || dist(p.enemy.GetLocation(), p.meet.place) > SETTINGS.Lure) return "left";
-    } else if (dist(here, p.enemy.GetLocation()) > p.reach + SETTINGS.WalkIn) return "left";
+    if (dist(here, p.enemy.GetLocation()) > p.reach + SETTINGS.WalkIn) return "left";
     if (SafeGather.At(bot, loc, { remember: false, passive: true }).level === "deadly") return "danger";
     return undefined;
 }
@@ -449,15 +397,31 @@ function start(bot: Unit, now: number): Cycle | undefined {
         own.push({ x: at.x, y: at.y });
         if (c.GetHealth() < SETTINGS.LureHp * c.GetMaxHealth() && dist(at, eAt) <= reachOn(enemy, c) + SETTINGS.Lure) lure = true;
     }
-    const towers = towersNear(bot);
+    const hull = bot.GetBoundingRadius();
+    const towers: Tower[] = [];
+    for (const t of bot.GetNearbyTowers(AggroOffer.SETTINGS.TowerRadius, true) ?? []) {
+        const at = t.GetLocation();
+        if (at === null || at === undefined) continue;
+        towers.push({ x: at.x, y: at.y, reach: WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull });
+    }
     const passable = (p: Vec): boolean => IsLocationPassable(Vector(p.x, p.y, loc.z));
     const spot = PickSpot({ hero, enemy: { x: eAt.x, y: eAt.y }, reach, theirReach, creeps, own, towers, passable });
     if (spot === undefined) return undefined;
     // The hero's own last hits and denies come first (the creep row sits above any harass row).
-    const soon = ownDue(bot, SETTINGS.Quiet);
+    let soon: number | undefined;
+    const offers = Tasks.Verbs()!.laneTargets(bot as unknown as Lib.TaskUnit, { radius: LaneHits.READER_RADIUS, within: SETTINGS.Quiet });
+    for (const t of offers) {
+        if (t.kind === "prehit" || !LaneOffers.Reachable(t)) continue;
+        if (soon === undefined || t.due < soon) soon = t.due;
+    }
     if (soon !== undefined && soon < SETTINGS.Quiet) return undefined;
     const danger = SafeGather.At(bot, Vector(spot.x, spot.y, loc.z), { remember: false, passive: true }).level;
     if (danger === "deadly") return undefined;
+    let tw: number | undefined;
+    for (const t of towers) {
+        const g = dist(spot, t) - t.reach;
+        if (tw === undefined || g < tw) tw = g;
+    }
     const speed = math.max(100, bot.GetCurrentMovementSpeed());
     return {
         t0: now,
@@ -475,7 +439,7 @@ function start(bot: Unit, now: number): Cycle | undefined {
         due: soon,
         mode: HDebug.ModeName(bot.GetActiveMode()),
         hp: bot.GetHealth() / math.max(1, bot.GetMaxHealth()),
-        tw: towerGap(spot, towers),
+        tw,
         danger,
         from: hero,
         inSecs: 0,
@@ -483,198 +447,6 @@ function start(bot: Unit, now: number): Cycle | undefined {
         nextSwing: 0,
         realHit: false,
     };
-}
-
-/** A unit's wind-up (s): its attack point times its seconds per attack. */
-function windup(u: Unit): number {
-    const w = u as Unit & { GetAttackPoint?(): number; GetSecondsPerAttack?(): number };
-    if (w.GetAttackPoint === undefined || w.GetSecondsPerAttack === undefined) return 0.3;
-    return w.GetAttackPoint() * w.GetSecondsPerAttack();
-}
-
-/** Enemy towers near the hero, each reach widened by the hero's hull. */
-function towersNear(bot: Unit): Tower[] {
-    const hull = bot.GetBoundingRadius();
-    const towers: Tower[] = [];
-    for (const t of bot.GetNearbyTowers(AggroOffer.SETTINGS.TowerRadius, true) ?? []) {
-        const at = t.GetLocation();
-        if (at === null || at === undefined) continue;
-        towers.push({ x: at.x, y: at.y, reach: WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull });
-    }
-    return towers;
-}
-
-/** The spot's gap to the nearest tower's reach (undefined for none). */
-function towerGap(p: Vec, towers: Tower[]): number | undefined {
-    let tw: number | undefined;
-    for (const t of towers) {
-        const g = dist(p, t) - t.reach;
-        if (tw === undefined || g < tw) tw = g;
-    }
-    return tw;
-}
-
-/**
- * The hero's soonest own last hit or deny due within `within` s (undefined for none): only what the creep row would take, a deny while
- * `Ours.CreepDeny` is on and a last hit while `Ours.LaneCreeps` is (the user 30/11/2026: the rig forces the meet's fact with the deny off).
- */
-function ownDue(bot: Unit, within: number): number | undefined {
-    let soon: number | undefined;
-    const denies = Ours.On("CreepDeny");
-    const hits = Ours.On("LaneCreeps");
-    const offers = Tasks.Verbs()!.laneTargets(bot as unknown as Lib.TaskUnit, { radius: LaneHits.READER_RADIUS, within });
-    for (const t of offers) {
-        if (t.kind === "prehit" || !LaneOffers.Reachable(t)) continue;
-        if ((t.kind === "deny" && !denies) || (t.kind === "lasthit" && !hits)) continue;
-        if (soon === undefined || t.due < soon) soon = t.due;
-    }
-    return soon;
-}
-
-/**
- * The meet's stage 1 (the punish, the user 30/11/2026): our lane creep, the forecast moment it falls into the one hit of their
- * hero nearest it (`LaneHits`, within its horizon), that hero able to walk into its reach of it by then (so taken to come), their last-hit place, a spot read
- * as stage 1's against that place, and the times (`MeetTimes`). The creep whose start comes first; none of the hero's own last hits
- * or denies due until the cooldown after the prime ends. Undefined when no creep gives one.
- */
-/** Diagnosis (rig harass r5: one meet in 23 ready reps): per hero, the furthest step each meet read reached, logged every `ProbeEvery`. */
-const MEET_STEPS = ["gate", "enemy", "rows", "lh", "coming", "spot", "late", "own", "danger", "ok"];
-const ProbeEvery = 30;
-const probe: Record<number, { at: number; n: Record<string, number> } | undefined> = {};
-
-function reached(bot: Unit, step: string): void {
-    const pid = bot.GetPlayerID();
-    const now = DotaTime();
-    let p = probe[pid];
-    if (p === undefined) {
-        p = { at: now, n: {} };
-        probe[pid] = p;
-    }
-    p.n[step] = (p.n[step] ?? 0) + 1;
-    if (now - p.at < ProbeEvery) return;
-    const fields: Telemetry.Fields<"meet_probe"> = [["pid", pid]];
-    for (const k of MEET_STEPS) fields.push([k as any, p.n[k] ?? 0]);
-    Telemetry.Event("meet_probe", fields);
-    probe[pid] = undefined;
-}
-
-function readMeet(bot: Unit, now: number): Cycle | undefined {
-    const c = readMeetSteps(bot, now);
-    if (Telemetry.IsEnabled()) reached(bot, c.step);
-    return c.plan;
-}
-
-function readMeetSteps(bot: Unit, now: number): { step: string; plan?: Cycle } {
-    const rank: Record<string, number> = {};
-    for (let i = 0; i < MEET_STEPS.length; i++) rank[MEET_STEPS[i]] = i;
-    let far = "gate";
-    const at = (s: string): void => {
-        if (rank[s] > rank[far]) far = s;
-    };
-    if (!FROM[bot.GetActiveMode()] || Tasks.Running(bot) !== undefined || onHero(bot)) return { step: far };
-    if (bot.IsChanneling() || bot.IsUsingAbility() || bot.IsCastingAbility()) return { step: far };
-    const verbs = Tasks.Verbs();
-    if (verbs === undefined) return { step: far };
-    const loc = bot.GetLocation();
-    const hero = { x: loc.x, y: loc.y };
-    const enemies: Unit[] = [];
-    for (const e of GetUnitList(UnitType.EnemyHeroes) ?? []) {
-        if (seen(e) && !e.IsIllusion() && e.GetTeam() !== bot.GetTeam() && dist(hero, e.GetLocation()) <= SETTINGS.Radius) enemies.push(e);
-    }
-    if (enemies.length === 0) return { step: far };
-    at("enemy");
-    const speed = math.max(100, bot.GetCurrentMovementSpeed());
-    const creeps = theirCreeps(bot);
-    const towers = towersNear(bot);
-    const passable = (p: Vec): boolean => IsLocationPassable(Vector(p.x, p.y, loc.z));
-    let best: Cycle | undefined;
-    for (const r of LaneHits.Read(bot.GetTeam(), bot.GetAssignedLane())) {
-        if (!r.own || !r.creep.IsAlive()) continue;
-        const cAt = r.creep.GetLocation();
-        if (dist(hero, cAt) > SETTINGS.Radius) continue;
-        at("rows");
-        // Their hero nearest the creep, coming for it.
-        let enemy: Unit | undefined;
-        let ed = math.huge;
-        for (const e of enemies) {
-            const d = dist(cAt, e.GetLocation());
-            if (d < ed) {
-                ed = d;
-                enemy = e;
-            }
-        }
-        if (enemy === undefined) continue;
-        const eReach = reachOn(enemy, r.creep);
-        const hit = r.creep.GetActualIncomingDamage(enemy.GetAttackDamage(), DamageType.Physical);
-        let lh: number | undefined;
-        if (verbs.forecastHp(r.forecast, 0) <= hit) lh = 0;
-        else for (const h of r.forecast.hits) if (lh === undefined && verbs.forecastHp(r.forecast, h.t) <= hit) lh = h.t;
-        if (lh === undefined) continue;
-        at("lh");
-        // From the forecast alone (the user 30/11/2026, fix 2): their hero is taken to come for it when it can walk into its reach of
-        // the creep by the time the creep falls into its one hit (meet probe r6: "within reach plus Lure" read true too late).
-        const eSpeed = math.max(100, enemy.GetCurrentMovementSpeed());
-        if (math.max(0, ed - eReach) / eSpeed > lh + SETTINGS.Late) continue;
-        at("coming");
-        const eAt = enemy.GetLocation();
-        const place = LastHitPlace({ x: cAt.x, y: cAt.y }, { x: eAt.x, y: eAt.y }, eReach);
-        const reach = reachOn(bot, enemy);
-        const theirReach = reachOn(enemy, bot);
-        const own: Vec[] = [{ x: cAt.x, y: cAt.y }];
-        const spot = PickSpot({ hero, enemy: place, reach, theirReach, creeps, own, towers, passable });
-        if (spot === undefined) continue;
-        at("spot");
-        const walk = spot.step / speed;
-        const walkIn = math.max(0, dist(spot, place) - reach) / speed;
-        // Their wind-up on the creep begins its attack point before the one hit; our swing lands our own attack point after we are in reach.
-        const lead = windup(enemy) + SETTINGS.Lead + windup(bot);
-        const tm = MeetTimes(lh, lead, walk, walkIn, SETTINGS.Late);
-        if (tm === undefined) continue;
-        at("late");
-        if (best !== undefined && best.meet!.startAt <= now + tm.start) continue;
-        best = {
-            t0: now,
-            lane: bot.GetAssignedLane(),
-            spot,
-            enemy,
-            epid: enemy.GetPlayerID(),
-            reach,
-            theirReach,
-            walk,
-            speed,
-            cycle: AttackCycle(bot),
-            near0: Nearest(spot, creeps),
-            lure: true,
-            mode: HDebug.ModeName(bot.GetActiveMode()),
-            hp: bot.GetHealth() / math.max(1, bot.GetMaxHealth()),
-            tw: towerGap(spot, towers),
-            danger: "",
-            from: hero,
-            inSecs: 0,
-            hits: 0,
-            nextSwing: 0,
-            realHit: false,
-            meet: { creep: r.creep, place, lastHitAt: now + lh, primeAt: now + tm.prime, startAt: now + tm.start },
-        };
-    }
-    if (best === undefined) return { step: far };
-    // The hero's own last hits and denies come first, until the cooldown after the prime ends.
-    const window = best.meet!.primeAt - now + AggroOffer.SETTINGS.Cooldown;
-    const soon = ownDue(bot, window);
-    if (soon !== undefined && soon < window) return { step: far };
-    at("own");
-    best.due = soon;
-    const danger = SafeGather.At(bot, Vector(best.spot.x, best.spot.y, loc.z), { remember: false, passive: true }).level;
-    if (danger === "deadly") return { step: far };
-    at("danger");
-    best.danger = danger;
-    at("ok");
-    return { step: far, plan: best };
-}
-
-/** The meet's stage 1 now (the punish's first read), else undefined. */
-export function ReadMeet(bot: Unit): Plan | undefined {
-    return readMeet(bot, DotaTime());
 }
 
 /** Stages 2 and 3 for an open cycle, each frame the shadow runs; closes it with its fate. */
