@@ -1,4 +1,4 @@
--- Fragment (`-- include: mm_rows`, after mid_window; params arm, game, pid, chance, reach, clean): @mid_missed's rows, one per (mid, enemy lane creep of the mid lane that died before 600 s).
+-- Fragment (`-- include: mm_rows`, after mid_window and a CTE `mm_scope(ctype, reach)` of one row, each NULL for no limit: the creep type (rp_unit.type) and in_tw 0 or 1 to keep; params arm, game, pid, chance, clean): @mid_missed's rows, one per (mid, enemy lane creep of the mid lane that died before 600 s).
 -- mb: every such creep (rp_unit lane mid, team the enemy mid's) of each mid, whoever killed it and wherever the mid stood. who: lh (the mid's last hit, by_pid or by_own),
 -- deny (an enemy hero denied it), ally_hero (another hero of the mid's team), tower, creep, other. chance: 1 when @mid_creeps counts it (died in a clean second with the mid, at that whole second, within base attack range + 300 of the creep's position then, its death spot when it has none).
 -- clean: the creep died in a clean 1v1 second (a cs row at floor(td)). d_own, d_en: the death spot's distance to the mid's own / the enemy's tier-1 mid tower
@@ -35,7 +35,7 @@ mb AS MATERIALIZED (
                     WHEN u.by_kind = 'hero' OR u.by_own IS NOT NULL THEN 'ally_hero'
                     WHEN u.by_kind = 'tower' THEN 'tower' WHEN u.by_kind = 'creep' THEN 'creep' ELSE 'other' END AS who
             FROM mp m CROSS JOIN rp_unit u ON u.game_id = m.game_id AND u.team = m.eteam
-            WHERE u.kind = 'lane' AND u.lane = 'mid' AND u.end = 'death' AND u.t1 < 600
+            WHERE u.kind = 'lane' AND u.lane = 'mid' AND u.end = 'death' AND u.t1 < 600 AND u.type = coalesce((SELECT ctype FROM mm_scope), u.type)
                 AND (:arm IS NULL OR instr(',' || :arm || ',', ',' || m.arm || ',') > 0) AND (:pid IS NULL OR m.pid = :pid)
         ) c
             JOIN mt1 o ON o.team = c.team JOIN mt1 e ON e.team = c.eteam
@@ -43,7 +43,7 @@ mb AS MATERIALIZED (
             LEFT JOIN rs_hero me ON me.game_id = c.game_id AND me.pid = c.pid AND me.t = c.s
             LEFT JOIN unit_pos cp ON cp.game_id = c.game_id AND cp.uid = c.uid AND cp.t = c.s
     )
-    WHERE (:chance IS NULL OR chance = :chance) AND (:clean IS NULL OR clean = :clean) AND (:reach IS NULL OR (d_own <= 860) = :reach)
+    WHERE (:chance IS NULL OR chance = :chance) AND (:clean IS NULL OR clean = :clean) AND ((SELECT reach FROM mm_scope) IS NULL OR (d_own <= 860) = (SELECT reach FROM mm_scope))
 ),
 mm0 AS MATERIALIZED (SELECT * FROM mb WHERE who <> 'lh'),
 mq0 AS MATERIALIZED (
