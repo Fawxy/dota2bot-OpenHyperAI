@@ -78,8 +78,8 @@ export const DEFAULTS = {
     /** The primed harass, a decider row (harass_row.ts, slice oha-harass; doctrine D18): mid and the supports (trip table `harass`)
      *  step to a spot clear of their creeps' draw, give the attack order on the nearest enemy hero there (it primes the 3 s draw
      *  cooldown), hit it inside the cooldown and step back out. Off: the read logs every cycle as a shadow (harass_offer.ts) and
-     *  stock plays. */
-    LaneHarass: false,
+     *  stock plays. A small row (plan s5), on as provisional from 30/11/2026: its line (their HP lost per opening) is read at the next checkpoint batch and the row deleted there if it is not above zero. */
+    LaneHarass: true,
     /** Slice oha-no-start-over-fight (offers-and-the-decider s10, slice A), a flag between two versions of our code: on, the decider
      *  refuses to begin any row while Valve has the hero in attack, roam or team roam (fights stay Valve's; a row already holding is not
      *  cut), and the row reads the refusal (`Decider.Refusal`: the creep row notes `fight`, the pull and stack take it as the slot's
