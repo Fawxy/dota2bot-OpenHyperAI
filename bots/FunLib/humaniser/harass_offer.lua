@@ -666,14 +666,12 @@ local function advance(bot, pid, c, now)
     end
 end
 --- The opening window (the batch's line, the user 30/11/2026): from a stage-1 pass with no window of the hero's open, `Window` seconds
--- of the enemy hero's HP and last hits, opened by the same rule in both arms (the shadow's new cycle where the row is off, the row's
+-- of the enemy hero's HP (its last hits are its own team's snapshots, `q
+-- 
+-- @harass_audit `: the API reads 0 for an enemy's), opened by the same rule in both arms (the shadow's new cycle where the row is off, the row's
 -- read passing where it is on), so the line (their HP lost per opening) has one denominator. Logged; nothing is ordered.
 ____exports.WINDOW = 4
 wins = {}
-local function lastHitsOf(u)
-    local ok, v = pcall(function() return u:GetLastHits() end)
-    return ok and v or nil
-end
 --- Opens the hero's window on the enemy of a stage-1 pass, unless one is open.
 function ____exports.OpenWindow(bot, p, src)
     if not Telemetry.IsEnabled() then
@@ -689,7 +687,6 @@ function ____exports.OpenWindow(bot, p, src)
         enemy = p.enemy,
         epid = p.epid,
         hp0 = p.enemy:GetHealth(),
-        lh0 = lastHitsOf(p.enemy),
         dead = false
     }
 end
@@ -709,13 +706,6 @@ local function windowStep(bot)
         return
     end
     wins[pid] = nil
-    local ____alive_6
-    if alive then
-        ____alive_6 = lastHitsOf(w.enemy)
-    else
-        ____alive_6 = nil
-    end
-    local lh1 = ____alive_6
     Telemetry.Event(
         "harass_window",
         {
@@ -738,7 +728,6 @@ local function windowStep(bot)
                 "ehm",
                 alive and math.floor(w.enemy:GetMaxHealth()) or nil
             },
-            {"elh", w.lh0 ~= nil and lh1 ~= nil and lh1 - w.lh0 or nil},
             {"edead", w.dead and 1 or 0},
             {
                 "wlen",

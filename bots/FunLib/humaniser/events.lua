@@ -1961,7 +1961,6 @@ ____exports.EVENTS = {
         ehp0 = "num",
         ehp1 = "num",
         ehm = "num",
-        elh = "num",
         edead = "num",
         wlen = "num"
     },
