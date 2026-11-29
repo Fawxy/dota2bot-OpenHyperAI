@@ -372,11 +372,11 @@ function ____exports.FreeFor(bot, cid, now)
         local i = 1
         while i <= 5 do
             do
-                local __continue97
+                local __continue98
                 repeat
                     local m = GetTeamMember(i)
                     if m == nil or m == nil or m:GetPlayerID() == pid then
-                        __continue97 = true
+                        __continue98 = true
                         break
                     end
                     local cell = TripTable.RankOf(
@@ -384,14 +384,14 @@ function ____exports.FreeFor(bot, cid, now)
                         LaneConfig.PositionOf(m)
                     )
                     if cell == nil or cell >= mine then
-                        __continue97 = true
+                        __continue98 = true
                         break
                     end
                     if not m:IsBot() then
                         if m:GetAssignedLane() == lane then
                             return "human"
                         end
-                        __continue97 = true
+                        __continue98 = true
                         break
                     end
                     local a = CreepClaim.AnswerOf(
@@ -401,9 +401,9 @@ function ____exports.FreeFor(bot, cid, now)
                     if a ~= nil and a.why == nil and now - a.at <= CreepClaim.ANSWER_FRESH then
                         wait = true
                     end
-                    __continue97 = true
+                    __continue98 = true
                 until true
-                if not __continue97 then
+                if not __continue98 then
                     break
                 end
             end
@@ -432,8 +432,8 @@ function r2(x)
 end
 function enterPhase(a, p, t)
     if a.phase ~= nil then
-        local ____a_spent_11, ____a_phase_12 = a.spent, a.phase
-        ____a_spent_11[____a_phase_12] = ____a_spent_11[____a_phase_12] + (t - a.phaseAt)
+        local ____a_spent_12, ____a_phase_13 = a.spent, a.phase
+        ____a_spent_12[____a_phase_13] = ____a_spent_12[____a_phase_13] + (t - a.phaseAt)
     end
     a.phase = p
     a.phaseAt = t
@@ -470,16 +470,16 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
     local pick
     for ____, c in ipairs(cands) do
         do
-            local __continue168
+            local __continue169
             repeat
                 local why = whys[c.cid]
                 if c.t.kind ~= "lasthit" or why == nil then
-                    __continue168 = true
+                    __continue169 = true
                     break
                 end
                 local as = c.spells()
                 if #as == 0 then
-                    __continue168 = true
+                    __continue169 = true
                     break
                 end
                 local claim
@@ -509,13 +509,13 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
                     end
                 end
                 if ____exports.AttackCannot(why, claim, onTime, late) == nil then
-                    __continue168 = true
+                    __continue169 = true
                     break
                 end
                 local no = gate or (lastCid[pid] == c.cid and "tried" or nil)
                 if no ~= nil then
                     c.noteCast(false, no)
-                    __continue168 = true
+                    __continue169 = true
                     break
                 end
                 if ____exports.FreeFor(bot, c.cid, now) ~= nil or mateGoing(bot, c.cid, now) or #Claims.ClaimsOn(Claims.CreepTarget(c.cid)) > 0 then
@@ -539,7 +539,7 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
                 end
                 if p == nil then
                     c.noteCast(false, no)
-                    __continue168 = true
+                    __continue169 = true
                     break
                 end
                 if best == nil or c.t.dies < best.t.dies then
@@ -551,9 +551,9 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
                 else
                     c.noteCast(false, "other")
                 end
-                __continue168 = true
+                __continue169 = true
             until true
-            if not __continue168 then
+            if not __continue169 then
                 break
             end
         end
@@ -613,9 +613,9 @@ function onPhase(pid, p, t)
     Claims.Phase(pid, p)
 end
 function offerOf(bot, pd)
-    local ____pd_91 = pd
-    local best = ____pd_91.best
-    local k = ____pd_91.k
+    local ____pd_92 = pd
+    local best = ____pd_92.best
+    local k = ____pd_92.k
     local rank = TripTable.RankOf(
         k == "dn" and "deny" or "creep",
         LaneConfig.PositionOf(bot)
@@ -793,9 +793,14 @@ pending = {}
 local reserved = {}
 --- A reservation's refusals that wait: the start is not offered while one stands, and it drops only once late.
 local WAITS = {acting = true, held = true, fight = true}
---- An attempt the row reserves rather than starts: a right-click with no tower read (the leftover rule's pre-hits start before due).
+--- An attempt the row reserves rather than starts: a right-click with no tower read, or with Ours.TowerReserve (slice oha-tower-reserve) one
+-- whose verdict is `wait` (the hero's one hit is the last, so it needs the hero no sooner than the plain one). The leftover rule's pre-hits
+-- (`prehit`) start before due and go at once.
 local function reserves(k, tr)
-    return k ~= "sp" and tr == nil
+    if k == "sp" then
+        return false
+    end
+    return tr == nil or tr.v.vd == "wait" and Ours.On("TowerReserve")
 end
 --- The spare (s) left now past the hero's walk to the reserved creep, from the latest read's need and its due (or `at`, its death).
 local function slackOf(pd, now, at)
@@ -835,7 +840,8 @@ end
 --- A read with a reservation: the creep is read again as any candidate (`whys`), and the reservation drops when the creep is gone
 -- from the read (`gone`), no longer about to come due (`early`), not reachable before it dies (`late`: Consider's on-time test reads
 -- the reserved creep's death, not its due), another task runs for
--- the hero (`row`), or our tower now attacks it (`tower`: the leftover rule starts at once, so the next read offers it). Any other
+-- the hero (`row`), or our tower now attacks it (`tower`: the leftover rule starts at once, so the next read offers it; with
+-- Ours.TowerReserve only on a `prehit` verdict, a `wait` keeping the reservation with the read's tower read). Any other
 -- refusal is kept for the start round. Else the read's view replaces the reservation's. True while it stands.
 local function keep(bot, pid, rv, cands, whys, reads, recs, lead, now)
     local c = __TS__ArrayFind(
@@ -852,7 +858,7 @@ local function keep(bot, pid, rv, cands, whys, reads, recs, lead, now)
         out = "late"
     elseif why == "row" then
         out = "row"
-    elseif reads[c.cid] ~= nil then
+    elseif reads[c.cid] ~= nil and not (Ours.On("TowerReserve") and reads[c.cid].v.vd ~= "prehit") then
         out = "tower"
     end
     if out ~= nil then
@@ -860,6 +866,13 @@ local function keep(bot, pid, rv, cands, whys, reads, recs, lead, now)
         return false
     end
     rv.why = why
+    local ____Ours_On_result_8
+    if Ours.On("TowerReserve") then
+        ____Ours_On_result_8 = reads[c.cid]
+    else
+        ____Ours_On_result_8 = rv.pd.tr
+    end
+    local tr = ____Ours_On_result_8
     rv.pd = __TS__ObjectAssign(
         {},
         rv.pd,
@@ -868,7 +881,8 @@ local function keep(bot, pid, rv, cands, whys, reads, recs, lead, now)
             need = ____exports.Need(bot, c.creep),
             lead = lead,
             now = now,
-            seen = recs[c.cid]
+            seen = recs[c.cid],
+            tr = tr
         }
     )
     if why == nil then
@@ -885,12 +899,12 @@ local function startDue(bot, pid, rv)
     Decider.Refusal(bot, ____exports.ROW.name)
     local now = DotaTime()
     local creep = rv.pd.best.creep
-    local ____opt_8 = creep.IsNull
-    local ____temp_10 = ____opt_8 and ____opt_8(creep)
-    if ____temp_10 == nil then
-        ____temp_10 = false
+    local ____opt_9 = creep.IsNull
+    local ____temp_11 = ____opt_9 and ____opt_9(creep)
+    if ____temp_11 == nil then
+        ____temp_11 = false
     end
-    if ____temp_10 or not creep:IsAlive() then
+    if ____temp_11 or not creep:IsAlive() then
         drop(bot, pid, rv, "gone")
         return nil
     end
@@ -957,8 +971,8 @@ end
 -- A reserved start carries `rv`, the seconds from the reservation to the start; its walk, need and `sa` are the latest
 -- read's, its due that read's less the time since.
 local function startLine(bot, cid, aid, t, g)
-    local ____Telemetry_Event_28 = Telemetry.Event
-    local ____array_27 = __TS__SparseArrayNew(
+    local ____Telemetry_Event_29 = Telemetry.Event
+    local ____array_28 = __TS__SparseArrayNew(
         {
             "pid",
             bot:GetPlayerID()
@@ -1008,66 +1022,66 @@ local function startLine(bot, cid, aid, t, g)
         },
         {"oc", g.oc}
     )
-    local ____temp_13
-    if g.tr == nil then
-        ____temp_13 = nil
-    else
-        ____temp_13 = r2(g.tr.v.leftover)
-    end
-    __TS__SparseArrayPush(____array_27, {"lf", ____temp_13})
     local ____temp_14
     if g.tr == nil then
         ____temp_14 = nil
     else
-        ____temp_14 = r2(g.tr.hit)
+        ____temp_14 = r2(g.tr.v.leftover)
     end
-    __TS__SparseArrayPush(____array_27, {"tT", ____temp_14})
-    local ____opt_15 = g.tr
-    __TS__SparseArrayPush(____array_27, {"ts", ____opt_15 and ____opt_15.v.shots})
-    local ____opt_17 = g.tr
-    __TS__SparseArrayPush(____array_27, {"vd", ____opt_17 and ____opt_17.v.vd})
-    local ____opt_19 = g.cast
-    __TS__SparseArrayPush(____array_27, {"ab", ____opt_19 and ____opt_19.spell.name})
-    local ____temp_21
-    if g.cast == nil then
-        ____temp_21 = nil
+    __TS__SparseArrayPush(____array_28, {"lf", ____temp_14})
+    local ____temp_15
+    if g.tr == nil then
+        ____temp_15 = nil
     else
-        ____temp_21 = r2(g.cast.timing.land)
+        ____temp_15 = r2(g.tr.hit)
     end
-    __TS__SparseArrayPush(____array_27, {"al", ____temp_21})
-    local ____opt_22 = g.cast
-    __TS__SparseArrayPush(____array_27, {"az", ____opt_22 and ____opt_22.also})
-    local ____temp_24
+    __TS__SparseArrayPush(____array_28, {"tT", ____temp_15})
+    local ____opt_16 = g.tr
+    __TS__SparseArrayPush(____array_28, {"ts", ____opt_16 and ____opt_16.v.shots})
+    local ____opt_18 = g.tr
+    __TS__SparseArrayPush(____array_28, {"vd", ____opt_18 and ____opt_18.v.vd})
+    local ____opt_20 = g.cast
+    __TS__SparseArrayPush(____array_28, {"ab", ____opt_20 and ____opt_20.spell.name})
+    local ____temp_22
     if g.cast == nil then
-        ____temp_24 = nil
+        ____temp_22 = nil
     else
-        ____temp_24 = math.floor(g.cast.over + 0.5)
+        ____temp_22 = r2(g.cast.timing.land)
     end
-    __TS__SparseArrayPush(____array_27, {"am", ____temp_24})
+    __TS__SparseArrayPush(____array_28, {"al", ____temp_22})
+    local ____opt_23 = g.cast
+    __TS__SparseArrayPush(____array_28, {"az", ____opt_23 and ____opt_23.also})
     local ____temp_25
-    if g.rv == nil then
+    if g.cast == nil then
         ____temp_25 = nil
     else
-        ____temp_25 = r2(g.rv)
+        ____temp_25 = math.floor(g.cast.over + 0.5)
     end
-    __TS__SparseArrayPush(____array_27, {"rv", ____temp_25})
+    __TS__SparseArrayPush(____array_28, {"am", ____temp_25})
     local ____temp_26
-    if g.cast == nil or g.cast.aim == nil then
+    if g.rv == nil then
         ____temp_26 = nil
     else
-        ____temp_26 = SpellSecure.GeomOf(g.cast.spell).k
+        ____temp_26 = r2(g.rv)
+    end
+    __TS__SparseArrayPush(____array_28, {"rv", ____temp_26})
+    local ____temp_27
+    if g.cast == nil or g.cast.aim == nil then
+        ____temp_27 = nil
+    else
+        ____temp_27 = SpellSecure.GeomOf(g.cast.spell).k
     end
     __TS__SparseArrayPush(
-        ____array_27,
-        {"ag", ____temp_26},
+        ____array_28,
+        {"ag", ____temp_27},
         {
             "aw",
             g.cast ~= nil and SpellSecure.Turns(g.cast.spell) and r2(g.cast.aim.slack or 0) or nil
         }
     )
-    ____Telemetry_Event_28(
+    ____Telemetry_Event_29(
         "job",
-        {__TS__SparseArraySpread(____array_27)}
+        {__TS__SparseArraySpread(____array_28)}
     )
 end
 --- The end line: `pw`, `pq`, `ps` the seconds in each phase of the verb (walk, wait, swing), `so` the seconds from the go to the swing order (-1 none), `tk` how many times another
@@ -1083,8 +1097,8 @@ local function endLine(bot, a, r, cut, claimed)
     elseif r.reason ~= "preempted" and msg ~= nil then
         sw = (string.find(msg, " end=", 1, true)) ~= nil and 1 or 0
     end
-    local ____Telemetry_Event_68 = Telemetry.Event
-    local ____array_67 = __TS__SparseArrayNew(
+    local ____Telemetry_Event_69 = Telemetry.Event
+    local ____array_68 = __TS__SparseArrayNew(
         {
             "pid",
             bot:GetPlayerID()
@@ -1100,93 +1114,93 @@ local function endLine(bot, a, r, cut, claimed)
         {"yd", (a and a.yielded) == true and 1 or nil},
         {"cid", a and a.cid}
     )
-    local ____temp_39
+    local ____temp_40
     if (a and a.tower) == nil then
-        ____temp_39 = nil
+        ____temp_40 = nil
     else
-        ____temp_39 = a.ph
+        ____temp_40 = a.ph
     end
-    __TS__SparseArrayPush(____array_67, {"ph", ____temp_39}, {"tl", a and a.tl})
-    local ____temp_44
+    __TS__SparseArrayPush(____array_68, {"ph", ____temp_40}, {"tl", a and a.tl})
+    local ____temp_45
     if (a and a.tlt) == nil then
-        ____temp_44 = nil
+        ____temp_45 = nil
     else
-        ____temp_44 = r2(a.tlt)
+        ____temp_45 = r2(a.tlt)
     end
-    __TS__SparseArrayPush(____array_67, {"tlt", ____temp_44})
-    local ____temp_47
-    if (a and a.tlc) == nil then
-        ____temp_47 = nil
-    else
-        ____temp_47 = a.tlc and 1 or 0
-    end
-    __TS__SparseArrayPush(____array_67, {"tlc", ____temp_47})
+    __TS__SparseArrayPush(____array_68, {"tlt", ____temp_45})
     local ____temp_48
-    if a == nil then
+    if (a and a.tlc) == nil then
         ____temp_48 = nil
     else
-        ____temp_48 = a.so ~= nil and r2(a.so) or -1
+        ____temp_48 = a.tlc and 1 or 0
     end
-    __TS__SparseArrayPush(____array_67, {"so", ____temp_48}, {"tk", a and a.tk})
-    local ____temp_51
+    __TS__SparseArrayPush(____array_68, {"tlc", ____temp_48})
+    local ____temp_49
     if a == nil then
-        ____temp_51 = nil
+        ____temp_49 = nil
     else
-        ____temp_51 = r2(a.tks)
+        ____temp_49 = a.so ~= nil and r2(a.so) or -1
     end
-    __TS__SparseArrayPush(____array_67, {"tks", ____temp_51})
+    __TS__SparseArrayPush(____array_68, {"so", ____temp_49}, {"tk", a and a.tk})
     local ____temp_52
     if a == nil then
         ____temp_52 = nil
     else
-        ____temp_52 = r2(a.spent.walk)
+        ____temp_52 = r2(a.tks)
     end
-    __TS__SparseArrayPush(____array_67, {"pw", ____temp_52})
+    __TS__SparseArrayPush(____array_68, {"tks", ____temp_52})
     local ____temp_53
     if a == nil then
         ____temp_53 = nil
     else
-        ____temp_53 = r2(a.spent.wait)
+        ____temp_53 = r2(a.spent.walk)
     end
-    __TS__SparseArrayPush(____array_67, {"pq", ____temp_53})
+    __TS__SparseArrayPush(____array_68, {"pw", ____temp_53})
     local ____temp_54
     if a == nil then
         ____temp_54 = nil
     else
-        ____temp_54 = r2(a.spent.swing)
+        ____temp_54 = r2(a.spent.wait)
     end
-    __TS__SparseArrayPush(____array_67, {"ps", ____temp_54})
+    __TS__SparseArrayPush(____array_68, {"pq", ____temp_54})
     local ____temp_55
     if a == nil then
         ____temp_55 = nil
     else
-        ____temp_55 = a.wt ~= nil and r2(a.wt) or -1
+        ____temp_55 = r2(a.spent.swing)
     end
-    __TS__SparseArrayPush(____array_67, {"wt", ____temp_55})
+    __TS__SparseArrayPush(____array_68, {"ps", ____temp_55})
     local ____temp_56
     if a == nil then
         ____temp_56 = nil
     else
-        ____temp_56 = a.tin ~= nil and r2(a.tin) or -1
+        ____temp_56 = a.wt ~= nil and r2(a.wt) or -1
     end
-    __TS__SparseArrayPush(____array_67, {"tin", ____temp_56}, {"sw", sw})
-    local ____temp_59
+    __TS__SparseArrayPush(____array_68, {"wt", ____temp_56})
+    local ____temp_57
+    if a == nil then
+        ____temp_57 = nil
+    else
+        ____temp_57 = a.tin ~= nil and r2(a.tin) or -1
+    end
+    __TS__SparseArrayPush(____array_68, {"tin", ____temp_57}, {"sw", sw})
+    local ____temp_60
     if (a and a.turn) == nil then
-        ____temp_59 = nil
+        ____temp_60 = nil
     else
-        ____temp_59 = a.turn.aq ~= nil and r2(a.turn.aq) or -1
+        ____temp_60 = a.turn.aq ~= nil and r2(a.turn.aq) or -1
     end
-    __TS__SparseArrayPush(____array_67, {"aq", ____temp_59})
-    local ____temp_64
-    local ____opt_60 = a and a.turn
-    if (____opt_60 and ____opt_60.ae) == nil then
-        ____temp_64 = nil
+    __TS__SparseArrayPush(____array_68, {"aq", ____temp_60})
+    local ____temp_65
+    local ____opt_61 = a and a.turn
+    if (____opt_61 and ____opt_61.ae) == nil then
+        ____temp_65 = nil
     else
-        ____temp_64 = r2(a.turn.ae)
+        ____temp_65 = r2(a.turn.ae)
     end
     __TS__SparseArrayPush(
-        ____array_67,
-        {"ae", ____temp_64},
+        ____array_68,
+        {"ae", ____temp_65},
         {"hp0", a and a.hp0},
         {
             "hp1",
@@ -1194,9 +1208,9 @@ local function endLine(bot, a, r, cut, claimed)
         },
         {"msg", msg}
     )
-    ____Telemetry_Event_68(
+    ____Telemetry_Event_69(
         "job",
-        {__TS__SparseArraySpread(____array_67)}
+        {__TS__SparseArraySpread(____array_68)}
     )
 end
 --- As the pull's: an attempt the engine ends because the host lost the hero names what took it.
@@ -1217,8 +1231,8 @@ local function finish(bot, r)
     local now = DotaTime()
     if a ~= nil then
         if a.phase ~= nil then
-            local ____a_spent_69, ____a_phase_70 = a.spent, a.phase
-            ____a_spent_69[____a_phase_70] = ____a_spent_69[____a_phase_70] + (now - a.phaseAt)
+            local ____a_spent_70, ____a_phase_71 = a.spent, a.phase
+            ____a_spent_70[____a_phase_71] = ____a_spent_70[____a_phase_71] + (now - a.phaseAt)
         end
         if a.lastStep ~= nil and now - a.lastStep > ____exports.SETTINGS.Round then
             a.tk = a.tk + 1
@@ -1290,8 +1304,8 @@ function ____exports.Consider(bot, cands)
         return
     end
     local busy = acting(bot)
-    local ____opt_71 = Tasks.Running(bot)
-    local cur = ____opt_71 and ____opt_71.name
+    local ____opt_72 = Tasks.Running(bot)
+    local cur = ____opt_72 and ____opt_72.name
     local other = cur ~= nil and not Decider.Below(____exports.ROW, cur)
     local mode = bot:GetActiveMode()
     local held = Decider.LetGo(bot) or mode == BotMode.Retreat
@@ -1312,13 +1326,13 @@ function ____exports.Consider(bot, cands)
                 towers = ownTowers(bot)
             end
             local tw = attackerOf(towers, c.creep)
-            local ____temp_73
+            local ____temp_74
             if tw == nil then
-                ____temp_73 = nil
+                ____temp_74 = nil
             else
-                ____temp_73 = towerRead(bot, c.creep, tw, 0)
+                ____temp_74 = towerRead(bot, c.creep, tw, 0)
             end
-            tr = ____temp_73
+            tr = ____temp_74
             reads[c.cid] = tr
             notarget = tr == nil and c.ck ~= "r"
         end
@@ -1341,14 +1355,14 @@ function ____exports.Consider(bot, cands)
         ) then
             why = "early"
         else
-            local ____temp_82 = not pre
-            if ____temp_82 then
-                local ____exports_OnTime_81 = ____exports.OnTime
-                local ____exports_Need_result_80 = ____exports.Need(bot, c.creep)
-                local ____opt_78 = reserved[pid]
-                ____temp_82 = not ____exports_OnTime_81(____exports_Need_result_80, (____opt_78 and ____opt_78.cid) == c.cid and c.t.dies or c.t.due)
+            local ____temp_83 = not pre
+            if ____temp_83 then
+                local ____exports_OnTime_82 = ____exports.OnTime
+                local ____exports_Need_result_81 = ____exports.Need(bot, c.creep)
+                local ____opt_79 = reserved[pid]
+                ____temp_83 = not ____exports_OnTime_82(____exports_Need_result_81, (____opt_79 and ____opt_79.cid) == c.cid and c.t.dies or c.t.due)
             end
-            if ____temp_82 then
+            if ____temp_83 then
                 why = noTime(r, first)
             elseif busy then
                 why = "acting"
@@ -1359,13 +1373,13 @@ function ____exports.Consider(bot, cands)
             elseif lastCid[pid] == c.cid then
                 why = "tried"
             else
-                local ____temp_83
+                local ____temp_84
                 if k == "lh" then
-                    ____temp_83 = ____exports.FreeFor(bot, c.cid, now)
+                    ____temp_84 = ____exports.FreeFor(bot, c.cid, now)
                 else
-                    ____temp_83 = nil
+                    ____temp_84 = nil
                 end
-                why = ____temp_83
+                why = ____temp_84
                 if why == nil then
                     why = ____exports.Claim(factsOf(bot, c))
                 end
@@ -1399,17 +1413,17 @@ function ____exports.Consider(bot, cands)
     ) then
         for ____, c in ipairs(cands) do
             do
-                local __continue154
+                local __continue155
                 repeat
                     if c.cid == rv.cid or whys[c.cid] ~= nil or kindOf(bot, c) == nil then
-                        __continue154 = true
+                        __continue155 = true
                         break
                     end
                     c.note(false, "busy")
                     recs[c.cid].why = "busy"
-                    __continue154 = true
+                    __continue155 = true
                 until true
-                if not __continue154 then
+                if not __continue155 then
                     break
                 end
             end
@@ -1430,18 +1444,18 @@ function ____exports.Consider(bot, cands)
     end
     for ____, c in ipairs(cands) do
         do
-            local __continue158
+            local __continue159
             repeat
                 if c == best or kindOf(bot, c) == nil then
-                    __continue158 = true
+                    __continue159 = true
                     break
                 end
                 c.note(false, "other")
                 recs[c.cid].why = "other"
                 recs[c.cid].ok = "other"
-                __continue158 = true
+                __continue159 = true
             until true
-            if not __continue158 then
+            if not __continue159 then
                 break
             end
         end
@@ -1666,23 +1680,23 @@ local function rowBegin(bot)
     local now = pd.now
     local tr = pd.tr
     local cast = pd.cast
-    local ____temp_84
+    local ____temp_85
     if pd.rvAt ~= nil then
-        ____temp_84 = reserved[pid]
+        ____temp_85 = reserved[pid]
     else
-        ____temp_84 = nil
+        ____temp_85 = nil
     end
-    local rv = ____temp_84
+    local rv = ____temp_85
     local t = best.t
     local creep = t.creep
     local age = DotaTime() - now
-    local ____temp_85
+    local ____temp_86
     if cast == nil then
-        ____temp_85 = nil
+        ____temp_86 = nil
     else
-        ____temp_85 = bot:GetAbilityByName(cast.spell.name)
+        ____temp_86 = bot:GetAbilityByName(cast.spell.name)
     end
-    local ability = ____temp_85
+    local ability = ____temp_86
     if k == "sp" and (ability == nil or ability == nil) then
         best.noteCast(false, "refused")
         return false
@@ -1775,18 +1789,18 @@ local function rowBegin(bot)
         end
     end
     local sa = bot:GetAttackTarget()
-    local ____startLine_90 = startLine
-    local ____array_89 = __TS__SparseArrayNew(bot, best.cid, aid, {walk = t.walk, due = t.due - age})
-    local ____temp_88
+    local ____startLine_91 = startLine
+    local ____array_90 = __TS__SparseArrayNew(bot, best.cid, aid, {walk = t.walk, due = t.due - age})
+    local ____temp_89
     if pd.rvAt == nil then
-        ____temp_88 = nil
+        ____temp_89 = nil
     else
-        ____temp_88 = t0 - pd.rvAt
+        ____temp_89 = t0 - pd.rvAt
     end
     __TS__SparseArrayPush(
-        ____array_89,
+        ____array_90,
         {
-            rv = ____temp_88,
+            rv = ____temp_89,
             need = need,
             reach = CreepOffer.Reach(bot, best.creep),
             seen = pd.seen,
@@ -1799,7 +1813,7 @@ local function rowBegin(bot)
             cast = cast
         }
     )
-    ____startLine_90(__TS__SparseArraySpread(____array_89))
+    ____startLine_91(__TS__SparseArraySpread(____array_90))
     return true
 end
 --- The row's `wants`: an offer while an attempt runs (the latch), and while Consider offers its chosen creep to the decider. The

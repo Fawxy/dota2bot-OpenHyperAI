@@ -52,6 +52,7 @@ local function world(o)
 	package.loaded["bots/FunLib/custom_loader"].Ours.TowerStay = o.stay == true
 	package.loaded["bots/FunLib/custom_loader"].Ours.FightFirst = o.fight == true
 	package.loaded["bots/FunLib/custom_loader"].Ours.AimedCasts = o.aimed == true
+	package.loaded["bots/FunLib/custom_loader"].Ours.TowerReserve = o.treserve == true
 	CURRENT_TEAM = 2
 	T = 100
 	TOWERS_W = { [2] = {}, [3] = {} }
@@ -1692,6 +1693,82 @@ do -- The reservation: the creep is reserved at the go (claim, no hold) and star
 	check("tower: once the tower attacks it the reservation drops (tower) and the same read starts the leftover rule's attempt",
 		#tl == 2 and field(tl[1], "why") == "tower" and field(tl[2], "phase") == "start" and field(tl[2], "vd") ~= nil and field(tl[2], "rv") == nil and w.starts == 1,
 		table.concat(handed, " | "))
+
+	-- Ours.TowerReserve (slice oha-tower-reserve): a `wait` verdict reserves and starts late as the plain last hit does; `prehit` goes at once.
+	-- Tower 80 a shot, the hero 43 to 49: 40 HP is `wait` (no shot before the killing one, within one hit), 150 HP `prehit` (one shot, 70 left).
+	local function towerWorld(o)
+		local tw2 = world({ reserve = true, tower = true, treserve = o.on ~= false })
+		tw2.core.range = 150
+		tw2.core.dmg, tw2.core.spa = 46, 1.0
+		tw2.core.GetBaseDamageVariance = function() return 3 end
+		tw2.c = MakeCreep({ team = 3, x = 100, y = -5000, hp = o.hp or 40, name = RANGED })
+		local t2 = MakeLaneTowers()[2][dota.Tower.Bot1]
+		t2.loc, t2.dmg, t2.spa = tw2.c.loc, 80, 1.0
+		t2.target = o.attack ~= false and tw2.c or nil
+		t2.GetAttackTarget = function(self) return self.target end
+		TOWERS_W[2] = { [dota.Tower.Bot1] = t2 }
+		tw2.tower = t2
+		tw2.targets = { target(tw2.c, { walk = 0, due = 2.5, dies = 4 }) }
+		tw2.out = capture(function() tw2.CO.Shadow(tw2.core) end)
+		tw2.cid = cidOf(tw2.c)
+		return tw2
+	end
+	w = towerWorld({})
+	check("tower reserve: a wait verdict due in 2.5 s is reserved at its go, not started, the claim the hero's", w.starts == 0 and claimApi().HeldBy(1) == w.cid
+		and #lines(w.out, "phase=reserve") == 1, w.starts .. " | " .. table.concat(w.out, " | "))
+	check("tower reserve: at a round with 2.5 s spare the decider does not hold the hero", host(w) == 0.123 and w.starts == 0)
+	T = T + 1.6
+	local tst = lines(capture(function() start = host(w) end), "job=creep")[1]
+	check("tower reserve: 0.9 s spare: the round starts it hard, the start line carries rv and the verdict", start == decider().HARD and w.starts == 1
+		and field(tst, "rv") == "1.600" and field(tst, "vd") == "wait", tostring(tst))
+	-- The body is the leftover rule's (towerAttempt): with the tower off the creep before any swing it ends the attempt (TowerStay off).
+	w.tower.target = nil
+	local co = w.body({ now = function() return T end, fail = function(r, m) return { success = false, reason = r, message = m } end }).____coroutine
+	local _, res = coroutine.resume(co)
+	check("tower reserve: the started attempt runs the leftover rule (the tower leaving the creep ends it)", type(res) == "table" and res.reason == "interrupted", tostring(res and res.reason))
+
+	w = towerWorld({ on = false })
+	check("tower reserve off: a wait verdict goes at once, no reservation", w.starts == 1 and #lines(w.out, "phase=reserve") == 0, table.concat(w.out, " | "))
+
+	w = towerWorld({ hp = 150 })
+	local pst = lines(w.out, "job=creep")[1]
+	check("tower reserve: a prehit verdict goes at once, no reservation", w.starts == 1 and field(pst, "phase") == "start" and field(pst, "vd") == "prehit", tostring(pst))
+
+	-- Reserved with the tower not on it; the tower then attacks it. `wait` keeps the reservation; `prehit` drops it and starts at once.
+	w = towerWorld({ attack = false })
+	check("tower reserve: a ranged creep the tower is not on is reserved", w.starts == 0 and claimApi().HeldBy(1) == w.cid, w.starts)
+	local kept = lines(capture(function()
+		T = T + 0.2
+		w.tower.target = w.c
+		w.targets = { target(w.c, { walk = 0, due = 2.3, dies = 3.8 }) }
+		w.CO.Shadow(w.core)
+	end), "job=creep")
+	check("tower reserve: the tower taking it with a wait verdict keeps the reservation (no drop, no start)", #kept == 0 and w.starts == 0 and claimApi().HeldBy(1) == w.cid, table.concat(kept, " | "))
+	T = T + 1.4
+	tst = lines(capture(function() host(w) end), "job=creep")[1]
+	check("tower reserve: its start carries the read's tower verdict", w.starts == 1 and field(tst, "vd") == "wait" and field(tst, "rv") == "1.600", tostring(tst))
+
+	w = towerWorld({ attack = false, hp = 150 })
+	local handed2 = lines(capture(function()
+		T = T + 0.2
+		w.tower.target = w.c
+		w.CO.Shadow(w.core)
+	end), "job=creep")
+	check("tower reserve: the tower taking it with a prehit verdict drops it (tower) and the same read starts the pre-hit at once",
+		#handed2 == 2 and field(handed2[1], "why") == "tower" and field(handed2[2], "vd") == "prehit" and w.starts == 1, table.concat(handed2, " | "))
+
+	-- A reserved creep the rule then refuses (62 HP: no shot before the killing one and one hit does not cover it, nowindow): dropped at the start round.
+	w = towerWorld({})
+	local nt = lines(capture(function()
+		T = T + 0.2
+		w.c.hp = 62
+		w.targets = { target(w.c, { walk = 0, due = 2.3, dies = 3.8 }) }
+		w.CO.Shadow(w.core)
+		T = T + 1.4
+		host(w)
+	end), "job=creep")
+	check("tower reserve: a reserved creep the rule refuses (nowindow) is dropped at the start round, nothing started", #nt == 1 and field(nt[1], "phase") == "drop"
+		and field(nt[1], "why") == "nowindow" and w.starts == 0 and claimApi().HeldBy(1) == nil, table.concat(nt, " | "))
 
 	w = world({ reserve = true, fight = true })
 	w.core.range = 150
