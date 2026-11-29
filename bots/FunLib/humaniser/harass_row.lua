@@ -475,6 +475,7 @@ local function rowWants(bot, _reads)
     if p == nil then
         return nil
     end
+    HarassOffer.OpenWindow(bot, p, "own")
     pending[pid] = p
     local loc = bot:GetLocation()
     return {

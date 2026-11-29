@@ -214,6 +214,7 @@ const readAt: Record<number, number | undefined> = {};
 export function ResetCache(): void {
     for (const [k] of pairs(open)) open[k as number] = undefined;
     for (const [k] of pairs(readAt)) readAt[k as number] = undefined;
+    for (const [k] of pairs(wins)) wins[k as number] = undefined;
 }
 
 function due(pid: number, now: number): boolean {
@@ -484,9 +485,65 @@ function advance(bot: Unit, pid: number, c: Cycle, now: number): void {
     if (now >= c.primeAt + AggroOffer.SETTINGS.Cooldown) close(bot, pid, c.hits > 0 ? "ok" : "noreach");
 }
 
+/**
+ * The opening window (the batch's line, the user 30/11/2026): from a stage-1 pass with no window of the hero's open, `Window` seconds
+ * of the enemy hero's HP and last hits, opened by the same rule in both arms (the shadow's new cycle where the row is off, the row's
+ * read passing where it is on), so the line (their HP lost per opening) has one denominator. Logged; nothing is ordered.
+ */
+export const WINDOW = 4;
+interface Win {
+    t0: number;
+    src: string;
+    enemy: Unit;
+    epid: number;
+    hp0: number;
+    lh0?: number;
+    dead: boolean;
+}
+const wins: Record<number, Win | undefined> = {};
+
+function lastHitsOf(u: Unit): number | undefined {
+    const [ok, v] = pcall(() => (u as unknown as { GetLastHits(): number }).GetLastHits());
+    return ok ? (v as number) : undefined;
+}
+
+/** Opens the hero's window on the enemy of a stage-1 pass, unless one is open. */
+export function OpenWindow(bot: Unit, p: Plan, src: string): void {
+    if (!Telemetry.IsEnabled()) return;
+    const pid = bot.GetPlayerID();
+    if (wins[pid] !== undefined) return;
+    wins[pid] = { t0: DotaTime(), src, enemy: p.enemy, epid: p.epid, hp0: p.enemy.GetHealth(), lh0: lastHitsOf(p.enemy), dead: false };
+}
+
+/** Each step: the hero's open window ends `WINDOW` after its opening, with its line. */
+function windowStep(bot: Unit): void {
+    const pid = bot.GetPlayerID();
+    const w = wins[pid];
+    if (w === undefined) return;
+    const now = DotaTime();
+    const alive = !w.enemy.IsNull() && w.enemy.IsAlive();
+    if (!alive) w.dead = true;
+    if (now < w.t0 + WINDOW && alive) return;
+    wins[pid] = undefined;
+    const lh1 = alive ? lastHitsOf(w.enemy) : undefined;
+    Telemetry.Event("harass_window", [
+        ["pid", pid],
+        ["src", w.src],
+        ["epid", w.epid],
+        ["slot", r1(w.t0)],
+        ["ehp0", math.floor(w.hp0)],
+        ["ehp1", alive ? math.floor(w.enemy.GetHealth()) : 0],
+        ["ehm", alive ? math.floor(w.enemy.GetMaxHealth()) : undefined],
+        ["elh", w.lh0 !== undefined && lh1 !== undefined ? lh1 - w.lh0 : undefined],
+        ["edead", w.dead ? 1 : 0],
+        ["wlen", r1(now - w.t0)],
+    ]);
+}
+
 /** The shadow's step: every frame for an open cycle, every `Every` for a new one. Reads and logs; nothing is ordered. */
 export function Shadow(bot: Unit): void {
     if (!Telemetry.IsEnabled() || !bot.IsBot()) return;
+    windowStep(bot);
     // Where the row acts, its own line stands in for the shadow's (bot-structure s2).
     if (RowOn() && MayOffer(bot)) return;
     const pid = bot.GetPlayerID();
@@ -499,5 +556,8 @@ export function Shadow(bot: Unit): void {
     }
     if (!due(pid, now) || !bot.IsAlive() || Drill.Held(bot) || !LaneConfig.InLaningPhase() || Tasks.Verbs() === undefined) return;
     const n = start(bot, now);
-    if (n !== undefined) open[pid] = n;
+    if (n !== undefined) {
+        open[pid] = n;
+        OpenWindow(bot, n, "shadow");
+    }
 }

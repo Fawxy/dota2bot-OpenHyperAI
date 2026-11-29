@@ -26,7 +26,7 @@ local function __TS__SparseArraySpread(sparseArray)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local dist, reachOn, onHero, seen, theirCreeps, start, FROM
+local dist, reachOn, onHero, seen, theirCreeps, start, FROM, wins
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local UnitType = ____dota.UnitType
@@ -155,15 +155,15 @@ function theirCreeps(bot)
     local out = {}
     for ____, c in ipairs(bot:GetNearbyLaneCreeps(____exports.SETTINGS.Radius, true) or ({})) do
         do
-            local __continue40
+            local __continue41
             repeat
                 if not c:IsAlive() then
-                    __continue40 = true
+                    __continue41 = true
                     break
                 end
                 local at = c:GetLocation()
                 if at == nil or at == nil then
-                    __continue40 = true
+                    __continue41 = true
                     break
                 end
                 local tg = c:GetAttackTarget()
@@ -172,9 +172,9 @@ function theirCreeps(bot)
                     y = at.y,
                     fight = tg ~= nil and tg ~= nil and tg:GetTeam() == team
                 }
-                __continue40 = true
+                __continue41 = true
             until true
-            if not __continue40 then
+            if not __continue41 then
                 break
             end
         end
@@ -194,10 +194,10 @@ function start(bot, now)
     local ed = math.huge
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue61
+            local __continue62
             repeat
                 if not seen(e) or e:IsIllusion() or e:GetTeam() == bot:GetTeam() then
-                    __continue61 = true
+                    __continue62 = true
                     break
                 end
                 local d = dist(
@@ -208,9 +208,9 @@ function start(bot, now)
                     ed = d
                     enemy = e
                 end
-                __continue61 = true
+                __continue62 = true
             until true
-            if not __continue61 then
+            if not __continue62 then
                 break
             end
         end
@@ -230,24 +230,24 @@ function start(bot, now)
     local lure = false
     for ____, c in ipairs(mine) do
         do
-            local __continue67
+            local __continue68
             repeat
                 if not c:IsAlive() then
-                    __continue67 = true
+                    __continue68 = true
                     break
                 end
                 local at = c:GetLocation()
                 if at == nil or at == nil then
-                    __continue67 = true
+                    __continue68 = true
                     break
                 end
                 own[#own + 1] = {x = at.x, y = at.y}
                 if c:GetHealth() < ____exports.SETTINGS.LureHp * c:GetMaxHealth() and dist(at, eAt) <= reachOn(enemy, c) + ____exports.SETTINGS.Lure then
                     lure = true
                 end
-                __continue67 = true
+                __continue68 = true
             until true
-            if not __continue67 then
+            if not __continue68 then
                 break
             end
         end
@@ -256,11 +256,11 @@ function start(bot, now)
     local towers = {}
     for ____, t in ipairs(bot:GetNearbyTowers(AggroOffer.SETTINGS.TowerRadius, true) or ({})) do
         do
-            local __continue72
+            local __continue73
             repeat
                 local at = t:GetLocation()
                 if at == nil or at == nil then
-                    __continue72 = true
+                    __continue73 = true
                     break
                 end
                 towers[#towers + 1] = {
@@ -268,9 +268,9 @@ function start(bot, now)
                     y = at.y,
                     reach = WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull
                 }
-                __continue72 = true
+                __continue73 = true
             until true
-            if not __continue72 then
+            if not __continue73 then
                 break
             end
         end
@@ -295,18 +295,18 @@ function start(bot, now)
     local offers = Tasks.Verbs().laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = ____exports.SETTINGS.Quiet})
     for ____, t in ipairs(offers) do
         do
-            local __continue77
+            local __continue78
             repeat
                 if t.kind == "prehit" or not LaneOffers.Reachable(t) then
-                    __continue77 = true
+                    __continue78 = true
                     break
                 end
                 if soon == nil or t.due < soon then
                     soon = t.due
                 end
-                __continue77 = true
+                __continue78 = true
             until true
-            if not __continue77 then
+            if not __continue78 then
                 break
             end
         end
@@ -395,6 +395,9 @@ function ____exports.ResetCache()
     end
     for k in pairs(readAt) do
         readAt[k] = nil
+    end
+    for k in pairs(wins) do
+        wins[k] = nil
     end
 end
 local function due(pid, now)
@@ -662,11 +665,94 @@ local function advance(bot, pid, c, now)
         close(bot, pid, c.hits > 0 and "ok" or "noreach")
     end
 end
+--- The opening window (the batch's line, the user 30/11/2026): from a stage-1 pass with no window of the hero's open, `Window` seconds
+-- of the enemy hero's HP and last hits, opened by the same rule in both arms (the shadow's new cycle where the row is off, the row's
+-- read passing where it is on), so the line (their HP lost per opening) has one denominator. Logged; nothing is ordered.
+____exports.WINDOW = 4
+wins = {}
+local function lastHitsOf(u)
+    local ok, v = pcall(function() return u:GetLastHits() end)
+    return ok and v or nil
+end
+--- Opens the hero's window on the enemy of a stage-1 pass, unless one is open.
+function ____exports.OpenWindow(bot, p, src)
+    if not Telemetry.IsEnabled() then
+        return
+    end
+    local pid = bot:GetPlayerID()
+    if wins[pid] ~= nil then
+        return
+    end
+    wins[pid] = {
+        t0 = DotaTime(),
+        src = src,
+        enemy = p.enemy,
+        epid = p.epid,
+        hp0 = p.enemy:GetHealth(),
+        lh0 = lastHitsOf(p.enemy),
+        dead = false
+    }
+end
+--- Each step: the hero's open window ends `WINDOW` after its opening, with its line.
+local function windowStep(bot)
+    local pid = bot:GetPlayerID()
+    local w = wins[pid]
+    if w == nil then
+        return
+    end
+    local now = DotaTime()
+    local alive = not w.enemy:IsNull() and w.enemy:IsAlive()
+    if not alive then
+        w.dead = true
+    end
+    if now < w.t0 + ____exports.WINDOW and alive then
+        return
+    end
+    wins[pid] = nil
+    local ____alive_6
+    if alive then
+        ____alive_6 = lastHitsOf(w.enemy)
+    else
+        ____alive_6 = nil
+    end
+    local lh1 = ____alive_6
+    Telemetry.Event(
+        "harass_window",
+        {
+            {"pid", pid},
+            {"src", w.src},
+            {"epid", w.epid},
+            {
+                "slot",
+                r1(w.t0)
+            },
+            {
+                "ehp0",
+                math.floor(w.hp0)
+            },
+            {
+                "ehp1",
+                alive and math.floor(w.enemy:GetHealth()) or 0
+            },
+            {
+                "ehm",
+                alive and math.floor(w.enemy:GetMaxHealth()) or nil
+            },
+            {"elh", w.lh0 ~= nil and lh1 ~= nil and lh1 - w.lh0 or nil},
+            {"edead", w.dead and 1 or 0},
+            {
+                "wlen",
+                r1(now - w.t0)
+            }
+        }
+    )
+end
 --- The shadow's step: every frame for an open cycle, every `Every` for a new one. Reads and logs; nothing is ordered.
 function ____exports.Shadow(bot)
     if not Telemetry.IsEnabled() or not bot:IsBot() then
         return
     end
+    windowStep(bot)
     if ____exports.RowOn() and ____exports.MayOffer(bot) then
         return
     end
@@ -686,6 +772,7 @@ function ____exports.Shadow(bot)
     local n = start(bot, now)
     if n ~= nil then
         open[pid] = n
+        ____exports.OpenWindow(bot, n, "shadow")
     end
 end
 return ____exports

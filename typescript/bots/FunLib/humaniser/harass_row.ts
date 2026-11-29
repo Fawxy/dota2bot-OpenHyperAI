@@ -301,6 +301,8 @@ function rowWants(bot: Unit, _reads: Reads): Decider.Offer | undefined {
     // ReadNow asks the modes a cycle starts from, no task of ours running and no attack on a hero under way.
     const p = HarassOffer.ReadNow(bot);
     if (p === undefined) return undefined;
+    // The opening's window, by the shadow's rule (a stage-1 pass with none open), whether or not the attempt is begun.
+    HarassOffer.OpenWindow(bot, p, "own");
     pending[pid] = p;
     const loc = bot.GetLocation();
     // The spot, held for the walk, the hit phase and the back walk.

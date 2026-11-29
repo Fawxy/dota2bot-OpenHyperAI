@@ -1953,6 +1953,18 @@ ____exports.EVENTS = {
         hmv = "num",
         hlen = "num"
     },
+    harass_window = {
+        pid = "num",
+        src = "str",
+        epid = "num",
+        slot = "num",
+        ehp0 = "num",
+        ehp1 = "num",
+        ehm = "num",
+        elh = "num",
+        edead = "num",
+        wlen = "num"
+    },
     gank = {
         pid = "num",
         pos = "num",
