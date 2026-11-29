@@ -189,10 +189,10 @@ function start(bot, now)
     local ed = math.huge
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue59
+            local __continue60
             repeat
                 if not seen(e) or e:IsIllusion() or e:GetTeam() == bot:GetTeam() then
-                    __continue59 = true
+                    __continue60 = true
                     break
                 end
                 local d = dist(
@@ -203,9 +203,9 @@ function start(bot, now)
                     ed = d
                     enemy = e
                 end
-                __continue59 = true
+                __continue60 = true
             until true
-            if not __continue59 then
+            if not __continue60 then
                 break
             end
         end
@@ -225,24 +225,24 @@ function start(bot, now)
     local lure = false
     for ____, c in ipairs(mine) do
         do
-            local __continue65
+            local __continue66
             repeat
                 if not c:IsAlive() then
-                    __continue65 = true
+                    __continue66 = true
                     break
                 end
                 local at = c:GetLocation()
                 if at == nil or at == nil then
-                    __continue65 = true
+                    __continue66 = true
                     break
                 end
                 own[#own + 1] = {x = at.x, y = at.y}
                 if c:GetHealth() < ____exports.SETTINGS.LureHp * c:GetMaxHealth() and dist(at, eAt) <= reachOn(enemy, c) + ____exports.SETTINGS.Lure then
                     lure = true
                 end
-                __continue65 = true
+                __continue66 = true
             until true
-            if not __continue65 then
+            if not __continue66 then
                 break
             end
         end
@@ -251,11 +251,11 @@ function start(bot, now)
     local towers = {}
     for ____, t in ipairs(bot:GetNearbyTowers(AggroOffer.SETTINGS.TowerRadius, true) or ({})) do
         do
-            local __continue70
+            local __continue71
             repeat
                 local at = t:GetLocation()
                 if at == nil or at == nil then
-                    __continue70 = true
+                    __continue71 = true
                     break
                 end
                 towers[#towers + 1] = {
@@ -263,9 +263,9 @@ function start(bot, now)
                     y = at.y,
                     reach = WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull
                 }
-                __continue70 = true
+                __continue71 = true
             until true
-            if not __continue70 then
+            if not __continue71 then
                 break
             end
         end
@@ -286,18 +286,18 @@ function start(bot, now)
     local offers = Tasks.Verbs().laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = ____exports.SETTINGS.Quiet})
     for ____, t in ipairs(offers) do
         do
-            local __continue74
+            local __continue75
             repeat
                 if t.kind == "prehit" or not LaneOffers.Reachable(t) then
-                    __continue74 = true
+                    __continue75 = true
                     break
                 end
                 if soon == nil or t.due < soon then
                     soon = t.due
                 end
-                __continue74 = true
+                __continue75 = true
             until true
-            if not __continue74 then
+            if not __continue75 then
                 break
             end
         end
@@ -573,6 +573,14 @@ function ____exports.Recheck(bot, p)
         return "danger"
     end
     return nil
+end
+--- The nearest fighting and idle creep of theirs to the hero's place (math.huge for none).
+function ____exports.NearestTo(bot)
+    local loc = bot:GetLocation()
+    return ____exports.Nearest(
+        {x = loc.x, y = loc.y},
+        theirCreeps(bot)
+    )
 end
 --- Whether the hero is attacking an enemy hero now.
 function ____exports.OnHero(bot)

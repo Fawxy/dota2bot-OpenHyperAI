@@ -324,6 +324,12 @@ export function Recheck(bot: Unit, p: Plan): string | undefined {
     return undefined;
 }
 
+/** The nearest fighting and idle creep of theirs to the hero's place (math.huge for none). */
+export function NearestTo(bot: Unit): { fight: number; idle: number } {
+    const loc = bot.GetLocation();
+    return Nearest({ x: loc.x, y: loc.y }, theirCreeps(bot));
+}
+
 /** Whether the hero is attacking an enemy hero now. */
 export function OnHero(bot: Unit): boolean {
     return onHero(bot);

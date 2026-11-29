@@ -174,11 +174,30 @@ local function onMe(bot)
     end
     return n
 end
+--- Diagnosis at the prime: the nearest fighting and idle creep of theirs to the hero (absent none).
+local function nearAt(bot)
+    local n = HarassOffer.NearestTo(bot)
+    return {
+        {
+            "xcf",
+            n.fight < math.huge and math.floor(n.fight) or nil
+        },
+        {
+            "xci",
+            n.idle < math.huge and math.floor(n.idle) or nil
+        }
+    }
+end
 --- One step's reads in the hit and back phases: the attacks the hero began since the prime and the draw on it.
 local function watch(bot, a)
     local n = onMe(bot)
     if n > a.peak then
         a.peak = n
+    end
+    if n > 0 and a.drawAt == nil and a.primeAt ~= nil then
+        a.drawAt = DotaTime() - a.primeAt
+        a.drawPhase = a.phase
+        a.drawOrders = a.orders
     end
     local ____this_1
     ____this_1 = bot
@@ -298,7 +317,8 @@ local cycle = __TS__Generator(function(ctx, bot, a)
             {
                 "an",
                 onMe(bot)
-            }
+            },
+            unpack(nearAt(bot))
         }
     )
     return __TS__DelegatedYield(hit(ctx, bot, a))
@@ -333,6 +353,12 @@ local function finish(bot, res)
                 a.ehp0 ~= nil and a.ehp1 ~= nil and math.floor(a.ehp0 - a.ehp1) or nil
             },
             {"xag", a.primeAt ~= nil and a.peak or nil},
+            {
+                "xagt",
+                a.drawAt ~= nil and math.floor(a.drawAt * 100 + 0.5) / 100 or nil
+            },
+            {"xagp", a.drawPhase},
+            {"xago", a.drawOrders},
             {"hp0", a.hp0},
             {
                 "hp1",

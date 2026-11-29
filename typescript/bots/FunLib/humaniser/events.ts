@@ -1452,6 +1452,12 @@ export const EVENTS = {
          * one step from the prime to the end (the draw the row must not take). `ph` the phase it ended in (`walk`, `hit`, `back`).
          */
         xph: "str",
+        /** `job=harass` end: seconds from the prime to the first step a creep of theirs named the hero, the phase then and the attack orders given by then; absent when none did. Order line: `xcf` / `xci` the nearest fighting / idle creep of theirs to the hero at the prime. */
+        xagt: "num",
+        xagp: "str",
+        xago: "num",
+        xcf: "num",
+        xci: "num",
         xat: "num",
         xor: "num",
         xdh: "num",

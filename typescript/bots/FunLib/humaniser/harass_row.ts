@@ -66,6 +66,10 @@ interface Attempt {
     peak: number;
     hp0: number;
     orders: number;
+    /** Diagnosis (smoke1: their creeps named the hero in 27 of 84 primed attempts): seconds from the prime to the first, its phase, the orders given by then. */
+    drawAt?: number;
+    drawPhase?: string;
+    drawOrders?: number;
 }
 
 const running: Record<number, Attempt | undefined> = {};
@@ -111,10 +115,24 @@ function onMe(bot: Unit): number {
     return n;
 }
 
+/** Diagnosis at the prime: the nearest fighting and idle creep of theirs to the hero (absent none). */
+function nearAt(bot: Unit): Telemetry.Fields<"job"> {
+    const n = HarassOffer.NearestTo(bot);
+    return [
+        ["xcf", n.fight < math.huge ? math.floor(n.fight) : undefined],
+        ["xci", n.idle < math.huge ? math.floor(n.idle) : undefined],
+    ];
+}
+
 /** One step's reads in the hit and back phases: the attacks the hero began since the prime and the draw on it. */
 function watch(bot: Unit, a: Attempt): void {
     const n = onMe(bot);
     if (n > a.peak) a.peak = n;
+    if (n > 0 && a.drawAt === undefined && a.primeAt !== undefined) {
+        a.drawAt = DotaTime() - a.primeAt;
+        a.drawPhase = a.phase;
+        a.drawOrders = a.orders;
+    }
     const la = (bot as Timed).GetLastAttackTime?.();
     if (la !== undefined && a.primeAt !== undefined && la >= a.primeAt && la !== a.lastAttack) {
         a.attacks++;
@@ -202,6 +220,7 @@ function* cycle(ctx: Lib.Ctx, bot: Unit, a: Attempt): Lib.TaskBody {
         ["ot", r1(a.primeAt - a.t0)],
         ["td", math.floor(GetUnitToUnitDistance(bot, p.enemy))],
         ["an", onMe(bot)],
+        ...nearAt(bot),
     ]);
     return yield* hit(ctx, bot, a);
 }
@@ -223,6 +242,9 @@ function finish(bot: Unit, res: Lib.Result): void {
         ["xor", a.primeAt !== undefined ? a.orders : undefined],
         ["xdh", a.ehp0 !== undefined && a.ehp1 !== undefined ? math.floor(a.ehp0 - a.ehp1) : undefined],
         ["xag", a.primeAt !== undefined ? a.peak : undefined],
+        ["xagt", a.drawAt !== undefined ? math.floor(a.drawAt * 100 + 0.5) / 100 : undefined],
+        ["xagp", a.drawPhase],
+        ["xago", a.drawOrders],
         ["hp0", a.hp0],
         ["hp1", math.floor(bot.GetHealth())],
     ]);
