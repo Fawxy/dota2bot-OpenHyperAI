@@ -75,6 +75,8 @@ const DECLARED = (() => {
 // whatever order they open it in. Keying the file on the declaration instead rebuilt the whole log bank (~12 min on 11 GB)
 // about a dozen times a day.
 const STORE_RE = /^hlog-(\d+)\.sqlite$/;
+// The tables `hlog.js replay` fills from unittruth --full and for a game with no log (replay.js); each is dropped with its game.
+const REPLAY_FULL = ['hero_pos', 'hero_order', 'hero_cast', 'hero_item', 'hero_buy', 'hero_gain', 'hero_kill', 'unit_vis', 'rp_hero', 'rp_tower', 'rs_lane', 'rs_hero'];
 const storeFile = (version = INGEST_VERSION, dir = HOME) => path.join(dir, `hlog-${version}.sqlite`);
 const DB = storeFile();
 const STALE_MS = 7 * 24 * 3600 * 1000;
@@ -132,6 +134,7 @@ class Store {
         this.loadKinds();
         this.applyDeclared();
         this.replayTables();
+        this.replayFullTables();
         this.refreshViews();
         if (file !== ':memory:' && STORE_RE.test(path.basename(file))) {
             // Housekeeping only: a store that cannot be touched or swept (a race with another sweep, a locked file) still opens.
@@ -307,15 +310,46 @@ class Store {
 
     drop(logId) {
         const id = Number(logId);
-        const games = `SELECT game_id FROM games WHERE log_id = ${id}`;
+        // `+game_id`: games.game_id has integer affinity and the replay and ev_ columns none, so a bare column makes SQLite scan the table.
+        const games = `SELECT +game_id FROM games WHERE log_id = ${id}`;
         // Game ids are rowids and can be reused, so rows left behind would read as another game's.
-        for (const t of ['hero_sec', 'hero_sec_games', 'rp_game', 'rp_unit', 'unit_pos', 'unit_hit']) {
+        for (const t of ['hero_sec', 'hero_sec_games', 'rp_game', 'rp_unit', 'unit_pos', 'unit_hit', ...REPLAY_FULL]) {
             if (this.hasTable(t)) this.db.exec(`DELETE FROM ${t} WHERE game_id IN (${games})`);
         }
         for (const t of [...this.tables(), 'errors']) {
             this.db.exec(t.startsWith('dx_') ? `DELETE FROM ${q(t)} WHERE log_id = ${id}` : `DELETE FROM ${q(t)} WHERE game_id IN (${games})`);
         }
         this.db.exec(`DELETE FROM games WHERE log_id = ${id}; DELETE FROM logs WHERE log_id = ${id}`);
+    }
+
+    /**
+     * A game that has a replay and no log (`hlog.js replay <dem> --arm pro|pub`): a `logs` row keyed by the .dem path, a `games` row and
+     * the `ev_bot` rows every game-keyed query reads (pid, hero, team, and pos when the caller knows it), so those queries run on it as on a
+     * logged game. A mark `swap` in `ev_mark` when `swap`. Written again from scratch each time. Returns the game_id.
+     * `players`: [{pid, hero, team, pos?}], `hero` without the npc_dota_hero_ prefix.
+     */
+    registerReplayGame(dem, { label, players, maxT, swap = false }) {
+        dem = path.resolve(dem);
+        const st = fs.statSync(dem);
+        this.db.exec('BEGIN IMMEDIATE');
+        try {
+            this.loadKinds();
+            const old = this.db.prepare('SELECT log_id FROM logs WHERE file = ?').get(dem);
+            if (old) this.drop(old.log_id);
+            const logId = Number(this.db.prepare('INSERT INTO logs (file, size, mtime, hash) VALUES (?, ?, ?, ?)')
+                .run(dem, st.size, st.mtimeMs, 'replay').lastInsertRowid);
+            const gameId = Number(this.db.prepare(`INSERT INTO games (log_id, file, game, mode, min_t, max_t, ended, bots, events, errors, squelches,
+                error_squelches, label) VALUES (?, ?, 1, 'replay', 0, ?, 1, ?, ?, 0, 0, 0, ?)`)
+                .run(logId, dem, bind(maxT ?? null), players.length, players.length, label).lastInsertRowid);
+            this.write('ev_bot', ['game_id', 'seq', 't'], players.map((p, i) => ({ game_id: gameId, seq: i, t: -90, pid: p.pid, hero: p.hero, team: p.team, schema: 2, ...(p.pos ? { pos: p.pos } : {}) })));
+            if (swap) this.write('ev_mark', ['game_id', 'seq', 't'], [{ game_id: gameId, seq: players.length, t: 0, text: 'swap' }]);
+            this.db.exec('COMMIT');
+            return gameId;
+        } catch (e) {
+            this.db.exec('ROLLBACK');
+            this.loadKinds();
+            throw e;
+        }
     }
 
     /** Ingests one log unless the cache says it is current. Returns true when it (re)wrote the log. */
@@ -404,7 +438,8 @@ class Store {
 
     /** Drops every log whose file is gone, so data voided under the bad-data rule cannot be queried. */
     prune() {
-        const gone = this.db.prepare('SELECT log_id, file FROM logs').all().filter(r => !fs.existsSync(r.file));
+        // A replay's .dem may be deleted once ingested, and a game with no log has nothing else to read: its row stays.
+        const gone = this.db.prepare('SELECT log_id, file FROM logs').all().filter(r => !/\.dem(\.zst)?$/.test(r.file) && !fs.existsSync(r.file));
         if (!gone.length) return [];
         this.db.exec('BEGIN IMMEDIATE');
         try {
@@ -489,16 +524,57 @@ class Store {
      * Columns carry no type, as in the ev_ tables.
      */
     replayTables() {
-        if (this.hasTable('rp_game') && this.hasTable('rp_unit') && this.hasTable('unit_pos') && this.hasTable('unit_hit')) return;
+        if (this.hasTable('rp_game') && this.hasTable('rp_unit') && this.hasTable('unit_pos') && this.hasTable('unit_hit')) {
+            this.addColumns('rp_unit', ['by_own']);
+            return;
+        }
         this.db.exec(`CREATE TABLE IF NOT EXISTS rp_game (game_id INTEGER PRIMARY KEY, dem, size, mtime, until, units, hits);
             CREATE TABLE IF NOT EXISTS rp_unit (game_id, uid, ent, kind, team, type, name, lane, wave, camp, t0, x0, y0, t1, x1, y1, hp, maxhp, end,
-                by_kind, by_team, by_name, by_pid, by_illusion, amb, kdt);
+                by_kind, by_team, by_name, by_pid, by_illusion, amb, kdt, by_own);
             CREATE TABLE IF NOT EXISTS unit_pos (game_id, uid, t, x, y, hp);
             CREATE TABLE IF NOT EXISTS unit_hit (game_id, t, ak, at, ap, an, tk, tt, tp, tn, dmg, inf);
             CREATE INDEX IF NOT EXISTS rp_unit_game ON rp_unit (game_id, uid);
             CREATE INDEX IF NOT EXISTS unit_pos_game ON unit_pos (game_id, uid, t);
             CREATE INDEX IF NOT EXISTS unit_pos_t ON unit_pos (game_id, t);
             CREATE INDEX IF NOT EXISTS unit_hit_game ON unit_hit (game_id, t)`);
+    }
+
+    /** Stores made before a column existed get it appended (NULL for the rows already there; `hlog.js replay --force` fills them). */
+    addColumns(table, cols) {
+        const have = new Set(this.db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
+        for (const c of cols) if (!have.has(c)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${c}`);
+    }
+
+    replayFullTables() {
+        if (REPLAY_FULL.every(t => this.hasTable(t))) {
+            this.addColumns('hero_pos', ['lh', 'dn']);
+            return;
+        }
+        this.db.exec(`CREATE TABLE IF NOT EXISTS hero_pos (game_id, t, pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw, alive, v2, v3, act, lh, dn);
+            CREATE TABLE IF NOT EXISTS hero_order (game_id, t, pid, type, tp, tu, tc, x, y, ab, q);
+            CREATE TABLE IF NOT EXISTS hero_cast (game_id, t, pid, inf, lvl, tn, tp);
+            CREATE TABLE IF NOT EXISTS hero_item (game_id, t, pid, inf, tn, tp);
+            CREATE TABLE IF NOT EXISTS hero_buy (game_id, t, pid, item);
+            CREATE TABLE IF NOT EXISTS hero_gain (game_id, t, pid, kind, v, reason);
+            CREATE TABLE IF NOT EXISTS hero_kill (game_id, t, pid, tn, tt);
+            CREATE TABLE IF NOT EXISTS unit_vis (game_id, uid, t, v2, v3);
+            CREATE TABLE IF NOT EXISTS rp_hero (game_id, pid, hero, team, lane, pos, nw10, swap);
+            CREATE TABLE IF NOT EXISTS rp_tower (game_id, t, team, name, x, y);
+            CREATE TABLE IF NOT EXISTS rs_lane (game_id, t, lane, team, fx, fy, fd, n, cx, cy);
+            CREATE TABLE IF NOT EXISTS rs_hero (game_id, t, pid, team, lane, x, y, hp, mhp, own_f, en_f, tw_own, tw_en, ec500, ac500, ne_pid, ne_d,
+                na_pid, na_d, en900, al900, c_dmg_out, c_dmg_in, c_dmg_creep, c_dmg_tower, c_lh, c_dn, c_gold, c_xp, c_deaths);
+            CREATE INDEX IF NOT EXISTS rp_tower_game ON rp_tower (game_id, t);
+            CREATE INDEX IF NOT EXISTS rs_lane_key ON rs_lane (game_id, lane, team, t);
+            CREATE INDEX IF NOT EXISTS rs_hero_pid ON rs_hero (game_id, pid, t);
+            CREATE INDEX IF NOT EXISTS hero_pos_pid ON hero_pos (game_id, pid, t);
+            CREATE INDEX IF NOT EXISTS hero_order_pid ON hero_order (game_id, pid, t);
+            CREATE INDEX IF NOT EXISTS hero_cast_pid ON hero_cast (game_id, pid, t);
+            CREATE INDEX IF NOT EXISTS hero_item_pid ON hero_item (game_id, pid, t);
+            CREATE INDEX IF NOT EXISTS hero_buy_pid ON hero_buy (game_id, pid, t);
+            CREATE INDEX IF NOT EXISTS hero_gain_pid ON hero_gain (game_id, pid, t);
+            CREATE INDEX IF NOT EXISTS hero_kill_pid ON hero_kill (game_id, pid, t);
+            CREATE INDEX IF NOT EXISTS unit_vis_uid ON unit_vis (game_id, uid, t);
+            CREATE INDEX IF NOT EXISTS rp_hero_pid ON rp_hero (game_id, pid)`);
     }
 
     heroSecTables() {
@@ -616,4 +692,4 @@ function expand(args) {
     return out;
 }
 
-module.exports = { Store, DB, LOGS, JOBS, INGEST_VERSION, labelOf, DECLARED, storeFile, STALE_MS, q };
+module.exports = { Store, REPLAY_FULL, DB, LOGS, JOBS, INGEST_VERSION, labelOf, DECLARED, storeFile, STALE_MS, q };

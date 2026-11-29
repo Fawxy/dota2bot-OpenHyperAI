@@ -260,4 +260,5 @@ function main() {
     console.log(`${rows.length} measured as counted, ${added.length} added (${added.filter((a) => a[2] === 'left_out').length} left_out) of ${damaging} damaging abilities; wrote ${path.relative(process.cwd(), OUT)}`);
 }
 
-main();
+if (require.main === module) main();
+module.exports = { readVpk, parseKv, pick, valueOf, DEFAULT_VPK };
