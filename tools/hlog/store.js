@@ -310,7 +310,8 @@ class Store {
 
     drop(logId) {
         const id = Number(logId);
-        const games = `SELECT game_id FROM games WHERE log_id = ${id}`;
+        // `+game_id`: games.game_id has integer affinity and the replay and ev_ columns none, so a bare column makes SQLite scan the table.
+        const games = `SELECT +game_id FROM games WHERE log_id = ${id}`;
         // Game ids are rowids and can be reused, so rows left behind would read as another game's.
         for (const t of ['hero_sec', 'hero_sec_games', 'rp_game', 'rp_unit', 'unit_pos', 'unit_hit', ...REPLAY_FULL]) {
             if (this.hasTable(t)) this.db.exec(`DELETE FROM ${t} WHERE game_id IN (${games})`);
