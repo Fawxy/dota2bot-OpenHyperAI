@@ -172,3 +172,27 @@ test('hlog.js replay <dem> runs the extractor beside the log and ingests what it
     const none = run(['replay', path.join(dir, 'gone.dem')]);
     assert.notStrictEqual(none.status, 0);
 });
+
+test('a replay with no log is a game of its own: ten heroes, queryable by label, kept by a prune once its .dem is gone, replaced on a second ingest; unit_vis keeps only changes', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hlog-nolog-'));
+    const dem = path.join(dir, '123.dem');
+    fs.writeFileSync(dem, 'x');
+    const store = new Store(':memory:');
+    const players = [{ pid: 0, hero: 'lion', team: 2, pos: 1 }, { pid: 5, hero: 'sven', team: 3 }];
+    const gameId = store.registerReplayGame(dem, { label: 'pro_123', players, maxT: 720, swap: true });
+    assert.strictEqual(store.registerReplayGame(dem, { label: 'pro_123', players, maxT: 720 }), store.query('SELECT game_id FROM games')[0].game_id);
+    assert.strictEqual(store.query('SELECT count(*) AS n FROM games')[0].n, 1);
+    assert.deepStrictEqual(store.query("SELECT pid, hero, team, pos FROM ev_bot b JOIN games g USING (game_id) WHERE g.label = 'pro_123' ORDER BY pid").map(r => [r.pid, r.hero, r.team, r.pos]),
+        [[0, 'lion', 2, 1], [5, 'sven', 3, null]]);
+    assert.strictEqual(store.query('SELECT count(*) AS n FROM ev_mark')[0].n, 0, 'the second registration has no swap and replaced the first');
+
+    ingestReplay(store, gameId, dem, [
+        { k: 'pos', t: 1, u: [['9.0', 0, 0, 100, 1, 0]] }, { k: 'pos', t: 2, u: [['9.0', 0, 0, 100, 1, 0]] }, { k: 'pos', t: 3, u: [['9.0', 0, 0, 100, 0, 0]] },
+        { k: 'end', t: 3 },
+    ]);
+    assert.deepStrictEqual(store.query('SELECT t, v2, v3 FROM unit_vis ORDER BY t').map(r => [r.t, r.v2, r.v3]), [[1, 1, 0], [3, 0, 0]]);
+
+    fs.unlinkSync(dem);
+    assert.deepStrictEqual(store.prune(), []);
+    assert.strictEqual(store.query('SELECT count(*) AS n FROM games')[0].n, 1);
+});

@@ -38,6 +38,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { laneLabel } = require('./dynamic');
 const { REPLAY_FULL } = require('./store');
+const { heroRoles } = require('./replay_roles');
 
 const EXE = process.env.UNITTRUTH_EXE ||
     path.join(__dirname, '../../../../docs/team/research/replay-index/data/bin/unittruth');
@@ -145,7 +146,7 @@ function armOf(dem, arm) {
 function replayDem(store, dem, { game, until, arm } = {}) {
     dem = path.resolve(dem);
     const log = dem.replace(/\.dem$/, '.log');
-    let gameId, gameNo, lines;
+    let gameId, gameNo, lines, roles;
     if (fs.existsSync(log)) {
         store.ingest(log);
         const games = store.query('SELECT game_id, game FROM games WHERE file = ? ORDER BY game', log);
@@ -159,13 +160,16 @@ function replayDem(store, dem, { game, until, arm } = {}) {
         const id = path.basename(dem).match(/^(\d+)/)?.[1];
         if (!id) throw new Error(`${path.basename(dem)} does not start with a match id`);
         lines = readReplay(dem, until);
-        const meta = lines.find(l => l.k === 'meta');
-        const players = meta.players.map(p => ({ pid: p.pid, hero: p.hero.replace(/^npc_dota_hero_/, ''), team: p.team }));
-        gameId = store.registerReplayGame(dem, { label: `${a}_${id}`, players, maxT: lines.find(l => l.k === 'end')?.t });
+        roles = heroRoles(lines);
+        gameId = store.registerReplayGame(dem, { label: `${a}_${id}`, players: roles.heroes, maxT: lines.find(l => l.k === 'end')?.t, swap: roles.swap });
         gameNo = 1;
     }
     const st = fs.statSync(dem);
     const r = ingestReplay(store, gameId, dem, lines, st);
+    if (roles) {
+        const ins = store.db.prepare('INSERT INTO rp_hero VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+        for (const h of roles.heroes) ins.run(...[gameId, h.pid, h.hero, h.team, h.lane, h.pos, h.nw10, roles.swap ? 1 : 0].map(v => (Number.isInteger(v) ? BigInt(v) : v)));
+    }
     return `${path.basename(dem)} game ${gameNo}: ${r.units} units, ${r.positions} positions, ${r.hits} hits to ${r.end ? Math.round(r.end.t) : '?'} s`
         + `; ${r.end ? `${r.end.deathMatched} unit deaths matched to a combat log death entry (of ${r.end.deathEntries}, wards and summons among them)` : ''}`;
 }
