@@ -7,6 +7,10 @@ do -- the clearance: fighting creeps beyond 550, idle beyond 500
 	check("clear: a fighting creep at 600 draws nothing", H.Clear({ x = 0, y = 0 }, { { x = 600, y = 0, fight = true } }))
 	check("clear: a fighting creep at 500 is drawn", not H.Clear({ x = 0, y = 0 }, { { x = 500, y = 0, fight = true } }))
 	check("clear: an idle creep at 450 is drawn", not H.Clear({ x = 0, y = 0 }, { { x = 450, y = 0, fight = false } }))
+	local f580 = { { x = 580, y = 0, fight = true } }
+	check("clear: a fighting creep at 580 passes the bar, not the bar and the read's margin", H.Clear({ x = 0, y = 0 }, f580) and not H.Clear({ x = 0, y = 0 }, f580, 50))
+	local i530 = { { x = 530, y = 0, fight = false } }
+	check("clear: an idle creep at 530 passes the bar, not the bar and the read's margin", H.Clear({ x = 0, y = 0 }, i530) and not H.Clear({ x = 0, y = 0 }, i530, 50))
 	local n = H.Nearest({ x = 0, y = 0 }, { { x = 400, y = 0, fight = true }, { x = 0, y = 700, fight = false } })
 	check("nearest: fighting and idle apart", n.fight == 400 and n.idle == 700, n.fight .. " " .. n.idle)
 end

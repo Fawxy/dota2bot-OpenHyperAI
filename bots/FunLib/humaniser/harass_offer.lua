@@ -65,10 +65,11 @@ function ____exports.Nearest(p, creeps)
     end
     return {fight = f, idle = i}
 end
---- Whether an attack order on a hero given at `p` draws none of their creeps.
-function ____exports.Clear(p, creeps)
+--- Whether an attack order on a hero given at `p` draws none of their creeps, each bar raised by `margin` (default 0).
+function ____exports.Clear(p, creeps, margin)
     local n = ____exports.Nearest(p, creeps)
-    return n.fight > AggroOffer.SETTINGS.Drawn + ____exports.SETTINGS.FightMargin and n.idle > AggroOffer.SETTINGS.DrawnIdle
+    local m = margin or 0
+    return n.fight > AggroOffer.SETTINGS.Drawn + ____exports.SETTINGS.FightMargin + m and n.idle > AggroOffer.SETTINGS.DrawnIdle + m
 end
 --- Stage 1's spot: the nearest candidate within `Step` that passes every place check, then the one nearest the enemy; undefined for none.
 function ____exports.PickSpot(s)
@@ -91,7 +92,7 @@ function ____exports.PickSpot(s)
                                 __continue12 = true
                                 break
                             end
-                            if not ____exports.Clear(p, s.creeps) then
+                            if not ____exports.Clear(p, s.creeps, ____exports.SETTINGS.Arrive) then
                                 __continue12 = true
                                 break
                             end
@@ -370,6 +371,7 @@ ____exports.SETTINGS = {
     OwnNear = 800,
     TowerMargin = 100,
     FightMargin = 300,
+    Arrive = 50,
     Quiet = 3,
     Lure = 300,
     LureHp = 0.5,

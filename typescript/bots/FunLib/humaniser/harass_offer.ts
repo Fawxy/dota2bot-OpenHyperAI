@@ -59,6 +59,13 @@ export const SETTINGS = {
      * 550 to 700 2 of 27, beyond 700 0 of 10), so 550. Idle ones: beyond the draw's `DrawnIdle`.
      */
     FightMargin: 300,
+    /**
+     * Stage 1's spot clears both bars by this more than the recheck at the spot asks (rule 5: worth starting is stricter than still
+     * possible). Rig harass r1 (seed 25): 27 of 88 attempts were called off at the spot as filled, most after a 0.3 to 0.4 s step, the spot
+     * read with its nearest fighting creep at 551 to 577 or idle at 502 to 530 (the picker takes the nearest passing spot, on the
+     * bar); judgement: the creeps' drift over such a walk.
+     */
+    Arrive: 50,
     /** No last hit or deny of the hero's own due within this (s; judgement: the creep row's work comes first). */
     Quiet: 3,
     /** Their hero is "coming for" our creep under `LureHp` of its HP within its reach plus this (judgement). */
@@ -107,10 +114,11 @@ export function Nearest(this: void, p: Vec, creeps: Creep[]): { fight: number; i
     return { fight: f, idle: i };
 }
 
-/** Whether an attack order on a hero given at `p` draws none of their creeps. */
-export function Clear(this: void, p: Vec, creeps: Creep[]): boolean {
+/** Whether an attack order on a hero given at `p` draws none of their creeps, each bar raised by `margin` (default 0). */
+export function Clear(this: void, p: Vec, creeps: Creep[], margin?: number): boolean {
     const n = Nearest(p, creeps);
-    return n.fight > AggroOffer.SETTINGS.Drawn + SETTINGS.FightMargin && n.idle > AggroOffer.SETTINGS.DrawnIdle;
+    const m = margin ?? 0;
+    return n.fight > AggroOffer.SETTINGS.Drawn + SETTINGS.FightMargin + m && n.idle > AggroOffer.SETTINGS.DrawnIdle + m;
 }
 
 export interface SpotIn {
@@ -143,7 +151,7 @@ export function PickSpot(this: void, s: SpotIn): Spot | undefined {
             const p = { x, y };
             const d = dist(p, s.enemy);
             if (d > s.reach + SETTINGS.WalkIn || d < s.theirReach + SETTINGS.Safe) continue;
-            if (!Clear(p, s.creeps)) continue;
+            if (!Clear(p, s.creeps, SETTINGS.Arrive)) continue;
             let own = false;
             for (const c of s.own) if (dist(p, c) <= SETTINGS.OwnNear) own = true;
             if (!own) continue;
