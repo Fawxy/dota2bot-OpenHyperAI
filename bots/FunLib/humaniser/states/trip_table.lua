@@ -69,6 +69,16 @@ ____exports.TRIPS = {
             nil,
             nil
         )
+    },
+    {
+        kind = "harass",
+        rank = by(
+            nil,
+            75,
+            nil,
+            75,
+            75
+        )
     }
 }
 local function rowOf(kind)

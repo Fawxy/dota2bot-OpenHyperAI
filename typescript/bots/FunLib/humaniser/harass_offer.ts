@@ -28,10 +28,12 @@ import * as HDebug from "bots/FunLib/humaniser/debug";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import * as LaneHits from "bots/FunLib/humaniser/lane_hits";
 import * as LaneOffers from "bots/FunLib/humaniser/lane_offers";
+import * as Ours from "bots/FunLib/humaniser/ours";
 import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as Threat from "bots/FunLib/humaniser/threat";
+import * as TripTable from "bots/FunLib/humaniser/states/trip_table";
 import * as WorldFacts from "bots/FunLib/humaniser/world_facts";
 
 export const SETTINGS = {
@@ -51,10 +53,20 @@ export const SETTINGS = {
     /** The spot is this far outside an enemy tower's reach (as the draw's `TowerMargin`). */
     TowerMargin: 100,
     /**
-     * Their fighting creeps beyond the draw's `Drawn` plus this of the spot are not drawn (oha-lane-aggro rig r1, the bot API's order
-     * on fighting wave creeps: nearest at 250 or less drew 36 of 37; 250 to 350, 7 of 50). Idle ones: beyond the draw's `DrawnIdle`.
+     * Their fighting creeps beyond the draw's `Drawn` plus this of the spot are not drawn. The draw's rig (oha-lane-aggro r1: nearest
+     * at 250 or less drew 36 of 37, 250 to 350 7 of 50) measured a draw meant to take creeps; an attack on a hero the hero then walks in
+     * on draws farther (harass smoke2, seed 8, the nearest fighting creep at the prime: 350 to 450 drew 11 of 17, 450 to 550 10 of 19,
+     * 550 to 700 2 of 27, beyond 700 0 of 10), so 550. Idle ones: beyond the draw's `DrawnIdle`.
      */
-    FightMargin: 100,
+    FightMargin: 300,
+    /**
+     * Stage 1's spot clears both bars by this more than the recheck at the spot asks (rule 5: worth starting is stricter than still
+     * possible). Rig harass r1 (seed 25): 27 of 88 attempts were called off at the spot as filled, most after a 0.3 to 0.4 s step, the spot
+     * read with its nearest fighting creep at 551 to 577 or idle at 502 to 530 (the picker takes the nearest passing spot, on the
+     * bar); judgement: the creeps' drift over such a walk. Round 2, the enemy's bound too (the spot within our reach plus `WalkIn` less
+     * this): rig harass r3, the Dire pos5's two ready reps out of three called off as `left` 0.1 s after the read.
+     */
+    Arrive: 50,
     /** No last hit or deny of the hero's own due within this (s; judgement: the creep row's work comes first). */
     Quiet: 3,
     /** Their hero is "coming for" our creep under `LureHp` of its HP within its reach plus this (judgement). */
@@ -103,10 +115,11 @@ export function Nearest(this: void, p: Vec, creeps: Creep[]): { fight: number; i
     return { fight: f, idle: i };
 }
 
-/** Whether an attack order on a hero given at `p` draws none of their creeps. */
-export function Clear(this: void, p: Vec, creeps: Creep[]): boolean {
+/** Whether an attack order on a hero given at `p` draws none of their creeps, each bar raised by `margin` (default 0). */
+export function Clear(this: void, p: Vec, creeps: Creep[], margin?: number): boolean {
     const n = Nearest(p, creeps);
-    return n.fight > AggroOffer.SETTINGS.Drawn + SETTINGS.FightMargin && n.idle > AggroOffer.SETTINGS.DrawnIdle;
+    const m = margin ?? 0;
+    return n.fight > AggroOffer.SETTINGS.Drawn + SETTINGS.FightMargin + m && n.idle > AggroOffer.SETTINGS.DrawnIdle + m;
 }
 
 export interface SpotIn {
@@ -118,6 +131,8 @@ export interface SpotIn {
     creeps: Creep[];
     own: Vec[];
     towers: Tower[];
+    /** Whether a candidate is walkable ground (the game's IsLocationPassable in play; absent in tests: every place is). */
+    passable?: (this: void, p: Vec) => boolean;
 }
 
 export interface Spot extends Vec {
@@ -136,14 +151,16 @@ export function PickSpot(this: void, s: SpotIn): Spot | undefined {
             const y = s.hero.y + math.sin((2 * math.pi * a) / n) * r;
             const p = { x, y };
             const d = dist(p, s.enemy);
-            if (d > s.reach + SETTINGS.WalkIn || d < s.theirReach + SETTINGS.Safe) continue;
-            if (!Clear(p, s.creeps)) continue;
+            if (d > s.reach + SETTINGS.WalkIn - SETTINGS.Arrive || d < s.theirReach + SETTINGS.Safe) continue;
+            if (!Clear(p, s.creeps, SETTINGS.Arrive)) continue;
             let own = false;
             for (const c of s.own) if (dist(p, c) <= SETTINGS.OwnNear) own = true;
             if (!own) continue;
             let tower = false;
             for (const t of s.towers) if (dist(p, t) < t.reach + SETTINGS.TowerMargin) tower = true;
             if (tower) continue;
+            // Last, as the only engine call (rig harass r0: a spot in the trees by the Dire top T1 timed out on its walk).
+            if (s.passable !== undefined && !s.passable(p)) continue;
             if (best === undefined || r < best.step || (r === best.step && d < best.d)) best = { x, y, step: r, d };
         }
         if (best !== undefined) return best;
@@ -197,6 +214,7 @@ const readAt: Record<number, number | undefined> = {};
 export function ResetCache(): void {
     for (const [k] of pairs(open)) open[k as number] = undefined;
     for (const [k] of pairs(readAt)) readAt[k as number] = undefined;
+    for (const [k] of pairs(wins)) wins[k as number] = undefined;
 }
 
 function due(pid: number, now: number): boolean {
@@ -296,6 +314,58 @@ function close(bot: Unit, pid: number, fate: string): void {
     line(bot, c, fate);
 }
 
+/** A cycle's plan as stage 1 reads it (the shadow's open cycle carries the rest). */
+export type Plan = Cycle;
+
+/**
+ * Stage 1, the go rule's first bound (worth starting): the hero's situation, the nearest enemy hero it sees and a spot pass, else
+ * undefined. The shadow's cycle and the harass row's offer both start from it.
+ */
+export function ReadNow(bot: Unit): Plan | undefined {
+    return start(bot, DotaTime());
+}
+
+/**
+ * Stage 2, the go rule's second bound (still possible), asked again at the hero's place when it reaches the spot: undefined when
+ * the prime may go, else the first failed check: `gone` (the enemy dead or unseen), `filled` (their creeps would be drawn), `left`
+ * (the enemy beyond our reach plus the walk-in), `danger` (deadly there).
+ */
+export function Recheck(bot: Unit, p: Plan): string | undefined {
+    if (!seen(p.enemy)) return "gone";
+    const loc = bot.GetLocation();
+    const here = { x: loc.x, y: loc.y };
+    if (!Clear(here, theirCreeps(bot))) return "filled";
+    if (dist(here, p.enemy.GetLocation()) > p.reach + SETTINGS.WalkIn) return "left";
+    if (SafeGather.At(bot, loc, { remember: false, passive: true }).level === "deadly") return "danger";
+    return undefined;
+}
+
+/** The nearest fighting and idle creep of theirs to the hero's place (math.huge for none). */
+export function NearestTo(bot: Unit): { fight: number; idle: number } {
+    const loc = bot.GetLocation();
+    return Nearest({ x: loc.x, y: loc.y }, theirCreeps(bot));
+}
+
+/** Whether the hero is attacking an enemy hero now. */
+export function OnHero(bot: Unit): boolean {
+    return onHero(bot);
+}
+
+/** Whether the unit is alive and seen. */
+export function Seen(u: Unit): boolean {
+    return seen(u);
+}
+
+/** The harass row is on for this hero's team (Ours.Team scopes it). */
+export function RowOn(): boolean {
+    return Ours.On("LaneHarass");
+}
+
+/** A hero the row may act for: a bot whose position the trip table lets act on a `harass` row. */
+export function MayOffer(bot: Unit): boolean {
+    return bot.IsBot() && TripTable.Does("harass", LaneConfig.PositionOf(bot));
+}
+
 /** Stage 1: a fresh cycle when the hero's situation and a spot pass, else undefined. */
 function start(bot: Unit, now: number): Cycle | undefined {
     if (!FROM[bot.GetActiveMode()] || Tasks.Running(bot) !== undefined || onHero(bot)) return undefined;
@@ -335,7 +405,8 @@ function start(bot: Unit, now: number): Cycle | undefined {
         if (at === null || at === undefined) continue;
         towers.push({ x: at.x, y: at.y, reach: WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull });
     }
-    const spot = PickSpot({ hero, enemy: { x: eAt.x, y: eAt.y }, reach, theirReach, creeps, own, towers });
+    const passable = (p: Vec): boolean => IsLocationPassable(Vector(p.x, p.y, loc.z));
+    const spot = PickSpot({ hero, enemy: { x: eAt.x, y: eAt.y }, reach, theirReach, creeps, own, towers, passable });
     if (spot === undefined) return undefined;
     // The hero's own last hits and denies come first (the creep row sits above any harass row).
     let soon: number | undefined;
@@ -414,9 +485,72 @@ function advance(bot: Unit, pid: number, c: Cycle, now: number): void {
     if (now >= c.primeAt + AggroOffer.SETTINGS.Cooldown) close(bot, pid, c.hits > 0 ? "ok" : "noreach");
 }
 
+/**
+ * The opening window (the batch's line, the user 30/11/2026): from a stage-1 pass with no window of the hero's open, `Window` seconds
+ * of the enemy hero's HP (its last hits are its own team's snapshots, `q @harass_audit`: the API reads 0 for an enemy's), opened by the same rule in both arms (the shadow's new cycle where the row is off, the row's
+ * read passing where it is on), so the line (their HP lost per opening) has one denominator. Logged; nothing is ordered.
+ */
+export const WINDOW = 4;
+interface Win {
+    t0: number;
+    src: string;
+    enemy: Unit;
+    epid: number;
+    hp0: number;
+    /** Their HP and max HP when last seen (a window keeps them through fog; review of oha-harass). */
+    hp: number;
+    hpm: number;
+    dead: boolean;
+    unseen: boolean;
+}
+const wins: Record<number, Win | undefined> = {};
+
+/** Opens the hero's window on the enemy of a stage-1 pass, unless one is open. */
+export function OpenWindow(bot: Unit, p: Plan, src: string): void {
+    if (!Telemetry.IsEnabled()) return;
+    const pid = bot.GetPlayerID();
+    if (wins[pid] !== undefined) return;
+    wins[pid] = { t0: DotaTime(), src, enemy: p.enemy, epid: p.epid, hp0: p.enemy.GetHealth(), hp: p.enemy.GetHealth(), hpm: p.enemy.GetMaxHealth(), dead: false, unseen: false };
+}
+
+/** Each step: the hero's open window ends `WINDOW` after its opening, with its line. */
+function windowStep(bot: Unit): void {
+    const pid = bot.GetPlayerID();
+    const w = wins[pid];
+    if (w === undefined) return;
+    const now = DotaTime();
+    const e = w.enemy;
+    const vis = !e.IsNull() && e.CanBeSeen();
+    w.unseen = !vis;
+    if (vis && !e.IsAlive()) {
+        w.dead = true;
+        w.hp = 0;
+    } else if (vis) {
+        w.hp = e.GetHealth();
+        w.hpm = e.GetMaxHealth();
+    }
+    if (now < w.t0 + WINDOW && !w.dead) return;
+    wins[pid] = undefined;
+    Telemetry.Event("harass_window", [
+        ["pid", pid],
+        ["src", w.src],
+        ["epid", w.epid],
+        ["slot", r1(w.t0)],
+        ["ehp0", math.floor(w.hp0)],
+        ["ehp1", math.floor(w.hp)],
+        ["ehm", math.floor(w.hpm)],
+        ["edead", w.dead ? 1 : 0],
+        ["eunseen", w.unseen ? 1 : 0],
+        ["wlen", r1(now - w.t0)],
+    ]);
+}
+
 /** The shadow's step: every frame for an open cycle, every `Every` for a new one. Reads and logs; nothing is ordered. */
 export function Shadow(bot: Unit): void {
     if (!Telemetry.IsEnabled() || !bot.IsBot()) return;
+    windowStep(bot);
+    // Where the row acts, its own line stands in for the shadow's (bot-structure s2).
+    if (RowOn() && MayOffer(bot)) return;
     const pid = bot.GetPlayerID();
     const now = DotaTime();
     const c = open[pid];
@@ -427,5 +561,8 @@ export function Shadow(bot: Unit): void {
     }
     if (!due(pid, now) || !bot.IsAlive() || Drill.Held(bot) || !LaneConfig.InLaningPhase() || Tasks.Verbs() === undefined) return;
     const n = start(bot, now);
-    if (n !== undefined) open[pid] = n;
+    if (n !== undefined) {
+        open[pid] = n;
+        OpenWindow(bot, n, "shadow");
+    }
 }

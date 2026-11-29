@@ -1646,7 +1646,8 @@ function rigStep(bot, st, step, last)
             return false
         end
         standAt(bot, p)
-        st.placed[pid] = last and GetUnitToLocationDistance(bot, p) <= RIG_PLACED
+        local at = last and GetUnitToLocationDistance(bot, p) <= RIG_PLACED
+        st.placed[pid] = at or last and verb ~= "front" and st.placed[pid] == true
         return false
     end
     if verb == "burst" then
@@ -1755,44 +1756,44 @@ function ____exports.LowFacts(bot, low)
     local allies = 0
     for ____, h in ipairs(GetUnitList(UnitType.AlliedHeroes) or ({})) do
         do
-            local __continue377
+            local __continue379
             repeat
                 if h:GetPlayerID() == bot:GetPlayerID() or not h:IsAlive() or h:GetLocation() == nil or h:IsIllusion() then
-                    __continue377 = true
+                    __continue379 = true
                     break
                 end
                 if GetUnitToUnitDistance(bot, h) <= 1200 then
                     allies = allies + 1
                 end
-                __continue377 = true
+                __continue379 = true
             until true
-            if not __continue377 then
+            if not __continue379 then
                 break
             end
         end
     end
     for ____, h in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue381
+            local __continue383
             repeat
                 if not h:IsAlive() or h:GetLocation() == nil or not h:CanBeSeen() or h:IsIllusion() then
-                    __continue381 = true
+                    __continue383 = true
                     break
                 end
                 if GetUnitToUnitDistance(bot, h) <= 1200 then
                     foes = foes + 1
                 end
                 if low == nil or hpShare(h) > low[1] then
-                    __continue381 = true
+                    __continue383 = true
                     break
                 end
                 local p = pastReach(bot, h)
                 if p >= low[2] and p <= low[3] then
                     found = true
                 end
-                __continue381 = true
+                __continue383 = true
             until true
-            if not __continue381 then
+            if not __continue383 then
                 break
             end
         end
@@ -1803,23 +1804,23 @@ end
 function ____exports.TowerOnCreep(bot, d)
     for ____, tower in ipairs(bot:GetNearbyTowers(1200, false) or ({})) do
         do
-            local __continue388
+            local __continue390
             repeat
                 local t = tower:GetAttackTarget()
                 if t == nil or t == nil or t:IsNull() or not t:IsAlive() then
-                    __continue388 = true
+                    __continue390 = true
                     break
                 end
                 if t:GetTeam() == bot:GetTeam() or not t:IsCreep() or t:IsHero() then
-                    __continue388 = true
+                    __continue390 = true
                     break
                 end
                 if GetUnitToUnitDistance(bot, t) <= d then
                     return true
                 end
-                __continue388 = true
+                __continue390 = true
             until true
-            if not __continue388 then
+            if not __continue390 then
                 break
             end
         end
@@ -1837,18 +1838,18 @@ function pairFacts(bot, ally, foe)
     local hit
     for ____, a in ipairs(allies) do
         do
-            local __continue396
+            local __continue398
             repeat
                 if GetUnitToUnitDistance(a, bot) > ally or not a:WasRecentlyDamagedByAnyHero(1) then
-                    __continue396 = true
+                    __continue398 = true
                     break
                 end
                 if hit == nil or hpShare(a) < hpShare(hit) then
                     hit = a
                 end
-                __continue396 = true
+                __continue398 = true
             until true
-            if not __continue396 then
+            if not __continue398 then
                 break
             end
         end
@@ -2232,6 +2233,30 @@ ____exports.TABLE = {
             timeout = 60,
             release = {modes = {"farm", "idle"}},
             reps = {{name = "a", setup = {r5 = {"stand rnear"}, d5 = {"stand dmid"}}, ready = {bounty = true}}, {name = "b", setup = {r5 = {"stand rmid"}, d5 = {"stand dfar"}}, ready = {bounty = true}}, {name = "c", setup = {r5 = {"stand rfar"}, d5 = {"stand dnear"}}, ready = {bounty = true}}}
+        }
+    },
+    harass = {
+        note = "rig: Radiant pos2 mid against the Dire pos2, Radiant pos5 in our safe lane against the Dire pos3, Dire pos5 in its safe lane against the Radiant pos3; the enemy hero last hits our dying creeps (lasthit); the cast at its last-hit place until the harass read passes, then the decider and idle; full HP each rep; 30 s reps from 1:30 (the 1:00 rep cannot be placed: r0, setup on all three); lineup C",
+        cast = {r = {2, 5}, d = {5}},
+        others = "bench",
+        rep = {every = 30, from = 90},
+        rig = {
+            half = "execution",
+            switch = "LaneHarass",
+            window = 600,
+            spots = {},
+            timeout = 20,
+            keeps = {"levelup"},
+            watch = true,
+            release = {modes = {"farm", "idle"}},
+            reps = {{name = "lasthit", setup = {
+                r2 = {"front"},
+                r5 = {"front"},
+                d5 = {"front"},
+                d2 = {"lasthit"},
+                d3 = {"lasthit"},
+                r3 = {"lasthit"}
+            }, ready = {harass = true, hpAtLeast = 0.9}}}
         }
     },
     ["ladder-solo"] = {
@@ -3057,6 +3082,12 @@ local function failingCheck(bot, st, rr)
             return "bounty"
         end
     end
+    if r.harass == true then
+        local HO = require(GetScriptDirectory().."/FunLib/humaniser/harass_offer")
+        if HO.ReadNow(bot) == nil then
+            return "harass"
+        end
+    end
     if r.courier == true and not courierFree(bot) then
         return "courier"
     end
@@ -3067,19 +3098,19 @@ local function failingCheck(bot, st, rr)
         local nearest = math.huge
         for ____, h in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
             do
-                local __continue348
+                local __continue350
                 repeat
                     if not h:IsAlive() or h:GetLocation() == nil then
-                        __continue348 = true
+                        __continue350 = true
                         break
                     end
                     nearest = math.min(
                         nearest,
                         GetUnitToUnitDistance(bot, h)
                     )
-                    __continue348 = true
+                    __continue350 = true
                 until true
-                if not __continue348 then
+                if not __continue350 then
                     break
                 end
             end
@@ -3194,10 +3225,10 @@ local function rigTrace(bot, st, secs)
     local near
     for ____, h in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue415
+            local __continue417
             repeat
                 if not h:IsAlive() or h:GetLocation() == nil or not h:CanBeSeen() or GetUnitToUnitDistance(bot, h) > RIG_TRACE_REACH then
-                    __continue415 = true
+                    __continue417 = true
                     break
                 end
                 n = n + 1
@@ -3205,9 +3236,9 @@ local function rigTrace(bot, st, secs)
                 if near == nil or GetUnitToUnitDistance(bot, h) < GetUnitToUnitDistance(bot, near) then
                     near = h
                 end
-                __continue415 = true
+                __continue417 = true
             until true
-            if not __continue415 then
+            if not __continue417 then
                 break
             end
         end
