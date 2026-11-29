@@ -1,15 +1,9 @@
 -- Fragment (`-- include: mid_harass_secs`, after mid_window; param arm): the harass funnel's rows, as @mid_harass describes them.
--- rate: per game and mid, the last hits plus denies (rs_hero c_lh + c_dn) it gained per clean second. hs: one row per (mid, clean second) where the enemy
+-- rate: mid_rate.sql. hs: one row per (mid, clean second) where the enemy
 -- mid stood within the mid's base attack range + 150 and was visible to its team (the enemy's hero_pos v2 for Radiant, v3 for Dire, at that second).
 -- ho: hs with the taken flags (ord_t the first attack order on the enemy mid in [t, t+1), pro only; hit; cast_on) and the state; hf adds the first hit and
 -- the first move or stop order within 1.5 s after the order; hz the order's outcome and the price. Ends with a comma.
-rate AS MATERIALIZED (
-    SELECT m.game_id, m.pid, 1.0 * sum((r.c_lh + r.c_dn) - coalesce(r0.c_lh + r0.c_dn, 0)) / count(*) AS per_sec
-    FROM mp m CROSS JOIN cs ON cs.game_id = m.game_id
-        CROSS JOIN rs_hero r ON r.game_id = m.game_id AND r.pid = m.pid AND r.t = cs.t
-        LEFT JOIN rs_hero r0 ON r0.game_id = m.game_id AND r0.pid = m.pid AND r0.t = cs.t - 1
-    GROUP BY m.game_id, m.pid
-),
+-- include: mid_rate
 hs AS MATERIALIZED (
     SELECT m.game_id, m.arm, m.pid, m.hero, m.epid, m.team, m.rg, m.erg, m.ranged, cs.t AS s,
         me.hp * 1.0 / me.mhp AS hp, me.own_f, me.en_f, me.ec500, me.tw_en, me.c_dmg_out AS out0, me.c_dmg_in AS in0, me.c_dmg_creep AS cr0, me.c_lh + me.c_dn AS ld0,
