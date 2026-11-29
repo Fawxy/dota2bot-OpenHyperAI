@@ -438,7 +438,7 @@ class Store {
     /** Drops every log whose file is gone, so data voided under the bad-data rule cannot be queried. */
     prune() {
         // A replay's .dem may be deleted once ingested, and a game with no log has nothing else to read: its row stays.
-        const gone = this.db.prepare('SELECT log_id, file FROM logs').all().filter(r => !r.file.endsWith('.dem') && !fs.existsSync(r.file));
+        const gone = this.db.prepare('SELECT log_id, file FROM logs').all().filter(r => !/\.dem(\.zst)?$/.test(r.file) && !fs.existsSync(r.file));
         if (!gone.length) return [];
         this.db.exec('BEGIN IMMEDIATE');
         try {
@@ -538,7 +538,7 @@ class Store {
     replayFullTables() {
         if (REPLAY_FULL.every(t => this.hasTable(t))) return;
         this.db.exec(`CREATE TABLE IF NOT EXISTS hero_pos (game_id, t, pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw, alive, v2, v3, act);
-            CREATE TABLE IF NOT EXISTS hero_order (game_id, t, pid, type, units, tgt, tp, tu, tc, x, y, ab, q);
+            CREATE TABLE IF NOT EXISTS hero_order (game_id, t, pid, type, tp, tu, tc, x, y, ab, q);
             CREATE TABLE IF NOT EXISTS hero_cast (game_id, t, pid, inf, lvl, tn, tp);
             CREATE TABLE IF NOT EXISTS hero_item (game_id, t, pid, inf, tn, tp);
             CREATE TABLE IF NOT EXISTS hero_buy (game_id, t, pid, item);

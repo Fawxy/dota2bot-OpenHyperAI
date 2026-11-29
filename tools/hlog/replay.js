@@ -18,12 +18,11 @@
 //   unit_hit game_id, t, ak, at, ap, an, tk, tt, tp, tn, dmg, inf   a damage entry with a hero on one side (kind, team, pid, name of the
 //            attacker (a) and target (t); the inflictor, empty for an attack)
 // From `unittruth --full`, for every replay (ours too; a public or pro one also has orders; times are game seconds, pid the replay's player index 0-9):
-//   hero_pos   game_id, t (every 0.2 s), pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw (degrees), alive, v2, v3 (visible to Radiant / Dire),
-//              act (m_NetworkActivity: 1503 an attack)
+//   hero_pos   game_id, t (every 0.2 s while the hero is alive: no row while it is dead), pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw (degrees),
+//              alive (always 1), v2, v3 (visible to Radiant / Dire), act (m_NetworkActivity: 1503 an attack). Whole numbers
 //   hero_order game_id, t, pid, type (DOTA_UNIT_ORDER: 1 move, 2 move to target, 3 attack move, 4 attack target, 5 cast at a point, 6 cast on
-//              a target, 8 cast no target, 10 hold, 16 purchase, 21 stop), units (ordered entity indices, comma-joined), tgt (the target's
-//              entity index) with tp (a hero's pid), tu (a creep's uid) or tc (its class), x, y (ground point), ab (ability id), q (queued).
-//              A local bot demo has none
+//              a target, 8 cast no target, 10 hold, 16 purchase, 21 stop), tp (the target's pid when a hero), tu (its uid when a creep) or tc
+//              (its class), x, y (ground point), ab (ability id), q (queued). A local bot demo has none
 //   hero_cast  game_id, t, pid, inf (the ability), lvl, tn (target unit name), tp (a hero target's pid)   combat log ABILITY entries
 //   hero_item  game_id, t, pid, inf (the item), tn, tp   combat log ITEM entries: an item used
 //   hero_buy   game_id, t, pid, item   combat log PURCHASE entries
@@ -35,7 +34,8 @@
 // A game with no log has a `games` row (label `<arm>_<match id>`, mode replay) and ev_bot rows (pid, hero, team, pos), made by Store.registerReplayGame.
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const readline = require('readline');
+const { spawn } = require('child_process');
 const { laneLabel } = require('./dynamic');
 const { REPLAY_FULL } = require('./store');
 const { heroRoles } = require('./replay_roles');
@@ -46,12 +46,31 @@ const BOXES = JSON.parse(fs.readFileSync(path.join(__dirname, 'camp_boxes.json')
 const CAMP_R = 700;
 const LANE_AFTER = 20;
 
-/** The NDJSON lines unittruth --full writes for a replay, parsed (meta, unit, pos, hs, ord, cast, item, buy, gold, xp, hit, end). */
-function readReplay(dem, until) {
+/**
+ * The NDJSON lines unittruth --full writes for a replay, parsed (meta, unit, pos, hs, ord, cast, item, buy, gold, xp, hit, end): one run of
+ * the extractor per ingest, its stdout read a line at a time. A `.zst` replay is decoded by the system `zstd` into the extractor's stdin
+ * (`unittruth /dev/stdin`), so no decoded file is written.
+ */
+async function readReplay(dem, until) {
     if (!fs.existsSync(EXE)) throw new Error(`no unittruth at ${EXE}: build it (docs/team/research/replay-index/tools/unittruth, go build -o ../../data/bin/unittruth .) or set UNITTRUTH_EXE`);
-    const p = spawnSync(EXE, [dem, '--full', ...(until === undefined ? [] : ['--until', String(until)])], { maxBuffer: 1 << 30, encoding: 'utf8' });
-    if (p.status !== 0) throw new Error(`unittruth failed on ${dem}: ${p.stderr || p.error}`);
-    return p.stdout.split('\n').filter(l => l.startsWith('{')).map(l => JSON.parse(l));
+    const zst = /\.zst$/.test(dem) ? spawn('zstd', ['-dc', dem], { stdio: ['ignore', 'pipe', 'pipe'] }) : null;
+    const args = [zst ? '/dev/stdin' : dem, '--full', ...(until === undefined ? [] : ['--until', String(until)])];
+    const child = spawn(EXE, args, { stdio: [zst ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+    if (zst) {
+        child.stdin.on('error', () => {}); // EPIPE once the extractor has stopped reading (--until)
+        zst.stdout.pipe(child.stdin);
+    }
+    let err = '';
+    for (const c of zst ? [child, zst] : [child]) c.stderr.on('data', d => { if (err.length < 2000) err += d; });
+    const done = new Promise(res => { child.on('error', e => { err += e.message; res(-1); }); child.on('close', code => res(code)); });
+    const lines = [];
+    const reading = (async () => { for await (const l of readline.createInterface({ input: child.stdout, crlfDelay: Infinity })) if (l.startsWith('{')) lines.push(JSON.parse(l)); })();
+    const code = await done;
+    await reading;
+    // zstd would block on a pipe nobody reads when the extractor stopped early (--until); only the extractor's status counts
+    zst?.kill();
+    if (code !== 0) throw new Error(`unittruth failed on ${dem}: ${err.trim()}`);
+    return lines;
 }
 
 function nearestCamp(x, y) {
@@ -69,8 +88,9 @@ function fillHeroTables(db, gameId, lines, ins) {
     const rows = { hero_pos: [], hero_order: [], hero_cast: [], hero_item: [], hero_buy: [], hero_gain: [], unit_vis: [] };
     const seen = new Map(); // uid -> 'v2,v3' last written
     for (const l of lines) {
-        if (l.k === 'hs') for (const [pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw, alive, v2, v3, act] of l.h) rows.hero_pos.push([gameId, l.t, pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw, alive, v2, v3, act]);
-        else if (l.k === 'ord') rows.hero_order.push([gameId, l.t, l.pid, l.type, (l.units || []).join(','), l.tgt, l.tp, l.tu, l.tc, l.x, l.y, l.ab, flag(l.q)]);
+        if (l.k === 'hs') for (const [pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw, alive, v2, v3, act] of l.h) {
+            if (alive) rows.hero_pos.push([gameId, l.t, pid, Math.round(x), Math.round(y), Math.round(hp), Math.round(maxhp), Math.round(mana), Math.round(maxmana), lvl, Math.round(yaw), 1, v2, v3, act]);
+        } else if (l.k === 'ord') rows.hero_order.push([gameId, l.t, l.pid, l.type, l.tp, l.tu, l.tc, l.x, l.y, l.ab, flag(l.q)]);
         else if (l.k === 'cast') rows.hero_cast.push([gameId, l.t, l.pid, l.inf, l.lvl, l.tn, l.tp]);
         else if (l.k === 'item') rows.hero_item.push([gameId, l.t, l.pid, l.inf, l.tn, l.tp]);
         else if (l.k === 'buy') rows.hero_buy.push([gameId, l.t, l.pid, l.item]);
@@ -83,7 +103,7 @@ function fillHeroTables(db, gameId, lines, ins) {
     }
     const marks = n => Array(n).fill('?').join(', ');
     ins(`INSERT INTO hero_pos VALUES (${marks(15)})`, rows.hero_pos);
-    ins(`INSERT INTO hero_order VALUES (${marks(13)})`, rows.hero_order);
+    ins(`INSERT INTO hero_order VALUES (${marks(11)})`, rows.hero_order);
     ins(`INSERT INTO hero_cast VALUES (${marks(7)})`, rows.hero_cast);
     ins(`INSERT INTO hero_item VALUES (${marks(6)})`, rows.hero_item);
     ins(`INSERT INTO hero_buy VALUES (${marks(4)})`, rows.hero_buy);
@@ -140,12 +160,23 @@ function armOf(dem, arm) {
     return ARMS.includes(a) ? a : undefined;
 }
 
-/** `hlog.js replay` for one .dem: its log (same basename, .log, or game.log beside a remote job's replay) is ingested, then the last game of it
- *  (or `game`) gets the replay's rows. With no log, `arm` (pro | pub, default the folder name) makes a game of it: label `<arm>_<match id>`
- *  from the file name, a stub game row and the ten heroes (store.registerReplayGame). Returns a line of what was written. */
-function replayDem(store, dem, { game, until, arm } = {}) {
+const DEM = /\.dem(\.zst)?$/;
+
+/** Whether the store already holds this replay's rows for the game as the file is now (same size and mtime, same `until`, hero tables filled). */
+function current(store, gameId, stat, until) {
+    const r = store.db.prepare('SELECT size, mtime, until FROM rp_game WHERE game_id = ?').get(gameId);
+    return !!r && Number(r.size) === stat.size && r.mtime === stat.mtimeMs && (until === undefined || Number(r.until) === until)
+        && store.db.prepare('SELECT 1 FROM hero_pos WHERE game_id = ? LIMIT 1').get(gameId) !== undefined;
+}
+
+/** `hlog.js replay` for one .dem or .dem.zst: its log (same basename, .log, or game.log beside a remote job's replay) is ingested, then the last
+ *  game of it (or `game`) gets the replay's rows. With no log, `arm` (pro | pub, default the folder name) makes a game of it: label
+ *  `<arm>_<match id>` from the file name, a stub game row and the ten heroes (store.registerReplayGame). A replay already in the store as it is
+ *  now is skipped unless `force`. Returns a line of what was written. */
+async function replayDem(store, dem, { game, until, arm, force } = {}) {
     dem = path.resolve(dem);
-    const log = dem.replace(/\.dem$/, '.log');
+    const st = fs.statSync(dem);
+    const log = dem.replace(DEM, '.log');
     let gameId, gameNo, lines, roles;
     if (fs.existsSync(log)) {
         store.ingest(log);
@@ -153,18 +184,20 @@ function replayDem(store, dem, { game, until, arm } = {}) {
         const g = game === undefined ? games[games.length - 1] : games.find(r => r.game === Number(game));
         if (!g) throw new Error(`no game ${game ?? ''} in ${log}`);
         ({ game_id: gameId, game: gameNo } = g);
-        lines = readReplay(dem, until);
+        if (!force && current(store, gameId, st, until)) return `${path.basename(dem)} game ${gameNo}: in the store already (--force to read it again)`;
+        lines = await readReplay(dem, until);
     } else {
         const a = armOf(dem, arm);
         if (!a) throw new Error(`no log beside ${dem} (${path.basename(log)}): a replay of a game with no log needs --arm pro|pub`);
         const id = path.basename(dem).match(/^(\d+)/)?.[1];
         if (!id) throw new Error(`${path.basename(dem)} does not start with a match id`);
-        lines = readReplay(dem, until);
+        const old = store.query('SELECT game_id FROM games WHERE file = ?', dem)[0];
+        if (!force && old && current(store, old.game_id, st, until)) return `${path.basename(dem)} game 1: in the store already (--force to read it again)`;
+        lines = await readReplay(dem, until);
         roles = heroRoles(lines);
         gameId = store.registerReplayGame(dem, { label: `${a}_${id}`, players: roles.heroes, maxT: lines.find(l => l.k === 'end')?.t, swap: roles.swap });
         gameNo = 1;
     }
-    const st = fs.statSync(dem);
     const r = ingestReplay(store, gameId, dem, lines, st);
     if (roles) {
         const ins = store.db.prepare('INSERT INTO rp_hero VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
@@ -176,7 +209,7 @@ function replayDem(store, dem, { game, until, arm } = {}) {
 
 /** The .dem a `replay` argument names: a path to a .dem, a log (its sibling), or a run label of one log in the store. */
 function demOf(store, arg, logOf) {
-    if (/\.dem$/.test(arg)) return arg;
+    if (DEM.test(arg)) return arg;
     const log = /\.log$/.test(arg) ? arg : logOf(store, arg);
     const dem = path.resolve(log).replace(/\.log$/, '.dem');
     if (!fs.existsSync(dem)) throw new Error(`no replay beside ${log} (${path.basename(dem)}): the game was not recorded`);

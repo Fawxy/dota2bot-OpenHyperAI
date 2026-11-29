@@ -13,19 +13,19 @@
 //                                                        the batch's arms compared on counted measures, with the reference arm's noise floor (summary.js)
 //   node hlog.js scene <log | label> --at T | --from T --to T  --hero h | --pid N | --lane top|mid|bot | --xy x,y  [--r 1600 --every 5 --game N]
 //                                                        who was where and what happened at a place and time: frames of heroes, fronts, towers, then timeline rows and creep deaths; in a game with a replay (hlog.js replay): unit paths and hits too (scene.js)
-//   node hlog.js replay <dem | log | label>... [--game N] [--until S] [--arm pro|pub] | --all
+//   node hlog.js replay <dem | log | label>... [--game N] [--until S] [--arm pro|pub] [--force] | --all
 //                                                        reads the game's SourceTV replay (the .dem beside its log; master unittruth) into the store: its units, their paths and hits.
 //                                                        Then @unit_life reads the replay's units, scene shows paths and hits, @unit_grade grades the log's against them (replay.js). --all: every .dem in the logs folder
-//                                                        A .dem with no log (a public or pro replay, from replay_fetch.js) gets a stub game labelled <arm>_<match id>: --arm, default its folder (replays/pro, replays/pub)
+//                                                        A .dem or .dem.zst with no log (a public or pro replay, from replay_fetch.js) gets a stub game labelled <arm>_<match id>: --arm, default its folder (replays/pro, replays/pub). A replay already in the store as it is (size, mtime, until) is skipped unless --force
 //   node hlog.js list [word]                             named queries and views: params and first sentence (word filters)
-//   node hlog.js schema [ev]                             tables, rows and columns (kind, non-null count, an example)
+//   node hlog.js schema [ev | table | reasons]           tables (the replay's too: rp_*, unit_*, hero_*), rows and columns (kind, non-null count, an example); `reasons`: the named gold and XP reason codes of hero_gain (replay_reasons.js)
 //   node hlog.js prune                                   drop logs whose file is gone
 // Options: --db <file> (default ~/.dotactl/hlog-<ingest version>.sqlite), --logs <dir>, --json, --wide (no cell truncation), --no-ingest.
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
-const { Store, DB, LOGS, JOBS, q } = require('./store');
+const { Store, REPLAY_FULL, DB, LOGS, JOBS, q } = require('./store');
 
 const QUERIES = path.join(__dirname, 'queries');
 const CELL = 48;
@@ -166,14 +166,17 @@ function digest(store, file, gameNo) {
 }
 
 function schema(store, ev) {
+    if (ev === 'reasons') return require('./replay_reasons').REASONS;
     const rows = [];
-    for (const t of store.tables().filter(t => ev === undefined || t === `ev_${ev}` || t === `dx_${ev}` || t === ev)) {
+    const replay = ['rp_game', 'rp_unit', 'unit_pos', 'unit_hit', ...REPLAY_FULL].filter(t => store.hasTable(t));
+    for (const t of [...store.tables(), ...replay].filter(t => ev === undefined || t === `ev_${ev}` || t === `dx_${ev}` || t === ev)) {
         const n = store.query(`SELECT count(*) AS n FROM ${q(t)}`)[0].n;
         if (ev === undefined) {
-            rows.push({ table: t, rows: n, columns: store.colsOf(t).size });
+            rows.push({ table: t, rows: n, columns: replay.includes(t) ? store.query(`PRAGMA table_info(${q(t)})`).length : store.colsOf(t).size });
             continue;
         }
-        for (const [col, kind] of store.colsOf(t)) {
+        const cols = replay.includes(t) ? store.query(`PRAGMA table_info(${q(t)})`).map(c => [c.name, '']) : store.colsOf(t);
+        for (const [col, kind] of cols) {
             const r = store.query(`SELECT count(${q(col)}) AS n, (SELECT ${q(col)} FROM ${q(t)} WHERE ${q(col)} IS NOT NULL LIMIT 1) AS ex FROM ${q(t)}`)[0];
             rows.push({ table: t, column: col, kind, non_null: r.n, of: n, example: r.ex });
         }
@@ -279,10 +282,10 @@ function events(store, file, o) {
     return out.sort((a, b) => a.t - b.t || a.seq - b.seq).map(r => r.line).join('\n') || '(no events)';
 }
 
-function main(argv) {
+async function main(argv) {
     const opt = k => (argv.includes(`--${k}`) ? argv[argv.indexOf(`--${k}`) + 1] : undefined);
     const valued = new Set(['--db', '--logs', '--p', '--game', '--pid', '--hero', '--from', '--to', '--ev', '--lane', '--kind', '--ref', '--pos', '--at', '--r', '--every', '--xy', '--until', '--arm']);
-    const flags = new Set([...valued, '--json', '--wide', '--no-ingest', '--all', '--count']);
+    const flags = new Set([...valued, '--json', '--wide', '--no-ingest', '--all', '--count', '--force']);
     const pos = argv.filter((a, i) => !a.startsWith('--') && !valued.has(argv[i - 1]));
     const [cmd, ...rest] = pos;
     let store;
@@ -351,9 +354,9 @@ function main(argv) {
         } else if (cmd === 'replay' && (rest[0] || argv.includes('--all'))) {
             const { replayDem, demOf } = require('./replay');
             const dems = argv.includes('--all') ? fs.readdirSync(logs).filter(f => f.endsWith('.dem')).sort().map(f => path.join(logs, f))
-                : rest.map(a => (/\.dem$|\.log$/.test(a) ? demOf(store, a, logOf) : (sync(), demOf(store, a, logOf))));
+                : rest.map(a => (/\.dem(\.zst)?$|\.log$/.test(a) ? demOf(store, a, logOf) : (sync(), demOf(store, a, logOf))));
             for (const dem of dems) {
-                try { console.log(replayDem(store, dem, { game: opt('game'), until: opt('until') === undefined ? undefined : secs(opt('until')), arm: opt('arm') })); }
+                try { console.log(await replayDem(store, dem, { game: opt('game'), until: opt('until') === undefined ? undefined : secs(opt('until')), arm: opt('arm'), force: argv.includes('--force') })); }
                 catch (e) { if (dems.length === 1) throw e; console.error(`skipped ${path.basename(dem)}: ${e.message}`); }
             }
         } else if (cmd === 'digest' && rest[0]) {
