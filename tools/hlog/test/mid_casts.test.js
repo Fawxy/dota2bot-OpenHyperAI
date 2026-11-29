@@ -39,6 +39,9 @@ function build() {
     store.db.prepare('INSERT INTO unit_pos (game_id, uid, t, x, y, hp) VALUES (?, ?, ?, 300, 0, 200)').run(g, 'u1', 9);
     const cast = store.db.prepare('INSERT INTO hero_cast (game_id, t, pid, inf) VALUES (?, ?, 0, ?)');
     const hit = store.db.prepare(`INSERT INTO unit_hit (game_id, t, ak, at, ap, tk, tt, tp, tn, dmg, inf) VALUES (?, ?, 'hero', 2, 0, ?, ?, ?, ?, ?, ?)`);
+    // an earlier cast outside any clean second: it makes the mid know lina_light_strike_array at level 2 (110 mana), and a level-1 cast of it before that is outgrown
+    store.db.prepare('INSERT INTO hero_cast (game_id, t, pid, inf, lvl) VALUES (?, ?, 0, ?, ?)').run(g, 3, 'lina_light_strike_array', 1);
+    store.db.prepare('INSERT INTO hero_cast (game_id, t, pid, inf, lvl) VALUES (?, ?, 0, ?, ?)').run(g, 5, 'lina_light_strike_array', 2);
     cast.run(g, 10.5, 'x');
     hit.run(g, 10.6, 'lane', 3, null, melee(3), 50, 'x');
     hit.run(g, 10.7, 'hero', 3, 5, 'npc_dota_hero_zuus', 80, 'x');
@@ -85,4 +88,11 @@ test('cast funnel summary: class shares and last hits per cast', () => {
     assert.strictEqual(cells['pro share_creeps'], 0.3333);
     assert.strictEqual(cells['pro lh_per_cast all'], 0.1667);
     assert.strictEqual(cells['pro top_none_1 w'], 0.5);
+});
+
+test('mana reserve: mana after the cast over the costliest other ability already cast, at the level of its latest cast', () => {
+    const rows = build().query(read('mid_casts_rows.sql'));
+    const x = rows.find(r => r.inf === 'x');
+    assert.deepStrictEqual([x.mana_after, x.mana_after_share, x.res_cost, x.reserve_k], [240, 0.8, 110, 2.18]);
+    assert.strictEqual(rows.find(r => r.inf === 'y').res_cost, 110);
 });

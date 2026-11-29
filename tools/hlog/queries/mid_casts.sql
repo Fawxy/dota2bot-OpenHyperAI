@@ -19,6 +19,10 @@
 -- Cells (value; n): casts_per_clean_min (casts; per mid-minute), share_<class> (casts), lh_per_cast, deny_per_cast, hero_dmg_per_cast, excess and mana_per_gold
 -- (mana_spent over gold3, sums) by class (n: its casts), excess by half band (`excess half=<band>`), each over `all` and the classes; top_<class>_<rank> <inf>
 -- (pro only: the five most common abilities of the class; n their casts, value the share of the class).
+-- Mana reserve (fragments/mid_cast_rows.sql): mana_after share of max mana at the first hero_pos row at or after tc + 0.4; res_cost the mana cost, at its current level, of
+-- the most expensive other ability the mid has cast before tc in the game (an ability not yet cast is not counted: its level is read from its latest cast row); reserve_k =
+-- mana_after / res_cost. Cells: mana_after_share_q1 / _median / _q3 (nearest rank) for `lh*` (lh+hero and lh together) and `hero` (n their casts with a mana row),
+-- reserve_k_ge1 `lh*` (the share of those casts with reserve_k >= 1; n the casts with a res_cost) and reserve_k_known `lh*` (the share with a res_cost; n the casts).
 WITH
 -- include: replay_heroes
 -- include: mid_window
@@ -40,6 +44,14 @@ agg AS (
     FROM cut GROUP BY arm, k
 ),
 band AS (SELECT arm, k, half_band, count(*) AS n, avg(excess) AS ex FROM cut WHERE half_band IS NOT NULL GROUP BY arm, k, half_band),
+mq AS (
+    SELECT arm, grp, v, count(*) OVER (PARTITION BY arm, grp) AS n, row_number() OVER (PARTITION BY arm, grp ORDER BY v) AS rn FROM (
+        SELECT arm, CASE WHEN class = 'hero' THEN 'hero' ELSE 'lh*' END AS grp, mana_after_share AS v FROM cx WHERE class IN ('lh+hero', 'lh', 'hero') AND mana_after_share IS NOT NULL)
+),
+mpct(label, p) AS (VALUES ('q1', 0.25), ('median', 0.5), ('q3', 0.75)),
+rk AS (
+    SELECT arm, count(*) AS n, sum(res_cost > 0) AS known, sum(reserve_k >= 1) AS ge1 FROM cx WHERE class IN ('lh+hero', 'lh') GROUP BY arm
+),
 ab AS (
     SELECT arm, class, inf, count(*) AS n, row_number() OVER (PARTITION BY arm, class ORDER BY count(*) DESC, inf) AS rk FROM cx WHERE arm = 'pro' GROUP BY arm, class, inf
 )
@@ -52,5 +64,8 @@ SELECT arm, cell, n, round(value, 4) AS value FROM (
     UNION ALL SELECT arm, 'excess ' || k, n, ex FROM agg
     UNION ALL SELECT arm, 'excess ' || k || ' half=' || half_band, n, ex FROM band
     UNION ALL SELECT arm, 'mana_per_gold ' || k, n, mpg FROM agg
+    UNION ALL SELECT q.arm, 'mana_after_share_' || p.label || ' ' || q.grp, q.n, q.v FROM mq q JOIN mpct p ON q.rn = CAST(q.n * p.p + 0.999999 AS INT)
+    UNION ALL SELECT arm, 'reserve_k_ge1 lh*', known, 1.0 * ge1 / known FROM rk WHERE known > 0
+    UNION ALL SELECT arm, 'reserve_k_known lh*', n, 1.0 * known / n FROM rk
     UNION ALL SELECT a.arm, 'top_' || a.class || '_' || a.rk || ' ' || a.inf, a.n, 1.0 * a.n / g.n FROM ab a JOIN agg g ON g.arm = a.arm AND g.k = a.class WHERE a.rk <= 5
 ) ORDER BY arm, cell
