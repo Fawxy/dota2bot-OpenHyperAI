@@ -75,10 +75,11 @@ export const SETTINGS = {
     /** Enemy heroes and creeps are read this far from the hero. */
     Radius: 1600,
     /**
-     * The meet (the punish, the user 30/11/2026): their hero stands at its last-hit place from this long before our creep falls into its
-     * one hit (judgement: a turn and an attack point), so our first swing is planned to land then.
+     * The meet (the punish, the user 30/11/2026): our first swing is planned to land this long before their hero's wind-up on our creep
+     * begins (their attack point before the creep falls into its one hit), our own wind-up counted (judgement: the forecast's error;
+     * rig harass r8: planned from the one hit itself, 2 of 4 meets reached the spot after the creep died).
      */
-    Lead: 0.4,
+    Lead: 0.2,
     /** The meet is booked (reserved) only once its start is this near (s; judgement: late start, the forecast firms with time). */
     Book: 1.0,
     /** The meet waits at the spot for its prime at most this long past its planned time (s; judgement). */
@@ -86,9 +87,9 @@ export const SETTINGS = {
     /**
      * A meet whose start passed this long ago still goes, at once (s): their hero stands at the creep for its turn and attack point
      * after the creep comes into its one hit. Meet probe (rig harass, seed 25, to 3:30): of the reads that found a spot, 60 of 88 had
-     * the start passed; judgement.
+     * the start passed; judgement, lowered from 0.5 with the plan moved to their wind-up (r8).
      */
-    Late: 0.5,
+    Late: 0.3,
 };
 
 /** The modes a cycle may start from (as the draw's row): laning, farm or idle. */
@@ -373,15 +374,16 @@ export function ReadNow(bot: Unit): Plan | undefined {
 /**
  * Stage 2, the go rule's second bound (still possible), asked again at the hero's place when it reaches the spot: undefined when
  * the prime may go, else the first failed check: `gone` (the enemy dead or unseen), `filled` (their creeps would be drawn), `left`
- * (the enemy beyond our reach plus the walk-in), `danger` (deadly there).
+ * (the enemy beyond our reach plus the walk-in), `danger` (deadly there). A meet asks the reach on their last-hit place while our
+ * creep lives; once it has died (their hit landed) the enemy's own place, as the general read's, to catch the walk back (rig r8).
  */
 export function Recheck(bot: Unit, p: Plan): string | undefined {
     if (!seen(p.enemy)) return "gone";
     const loc = bot.GetLocation();
     const here = { x: loc.x, y: loc.y };
     if (!Clear(here, theirCreeps(bot))) return "filled";
-    if (p.meet !== undefined) {
-        if (p.meet.creep.IsNull() || !p.meet.creep.IsAlive()) return "taken";
+    const alive = p.meet !== undefined && !p.meet.creep.IsNull() && p.meet.creep.IsAlive();
+    if (p.meet !== undefined && alive) {
         // The meet aims at their last-hit place: the enemy short of it by its own walk in is still coming.
         if (dist(here, p.meet.place) > p.reach + SETTINGS.WalkIn || dist(p.enemy.GetLocation(), p.meet.place) > SETTINGS.Lure) return "left";
     } else if (dist(here, p.enemy.GetLocation()) > p.reach + SETTINGS.WalkIn) return "left";
@@ -481,6 +483,13 @@ function start(bot: Unit, now: number): Cycle | undefined {
         nextSwing: 0,
         realHit: false,
     };
+}
+
+/** A unit's wind-up (s): its attack point times its seconds per attack. */
+function windup(u: Unit): number {
+    const w = u as Unit & { GetAttackPoint?(): number; GetSecondsPerAttack?(): number };
+    if (w.GetAttackPoint === undefined || w.GetSecondsPerAttack === undefined) return 0.3;
+    return w.GetAttackPoint() * w.GetSecondsPerAttack();
 }
 
 /** Enemy towers near the hero, each reach widened by the hero's hull. */
@@ -617,7 +626,9 @@ function readMeetSteps(bot: Unit, now: number): { step: string; plan?: Cycle } {
         at("spot");
         const walk = spot.step / speed;
         const walkIn = math.max(0, dist(spot, place) - reach) / speed;
-        const tm = MeetTimes(lh, SETTINGS.Lead, walk, walkIn, SETTINGS.Late);
+        // Their wind-up on the creep begins its attack point before the one hit; our swing lands our own attack point after we are in reach.
+        const lead = windup(enemy) + SETTINGS.Lead + windup(bot);
+        const tm = MeetTimes(lh, lead, walk, walkIn, SETTINGS.Late);
         if (tm === undefined) continue;
         at("late");
         if (best !== undefined && best.meet!.startAt <= now + tm.start) continue;
