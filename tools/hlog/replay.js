@@ -96,11 +96,18 @@ function fillHeroTables(db, gameId, lines, ins) {
     const flag = v => (v === undefined ? null : v ? 1 : 0);
     const rows = { hero_pos: [], hero_order: [], hero_cast: [], hero_item: [], hero_buy: [], hero_gain: [], hero_kill: [], unit_vis: [] };
     const seen = new Map(); // uid -> 'v2,v3' last written
+    // The extractor emits ~8% of a game's orders twice: the same message at the same net tick from the same sender, identical in every field
+    // including the unit list (hlog does not store `units`, so a pair whose lists differ is kept). One order is the first of them.
+    const orders = new Set();
     for (const l of lines) {
         if (l.k === 'hs') for (const [pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw, alive, v2, v3, act, lh, dn] of l.h) {
             if (alive) rows.hero_pos.push([gameId, l.t, pid, Math.round(x), Math.round(y), Math.round(hp), Math.round(maxhp), Math.round(mana), Math.round(maxmana), lvl, Math.round(yaw), 1, v2, v3, act, lh, dn]);
-        } else if (l.k === 'ord') rows.hero_order.push([gameId, l.t, l.pid, l.type, l.tp, l.tu, l.tc, l.x, l.y, l.ab, flag(l.q)]);
-        else if (l.k === 'cast') rows.hero_cast.push([gameId, l.t, l.pid, l.inf, l.lvl, l.tn, l.tp]);
+        } else if (l.k === 'ord') {
+            const key = JSON.stringify(l);
+            if (orders.has(key)) continue;
+            orders.add(key);
+            rows.hero_order.push([gameId, l.t, l.pid, l.type, l.tp, l.tu, l.tc, l.x, l.y, l.ab, flag(l.q)]);
+        } else if (l.k === 'cast') rows.hero_cast.push([gameId, l.t, l.pid, l.inf, l.lvl, l.tn, l.tp]);
         else if (l.k === 'item') rows.hero_item.push([gameId, l.t, l.pid, l.inf, l.tn, l.tp]);
         else if (l.k === 'buy') rows.hero_buy.push([gameId, l.t, l.pid, l.item]);
         else if (l.k === 'kill') rows.hero_kill.push([gameId, l.t, l.pid, l.tn, l.tt]);

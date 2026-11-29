@@ -40,24 +40,31 @@ oc AS MATERIALIZED (
     WHERE (d.cx - d.mx) * (d.cx - d.mx) + (d.cy - d.my) * (d.cy - d.my) <= (d.rg + 300) * (d.rg + 300)
         AND (:arm IS NULL OR instr(',' || :arm || ',', ',' || d.arm || ',') > 0)
 ),
-sp AS MATERIALIZED (
-    SELECT o.game_id, o.uid, o.pid,
+sp0 AS MATERIALIZED (
+    SELECT o.game_id, o.uid, o.pid, o.td,
         (SELECT inf FROM (SELECT h.inf, abs(h.t - o.td) AS dt FROM unit_hit h WHERE h.game_id = o.game_id AND h.t BETWEEN o.td - 0.1 AND o.td + 0.1
             AND h.ak = 'hero' AND h.ap = o.pid AND h.tk = 'lane' AND h.tn = o.name ORDER BY dt LIMIT 1)) AS inf
     FROM oc o WHERE o.outcome = 'lh'
+),
+sp AS MATERIALIZED (
+    SELECT s.game_id, s.uid, s.pid, s.inf, s.td - (SELECT max(c.t) FROM hero_cast c WHERE c.game_id = s.game_id AND c.pid = s.pid AND c.inf = s.inf AND c.t BETWEEN s.td - 3 AND s.td + 0.1) AS cast_lag,
+        CASE WHEN s.inf IS NULL OR s.inf = '' THEN 'attack'
+            WHEN EXISTS (SELECT 1 FROM hero_cast c WHERE c.game_id = s.game_id AND c.pid = s.pid AND c.inf = s.inf AND c.t BETWEEN s.td - 3 AND s.td + 0.1) THEN 'spell'
+            ELSE 'modifier' END AS cls
+    FROM sp0 s
 ),
 cst AS MATERIALIZED (
     SELECT s.game_id, s.uid, s.pid, s.inf, count(*) AS kills, min(u2.t1) AS cast_t
     FROM sp s JOIN oc o ON o.game_id = s.game_id AND o.uid = s.uid AND o.pid = s.pid
         JOIN ld u2 ON u2.game_id = s.game_id AND u2.team = o.cteam AND u2.t1 BETWEEN o.td - 0.3 AND o.td + 0.3
-    WHERE s.inf <> '' AND EXISTS (SELECT 1 FROM unit_hit h WHERE h.game_id = s.game_id AND h.t BETWEEN u2.t1 - 0.1 AND u2.t1 + 0.1 AND h.ak = 'hero'
+    WHERE s.cls = 'spell' AND EXISTS (SELECT 1 FROM unit_hit h WHERE h.game_id = s.game_id AND h.t BETWEEN u2.t1 - 0.1 AND u2.t1 + 0.1 AND h.ak = 'hero'
         AND h.ap = s.pid AND h.inf = s.inf AND h.tk = 'lane' AND h.tn = u2.name)
     GROUP BY s.game_id, s.uid, s.pid, s.inf
 ),
 op AS MATERIALIZED (
     SELECT o.game_id, o.arm, o.pid, o.hero, o.uid, o.td, o.s, o.outcome, o.cfall,
-        CASE WHEN o.outcome = 'lh' THEN CASE WHEN sp.inf <> '' THEN 'spell' ELSE 'attack' END END AS way,
-        CASE WHEN sp.inf <> '' THEN c.kills END AS cast_kills, c.cast_t,
+        CASE WHEN o.outcome = 'lh' THEN sp.cls END AS way,
+        CASE WHEN sp.cls = 'spell' THEN c.kills END AS cast_kills, c.cast_t,
         m1.hp * 1.0 / m1.mhp AS hp, o.ranged, o.rg AS range,
         (SELECT mana * 1.0 / maxmana FROM hero_pos WHERE game_id = o.game_id AND pid = o.pid AND t >= o.s - 1.01 AND t < o.s - 0.5 ORDER BY t LIMIT 1) AS mana,
         (SELECT lvl FROM hero_pos WHERE game_id = o.game_id AND pid = o.pid AND t >= o.s - 1.01 AND t < o.s - 0.5 ORDER BY t LIMIT 1) AS lvl,

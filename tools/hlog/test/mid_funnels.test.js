@@ -49,9 +49,15 @@ function build() {
     die(3, 12.5, 300, 'hero', 0);
     die(3, 13.5, 300, 'hero', 0);
     die(3, 14.2, 100, 'creep', null);
+    die(3, 14.6, 100, 'hero', 0);
+    die(3, 14.7, 100, 'hero', 0);
     die(3, 18.5, 200, 'hero', 0);
     die(3, 600.5, 300, 'hero', 0);
     store.db.prepare(`INSERT INTO unit_hit (game_id, t, ak, at, ap, tk, tt, tn, dmg, inf) VALUES (?, ?, 'hero', 2, 0, 'lane', 3, ?, 50, '')`).run(g, 10.5, melee(3));
+    const withInf = store.db.prepare(`INSERT INTO unit_hit (game_id, t, ak, at, ap, tk, tt, tn, dmg, inf) VALUES (?, ?, 'hero', 2, 0, 'lane', 3, ?, 50, ?)`);
+    withInf.run(g, 14.6, melee(3), 'sven_storm_hammer');
+    withInf.run(g, 14.7, melee(3), 'sven_great_cleave');
+    store.db.prepare('INSERT INTO hero_cast (game_id, t, pid, inf) VALUES (?, ?, 0, ?)').run(g, 12.9, 'sven_storm_hammer');
     const vis = store.db.prepare('INSERT INTO hero_pos (game_id, t, pid, x, y, v2, v3, act) VALUES (?, ?, 0, 0, 0, 1, ?, 0)');
     for (const [t, v] of [[14, 1], [15, 1], [16, 0], [17, 1]]) vis.run(g, t, v);
     const order = store.db.prepare('INSERT INTO hero_order (game_id, t, pid, type, tp) VALUES (?, ?, 5, ?, ?)');
@@ -70,15 +76,18 @@ test('creep funnel: only clean seconds count, a death by a hero, a deny and a cr
         [0, 10.5, 'lh', 'attack'],
         [5, 10.9, 'denied', null],
         [0, 14.2, 'creep_or_tower', null],
+        [0, 14.6, 'lh', 'spell'],
+        [0, 14.7, 'lh', 'modifier'],
     ]);
 });
 
 test('creep funnel summary: the far death and nothing else is further', () => {
     const cells = Object.fromEntries(build().query(read('mid_creeps.sql')).map(r => [r.cell, r.value]));
-    assert.strictEqual(cells.opps, 3);
+    assert.strictEqual(cells.opps, 5);
     assert.strictEqual(cells.further, 1);
-    assert.strictEqual(cells['share_lh all'], 0.3333);
-    assert.strictEqual(cells['share_denied class=ranged'], 1);
+    assert.strictEqual(cells['share_lh all'], 0.6);
+    assert.strictEqual(cells.spell_lh_per_game, 1);
+    assert.strictEqual(cells.modifier_lh_per_game, 1);
 });
 
 test('harass funnel: a hit after a move order is cancelled, one before it landed, out of sight is no opportunity', () => {
