@@ -17,10 +17,27 @@
 //   unit_pos game_id, uid, t (whole seconds), x, y, hp   every live unit, every second
 //   unit_hit game_id, t, ak, at, ap, an, tk, tt, tp, tn, dmg, inf   a damage entry with a hero on one side (kind, team, pid, name of the
 //            attacker (a) and target (t); the inflictor, empty for an attack)
+// From `unittruth --full`, for every replay (ours too; a public or pro one also has orders; times are game seconds, pid the replay's player index 0-9):
+//   hero_pos   game_id, t (every 0.2 s), pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw (degrees), alive, v2, v3 (visible to Radiant / Dire),
+//              act (m_NetworkActivity: 1503 an attack)
+//   hero_order game_id, t, pid, type (DOTA_UNIT_ORDER: 1 move, 2 move to target, 3 attack move, 4 attack target, 5 cast at a point, 6 cast on
+//              a target, 8 cast no target, 10 hold, 16 purchase, 21 stop), units (ordered entity indices, comma-joined), tgt (the target's
+//              entity index) with tp (a hero's pid), tu (a creep's uid) or tc (its class), x, y (ground point), ab (ability id), q (queued).
+//              A local bot demo has none
+//   hero_cast  game_id, t, pid, inf (the ability), lvl, tn (target unit name), tp (a hero target's pid)   combat log ABILITY entries
+//   hero_item  game_id, t, pid, inf (the item), tn, tp   combat log ITEM entries: an item used
+//   hero_buy   game_id, t, pid, item   combat log PURCHASE entries
+//   hero_gain  game_id, t, pid, kind (gold | xp), v (signed), reason (the combat log's code: `hlog.js schema` lists the named ones)
+//   unit_vis   game_id, uid, t, v2, v3   when a lane creep's or neutral's visibility to Radiant / Dire (1 / 0) changes, and its first second:
+//              the value at t is the latest row at or before it. Beside unit_pos, whose rows are unchanged
+//   rp_hero    game_id, pid, hero, team, lane (top | mid | bot), pos (1-5), nw10 (gold gained by 10:00), swap (1: the game's lanes do not
+//              hold 2-1-2 for a team; pos is NULL for that team); written only for a game with no log (replay_roles.js)
+// A game with no log has a `games` row (label `<arm>_<match id>`, mode replay) and ev_bot rows (pid, hero, team, pos), made by Store.registerReplayGame.
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { laneLabel } = require('./dynamic');
+const { REPLAY_FULL } = require('./store');
 
 const EXE = process.env.UNITTRUTH_EXE ||
     path.join(__dirname, '../../../../docs/team/research/replay-index/data/bin/unittruth');
@@ -28,10 +45,10 @@ const BOXES = JSON.parse(fs.readFileSync(path.join(__dirname, 'camp_boxes.json')
 const CAMP_R = 700;
 const LANE_AFTER = 20;
 
-/** The NDJSON lines unittruth writes for a replay, parsed (meta, unit, pos, hit, end). */
+/** The NDJSON lines unittruth --full writes for a replay, parsed (meta, unit, pos, hs, ord, cast, item, buy, gold, xp, hit, end). */
 function readReplay(dem, until) {
     if (!fs.existsSync(EXE)) throw new Error(`no unittruth at ${EXE}: build it (docs/team/research/replay-index/tools/unittruth, go build -o ../../data/bin/unittruth .) or set UNITTRUTH_EXE`);
-    const p = spawnSync(EXE, [dem, ...(until === undefined ? [] : ['--until', String(until)])], { maxBuffer: 1 << 30, encoding: 'utf8' });
+    const p = spawnSync(EXE, [dem, '--full', ...(until === undefined ? [] : ['--until', String(until)])], { maxBuffer: 1 << 30, encoding: 'utf8' });
     if (p.status !== 0) throw new Error(`unittruth failed on ${dem}: ${p.stderr || p.error}`);
     return p.stdout.split('\n').filter(l => l.startsWith('{')).map(l => JSON.parse(l));
 }
@@ -43,6 +60,34 @@ function nearestCamp(x, y) {
         if (d <= CAMP_R && (!best || d < best.d)) best = { idx: Number(idx), d };
     }
     return best?.idx ?? null;
+}
+
+/** The `--full` lines (hs, ord, cast, item, buy, gold, xp, and the visibility on each creep's pos row) as the hero_* tables and unit_vis. */
+function fillHeroTables(db, gameId, lines, ins) {
+    const flag = v => (v === undefined ? null : v ? 1 : 0);
+    const rows = { hero_pos: [], hero_order: [], hero_cast: [], hero_item: [], hero_buy: [], hero_gain: [], unit_vis: [] };
+    const seen = new Map(); // uid -> 'v2,v3' last written
+    for (const l of lines) {
+        if (l.k === 'hs') for (const [pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw, alive, v2, v3, act] of l.h) rows.hero_pos.push([gameId, l.t, pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw, alive, v2, v3, act]);
+        else if (l.k === 'ord') rows.hero_order.push([gameId, l.t, l.pid, l.type, (l.units || []).join(','), l.tgt, l.tp, l.tu, l.tc, l.x, l.y, l.ab, flag(l.q)]);
+        else if (l.k === 'cast') rows.hero_cast.push([gameId, l.t, l.pid, l.inf, l.lvl, l.tn, l.tp]);
+        else if (l.k === 'item') rows.hero_item.push([gameId, l.t, l.pid, l.inf, l.tn, l.tp]);
+        else if (l.k === 'buy') rows.hero_buy.push([gameId, l.t, l.pid, l.item]);
+        else if (l.k === 'gold' || l.k === 'xp') rows.hero_gain.push([gameId, l.t, l.pid, l.k, l.v, l.r]);
+        else if (l.k === 'pos') for (const [uid, , , , v2, v3] of l.u) {
+            if (v2 === undefined) continue;
+            const key = `${v2},${v3}`;
+            if (seen.get(uid) !== key) { seen.set(uid, key); rows.unit_vis.push([gameId, uid, l.t, v2, v3]); }
+        }
+    }
+    const marks = n => Array(n).fill('?').join(', ');
+    ins(`INSERT INTO hero_pos VALUES (${marks(15)})`, rows.hero_pos);
+    ins(`INSERT INTO hero_order VALUES (${marks(13)})`, rows.hero_order);
+    ins(`INSERT INTO hero_cast VALUES (${marks(7)})`, rows.hero_cast);
+    ins(`INSERT INTO hero_item VALUES (${marks(6)})`, rows.hero_item);
+    ins(`INSERT INTO hero_buy VALUES (${marks(4)})`, rows.hero_buy);
+    ins(`INSERT INTO hero_gain VALUES (${marks(6)})`, rows.hero_gain);
+    ins(`INSERT INTO unit_vis VALUES (${marks(5)})`, rows.unit_vis);
 }
 
 /** Writes one game's replay rows (the parsed lines), replacing any it had. `stat`: the .dem's {size, mtimeMs}. */
@@ -62,7 +107,7 @@ function ingestReplay(store, gameId, dem, lines, stat = { size: null, mtimeMs: n
     const db = store.db;
     db.exec('BEGIN IMMEDIATE');
     try {
-        for (const t of ['rp_game', 'rp_unit', 'unit_pos', 'unit_hit']) db.prepare(`DELETE FROM ${t} WHERE game_id = ?`).run(gameId);
+        for (const t of ['rp_game', 'rp_unit', 'unit_pos', 'unit_hit', ...REPLAY_FULL]) db.prepare(`DELETE FROM ${t} WHERE game_id = ?`).run(gameId);
         const bind = v => (v === undefined || v === null ? null : typeof v === 'number' && Number.isSafeInteger(v) && Number.isInteger(v) ? BigInt(v) : v);
         const ins = (sql, rows) => { const st = db.prepare(sql); for (const r of rows) st.run(...r.map(bind)); };
         ins(`INSERT INTO rp_unit VALUES (${Array(26).fill('?').join(', ')})`, units.map(u => {
@@ -76,6 +121,7 @@ function ingestReplay(store, gameId, dem, lines, stat = { size: null, mtimeMs: n
         ins('INSERT INTO unit_pos VALUES (?, ?, ?, ?, ?, ?)', pos);
         const hits = lines.filter(l => l.k === 'hit');
         ins('INSERT INTO unit_hit VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', hits.map(h => [gameId, h.t, h.ak, h.at, h.ap, h.an, h.tk, h.tt, h.tp, h.tn, h.dmg, h.inf]));
+        fillHeroTables(db, gameId, lines, ins);
         db.prepare('INSERT INTO rp_game VALUES (?, ?, ?, ?, ?, ?, ?)').run(gameId, dem, bind(stat.size), stat.mtimeMs, until, units.length, hits.length);
         db.exec('COMMIT');
     } catch (e) {
