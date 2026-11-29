@@ -1369,10 +1369,6 @@ export const EVENTS = {
         tT: "num",
         ts: "num",
         vd: "str",
-        /** `job=creep` start and `phase=reserve`, with `vd`: what the verdict read (creep_row `TowerRead`): `fc` the creep's forecast (Ours.TowerForecast, `ForecastVerdict`), else the HP alone: `hp` the switch off, `utw` the tower's phase not yet seen, `nok` no kill within the forecast's 10 s. */
-        vs: "str",
-        /** `job=creep` start and `phase=reserve`, with `vs=fc`: the HP-alone verdict at the same read (`wait`, `prehit`, `none`), for comparing the two in one game. */
-        vo: "str",
         /** `job=creep` end, on an attempt the leftover rule covers: the plain attacks (pre-hits) ordered before the last hit. */
         ph: "num",
         /** `job=creep` end, the leftover rule's first refusal mid-attempt: `tgt` the tower's target was no longer the creep (or the tower was gone), else the verdict's (`nowindow`, `mates`, `none`). It ended the attempt unless `Ours.TowerStay`. Absent otherwise. */

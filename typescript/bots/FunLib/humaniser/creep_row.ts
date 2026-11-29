@@ -33,8 +33,7 @@
  * creep has at most one hit of HP (the hero's lowest roll) just before the killing shot. When it has up to two (or three) hits, the row goes at once,
  * orders one or two plain attacks (`towerAttempt`, the engine's `attackAndConfirm`, the order cancelled after each so the hero does not swing again),
  * then goes on with `lastHit` under the same hold and claim. Verdict `none` refuses (`nowindow`, or `mates` when our own creeps are attacking it) and ends a
- * running attempt whose swing is not yet ordered. With Ours.TowerForecast (slice oha-tower-leftover) the leftover is read from the creep's forecast
- * (`ForecastVerdict`: our creeps' hits between the tower's shots counted), so `mates` does not refuse; HP alone while the tower's phase is unseen. A melee creep in our tower's range that the tower is not attacking is refused `notarget`.
+ * running attempt whose swing is not yet ordered. A melee creep in our tower's range that the tower is not attacking is refused `notarget`.
  *
  * The cast (switch Ours.CreepSpells, slice oha-creep-spells; no-creep-unpaid proposal s6): when a read starts no attack, the row casts on
  * their lane creep of any kind that the attack cannot take (`AttackCannot`), when a unit-target spell kills it now with no walk, the reserve
@@ -257,47 +256,11 @@ export interface Verdicted {
 export function Verdict(this: void, hp: number, towerHit: number, lo: number, hi: number, period: number, walk: number, cycle: number): Verdicted {
     if (towerHit <= 0 || lo <= 0) return { vd: "wait", shots: 0, leftover: hp, need: 0 };
     const shots = math.max(0, math.floor((hp - 1) / towerHit));
-    return judge(shots, hp - towerHit * shots, lo, hi, shots * period - walk, cycle);
-}
-
-/** The verdict on a leftover: `room` the seconds from the hero's first attack to the killing shot, which the pre-hits' attack cycles must fit in. */
-function judge(shots: number, leftover: number, lo: number, hi: number, room: number, cycle: number): Verdicted {
+    const leftover = hp - towerHit * shots;
     if (leftover <= hi) return { vd: "wait", shots, leftover, need: 0 };
     const need = leftover <= 2 * lo ? 1 : leftover > 2 * hi && leftover <= 3 * lo ? 2 : 0;
-    if (need === 0 || shots < 1 || room < cycle * need) return { vd: "none", shots, leftover, need: 0 };
+    if (need === 0 || shots < 1 || shots * period - walk < cycle * need) return { vd: "none", shots, leftover, need: 0 };
     return { vd: "prehit", shots, leftover, need };
-}
-
-/** A hit of the creep's forecast (the engine's `ForecastHit`), as the leftover rule reads it. */
-export interface LeftoverHit {
-    t: number;
-    damage: number;
-    by: string;
-    commit: number;
-}
-
-/**
- * The leftover rule on the creep's forecast (Ours.TowerForecast): `hits` sorted by `t`, `hpAt(t)` the forecast's HP then (every hit to `t` and the
- * unknown-phase hits spread, as the last-hit belief). The killing hit is the first after which the HP is 0 or less. A tower's: the leftover is the
- * HP just before it, so the hits between the tower's shots (our creeps', a pre-hit in flight) are in it, which HP alone leaves out (master
- * pro-replays proposal, "Under our tower": the HP-only class wrong on about a third of tower creeps); the time check runs to that shot's commit.
- * Another's (a creep's, a hero's): the creep dies before the tower's shot and the rule has nothing to add (`wait`, the verb's own race). None
- * within the forecast: undefined, and the caller reads HP alone.
- */
-export function ForecastVerdict(this: void, hits: LeftoverHit[], hpAt: (this: void, t: number) => number, lo: number, hi: number, walk: number, cycle: number): Verdicted | undefined {
-    if (lo <= 0) return undefined;
-    let shots = 0;
-    for (const h of hits) {
-        const after = hpAt(h.t);
-        if (after > 0) {
-            if (h.by === "tower") shots++;
-            continue;
-        }
-        const leftover = after + h.damage;
-        if (h.by !== "tower") return { vd: "wait", shots, leftover, need: 0 };
-        return judge(shots, leftover, lo, hi, h.commit - walk, cycle);
-    }
-    return undefined;
 }
 
 /** What the row knows of a creep one of our towers is attacking: the facts of the verdict, the verdict, and why it is refused (`nowindow`, `mates`). */
@@ -306,14 +269,7 @@ interface TowerRead {
     hit: number;
     v: Verdicted;
     why?: "nowindow" | "mates";
-    /** What the verdict read: `fc` the forecast, else HP alone: `hp` (Ours.TowerForecast off), `utw` (the tower's phase not yet seen), `nok` (no kill in the forecast). */
-    src: "fc" | "hp" | "utw" | "nok";
-    /** The HP-alone verdict, beside a forecast one (for the rig's same-game comparison). */
-    old?: Vd;
 }
-
-/** Seconds of the leftover rule's forecast: a melee creep takes up to 7 tower shots (pro-replays "Last-hit timing"); the engine cuts at 10. */
-const TOWER_HORIZON = 10;
 
 type Timed = Unit & { GetSecondsPerAttack?(): number; GetBaseDamageVariance?(): number };
 
@@ -352,22 +308,10 @@ function towerRead(bot: Unit, creep: Unit, tower: Unit, done: number): TowerRead
     const spread = (bot as Timed).GetBaseDamageVariance?.() ?? 0;
     const lo = creep.GetActualIncomingDamage(dmg - spread, DamageType.Physical);
     const hi = creep.GetActualIncomingDamage(dmg + spread, DamageType.Physical);
-    const walk = Need(bot, creep);
-    const cycle = CreepOffer.AttackCycle(bot);
-    const hpOnly = Verdict(creep.GetHealth(), hit, lo, hi, (tower as Timed).GetSecondsPerAttack?.() ?? 1, walk, cycle);
-    let v = hpOnly;
-    let src: TowerRead["src"] = "hp";
-    const verbs = Ours.On("TowerForecast") ? Tasks.Verbs() : undefined;
-    if (verbs !== undefined) {
-        const f = verbs.hpForecast(bot as unknown as Lib.TaskUnit, creep as unknown as Lib.TaskCreep, TOWER_HORIZON);
-        const fv = f.unphasedTower ? undefined : ForecastVerdict(f.hits, (t) => verbs.forecastHp(f, t), lo, hi, walk, cycle);
-        src = f.unphasedTower ? "utw" : fv === undefined ? "nok" : "fc";
-        if (fv !== undefined) v = fv;
-    }
-    const r: TowerRead = { tower, hit, v, src, old: src === "fc" ? hpOnly.vd : undefined };
+    const v = Verdict(creep.GetHealth(), hit, lo, hi, (tower as Timed).GetSecondsPerAttack?.() ?? 1, Need(bot, creep), CreepOffer.AttackCycle(bot));
+    const r: TowerRead = { tower, hit, v };
     if (v.vd === "prehit" && done >= SETTINGS.MaxPreHits) r.v = { ...v, vd: "none", need: 0 };
-    // The forecast holds our creeps' hits, so a pre-hit read from it is not racing them blind; the refusal is HP alone's.
-    if (r.v.vd === "prehit" && src !== "fc" && creepsAttack(bot, creep)) {
+    if (r.v.vd === "prehit" && creepsAttack(bot, creep)) {
         r.v = { ...v, vd: "none", need: 0 };
         r.why = "mates";
     } else if (r.v.vd === "none") r.why = "nowindow";
@@ -725,8 +669,6 @@ function startLine(bot: Unit, cid: number, aid: number, t: { walk: number; due: 
         ["tT", g.tr === undefined ? undefined : r2(g.tr.hit)],
         ["ts", g.tr?.v.shots],
         ["vd", g.tr?.v.vd],
-        ["vs", g.tr?.src],
-        ["vo", g.tr?.old],
         ["ab", g.cast?.spell.name],
         ["al", g.cast === undefined ? undefined : r2(g.cast.timing.land)],
         ["az", g.cast?.also],
@@ -957,8 +899,6 @@ export function Consider(this: void, bot: Unit, cands: CreepOffer.Candidate[]): 
                     ["gd", r2(best.t.due)],
                     ["gn", r2(pd.need)],
                     ["vd", pd.tr?.v.vd],
-                    ["vs", pd.tr?.src],
-                    ["vo", pd.tr?.old],
                 ]);
             }
             return;

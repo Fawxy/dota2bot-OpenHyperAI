@@ -655,32 +655,6 @@ do -- the leftover rule (Ours.TowerCreeps, creep_row Verdict): the pure verdict
 	check("verdict: a leftover past three lowest hits is none", vd(550, 200, 40, 45, 1.5, 0, 1) == "none")
 end
 
-do -- the leftover rule on the forecast (Ours.TowerForecast, creep_row ForecastVerdict): the hits between the tower's shots move the leftover
-	local CR = world({ tower = true }).CR
-	local function tw(t) return { t = t, damage = 80, by = "tower", commit = t - 0.4 } end
-	local function cr(t, d) return { t = t, damage = d, by = "creep", commit = t - 0.2 } end
-	local function fv(hp, hits, lo, hi, walk)
-		local r = CR.ForecastVerdict(hits, function(t)
-			local v = hp
-			for _, h in ipairs(hits) do if h.t <= t then v = v - h.damage end end
-			return v
-		end, lo, hi, walk or 0, 1)
-		if r == nil then return nil end
-		return r.vd, r.shots, r.leftover, r.need
-	end
-	-- 210 HP under a tower hitting 80, the hero's hit 50 to 60. HP alone: two shots, 50 left, a wait. Our creeps' two hits of 30 land first,
-	-- so the tower's second shot leaves 70: one hit short, a pre-hit.
-	local a, s, l, n = fv(210, { cr(0.3, 30), tw(0.5), cr(1.3, 30), tw(1.5), tw(2.5) }, 50, 60)
-	check("forecast verdict: our creeps' hits between the shots turn HP alone's wait into a pre-hit", CR.Verdict(210, 80, 50, 60, 1.0, 0, 1).vd == "wait" and a == "prehit" and s == 1 and l == 70 and n == 1, tostring(a) .. " " .. tostring(s) .. " " .. tostring(l))
-	-- Control, the opposite rule: 230 HP alone leaves 70, a pre-hit; one creep hit of 20 leaves 50 before the killing shot, within the hero's hit.
-	a, s, l = fv(230, { cr(0.3, 20), tw(0.5), tw(1.5), tw(2.5) }, 50, 60)
-	check("forecast verdict, control: a creep hit that brings the leftover within the hero's hit waits where HP alone pre-hits", CR.Verdict(230, 80, 50, 60, 1.0, 0, 1).vd == "prehit" and a == "wait" and l == 50 and s == 2, tostring(a) .. " " .. tostring(l))
-	a, s, l = fv(100, { tw(0.5), cr(0.9, 30) }, 50, 60)
-	check("forecast verdict: a creep's hit that kills before the tower's is a wait, the shots before it counted", a == "wait" and s == 1 and l == 20, tostring(a) .. " " .. tostring(s) .. " " .. tostring(l))
-	check("forecast verdict: no kill within the forecast is no verdict (the caller reads HP alone)", fv(400, { tw(0.5), tw(1.5) }, 50, 60) == nil)
-	check("forecast verdict: the pre-hit's time runs to the killing shot's commit, less the walk", fv(210, { cr(0.3, 30), tw(0.5), cr(1.3, 30), tw(1.5) }, 50, 60, 0.2) == "none" and fv(210, { cr(0.3, 30), tw(0.5), cr(1.3, 30), tw(1.5) }, 50, 60, 0.1) == "prehit")
-end
-
 do -- the leftover rule in the row: the pre-hit, the claim, the controls
 	local MELEE = "npc_dota_creep_badguys_melee"
 	local function gen(fn) return { ____coroutine = coroutine.create(fn) } end
@@ -759,26 +733,6 @@ do -- the leftover rule in the row: the pre-hit, the claim, the controls
 	w = towered({ mate = true })
 	ch = lines(readThenClose(w, { w.creep }), "kind=creep")
 	check("leftover: the mates refusal is on the creep's line", field(ch[1], "why") == "mates", table.concat(ch, " | "))
-
-	-- Ours.TowerForecast: the forecast places the tower's shots and our creep's hit; the pre-hit is read with our creep in it, so it goes.
-	w = towered({ mate = true })
-	w.hits[w.creep] = { { t = 0.5, damage = 80, by = "tower", commit = 0.1 }, { t = 0.8, damage = 20, by = "creep", commit = 0.6 } }
-	for i = 1, 6 do table.insert(w.hits[w.creep], { t = 0.5 + i, damage = 80, by = "tower", commit = 0.1 + i }) end
-	out = capture(function() w.CO.Shadow(w.core) end)
-	jobs = lines(out, "job=creep")
-	check("forecast: with our creep on it and the tower phased, the pre-hit read from the forecast goes (no mates refusal)", w.starts == 1 and field(jobs[1], "vs") == "fc" and field(jobs[1], "vd") == "prehit" and field(jobs[1], "lf") == "50", w.starts .. " | " .. table.concat(out, " | "))
-	check("forecast: the start line has HP alone's verdict beside it", field(jobs[1], "vo") == "prehit", table.concat(jobs, " | "))
-	w = towered({ mate = true })
-	w.hits[w.creep] = { { t = 0.5, damage = 80, by = "tower", commit = 0.1 } }
-	local fc = package.loaded["bots/FunLib/humaniser/tasks"].ForOurs.Verbs
-	package.loaded["bots/FunLib/humaniser/tasks"].ForOurs.Verbs = function()
-		local v = fc()
-		local inner = v.hpForecast
-		v.hpForecast = function(...) local f = inner(...) f.unphasedTower = true return f end
-		return v
-	end
-	ch = lines(readThenClose(w, { w.creep }), "kind=creep")
-	check("forecast: a tower whose phase is unseen reads HP alone, and our creep on it still refuses mates", w.starts == 0 and field(ch[1], "why") == "mates", w.starts .. " | " .. table.concat(ch, " | "))
 
 	w = towered({ attack = false })
 	ch = lines(readThenClose(w, { w.creep }), "kind=creep")

@@ -960,8 +960,6 @@
    "tT": "num",
    "ts": "num",
    "vd": "str",
-   "vs": "str",
-   "vo": "str",
    "ph": "num",
    "tl": "str",
    "tlt": "num",
@@ -1004,20 +1002,7 @@
    "td": "num",
    "rh": "num",
    "nd": "num",
-   "ow": "num",
-   "xph": "str",
-   "xagt": "num",
-   "xagp": "str",
-   "xago": "num",
-   "xcf": "num",
-   "xci": "num",
-   "xat": "num",
-   "xor": "num",
-   "xdh": "num",
-   "xag": "num",
-   "xsd": "num",
-   "xmd": "num",
-   "xact": "num"
+   "ow": "num"
   },
   "stack": {
    "pid": "num",
@@ -2099,18 +2084,6 @@
    "hmv": "num",
    "hlen": "num"
   },
-  "harass_window": {
-   "pid": "num",
-   "src": "str",
-   "epid": "num",
-   "slot": "num",
-   "ehp0": "num",
-   "ehp1": "num",
-   "ehm": "num",
-   "edead": "num",
-   "eunseen": "num",
-   "wlen": "num"
-  },
   "gank": {
    "pid": "num",
    "pos": "num",
@@ -2726,14 +2699,10 @@
    "ab": "text",
    "ag": "text",
    "vd": "text",
-   "vs": "text",
-   "vo": "text",
    "tl": "text",
    "hw": "text",
    "hm": "text",
-   "msg": "text",
-   "xph": "text",
-   "xagp": "text"
+   "msg": "text"
   },
   "ev_stack": {
    "res": "text",
@@ -3064,9 +3033,6 @@
    "hdl": "text",
    "hrm": "text",
    "hrt": "text"
-  },
-  "ev_harass_window": {
-   "src": "text"
   },
   "ev_gank": {
    "score": "text",
