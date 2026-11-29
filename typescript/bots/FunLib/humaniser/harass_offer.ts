@@ -505,12 +505,18 @@ function towerGap(p: Vec, towers: Tower[]): number | undefined {
     return tw;
 }
 
-/** The hero's soonest own last hit or deny due within `within` s (undefined for none). */
+/**
+ * The hero's soonest own last hit or deny due within `within` s (undefined for none): only what the creep row would take, a deny while
+ * `Ours.CreepDeny` is on and a last hit while `Ours.LaneCreeps` is (the user 30/11/2026: the rig forces the meet's fact with the deny off).
+ */
 function ownDue(bot: Unit, within: number): number | undefined {
     let soon: number | undefined;
+    const denies = Ours.On("CreepDeny");
+    const hits = Ours.On("LaneCreeps");
     const offers = Tasks.Verbs()!.laneTargets(bot as unknown as Lib.TaskUnit, { radius: LaneHits.READER_RADIUS, within });
     for (const t of offers) {
         if (t.kind === "prehit" || !LaneOffers.Reachable(t)) continue;
+        if ((t.kind === "deny" && !denies) || (t.kind === "lasthit" && !hits)) continue;
         if (soon === undefined || t.due < soon) soon = t.due;
     }
     return soon;

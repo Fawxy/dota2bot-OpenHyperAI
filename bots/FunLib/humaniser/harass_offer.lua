@@ -374,12 +374,18 @@ function towerGap(p, towers)
 end
 function ownDue(bot, within)
     local soon
+    local denies = Ours.On("CreepDeny")
+    local hits = Ours.On("LaneCreeps")
     local offers = Tasks.Verbs().laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = within})
     for ____, t in ipairs(offers) do
         do
             local __continue93
             repeat
                 if t.kind == "prehit" or not LaneOffers.Reachable(t) then
+                    __continue93 = true
+                    break
+                end
+                if t.kind == "deny" and not denies or t.kind == "lasthit" and not hits then
                     __continue93 = true
                     break
                 end
@@ -450,15 +456,15 @@ function readMeetSteps(bot, now)
         bot:GetAssignedLane()
     )) do
         do
-            local __continue116
+            local __continue117
             repeat
                 if not r.own or not r.creep:IsAlive() then
-                    __continue116 = true
+                    __continue117 = true
                     break
                 end
                 local cAt = r.creep:GetLocation()
                 if dist(hero, cAt) > ____exports.SETTINGS.Radius then
-                    __continue116 = true
+                    __continue117 = true
                     break
                 end
                 at("rows")
@@ -475,7 +481,7 @@ function readMeetSteps(bot, now)
                     end
                 end
                 if enemy == nil then
-                    __continue116 = true
+                    __continue117 = true
                     break
                 end
                 local eReach = reachOn(enemy, r.creep)
@@ -494,7 +500,7 @@ function readMeetSteps(bot, now)
                     end
                 end
                 if lh == nil then
-                    __continue116 = true
+                    __continue117 = true
                     break
                 end
                 at("lh")
@@ -503,7 +509,7 @@ function readMeetSteps(bot, now)
                     enemy:GetCurrentMovementSpeed()
                 )
                 if math.max(0, ed - eReach) / eSpeed > lh + ____exports.SETTINGS.Late then
-                    __continue116 = true
+                    __continue117 = true
                     break
                 end
                 at("coming")
@@ -523,7 +529,7 @@ function readMeetSteps(bot, now)
                     passable = passable
                 })
                 if spot == nil then
-                    __continue116 = true
+                    __continue117 = true
                     break
                 end
                 at("spot")
@@ -540,12 +546,12 @@ function readMeetSteps(bot, now)
                     ____exports.SETTINGS.Late
                 )
                 if tm == nil then
-                    __continue116 = true
+                    __continue117 = true
                     break
                 end
                 at("late")
                 if best ~= nil and best.meet.startAt <= now + tm.start then
-                    __continue116 = true
+                    __continue117 = true
                     break
                 end
                 best = {
@@ -581,9 +587,9 @@ function readMeetSteps(bot, now)
                         startAt = now + tm.start
                     }
                 }
-                __continue116 = true
+                __continue117 = true
             until true
-            if not __continue116 then
+            if not __continue117 then
                 break
             end
         end
