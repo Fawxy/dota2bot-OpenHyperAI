@@ -88,7 +88,7 @@ function ____exports.PickSpot(s)
                             local y = s.hero.y + math.sin(2 * math.pi * a / n) * r
                             local p = {x = x, y = y}
                             local d = dist(p, s.enemy)
-                            if d > s.reach + ____exports.SETTINGS.WalkIn or d < s.theirReach + ____exports.SETTINGS.Safe then
+                            if d > s.reach + ____exports.SETTINGS.WalkIn - ____exports.SETTINGS.Arrive or d < s.theirReach + ____exports.SETTINGS.Safe then
                                 __continue12 = true
                                 break
                             end

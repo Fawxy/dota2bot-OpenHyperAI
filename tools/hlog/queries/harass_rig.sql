@@ -3,8 +3,9 @@
 -- started in that part (`ev=job job=harass phase=start`; `go_s`, seconds from ready), whether its attack order went
 -- (`phase=order`), its end (`fate`: why, with msg or cut), attacks begun after the order and their creeps on the hero (the
 -- job's own `xat`, `xag`), and the rig's own truth (`watch`): the cast's attacks fired at an enemy hero from the order to the
--- end (`atk`) and their lane creeps' attacks fired at it from the order to 1 s after the end (`chit`). Carried out: an order,
--- at least one attack fired at the hero, no creep attack on it (`done`).
+-- end (`atk`) and their lane creeps' attacks fired at it from the order to 1 s after the end (`chit`). Carried out: an order
+-- and at least one attack fired at the hero (`done`); creep attacks on it are shown, not graded (the user, 30/11/2026: the rig
+-- proves the cycle runs; the clearance read is graded apart).
 -- Params: like (LIKE pattern on games.file).
 -- ensure: ev_drill(ph, name, pid, team, role, rep, ok)
 -- ensure: ev_job(pid, job, aid, phase, why, msg, cut, xat, xag)
@@ -46,6 +47,6 @@ r AS (
 )
 SELECT gm.file, r.pid, r.rep, round(r.released, 1) AS released, round(r.go_t - r.released, 1) AS go_s,
     r.ord_t IS NOT NULL AS primed, r.fate, r.xat, r.xag, r.atk, r.chit,
-    (r.ord_t IS NOT NULL AND coalesce(r.atk, 0) > 0 AND coalesce(r.chit, 0) = 0) AS done
+    (r.ord_t IS NOT NULL AND coalesce(r.atk, 0) > 0) AS done
 FROM r JOIN gm USING (game_id)
 ORDER BY gm.file, r.pid, r.rep;

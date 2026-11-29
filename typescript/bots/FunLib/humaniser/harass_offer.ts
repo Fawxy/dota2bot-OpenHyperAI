@@ -63,7 +63,8 @@ export const SETTINGS = {
      * Stage 1's spot clears both bars by this more than the recheck at the spot asks (rule 5: worth starting is stricter than still
      * possible). Rig harass r1 (seed 25): 27 of 88 attempts were called off at the spot as filled, most after a 0.3 to 0.4 s step, the spot
      * read with its nearest fighting creep at 551 to 577 or idle at 502 to 530 (the picker takes the nearest passing spot, on the
-     * bar); judgement: the creeps' drift over such a walk.
+     * bar); judgement: the creeps' drift over such a walk. Round 2, the enemy's bound too (the spot within our reach plus `WalkIn` less
+     * this): rig harass r3, the Dire pos5's two ready reps out of three called off as `left` 0.1 s after the read.
      */
     Arrive: 50,
     /** No last hit or deny of the hero's own due within this (s; judgement: the creep row's work comes first). */
@@ -150,7 +151,7 @@ export function PickSpot(this: void, s: SpotIn): Spot | undefined {
             const y = s.hero.y + math.sin((2 * math.pi * a) / n) * r;
             const p = { x, y };
             const d = dist(p, s.enemy);
-            if (d > s.reach + SETTINGS.WalkIn || d < s.theirReach + SETTINGS.Safe) continue;
+            if (d > s.reach + SETTINGS.WalkIn - SETTINGS.Arrive || d < s.theirReach + SETTINGS.Safe) continue;
             if (!Clear(p, s.creeps, SETTINGS.Arrive)) continue;
             let own = false;
             for (const c of s.own) if (dist(p, c) <= SETTINGS.OwnNear) own = true;
