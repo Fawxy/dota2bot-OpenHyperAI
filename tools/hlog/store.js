@@ -76,7 +76,7 @@ const DECLARED = (() => {
 // about a dozen times a day.
 const STORE_RE = /^hlog-(\d+)\.sqlite$/;
 // The tables `hlog.js replay` fills from unittruth --full and for a game with no log (replay.js); each is dropped with its game.
-const REPLAY_FULL = ['hero_pos', 'hero_order', 'hero_cast', 'hero_item', 'hero_buy', 'hero_gain', 'hero_kill', 'unit_vis', 'rp_hero'];
+const REPLAY_FULL = ['hero_pos', 'hero_order', 'hero_cast', 'hero_item', 'hero_buy', 'hero_gain', 'hero_kill', 'unit_vis', 'rp_hero', 'rp_tower', 'rs_lane', 'rs_hero'];
 const storeFile = (version = INGEST_VERSION, dir = HOME) => path.join(dir, `hlog-${version}.sqlite`);
 const DB = storeFile();
 const STALE_MS = 7 * 24 * 3600 * 1000;
@@ -558,6 +558,13 @@ class Store {
             CREATE TABLE IF NOT EXISTS hero_kill (game_id, t, pid, tn, tt);
             CREATE TABLE IF NOT EXISTS unit_vis (game_id, uid, t, v2, v3);
             CREATE TABLE IF NOT EXISTS rp_hero (game_id, pid, hero, team, lane, pos, nw10, swap);
+            CREATE TABLE IF NOT EXISTS rp_tower (game_id, t, team, name, x, y);
+            CREATE TABLE IF NOT EXISTS rs_lane (game_id, t, lane, team, fx, fy, fd, n, cx, cy);
+            CREATE TABLE IF NOT EXISTS rs_hero (game_id, t, pid, team, lane, x, y, hp, mhp, own_f, en_f, tw_own, tw_en, ec500, ac500, ne_pid, ne_d,
+                na_pid, na_d, en900, al900, c_dmg_out, c_dmg_in, c_dmg_creep, c_dmg_tower, c_lh, c_dn, c_gold, c_xp, c_deaths);
+            CREATE INDEX IF NOT EXISTS rp_tower_game ON rp_tower (game_id, t);
+            CREATE INDEX IF NOT EXISTS rs_lane_key ON rs_lane (game_id, lane, team, t);
+            CREATE INDEX IF NOT EXISTS rs_hero_pid ON rs_hero (game_id, pid, t);
             CREATE INDEX IF NOT EXISTS hero_pos_pid ON hero_pos (game_id, pid, t);
             CREATE INDEX IF NOT EXISTS hero_order_pid ON hero_order (game_id, pid, t);
             CREATE INDEX IF NOT EXISTS hero_cast_pid ON hero_cast (game_id, pid, t);

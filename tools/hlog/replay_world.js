@@ -11,23 +11,14 @@
 //     second, as discs: no terrain, no wards, no buildings. The visibility of an enemy hero itself is the replay's (hero_pos v2/v3).
 //   an ally in retreat: no. Enemy heroes alive and never sighted by the team: `hn` (the read's `nos`).
 const fs = require('fs');
-const path = require('path');
 const emit = process.emitWarning;
 process.emitWarning = (w, ...a) => { if (!/SQLite/.test(String(w))) emit.call(process, w, ...a); };
 const { DatabaseSync } = require('node:sqlite');
 const { estimate, statsAt, physMult, heroKey } = require('./damage_proxy');
 
-const TOWERS = JSON.parse(fs.readFileSync(path.join(__dirname, 'map_towers.json'), 'utf8'));
+const { TOWERS, BASE, LANES, other, computeFronts } = require('./lane_front');
 const HULL = 24;
 const SIGHT = { hero: [1800, 800], creep: 800 };
-// The enemy base a team pushes towards, for ordering creeps along a lane: the midpoint of the enemy's two last towers.
-const BASE = {};
-for (const team of [2, 3]) {
-    const t = TOWERS[team === 2 ? 3 : 2].filter(x => x.i === 9 || x.i === 10);
-    BASE[team] = { x: (t[0].x + t[1].x) / 2, y: (t[0].y + t[1].y) / 2 };
-}
-const LANES = ['top', 'mid', 'bot'];
-const other = team => (team === 2 ? 3 : 2);
 
 function openStore(file) {
     return new DatabaseSync(file, { readOnly: true });
@@ -78,18 +69,7 @@ function loadGame(db, gameId, until) {
         WHERE p.game_id = ? AND u.kind = 'lane' AND p.t <= ?`);
     up.setReturnArrays?.(true);
     for (const r of up.all(gameId, until)) { const s = Math.floor(r[0]); if (s >= 0 && s < n) creeps[s].push([r[1], r[2], r[3], r[4], r[5]]); }
-    // front[s][team][lane] = the creep of the team nearest the enemy base: [x, y, distance to that base]
-    const front = creeps.map(list => {
-        const f = { 2: {}, 3: {} };
-        for (const [x, y, team, lane] of list) {
-            if (!LANES.includes(lane)) continue;
-            const b = BASE[team];
-            const d = Math.hypot(x - b.x, y - b.y);
-            const cur = f[team][lane];
-            if (!cur || d < cur[2]) f[team][lane] = [x, y, d];
-        }
-        return f;
-    });
+    const front = computeFronts(creeps);
     return { gameId, until, heroes, pos, casts, creeps, front };
 }
 
