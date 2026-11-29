@@ -1646,7 +1646,8 @@ function rigStep(bot, st, step, last)
             return false
         end
         standAt(bot, p)
-        st.placed[pid] = last and GetUnitToLocationDistance(bot, p) <= RIG_PLACED
+        local at = last and GetUnitToLocationDistance(bot, p) <= RIG_PLACED
+        st.placed[pid] = at or last and verb ~= "front" and st.placed[pid] == true
         return false
     end
     if verb == "burst" then

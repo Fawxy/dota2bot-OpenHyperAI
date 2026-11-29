@@ -2000,7 +2000,10 @@ function rigStep(bot: Unit, st: RigState, step: string, last: boolean): boolean 
         if (verb === "hitback" && answerStep(bot, st, p)) return false;
         if (verb !== "front" && swingStep(bot, st, p)) return false;
         standAt(bot, p);
-        st.placed[pid] = last && GetUnitToLocationDistance(bot, p) <= RIG_PLACED;
+        const at = last && GetUnitToLocationDistance(bot, p) <= RIG_PLACED;
+        // A last hitter leaves its place by design (the swing and the walk back): once placed this rep it stays placed (rig
+        // harass r1: the Dire pos5 waited on two such actors and timed out `setup` in 4 of 10 reps).
+        st.placed[pid] = at || (last && verb !== "front" && st.placed[pid] === true);
         return false;
     }
     if (verb === "burst") return burstStep(bot, st, words);
