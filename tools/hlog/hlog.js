@@ -128,9 +128,13 @@ function list(word) {
     return rows;
 }
 
-function sqlOf(arg) {
+/** `--p rows=1` on a query with a sibling `<name>_rows.sql` runs that one (a query's summary and its rows have different columns); `rows` is then no param of it. */
+function sqlOf(arg, p) {
     if (!arg.startsWith('@')) return arg;
-    const file = path.join(QUERIES, `${arg.slice(1)}.sql`);
+    let file = path.join(QUERIES, `${arg.slice(1)}.sql`);
+    const rowsFile = path.join(QUERIES, `${arg.slice(1)}_rows.sql`);
+    if (p && p.rows !== undefined && fs.existsSync(rowsFile)) { file = rowsFile; delete p.rows; }
+    else if (p && arg.endsWith('_rows')) delete p.rows;
     if (!fs.existsSync(file)) throw new Error(`no query ${arg}; have: ${fs.readdirSync(QUERIES).filter(f => f.endsWith('.sql')).map(f => '@' + f.replace(/\.sql$/, '')).join(' ')}`);
     return fs.readFileSync(file, 'utf8');
 }
@@ -322,7 +326,8 @@ async function main(argv) {
             sync();
             const logsIn = store.query('SELECT count(*) AS n FROM logs')[0].n;
             if (!logsIn) console.error(`the store ${path.basename(opt("db") || DB)} has no logs (a new ingest version starts empty): run without --no-ingest, or hlog.js ingest <log>`);
-            say(store.query(sqlOf(rest[0]), labelToFile(store, params(argv))));
+            const p = labelToFile(store, params(argv));
+            say(store.query(sqlOf(rest[0], p), p));
         } else if (cmd === 'events' && rest[0]) {
             store.ingest(rest[0]);
             console.log(events(store, rest[0], { game: opt('game'), pid: opt('pid'), hero: opt('hero'), from: opt('from'), to: opt('to'), ev: opt('ev'), all: argv.includes('--all') }));
