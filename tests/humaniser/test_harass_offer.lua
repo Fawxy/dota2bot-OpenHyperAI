@@ -53,6 +53,9 @@ do -- the meet: their last-hit place and the late start
 	check("meet: the prime so the first swing lands the lead before their hit", t ~= nil and math.abs(t.prime - 1.3) < 1e-6, t and t.prime)
 	check("meet: the start the walk to the spot before the prime", t ~= nil and math.abs(t.start - 0.8) < 1e-6, t and t.start)
 	check("meet: none when the start has passed", H.MeetTimes(0.5, 0.4, 0.5, 0) == nil)
+	local l = H.MeetTimes(0.5, 0.4, 0.5, 0, 0.5)
+	check("meet: a start passed by under the lateness goes now", l ~= nil and l.start == 0 and l.prime == 0.5, l and l.start)
+	check("meet: none when passed by more", H.MeetTimes(0.2, 0.4, 0.5, 0, 0.5) == nil)
 end
 
 do -- the chase

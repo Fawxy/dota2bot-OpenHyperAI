@@ -83,6 +83,12 @@ export const SETTINGS = {
     Book: 1.0,
     /** The meet waits at the spot for its prime at most this long past its planned time (s; judgement). */
     Wait: 0.6,
+    /**
+     * A meet whose start passed this long ago still goes, at once (s): their hero stands at the creep for its turn and attack point
+     * after the creep comes into its one hit. Meet probe (rig harass, seed 25, to 3:30): of the reads that found a spot, 60 of 88 had
+     * the start passed; judgement.
+     */
+    Late: 0.5,
 };
 
 /** The modes a cycle may start from (as the draw's row): laning, farm or idle. */
@@ -194,12 +200,15 @@ export function LastHitPlace(this: void, creep: Vec, enemy: Vec, reach: number):
 
 /**
  * The meet's times, seconds from now: the prime, so our first swing lands `lead` before their last hit after the walk in from the spot
- * (`walkIn`), and the start, the walk to the spot (`walkSpot`) before it (the late start). Undefined when the start has passed.
+ * (`walkIn`), and the start, the walk to the spot (`walkSpot`) before it (the late start). A start passed by at most `late` goes now;
+ * undefined when it passed longer ago.
  */
-export function MeetTimes(this: void, lastHit: number, lead: number, walkSpot: number, walkIn: number): { prime: number; start: number } | undefined {
+export function MeetTimes(this: void, lastHit: number, lead: number, walkSpot: number, walkIn: number, late?: number): { prime: number; start: number } | undefined {
     const prime = lastHit - lead - walkIn;
     const start = prime - walkSpot;
-    if (start < 0) return undefined;
+    if (start < -(late ?? 0)) return undefined;
+    // Late by at most `late`: it starts now, the prime a walk to the spot from now.
+    if (start < 0) return { prime: walkSpot, start: 0 };
     return { prime, start };
 }
 
@@ -599,7 +608,7 @@ function readMeetSteps(bot: Unit, now: number): { step: string; plan?: Cycle } {
         at("spot");
         const walk = spot.step / speed;
         const walkIn = math.max(0, dist(spot, place) - reach) / speed;
-        const tm = MeetTimes(lh, SETTINGS.Lead, walk, walkIn);
+        const tm = MeetTimes(lh, SETTINGS.Lead, walk, walkIn, SETTINGS.Late);
         if (tm === undefined) continue;
         at("late");
         if (best !== undefined && best.meet!.startAt <= now + tm.start) continue;

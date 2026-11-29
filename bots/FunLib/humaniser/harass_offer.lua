@@ -150,12 +150,16 @@ function ____exports.LastHitPlace(creep, enemy, reach)
     return {x = creep.x + (enemy.x - creep.x) / d * reach, y = creep.y + (enemy.y - creep.y) / d * reach}
 end
 --- The meet's times, seconds from now: the prime, so our first swing lands `lead` before their last hit after the walk in from the spot
--- (`walkIn`), and the start, the walk to the spot (`walkSpot`) before it (the late start). Undefined when the start has passed.
-function ____exports.MeetTimes(lastHit, lead, walkSpot, walkIn)
+-- (`walkIn`), and the start, the walk to the spot (`walkSpot`) before it (the late start). A start passed by at most `late` goes now;
+-- undefined when it passed longer ago.
+function ____exports.MeetTimes(lastHit, lead, walkSpot, walkIn, late)
     local prime = lastHit - lead - walkIn
     local start = prime - walkSpot
-    if start < 0 then
+    if start < -(late or 0) then
         return nil
+    end
+    if start < 0 then
+        return {prime = walkSpot, start = 0}
     end
     return {prime = prime, start = start}
 end
@@ -174,15 +178,15 @@ function theirCreeps(bot)
     local out = {}
     for ____, c in ipairs(bot:GetNearbyLaneCreeps(____exports.SETTINGS.Radius, true) or ({})) do
         do
-            local __continue44
+            local __continue45
             repeat
                 if not c:IsAlive() then
-                    __continue44 = true
+                    __continue45 = true
                     break
                 end
                 local at = c:GetLocation()
                 if at == nil or at == nil then
-                    __continue44 = true
+                    __continue45 = true
                     break
                 end
                 local tg = c:GetAttackTarget()
@@ -191,9 +195,9 @@ function theirCreeps(bot)
                     y = at.y,
                     fight = tg ~= nil and tg ~= nil and tg:GetTeam() == team
                 }
-                __continue44 = true
+                __continue45 = true
             until true
-            if not __continue44 then
+            if not __continue45 then
                 break
             end
         end
@@ -213,10 +217,10 @@ function start(bot, now)
     local ed = math.huge
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue68
+            local __continue69
             repeat
                 if not seen(e) or e:IsIllusion() or e:GetTeam() == bot:GetTeam() then
-                    __continue68 = true
+                    __continue69 = true
                     break
                 end
                 local d = dist(
@@ -227,9 +231,9 @@ function start(bot, now)
                     ed = d
                     enemy = e
                 end
-                __continue68 = true
+                __continue69 = true
             until true
-            if not __continue68 then
+            if not __continue69 then
                 break
             end
         end
@@ -249,24 +253,24 @@ function start(bot, now)
     local lure = false
     for ____, c in ipairs(mine) do
         do
-            local __continue74
+            local __continue75
             repeat
                 if not c:IsAlive() then
-                    __continue74 = true
+                    __continue75 = true
                     break
                 end
                 local at = c:GetLocation()
                 if at == nil or at == nil then
-                    __continue74 = true
+                    __continue75 = true
                     break
                 end
                 own[#own + 1] = {x = at.x, y = at.y}
                 if c:GetHealth() < ____exports.SETTINGS.LureHp * c:GetMaxHealth() and dist(at, eAt) <= reachOn(enemy, c) + ____exports.SETTINGS.Lure then
                     lure = true
                 end
-                __continue74 = true
+                __continue75 = true
             until true
-            if not __continue74 then
+            if not __continue75 then
                 break
             end
         end
@@ -337,11 +341,11 @@ function towersNear(bot)
     local towers = {}
     for ____, t in ipairs(bot:GetNearbyTowers(AggroOffer.SETTINGS.TowerRadius, true) or ({})) do
         do
-            local __continue84
+            local __continue85
             repeat
                 local at = t:GetLocation()
                 if at == nil or at == nil then
-                    __continue84 = true
+                    __continue85 = true
                     break
                 end
                 towers[#towers + 1] = {
@@ -349,9 +353,9 @@ function towersNear(bot)
                     y = at.y,
                     reach = WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull
                 }
-                __continue84 = true
+                __continue85 = true
             until true
-            if not __continue84 then
+            if not __continue85 then
                 break
             end
         end
@@ -373,18 +377,18 @@ function ownDue(bot, within)
     local offers = Tasks.Verbs().laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = within})
     for ____, t in ipairs(offers) do
         do
-            local __continue92
+            local __continue93
             repeat
                 if t.kind == "prehit" or not LaneOffers.Reachable(t) then
-                    __continue92 = true
+                    __continue93 = true
                     break
                 end
                 if soon == nil or t.due < soon then
                     soon = t.due
                 end
-                __continue92 = true
+                __continue93 = true
             until true
-            if not __continue92 then
+            if not __continue93 then
                 break
             end
         end
@@ -446,15 +450,15 @@ function readMeetSteps(bot, now)
         bot:GetAssignedLane()
     )) do
         do
-            local __continue115
+            local __continue116
             repeat
                 if not r.own or not r.creep:IsAlive() then
-                    __continue115 = true
+                    __continue116 = true
                     break
                 end
                 local cAt = r.creep:GetLocation()
                 if dist(hero, cAt) > ____exports.SETTINGS.Radius then
-                    __continue115 = true
+                    __continue116 = true
                     break
                 end
                 at("rows")
@@ -471,12 +475,12 @@ function readMeetSteps(bot, now)
                     end
                 end
                 if enemy == nil then
-                    __continue115 = true
+                    __continue116 = true
                     break
                 end
                 local eReach = reachOn(enemy, r.creep)
                 if ed > eReach + ____exports.SETTINGS.Lure then
-                    __continue115 = true
+                    __continue116 = true
                     break
                 end
                 at("coming")
@@ -495,7 +499,7 @@ function readMeetSteps(bot, now)
                     end
                 end
                 if lh == nil then
-                    __continue115 = true
+                    __continue116 = true
                     break
                 end
                 at("lh")
@@ -515,7 +519,7 @@ function readMeetSteps(bot, now)
                     passable = passable
                 })
                 if spot == nil then
-                    __continue115 = true
+                    __continue116 = true
                     break
                 end
                 at("spot")
@@ -524,14 +528,20 @@ function readMeetSteps(bot, now)
                     0,
                     dist(spot, place) - reach
                 ) / speed
-                local tm = ____exports.MeetTimes(lh, ____exports.SETTINGS.Lead, walk, walkIn)
+                local tm = ____exports.MeetTimes(
+                    lh,
+                    ____exports.SETTINGS.Lead,
+                    walk,
+                    walkIn,
+                    ____exports.SETTINGS.Late
+                )
                 if tm == nil then
-                    __continue115 = true
+                    __continue116 = true
                     break
                 end
                 at("late")
                 if best ~= nil and best.meet.startAt <= now + tm.start then
-                    __continue115 = true
+                    __continue116 = true
                     break
                 end
                 best = {
@@ -567,9 +577,9 @@ function readMeetSteps(bot, now)
                         startAt = now + tm.start
                     }
                 }
-                __continue115 = true
+                __continue116 = true
             until true
-            if not __continue115 then
+            if not __continue116 then
                 break
             end
         end
@@ -614,7 +624,8 @@ ____exports.SETTINGS = {
     Radius = 1600,
     Lead = 0.4,
     Book = 1,
-    Wait = 0.6
+    Wait = 0.6,
+    Late = 0.5
 }
 FROM = {[BotMode.None] = true, [BotMode.Laning] = true, [BotMode.Farm] = true}
 --- One step of the virtual hero's chase: `move` world units from `h` towards `e`, stopping at `reach` from it.
