@@ -745,7 +745,7 @@ function log(bot, who, place, i, a, sampled)
         )
     )
 end
-function frameReader(bot, horizon, engaged, exclude)
+function frameReader(bot, horizon, engaged, exclude, passive)
     local pid = bot:GetPlayerID()
     local now = DotaTime()
     local f = frames[pid]
@@ -753,10 +753,22 @@ function frameReader(bot, horizon, engaged, exclude)
         f = {t = now, readers = {}}
         frames[pid] = f
     end
-    local key = (((tostring(horizon) .. ":") .. tostring(engaged and 1 or 0)) .. ":") .. tostring(exclude or "-")
+    local key = ((((tostring(horizon) .. ":") .. tostring(engaged and 1 or 0)) .. ":") .. tostring(exclude or "-")) .. (passive == true and ":p" or "")
     local rd = f.readers[key]
     if rd == nil then
-        rd = Threat.Reader(bot, horizon, {engagedWindow = engaged and Threat.SETTINGS.StayEngaged or nil, exclude = exclude, window = ____exports.SETTINGS.KillWindow})
+        local ____Threat_Reader_23 = Threat.Reader
+        local ____bot_21 = bot
+        local ____horizon_22 = horizon
+        local ____temp_18 = engaged and Threat.SETTINGS.StayEngaged or nil
+        local ____exclude_19 = exclude
+        local ____exports_SETTINGS_KillWindow_20 = ____exports.SETTINGS.KillWindow
+        local ____temp_17
+        if passive == true then
+            ____temp_17 = true
+        else
+            ____temp_17 = nil
+        end
+        rd = ____Threat_Reader_23(____bot_21, ____horizon_22, {engagedWindow = ____temp_18, exclude = ____exclude_19, window = ____exports_SETTINGS_KillWindow_20, passive = ____temp_17})
         f.readers[key] = rd
     end
     return rd
@@ -764,28 +776,34 @@ end
 function ask(bot, place, opts)
     local horizon = opts and opts.horizon or (((opts and opts.held) == true or (opts and opts.hold) == true) and Threat.SETTINGS.StayHorizon or ____exports.SETTINGS.FreshHorizon)
     local from = opts and opts.from or bot:GetLocation()
-    local ____frameReader_31 = frameReader
-    local ____bot_30 = bot
-    local ____temp_27 = opts and opts.engaged
-    if ____temp_27 == nil then
-        ____temp_27 = true
-    end
-    local r = ____frameReader_31(____bot_30, horizon, ____temp_27, opts and opts.exclude)(from, place)
-    local ____exports_FromRead_44 = ____exports.FromRead
-    local ____bot_43 = bot
-    local ____temp_34 = opts and opts.away
+    local ____frameReader_40 = frameReader
+    local ____bot_39 = bot
+    local ____temp_34 = opts and opts.engaged
     if ____temp_34 == nil then
-        ____temp_34 = false
+        ____temp_34 = true
     end
-    local ____temp_37 = opts and opts.held
-    if ____temp_37 == nil then
-        ____temp_37 = false
+    local r = ____frameReader_40(
+        ____bot_39,
+        horizon,
+        ____temp_34,
+        opts and opts.exclude,
+        opts and opts.passive
+    )(from, place)
+    local ____exports_FromRead_53 = ____exports.FromRead
+    local ____bot_52 = bot
+    local ____temp_43 = opts and opts.away
+    if ____temp_43 == nil then
+        ____temp_43 = false
     end
-    local ____temp_40 = opts and opts.hold
-    if ____temp_40 == nil then
-        ____temp_40 = false
+    local ____temp_46 = opts and opts.held
+    if ____temp_46 == nil then
+        ____temp_46 = false
     end
-    local i = ____exports_FromRead_44(____bot_43, r, {away = ____temp_34, held = ____temp_37, hold = ____temp_40, remember = opts and opts.remember})
+    local ____temp_49 = opts and opts.hold
+    if ____temp_49 == nil then
+        ____temp_49 = false
+    end
+    local i = ____exports_FromRead_53(____bot_52, r, {away = ____temp_43, held = ____temp_46, hold = ____temp_49, remember = opts and opts.remember})
     local a = Safe.Decide(i)
     local who = opts and opts.who
     if who ~= nil and cutOn() and bot:IsAlive() then
@@ -950,13 +968,13 @@ function ____exports.Note(bot, who, place, i, a)
 end
 --- `At` asked once for both bars of one place: without a hold (`who` logs this one) and with one, from one read.
 function ____exports.AtBoth(bot, place, opts)
-    local ____ask_result_49 = ask(
+    local ____ask_result_58 = ask(
         bot,
         place,
         __TS__ObjectAssign({}, opts, {hold = false})
     )
-    local a = ____ask_result_49.a
-    local i = ____ask_result_49.i
+    local a = ____ask_result_58.a
+    local i = ____ask_result_58.i
     return {
         plain = a,
         hold = Safe.Decide(__TS__ObjectAssign({}, i, {hold = true}))
@@ -996,7 +1014,7 @@ end
 -- `place`, 4 s, `away`, not held, and no hold. Held on `deadly`, with the answer's reason (`kill`, `tower`, `unknown`). The read and its
 -- decision are logged as ev=threat for `consumer` (with the gate's cut for the fixtures), and as ev=cut kind=safe under the same name.
 function ____exports.TripGate(bot, place, consumer, from)
-    local ____ask_result_50 = ask(bot, place, {
+    local ____ask_result_59 = ask(bot, place, {
         from = from,
         horizon = ____exports.WalkHorizon,
         away = true,
@@ -1004,8 +1022,8 @@ function ____exports.TripGate(bot, place, consumer, from)
         hold = false,
         who = consumer
     })
-    local a = ____ask_result_50.a
-    local r = ____ask_result_50.r
+    local a = ____ask_result_59.a
+    local r = ____ask_result_59.r
     local why = a.level == "deadly" and a.reason or nil
     if Threat.Log(bot, consumer, r, why or "go") then
         Threat.NoteGateCut(bot, r.from, r.place, consumer)

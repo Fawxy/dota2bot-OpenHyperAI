@@ -41,6 +41,8 @@ local SafeGather = require(GetScriptDirectory().."/FunLib/humaniser/safe_gather"
 local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Tasks = ____tasks.ForOurs
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
+local Threat = require(GetScriptDirectory().."/FunLib/humaniser/threat")
+local WorldFacts = require(GetScriptDirectory().."/FunLib/humaniser/world_facts")
 ____exports.SETTINGS = {
     Every = 0.2,
     Step = 300,
@@ -50,8 +52,7 @@ ____exports.SETTINGS = {
     Safe = 100,
     OwnNear = 800,
     TowerMargin = 100,
-    ClearFight = 350,
-    ClearIdle = 500,
+    FightMargin = 100,
     Quiet = 3,
     Lure = 300,
     LureHp = 0.5,
@@ -81,7 +82,7 @@ end
 --- Whether an attack order on a hero given at `p` draws none of their creeps.
 function ____exports.Clear(p, creeps)
     local n = ____exports.Nearest(p, creeps)
-    return n.fight > ____exports.SETTINGS.ClearFight and n.idle > ____exports.SETTINGS.ClearIdle
+    return n.fight > AggroOffer.SETTINGS.Drawn + ____exports.SETTINGS.FightMargin and n.idle > AggroOffer.SETTINGS.DrawnIdle
 end
 --- Stage 1's spot: the nearest candidate within `Step` that passes every place check, then the one nearest the enemy; undefined for none.
 function ____exports.PickSpot(s)
@@ -425,7 +426,7 @@ local function start(bot, now)
                     break
                 end
                 own[#own + 1] = {x = at.x, y = at.y}
-                if c:GetHealth() < ____exports.SETTINGS.LureHp * c:GetMaxHealth() and dist(at, eAt) <= enemy:GetAttackRange() + ____exports.SETTINGS.Lure then
+                if c:GetHealth() < ____exports.SETTINGS.LureHp * c:GetMaxHealth() and dist(at, eAt) <= reachOn(enemy, c) + ____exports.SETTINGS.Lure then
                     lure = true
                 end
                 __continue55 = true
@@ -449,7 +450,7 @@ local function start(bot, now)
                 towers[#towers + 1] = {
                     x = at.x,
                     y = at.y,
-                    reach = t:GetAttackRange() + t:GetBoundingRadius() + hull
+                    reach = WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull
                 }
                 __continue60 = true
             until true
@@ -496,7 +497,7 @@ local function start(bot, now)
     local danger = SafeGather.At(
         bot,
         Vector(spot.x, spot.y, loc.z),
-        {remember = false}
+        {remember = false, passive = true}
     ).level
     if danger == "deadly" then
         return nil
@@ -580,9 +581,8 @@ local function advance(bot, pid, c, now)
     if dist(c.h, e) <= c.reach + 1 then
         if c.inAt == nil then
             c.inAt = now
-        else
-            c.inSecs = c.inSecs + dt
         end
+        c.inSecs = c.inSecs + dt
         if now >= c.nextSwing then
             c.hits = c.hits + 1
             c.nextSwing = now + c.cycle

@@ -31,6 +31,8 @@ import * as LaneOffers from "bots/FunLib/humaniser/lane_offers";
 import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
+import * as Threat from "bots/FunLib/humaniser/threat";
+import * as WorldFacts from "bots/FunLib/humaniser/world_facts";
 
 export const SETTINGS = {
     /** Seconds between stage-1 reads per hero, offset by player id (judgement: as the draw's offer). */
@@ -49,12 +51,10 @@ export const SETTINGS = {
     /** The spot is this far outside an enemy tower's reach (as the draw's `TowerMargin`). */
     TowerMargin: 100,
     /**
-     * Their fighting creeps beyond this of the spot are not drawn: the draw's `Drawn` (250) plus a margin (oha-lane-aggro rig r1,
-     * the bot API's order on fighting wave creeps: nearest at 250 or less drew 36 of 37; 250 to 350, 7 of 50).
+     * Their fighting creeps beyond the draw's `Drawn` plus this of the spot are not drawn (oha-lane-aggro rig r1, the bot API's order
+     * on fighting wave creeps: nearest at 250 or less drew 36 of 37; 250 to 350, 7 of 50). Idle ones: beyond the draw's `DrawnIdle`.
      */
-    ClearFight: 350,
-    /** Their creeps not fighting are drawn to this (probe 3: idle creeps drawn to 490, none at 510). */
-    ClearIdle: 500,
+    FightMargin: 100,
     /** No last hit or deny of the hero's own due within this (s; judgement: the creep row's work comes first). */
     Quiet: 3,
     /** Their hero is "coming for" our creep under `LureHp` of its HP within its reach plus this (judgement). */
@@ -106,7 +106,7 @@ export function Nearest(this: void, p: Vec, creeps: Creep[]): { fight: number; i
 /** Whether an attack order on a hero given at `p` draws none of their creeps. */
 export function Clear(this: void, p: Vec, creeps: Creep[]): boolean {
     const n = Nearest(p, creeps);
-    return n.fight > SETTINGS.ClearFight && n.idle > SETTINGS.ClearIdle;
+    return n.fight > AggroOffer.SETTINGS.Drawn + SETTINGS.FightMargin && n.idle > AggroOffer.SETTINGS.DrawnIdle;
 }
 
 export interface SpotIn {
@@ -326,14 +326,14 @@ function start(bot: Unit, now: number): Cycle | undefined {
         const at = c.GetLocation();
         if (at === null || at === undefined) continue;
         own.push({ x: at.x, y: at.y });
-        if (c.GetHealth() < SETTINGS.LureHp * c.GetMaxHealth() && dist(at, eAt) <= enemy.GetAttackRange() + SETTINGS.Lure) lure = true;
+        if (c.GetHealth() < SETTINGS.LureHp * c.GetMaxHealth() && dist(at, eAt) <= reachOn(enemy, c) + SETTINGS.Lure) lure = true;
     }
     const hull = bot.GetBoundingRadius();
     const towers: Tower[] = [];
     for (const t of bot.GetNearbyTowers(AggroOffer.SETTINGS.TowerRadius, true) ?? []) {
         const at = t.GetLocation();
         if (at === null || at === undefined) continue;
-        towers.push({ x: at.x, y: at.y, reach: t.GetAttackRange() + t.GetBoundingRadius() + hull });
+        towers.push({ x: at.x, y: at.y, reach: WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull });
     }
     const spot = PickSpot({ hero, enemy: { x: eAt.x, y: eAt.y }, reach, theirReach, creeps, own, towers });
     if (spot === undefined) return undefined;
@@ -345,7 +345,7 @@ function start(bot: Unit, now: number): Cycle | undefined {
         if (soon === undefined || t.due < soon) soon = t.due;
     }
     if (soon !== undefined && soon < SETTINGS.Quiet) return undefined;
-    const danger = SafeGather.At(bot, Vector(spot.x, spot.y, loc.z), { remember: false }).level;
+    const danger = SafeGather.At(bot, Vector(spot.x, spot.y, loc.z), { remember: false, passive: true }).level;
     if (danger === "deadly") return undefined;
     let tw: number | undefined;
     for (const t of towers) {
@@ -404,7 +404,7 @@ function advance(bot: Unit, pid: number, c: Cycle, now: number): void {
     c.h = Chase(c.h!, e, c.reach, c.speed * dt);
     if (dist(c.h, e) <= c.reach + 1) {
         if (c.inAt === undefined) c.inAt = now;
-        else c.inSecs += dt;
+        c.inSecs += dt;
         // A swing begun inside the cooldown draws nothing; the first one goes as the hero comes into reach.
         if (now >= c.nextSwing) {
             c.hits++;
