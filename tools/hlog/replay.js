@@ -23,7 +23,9 @@
 // From `unittruth --full`, for every replay (ours too; a public or pro one also has orders; times are game seconds, pid the replay's player index 0-9):
 //   hero_pos   game_id, t (every 0.2 s while the hero is alive: no row while it is dead), pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw (degrees),
 //              alive (always 1), v2, v3 (visible to Radiant / Dire), act (m_NetworkActivity: 1503 an attack), lh, dn (the game's own last-hit and deny
-//              counters; they also count an enemy's summons, wards and couriers, which rp_unit does not hold). Whole numbers
+//              counters; they also count an enemy's summons, wards and couriers, which rp_unit does not hold), lat (the hero's m_flLastAttackTime on
+//              game time, 0.001 s: when its latest attack was released, not when the swing began: the damage of a melee hero (0.02 s before the combat log's hit),
+//              the launch of a ranged hero's projectile. NULL before its first). Whole numbers bar lat
 //   hero_order game_id, t, pid, type (DOTA_UNIT_ORDER: 1 move, 2 move to target, 3 attack move, 4 attack target, 5 cast at a point, 6 cast on
 //              a target, 8 cast no target, 10 hold, 16 purchase, 21 stop), tp (the target's pid when a hero), tu (its uid when a creep) or tc
 //              (its class), x, y (ground point), ab (ability id), q (queued). A local bot demo has none
@@ -36,6 +38,12 @@
 //   unit_vis   game_id, uid, t, v2, v3   when a lane creep's or neutral's visibility to Radiant / Dire (1 / 0) changes, and its first second:
 //              the value at t is the latest row at or before it. Beside unit_pos, whose rows are unchanged
 //   rp_tower   game_id, t, team, name, x, y   a tower's death (the `tower` line: a combat log DEATH entry of a tower); x y from map_towers.json
+//   creep_hp   game_id, uid, t, hp   a lane creep that died: its HP at every change (tick resolution, 1/30 s), over the last 10 s of its life or from its first
+//              tower shot if earlier, with the value in force at the start; hp 0 at the death
+//   tower_shot game_id, t, ts, tower (index in map_towers.json; NULL for a tier-4 tower), team, uid, dmg, d   a tower's shot that landed on a lane creep that died:
+//              t the tick the damage showed on the creep's HP (the combat log has none), ts the tower's swing start (m_flLastAttackTime), dmg the HP it took,
+//              d the tower-to-creep distance at the swing. The tower's own target and swing times are read, then each swing is matched to the first HP drop of
+//              40 or more within 0.35 s of ts + (4 + d / 29) ticks; a swing with no such drop (the target died to another hit first) is not a row
 //   rs_lane, rs_hero   the per-second derived layer, built from the same lines in the same pass (replay_sec.js holds every column)
 //   rp_hero    game_id, pid, hero, team, lane (top | mid | bot), pos (1-5), nw10 (gold gained by 10:00), swap (1: the game's lanes do not
 //              hold 2-1-2 for a team; pos is NULL for that team); written only for a game with no log (replay_roles.js)
@@ -47,7 +55,7 @@ const { spawn } = require('child_process');
 const { laneLabel } = require('./dynamic');
 const { REPLAY_FULL } = require('./store');
 const { heroRoles } = require('./replay_roles');
-const { buildSec } = require('./replay_sec');
+const { buildSec, towerIndex } = require('./replay_sec');
 
 const EXE = process.env.UNITTRUTH_EXE ||
     path.join(__dirname, '../../../../docs/team/research/replay-index/data/bin/unittruth');
@@ -94,14 +102,18 @@ function nearestCamp(x, y) {
 /** The `--full` lines (hs, ord, cast, item, buy, gold, xp, and the visibility on each creep's pos row) as the hero_* tables and unit_vis. */
 function fillHeroTables(db, gameId, lines, ins) {
     const flag = v => (v === undefined ? null : v ? 1 : 0);
-    const rows = { hero_pos: [], hero_order: [], hero_cast: [], hero_item: [], hero_buy: [], hero_gain: [], hero_kill: [], unit_vis: [] };
+    const rows = { hero_pos: [], hero_order: [], hero_cast: [], hero_item: [], hero_buy: [], hero_gain: [], hero_kill: [], unit_vis: [], creep_hp: [], tower_shot: [] };
     const seen = new Map(); // uid -> 'v2,v3' last written
     // The extractor emits ~8% of a game's orders twice: the same message at the same net tick from the same sender, identical in every field
     // including the unit list (hlog does not store `units`, so a pair whose lists differ is kept). One order is the first of them.
     const orders = new Set();
     for (const l of lines) {
-        if (l.k === 'hs') for (const [pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw, alive, v2, v3, act, lh, dn] of l.h) {
-            if (alive) rows.hero_pos.push([gameId, l.t, pid, Math.round(x), Math.round(y), Math.round(hp), Math.round(maxhp), Math.round(mana), Math.round(maxmana), lvl, Math.round(yaw), 1, v2, v3, act, lh, dn]);
+        if (l.k === 'hs') for (const [pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw, alive, v2, v3, act, lh, dn, lat] of l.h) {
+            if (alive) rows.hero_pos.push([gameId, l.t, pid, Math.round(x), Math.round(y), Math.round(hp), Math.round(maxhp), Math.round(mana), Math.round(maxmana), lvl, Math.round(yaw), 1, v2, v3, act, lh, dn, lat]);
+        } else if (l.k === 'hpt') for (const [t, hp] of l.h) rows.creep_hp.push([gameId, l.uid, t, hp]);
+        else if (l.k === 'tshot') {
+            // t4 is the second tier-4 tower's index only by name order; a tier-4 shot is none a mid funnel reads
+            rows.tower_shot.push([gameId, l.t, l.ts, towerIndex(l.name, 0), l.team, l.uid, l.dmg, l.d]);
         } else if (l.k === 'ord') {
             const key = JSON.stringify(l);
             if (orders.has(key)) continue;
@@ -119,7 +131,9 @@ function fillHeroTables(db, gameId, lines, ins) {
         }
     }
     const marks = n => Array(n).fill('?').join(', ');
-    ins(`INSERT INTO hero_pos VALUES (${marks(17)})`, rows.hero_pos);
+    ins(`INSERT INTO hero_pos VALUES (${marks(18)})`, rows.hero_pos);
+    ins('INSERT INTO creep_hp VALUES (?, ?, ?, ?)', rows.creep_hp);
+    ins('INSERT INTO tower_shot VALUES (?, ?, ?, ?, ?, ?, ?, ?)', rows.tower_shot);
     ins(`INSERT INTO hero_order VALUES (${marks(11)})`, rows.hero_order);
     ins(`INSERT INTO hero_cast VALUES (${marks(7)})`, rows.hero_cast);
     ins(`INSERT INTO hero_item VALUES (${marks(6)})`, rows.hero_item);
@@ -191,7 +205,8 @@ function current(store, gameId, stat, until) {
     const r = store.db.prepare('SELECT size, mtime, until FROM rp_game WHERE game_id = ?').get(gameId);
     return !!r && Number(r.size) === stat.size && r.mtime === stat.mtimeMs && (until === undefined || Number(r.until) === until)
         && store.db.prepare('SELECT 1 FROM hero_pos WHERE game_id = ? LIMIT 1').get(gameId) !== undefined
-        && store.db.prepare('SELECT 1 FROM rs_hero WHERE game_id = ? LIMIT 1').get(gameId) !== undefined;
+        && store.db.prepare('SELECT 1 FROM rs_hero WHERE game_id = ? LIMIT 1').get(gameId) !== undefined
+        && store.db.prepare('SELECT 1 FROM creep_hp WHERE game_id = ? LIMIT 1').get(gameId) !== undefined;
 }
 
 /** `hlog.js replay` for one .dem or .dem.zst: its log (same basename, .log, or game.log beside a remote job's replay) is ingested, then the last
