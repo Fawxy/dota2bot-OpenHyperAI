@@ -22,7 +22,8 @@
  *
  * The verb is the engine's `lastHit` (`lh`) or `deny` (`dn`) on that creep (it walks into range, waits and swings when its hit kills);
  * the attempt latches the hold until the task ends (the creep dies, the hit lands, the wait runs out), then the hero is stock's again.
- * Hard from the go: the hold is the decider's HARD, so Valve's attack, item, evasive and defend-ally do
+ * Hard from the start: a right-click (a plain one, or a `wait` under our tower) is reserved at the go with no hold and starts at the
+ * decider round leaving one round plus `Margin` (`reserves`, `startDue`); a cast or a pre-hit starts at the go. The hold is the decider's HARD, so Valve's attack, item, evasive and defend-ally do
  * not take the hero; stock's retreat lets go first (the decider's `retreatLeads`, which a hard hold is under too).
  *
  * The claim (`claims.ts`, `Reads.claims`): the decider takes it from the offer once `begin` returns and releases it when the task ends, after `finish`, whatever the end;
