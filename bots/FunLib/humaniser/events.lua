@@ -911,7 +911,10 @@ ____exports.EVENTS = {
         xat = "num",
         xor = "num",
         xdh = "num",
-        xag = "num"
+        xag = "num",
+        xsd = "num",
+        xmd = "num",
+        xact = "num"
     },
     stack = {
         pid = "num",

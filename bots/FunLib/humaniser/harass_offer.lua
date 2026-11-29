@@ -115,6 +115,10 @@ function ____exports.PickSpot(s)
                                 __continue12 = true
                                 break
                             end
+                            if s.passable ~= nil and not s.passable(p) then
+                                __continue12 = true
+                                break
+                            end
                             if best == nil or r < best.step or r == best.step and d < best.d then
                                 best = {x = x, y = y, step = r, d = d}
                             end
@@ -150,15 +154,15 @@ function theirCreeps(bot)
     local out = {}
     for ____, c in ipairs(bot:GetNearbyLaneCreeps(____exports.SETTINGS.Radius, true) or ({})) do
         do
-            local __continue39
+            local __continue40
             repeat
                 if not c:IsAlive() then
-                    __continue39 = true
+                    __continue40 = true
                     break
                 end
                 local at = c:GetLocation()
                 if at == nil or at == nil then
-                    __continue39 = true
+                    __continue40 = true
                     break
                 end
                 local tg = c:GetAttackTarget()
@@ -167,9 +171,9 @@ function theirCreeps(bot)
                     y = at.y,
                     fight = tg ~= nil and tg ~= nil and tg:GetTeam() == team
                 }
-                __continue39 = true
+                __continue40 = true
             until true
-            if not __continue39 then
+            if not __continue40 then
                 break
             end
         end
@@ -189,10 +193,10 @@ function start(bot, now)
     local ed = math.huge
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue60
+            local __continue61
             repeat
                 if not seen(e) or e:IsIllusion() or e:GetTeam() == bot:GetTeam() then
-                    __continue60 = true
+                    __continue61 = true
                     break
                 end
                 local d = dist(
@@ -203,9 +207,9 @@ function start(bot, now)
                     ed = d
                     enemy = e
                 end
-                __continue60 = true
+                __continue61 = true
             until true
-            if not __continue60 then
+            if not __continue61 then
                 break
             end
         end
@@ -225,24 +229,24 @@ function start(bot, now)
     local lure = false
     for ____, c in ipairs(mine) do
         do
-            local __continue66
+            local __continue67
             repeat
                 if not c:IsAlive() then
-                    __continue66 = true
+                    __continue67 = true
                     break
                 end
                 local at = c:GetLocation()
                 if at == nil or at == nil then
-                    __continue66 = true
+                    __continue67 = true
                     break
                 end
                 own[#own + 1] = {x = at.x, y = at.y}
                 if c:GetHealth() < ____exports.SETTINGS.LureHp * c:GetMaxHealth() and dist(at, eAt) <= reachOn(enemy, c) + ____exports.SETTINGS.Lure then
                     lure = true
                 end
-                __continue66 = true
+                __continue67 = true
             until true
-            if not __continue66 then
+            if not __continue67 then
                 break
             end
         end
@@ -251,11 +255,11 @@ function start(bot, now)
     local towers = {}
     for ____, t in ipairs(bot:GetNearbyTowers(AggroOffer.SETTINGS.TowerRadius, true) or ({})) do
         do
-            local __continue71
+            local __continue72
             repeat
                 local at = t:GetLocation()
                 if at == nil or at == nil then
-                    __continue71 = true
+                    __continue72 = true
                     break
                 end
                 towers[#towers + 1] = {
@@ -263,12 +267,15 @@ function start(bot, now)
                     y = at.y,
                     reach = WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull
                 }
-                __continue71 = true
+                __continue72 = true
             until true
-            if not __continue71 then
+            if not __continue72 then
                 break
             end
         end
+    end
+    local function passable(p)
+        return IsLocationPassable(Vector(p.x, p.y, loc.z))
     end
     local spot = ____exports.PickSpot({
         hero = hero,
@@ -277,7 +284,8 @@ function start(bot, now)
         theirReach = theirReach,
         creeps = creeps,
         own = own,
-        towers = towers
+        towers = towers,
+        passable = passable
     })
     if spot == nil then
         return nil
@@ -286,18 +294,18 @@ function start(bot, now)
     local offers = Tasks.Verbs().laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = ____exports.SETTINGS.Quiet})
     for ____, t in ipairs(offers) do
         do
-            local __continue75
+            local __continue77
             repeat
                 if t.kind == "prehit" or not LaneOffers.Reachable(t) then
-                    __continue75 = true
+                    __continue77 = true
                     break
                 end
                 if soon == nil or t.due < soon then
                     soon = t.due
                 end
-                __continue75 = true
+                __continue77 = true
             until true
-            if not __continue75 then
+            if not __continue77 then
                 break
             end
         end

@@ -465,10 +465,10 @@ export const TABLE: Record<string, Entry> = {
     // rig_hp_all before each rep). Truth beside the row's job line: `watch` (the cast's attacks fired at the enemy hero, and
     // their creeps' attacks fired at it).
     harass: {
-        note: "rig: Radiant pos2 mid against the Dire pos2, Radiant pos5 in our safe lane against the Dire pos3, Dire pos5 in its safe lane against the Radiant pos3; the enemy hero last hits our dying creeps (lasthit); the cast at its last-hit place until the harass read passes, then the decider and idle; full HP each rep; 30 s reps from 1:00; lineup C",
+        note: "rig: Radiant pos2 mid against the Dire pos2, Radiant pos5 in our safe lane against the Dire pos3, Dire pos5 in its safe lane against the Radiant pos3; the enemy hero last hits our dying creeps (lasthit); the cast at its last-hit place until the harass read passes, then the decider and idle; full HP each rep; 30 s reps from 1:30 (the 1:00 rep cannot be placed: r0, setup on all three); lineup C",
         cast: { r: [2, 5], d: [5] },
         others: "bench",
-        rep: { every: 30, from: 60 },
+        rep: { every: 30, from: 90 },
         rig: {
             half: "execution",
             switch: "LaneHarass",

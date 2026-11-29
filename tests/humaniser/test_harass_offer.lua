@@ -32,6 +32,10 @@ do -- the spot
 	check("spot: none away from our creeps", lone == nil)
 	local tower = H.PickSpot(spotIn({ towers = { { x = 0, y = 0, reach = 750 } } }))
 	check("spot: none inside a tower's reach and margin", tower == nil)
+	local walled = H.PickSpot(spotIn({ passable = function(p) return p.x < -50 end }))
+	check("spot: the nearest walkable one when the hero's own place is not", walled ~= nil and walled.step == 100 and walled.x < -50, walled and walled.step)
+	local trees = H.PickSpot(spotIn({ passable = function() return false end }))
+	check("spot: none when no candidate is walkable", trees == nil)
 end
 
 do -- the chase

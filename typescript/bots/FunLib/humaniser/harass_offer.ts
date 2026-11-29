@@ -122,6 +122,8 @@ export interface SpotIn {
     creeps: Creep[];
     own: Vec[];
     towers: Tower[];
+    /** Whether a candidate is walkable ground (the game's IsLocationPassable in play; absent in tests: every place is). */
+    passable?: (this: void, p: Vec) => boolean;
 }
 
 export interface Spot extends Vec {
@@ -148,6 +150,8 @@ export function PickSpot(this: void, s: SpotIn): Spot | undefined {
             let tower = false;
             for (const t of s.towers) if (dist(p, t) < t.reach + SETTINGS.TowerMargin) tower = true;
             if (tower) continue;
+            // Last, as the only engine call (rig harass r0: a spot in the trees by the Dire top T1 timed out on its walk).
+            if (s.passable !== undefined && !s.passable(p)) continue;
             if (best === undefined || r < best.step || (r === best.step && d < best.d)) best = { x, y, step: r, d };
         }
         if (best !== undefined) return best;
@@ -391,7 +395,8 @@ function start(bot: Unit, now: number): Cycle | undefined {
         if (at === null || at === undefined) continue;
         towers.push({ x: at.x, y: at.y, reach: WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull });
     }
-    const spot = PickSpot({ hero, enemy: { x: eAt.x, y: eAt.y }, reach, theirReach, creeps, own, towers });
+    const passable = (p: Vec): boolean => IsLocationPassable(Vector(p.x, p.y, loc.z));
+    const spot = PickSpot({ hero, enemy: { x: eAt.x, y: eAt.y }, reach, theirReach, creeps, own, towers, passable });
     if (spot === undefined) return undefined;
     // The hero's own last hits and denies come first (the creep row sits above any harass row).
     let soon: number | undefined;

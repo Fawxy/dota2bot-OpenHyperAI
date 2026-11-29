@@ -363,6 +363,24 @@ local function finish(bot, res)
             {
                 "hp1",
                 math.floor(bot:GetHealth())
+            },
+            {
+                "xsd",
+                math.floor(dist(
+                    bot:GetLocation(),
+                    a.plan.spot
+                ))
+            },
+            {
+                "xmd",
+                math.floor(dist(
+                    bot:GetLocation(),
+                    a.plan.from
+                ))
+            },
+            {
+                "xact",
+                bot:GetCurrentActionType()
             }
         }
     )

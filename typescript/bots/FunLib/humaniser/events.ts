@@ -1462,6 +1462,10 @@ export const EVENTS = {
         xor: "num",
         xdh: "num",
         xag: "num",
+        /** `job=harass` end: the hero's distance to the spot and from where it stood at the read, and its current action (`GetCurrentActionType`, as `act` on `ev=snap`). */
+        xsd: "num",
+        xmd: "num",
+        xact: "num",
     },
     /** One line per trigger minute (3, 5, 7) of the pos5's stack job (`Ours.StackExecute`; none with the switch off). Written after the job's walk-off, once the box was read, the hero died, or `ReadUntil` (5 s, 12 s on a double) passed, so `t` is up to that after the `ev=job phase=end` line. Pair by `start`..`t`. */
     stack: {

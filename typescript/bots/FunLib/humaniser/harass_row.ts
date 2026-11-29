@@ -247,6 +247,10 @@ function finish(bot: Unit, res: Lib.Result): void {
         ["xago", a.drawOrders],
         ["hp0", a.hp0],
         ["hp1", math.floor(bot.GetHealth())],
+        // Diagnosis (rig harass r0: a walk of 73 timed out with the hero 240 the other way): the walk's end state.
+        ["xsd", math.floor(dist(bot.GetLocation(), a.plan.spot))],
+        ["xmd", math.floor(dist(bot.GetLocation(), a.plan.from))],
+        ["xact", (bot as unknown as { GetCurrentActionType(): number }).GetCurrentActionType()],
     ]);
 }
 
