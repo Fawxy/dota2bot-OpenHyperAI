@@ -53,10 +53,12 @@ export const SETTINGS = {
     /** The spot is this far outside an enemy tower's reach (as the draw's `TowerMargin`). */
     TowerMargin: 100,
     /**
-     * Their fighting creeps beyond the draw's `Drawn` plus this of the spot are not drawn (oha-lane-aggro rig r1, the bot API's order
-     * on fighting wave creeps: nearest at 250 or less drew 36 of 37; 250 to 350, 7 of 50). Idle ones: beyond the draw's `DrawnIdle`.
+     * Their fighting creeps beyond the draw's `Drawn` plus this of the spot are not drawn. The draw's rig (oha-lane-aggro r1: nearest
+     * at 250 or less drew 36 of 37, 250 to 350 7 of 50) measured a draw meant to take creeps; an attack on a hero the hero then walks in
+     * on draws farther (harass smoke2, seed 8, the nearest fighting creep at the prime: 350 to 450 drew 11 of 17, 450 to 550 10 of 19,
+     * 550 to 700 2 of 27, beyond 700 0 of 10), so 550. Idle ones: beyond the draw's `DrawnIdle`.
      */
-    FightMargin: 100,
+    FightMargin: 300,
     /** No last hit or deny of the hero's own due within this (s; judgement: the creep row's work comes first). */
     Quiet: 3,
     /** Their hero is "coming for" our creep under `LureHp` of its HP within its reach plus this (judgement). */

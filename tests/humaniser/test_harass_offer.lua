@@ -3,9 +3,9 @@ dofile(HARNESS_DIR .. "/lane_world.lua")
 LaneFresh({ Enable = true }, { skill = 1 })
 local H = require("bots/FunLib/humaniser/harass_offer")
 
-do -- the clearance: fighting creeps beyond 350, idle beyond 500
-	check("clear: a fighting creep at 400 draws nothing", H.Clear({ x = 0, y = 0 }, { { x = 400, y = 0, fight = true } }))
-	check("clear: a fighting creep at 300 is drawn", not H.Clear({ x = 0, y = 0 }, { { x = 300, y = 0, fight = true } }))
+do -- the clearance: fighting creeps beyond 550, idle beyond 500
+	check("clear: a fighting creep at 600 draws nothing", H.Clear({ x = 0, y = 0 }, { { x = 600, y = 0, fight = true } }))
+	check("clear: a fighting creep at 500 is drawn", not H.Clear({ x = 0, y = 0 }, { { x = 500, y = 0, fight = true } }))
 	check("clear: an idle creep at 450 is drawn", not H.Clear({ x = 0, y = 0 }, { { x = 450, y = 0, fight = false } }))
 	local n = H.Nearest({ x = 0, y = 0 }, { { x = 400, y = 0, fight = true }, { x = 0, y = 700, fight = false } })
 	check("nearest: fighting and idle apart", n.fight == 400 and n.idle == 700, n.fight .. " " .. n.idle)
@@ -24,8 +24,8 @@ do -- the spot
 	check("spot: a step towards an enemy beyond reach plus the walk-in", far ~= nil and far.step == 300 and far.x > 250, far and far.step)
 	local none = H.PickSpot(spotIn({ enemy = { x = 2000, y = 0 } }))
 	check("spot: none when the enemy is beyond reach, walk-in and step", none == nil)
-	local creep = H.PickSpot(spotIn({ creeps = { { x = -100, y = 0, fight = true } } }))
-	check("spot: away from their fighting creep", creep ~= nil and creep.step > 0 and (creep.x + 100) ^ 2 + creep.y ^ 2 > 350 ^ 2, creep and creep.step)
+	local creep = H.PickSpot(spotIn({ creeps = { { x = -400, y = 0, fight = true } } }))
+	check("spot: away from their fighting creep", creep ~= nil and creep.step > 0 and (creep.x + 400) ^ 2 + creep.y ^ 2 > 550 ^ 2, creep and creep.step)
 	local close = H.PickSpot(spotIn({ enemy = { x = 300, y = 0 } }))
 	check("spot: outside their reach plus the margin", close ~= nil and (close.x - 300) ^ 2 + close.y ^ 2 >= 350 ^ 2, close and close.step)
 	local lone = H.PickSpot(spotIn({ own = { { x = -2000, y = 0 } } }))
