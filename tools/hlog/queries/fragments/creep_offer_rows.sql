@@ -2,7 +2,7 @@
 -- @creep_offer_cells and @creep_offer_grades (read @creep_offers's header for the join and the params). The includer defines `gm(game_id)`
 -- first. CTE `creep_offer_rows(game_id, seq, t, team, pos, hero, pid, lane, slot, want, cid, ck, who, wo, wl, walk, due, dies, slk, hpp, mode,
 -- crhp, g2, g2r, pc, pd, ptw, eh, exs, en, kb, kt, md, ed, ein, atk, csrc, go, why, otw, gat, gw, erc, ert, hh, sh, ch, ra, enh, sp, sx, sy, sk, sa, sw, sg, sl, sd, sf, sm, sr, sc, sz, sn, matched, src, dt, how, paid,
--- by_pid, mine, inrange, outdmg, covered, up, proj, snap)`. `csrc` is the line's own `src`: `shadow` (the creep row off) or `own` (the row on, creep_row.ts: `go`, `why`,
+-- by_pid, mine, muid, inrange, outdmg, covered, up, proj, snap)`. `muid` is the owner's uid (`<team>:<cid>`, as unit_life's) of the joined death, NULL when `matched` is 0. `csrc` is the line's own `src`: `shadow` (the creep row off) or `own` (the row on, creep_row.ts: `go`, `why`,
 -- `gat`, `gw` are its decision; logs before the row read go 0 and why off); `otw` is NULL on logs before the row; `sp` to `sn` (the spell read,
 -- their creeps) are NULL on logs before team-bots bafca6fe and where the hero held no creep spell.
 -- Params: from, until, back, fwd, ck, who, pid, hero. Ends with a comma.
@@ -60,7 +60,7 @@ creep_offer_rows AS (
         l.kb, l.kt, l.md, l.ed, l.ein, l.atk, l.csrc, l.go, l.why, l.otw, l.gat, l.gw, l.erc, l.ert, l.hh, l.sh, l.ch, l.ra, l.enh,
         l.sp, l.sx, l.sy, l.sk, l.sa, l.sw, l.sg, l.sl, l.sd, l.sf, l.sm, l.sr, l.sc, l.sz, l.sn,
         d.uid IS NOT NULL AS matched, CASE WHEN c.uid IS NOT NULL THEN 'cid' WHEN f.uid IS NOT NULL THEN 'owner' END AS src,
-        d.dt, d.how, d.paid, d.by_pid, coalesce(d.by_pid = l.pid AND d.how IN ('lh', 'deny'), 0) AS mine,
+        d.dt, d.how, d.paid, d.by_pid, coalesce(d.by_pid = l.pid AND d.how IN ('lh', 'deny'), 0) AS mine, d.uid AS muid,
         l.walk = 0 AS inrange, l.ein > 0 AND l.ed > l.md AS outdmg, l.eh > 0 AS covered,
         l.sh < l.ch AS up, l.ra > 320 AS proj,
         CASE WHEN l.want = 1 THEN round(l.slot + l.wo, 1) END AS snap
