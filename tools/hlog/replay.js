@@ -13,13 +13,17 @@
 //            camp_boxes.json; NULL when none), t0 x0 y0 (first live), t1 x1 y1 hp (death, set only when end = death; hp the last above 0),
 //            maxhp, end (death | gone | alive), by_kind (hero | deny | tower | creep | neutral | unknown; NULL while alive), by_team, by_name,
 //            by_pid (a hero or denier), by_illusion, amb (1: two like units died within 0.1 s with different killers, so the killers may be
-//            swapped), kdt (s between the death and its combat log entry)
+//            swapped), kdt (s between the death and its combat log entry), by_own (the pid of the hero whose unit made the kill: a boar, a
+//            wolf, a spirit, a golem, an illusion of another hero; NULL when the killer is the hero itself. The game credits that hero: a last
+//            hit when by_team is not the creep's team, a deny when it is. by_kind and by_pid keep naming the unit, so an owned unit's kill reads
+//            `unknown`; `lastHitPid` in replay_check.js is the credit)
 //   unit_pos game_id, uid, t (whole seconds), x, y, hp   every live unit, every second
 //   unit_hit game_id, t, ak, at, ap, an, tk, tt, tp, tn, dmg, inf   a damage entry with a hero on one side (kind, team, pid, name of the
 //            attacker (a) and target (t); the inflictor, empty for an attack)
 // From `unittruth --full`, for every replay (ours too; a public or pro one also has orders; times are game seconds, pid the replay's player index 0-9):
 //   hero_pos   game_id, t (every 0.2 s while the hero is alive: no row while it is dead), pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw (degrees),
-//              alive (always 1), v2, v3 (visible to Radiant / Dire), act (m_NetworkActivity: 1503 an attack). Whole numbers
+//              alive (always 1), v2, v3 (visible to Radiant / Dire), act (m_NetworkActivity: 1503 an attack), lh, dn (the game's own last-hit and deny
+//              counters; they also count an enemy's summons, wards and couriers, which rp_unit does not hold). Whole numbers
 //   hero_order game_id, t, pid, type (DOTA_UNIT_ORDER: 1 move, 2 move to target, 3 attack move, 4 attack target, 5 cast at a point, 6 cast on
 //              a target, 8 cast no target, 10 hold, 16 purchase, 21 stop), tp (the target's pid when a hero), tu (its uid when a creep) or tc
 //              (its class), x, y (ground point), ab (ability id), q (queued). A local bot demo has none
@@ -27,6 +31,8 @@
 //   hero_item  game_id, t, pid, inf (the item), tn, tp   combat log ITEM entries: an item used
 //   hero_buy   game_id, t, pid, item   combat log PURCHASE entries
 //   hero_gain  game_id, t, pid, kind (gold | xp), v (signed), reason (the combat log's code: `hlog.js schema` lists the named ones)
+//   hero_kill  game_id, t, pid, tn (the target's unit name), tt (its team)   a kill credited to a hero (its own, its unit's or its illusion's) of
+//              something that is no rp_unit row: a ward, a courier, a summon. An enemy's (tt not the hero's team) counts in the game's last hits
 //   unit_vis   game_id, uid, t, v2, v3   when a lane creep's or neutral's visibility to Radiant / Dire (1 / 0) changes, and its first second:
 //              the value at t is the latest row at or before it. Beside unit_pos, whose rows are unchanged
 //   rp_hero    game_id, pid, hero, team, lane (top | mid | bot), pos (1-5), nw10 (gold gained by 10:00), swap (1: the game's lanes do not
@@ -47,7 +53,7 @@ const CAMP_R = 700;
 const LANE_AFTER = 20;
 
 /**
- * The NDJSON lines unittruth --full writes for a replay, parsed (meta, unit, pos, hs, ord, cast, item, buy, gold, xp, hit, end): one run of
+ * The NDJSON lines unittruth --full writes for a replay, parsed (meta, unit, pos, hs, ord, cast, item, buy, gold, xp, kill, hit, end): one run of
  * the extractor per ingest, its stdout read a line at a time. A `.zst` replay is decoded by the system `zstd` into the extractor's stdin
  * (`unittruth /dev/stdin`), so no decoded file is written.
  */
@@ -85,15 +91,16 @@ function nearestCamp(x, y) {
 /** The `--full` lines (hs, ord, cast, item, buy, gold, xp, and the visibility on each creep's pos row) as the hero_* tables and unit_vis. */
 function fillHeroTables(db, gameId, lines, ins) {
     const flag = v => (v === undefined ? null : v ? 1 : 0);
-    const rows = { hero_pos: [], hero_order: [], hero_cast: [], hero_item: [], hero_buy: [], hero_gain: [], unit_vis: [] };
+    const rows = { hero_pos: [], hero_order: [], hero_cast: [], hero_item: [], hero_buy: [], hero_gain: [], hero_kill: [], unit_vis: [] };
     const seen = new Map(); // uid -> 'v2,v3' last written
     for (const l of lines) {
-        if (l.k === 'hs') for (const [pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw, alive, v2, v3, act] of l.h) {
-            if (alive) rows.hero_pos.push([gameId, l.t, pid, Math.round(x), Math.round(y), Math.round(hp), Math.round(maxhp), Math.round(mana), Math.round(maxmana), lvl, Math.round(yaw), 1, v2, v3, act]);
+        if (l.k === 'hs') for (const [pid, x, y, hp, maxhp, mana, maxmana, lvl, yaw, alive, v2, v3, act, lh, dn] of l.h) {
+            if (alive) rows.hero_pos.push([gameId, l.t, pid, Math.round(x), Math.round(y), Math.round(hp), Math.round(maxhp), Math.round(mana), Math.round(maxmana), lvl, Math.round(yaw), 1, v2, v3, act, lh, dn]);
         } else if (l.k === 'ord') rows.hero_order.push([gameId, l.t, l.pid, l.type, l.tp, l.tu, l.tc, l.x, l.y, l.ab, flag(l.q)]);
         else if (l.k === 'cast') rows.hero_cast.push([gameId, l.t, l.pid, l.inf, l.lvl, l.tn, l.tp]);
         else if (l.k === 'item') rows.hero_item.push([gameId, l.t, l.pid, l.inf, l.tn, l.tp]);
         else if (l.k === 'buy') rows.hero_buy.push([gameId, l.t, l.pid, l.item]);
+        else if (l.k === 'kill') rows.hero_kill.push([gameId, l.t, l.pid, l.tn, l.tt]);
         else if (l.k === 'gold' || l.k === 'xp') rows.hero_gain.push([gameId, l.t, l.pid, l.k, l.v, l.r]);
         else if (l.k === 'pos') for (const [uid, , , , v2, v3] of l.u) {
             if (v2 === undefined) continue;
@@ -102,12 +109,13 @@ function fillHeroTables(db, gameId, lines, ins) {
         }
     }
     const marks = n => Array(n).fill('?').join(', ');
-    ins(`INSERT INTO hero_pos VALUES (${marks(15)})`, rows.hero_pos);
+    ins(`INSERT INTO hero_pos VALUES (${marks(17)})`, rows.hero_pos);
     ins(`INSERT INTO hero_order VALUES (${marks(11)})`, rows.hero_order);
     ins(`INSERT INTO hero_cast VALUES (${marks(7)})`, rows.hero_cast);
     ins(`INSERT INTO hero_item VALUES (${marks(6)})`, rows.hero_item);
     ins(`INSERT INTO hero_buy VALUES (${marks(4)})`, rows.hero_buy);
     ins(`INSERT INTO hero_gain VALUES (${marks(6)})`, rows.hero_gain);
+    ins(`INSERT INTO hero_kill VALUES (${marks(5)})`, rows.hero_kill);
     ins(`INSERT INTO unit_vis VALUES (${marks(5)})`, rows.unit_vis);
 }
 
@@ -131,11 +139,11 @@ function ingestReplay(store, gameId, dem, lines, stat = { size: null, mtimeMs: n
         for (const t of ['rp_game', 'rp_unit', 'unit_pos', 'unit_hit', ...REPLAY_FULL]) db.prepare(`DELETE FROM ${t} WHERE game_id = ?`).run(gameId);
         const bind = v => (v === undefined || v === null ? null : typeof v === 'number' && Number.isSafeInteger(v) && Number.isInteger(v) ? BigInt(v) : v);
         const ins = (sql, rows) => { const st = db.prepare(sql); for (const r of rows) st.run(...r.map(bind)); };
-        ins(`INSERT INTO rp_unit VALUES (${Array(26).fill('?').join(', ')})`, units.map(u => {
+        ins(`INSERT INTO rp_unit VALUES (${Array(27).fill('?').join(', ')})`, units.map(u => {
             const dead = u.end === 'death';
             return [gameId, u.uid, u.ent, u.kind, u.team, u.type, u.name, laneOf(u), u.kind === 'lane' ? Math.floor(u.t0 / 30) : null,
                 u.kind === 'neutral' ? nearestCamp(u.x0, u.y0) : null, u.t0, u.x0, u.y0, dead ? u.t1 : null, dead ? u.x1 : null, dead ? u.y1 : null,
-                u.hp ?? null, u.maxhp, u.end, dead ? u.by_kind ?? 'unknown' : null, u.by_team, u.by_name, u.by_pid, u.by_illusion, u.amb, u.kdt];
+                u.hp ?? null, u.maxhp, u.end, dead ? u.by_kind ?? 'unknown' : null, u.by_team, u.by_name, u.by_pid, u.by_illusion, u.amb, u.kdt, u.by_own];
         }));
         const pos = [];
         for (const l of lines) if (l.k === 'pos') for (const [uid, x, y, hp] of l.u) pos.push([gameId, uid, l.t, x, y, hp]);
