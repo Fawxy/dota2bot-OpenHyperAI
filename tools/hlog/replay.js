@@ -85,20 +85,42 @@ function ingestReplay(store, gameId, dem, lines, stat = { size: null, mtimeMs: n
     return { units: units.length, positions: store.db.prepare('SELECT count(*) AS n FROM unit_pos WHERE game_id = ?').get(gameId).n, hits: lines.filter(l => l.k === 'hit').length, end };
 }
 
+const ARMS = ['pro', 'pub'];
+
+/** The arm of a replay with no log: `--arm`, else the folder `replay_fetch.js` filed it under (replays/pro, replays/pub). */
+function armOf(dem, arm) {
+    const a = arm ?? path.basename(path.dirname(dem));
+    return ARMS.includes(a) ? a : undefined;
+}
+
 /** `hlog.js replay` for one .dem: its log (same basename, .log, or game.log beside a remote job's replay) is ingested, then the last game of it
- *  (or `game`) gets the replay's rows. Returns a line of what was written. */
-function replayDem(store, dem, { game, until } = {}) {
+ *  (or `game`) gets the replay's rows. With no log, `arm` (pro | pub, default the folder name) makes a game of it: label `<arm>_<match id>`
+ *  from the file name, a stub game row and the ten heroes (store.registerReplayGame). Returns a line of what was written. */
+function replayDem(store, dem, { game, until, arm } = {}) {
     dem = path.resolve(dem);
     const log = dem.replace(/\.dem$/, '.log');
-    if (!fs.existsSync(log)) throw new Error(`no log beside ${dem} (${path.basename(log)})`);
-    store.ingest(log);
-    const games = store.query('SELECT game_id, game FROM games WHERE file = ? ORDER BY game', log);
-    const g = game === undefined ? games[games.length - 1] : games.find(r => r.game === Number(game));
-    if (!g) throw new Error(`no game ${game ?? ''} in ${log}`);
-    const lines = readReplay(dem, until);
+    let gameId, gameNo, lines;
+    if (fs.existsSync(log)) {
+        store.ingest(log);
+        const games = store.query('SELECT game_id, game FROM games WHERE file = ? ORDER BY game', log);
+        const g = game === undefined ? games[games.length - 1] : games.find(r => r.game === Number(game));
+        if (!g) throw new Error(`no game ${game ?? ''} in ${log}`);
+        ({ game_id: gameId, game: gameNo } = g);
+        lines = readReplay(dem, until);
+    } else {
+        const a = armOf(dem, arm);
+        if (!a) throw new Error(`no log beside ${dem} (${path.basename(log)}): a replay of a game with no log needs --arm pro|pub`);
+        const id = path.basename(dem).match(/^(\d+)/)?.[1];
+        if (!id) throw new Error(`${path.basename(dem)} does not start with a match id`);
+        lines = readReplay(dem, until);
+        const meta = lines.find(l => l.k === 'meta');
+        const players = meta.players.map(p => ({ pid: p.pid, hero: p.hero.replace(/^npc_dota_hero_/, ''), team: p.team }));
+        gameId = store.registerReplayGame(dem, { label: `${a}_${id}`, players, maxT: lines.find(l => l.k === 'end')?.t });
+        gameNo = 1;
+    }
     const st = fs.statSync(dem);
-    const r = ingestReplay(store, g.game_id, dem, lines, st);
-    return `${path.basename(dem)} game ${g.game}: ${r.units} units, ${r.positions} positions, ${r.hits} hits to ${r.end ? Math.round(r.end.t) : '?'} s`
+    const r = ingestReplay(store, gameId, dem, lines, st);
+    return `${path.basename(dem)} game ${gameNo}: ${r.units} units, ${r.positions} positions, ${r.hits} hits to ${r.end ? Math.round(r.end.t) : '?'} s`
         + `; ${r.end ? `${r.end.deathMatched} unit deaths matched to a combat log death entry (of ${r.end.deathEntries}, wards and summons among them)` : ''}`;
 }
 
