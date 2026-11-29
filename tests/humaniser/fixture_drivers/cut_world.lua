@@ -2,7 +2,7 @@
 -- retreat_leave): every API call the decision and its Threat.Read make is answered from the world; nothing else runs.
 -- world: t, team, pid, lane, ours {Switch = bool}, bot {x, y, hp, mhp, range, hull, speed, esc, prs (1/0, absent on older cuts), arm},
 --        ce/ca [{id, x, y, hp, mhp, ranged, tgt, hull}], he [{pid, x, y, hp, range, hull, speed, atk, eng, e3, e6, ill}],
---        hu [{pid, x, y, tss, sp}], ha [{pid, x, y, range, hull, speed, ret}], towers [{team, i, x, y, range, hull, dmg, spa, tgt}],
+--        hu [{pid, x, y, tss, sp}], hn [pid] (alive enemy heroes never sighted; a replay world has them, a cut does not), ha [{pid, x, y, range, hull, speed, ret}], towers [{team, i, x, y, range, hull, dmg, spa, tgt}],
 --        vis {x0, y0, nx, ny, step, hex} (cell i, j at x0 + i step, y0 + j step; absent: all visible).
 --        A target is "b" (the bot), "h<pid>", "u<creep id>" or "-".
 -- Returns { bot, byCreep (by creep id), Threat, dist }; a driver sets what only its decision reads (a lane front, a walk's vision) after this.
@@ -125,12 +125,14 @@ return function(w)
 	function GetTower(t, id) return towerAt[t][id] end
 	local seen = {}
 	for _, h in ipairs(w.hu or {}) do seen[h.pid] = h end
+	local never = {}
+	for _, pid in ipairs(w.hn or {}) do never[pid] = true end
 	function GetTeamForPlayer(pid)
 		if pid == w.pid or byHero[pid] ~= nil and byHero[pid].team == team then return team end
-		if seen[pid] ~= nil or (byHero[pid] ~= nil and byHero[pid].team == enemyTeam) then return enemyTeam end
+		if seen[pid] ~= nil or never[pid] or (byHero[pid] ~= nil and byHero[pid].team == enemyTeam) then return enemyTeam end
 		return -1
 	end
-	function IsHeroAlive(pid) return byHero[pid] ~= nil or seen[pid] ~= nil end
+	function IsHeroAlive(pid) return byHero[pid] ~= nil or seen[pid] ~= nil or never[pid] == true end
 	function GetHeroLastSeenInfo(pid)
 		local h = seen[pid]
 		if h == nil then return {} end
