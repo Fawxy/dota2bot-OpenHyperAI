@@ -1445,6 +1445,17 @@ export const EVENTS = {
         nd: "num",
         /** `job=aggro` end, with an order: seconds from the order to the first step where the hero's current action was the attack (`GetCurrentActionType`); -1 when it never was within AggroRow OrderCap. Logs of builds before the draw's merge into team-bots name this `aw`, which on `job=creep` is the aimed cast's slack. */
         ow: "num",
+        /**
+         * `job=harass` end, with a prime (harass_row.ts): `xat` the attacks the hero began after the prime (`GetLastAttackTime`
+         * changes), `xor` the attack orders given (the prime's among them; every one inside the draw's cooldown), `xdh` the enemy
+         * hero's HP lost over the hit phase (any source), `xag` the most of their lane creeps naming the hero as their attack target at
+         * one step from the prime to the end (the draw the row must not take). `ph` the phase it ended in (`walk`, `hit`, `back`).
+         */
+        xph: "str",
+        xat: "num",
+        xor: "num",
+        xdh: "num",
+        xag: "num",
     },
     /** One line per trigger minute (3, 5, 7) of the pos5's stack job (`Ours.StackExecute`; none with the switch off). Written after the job's walk-off, once the box was read, the hero died, or `ReadUntil` (5 s, 12 s on a double) passed, so `t` is up to that after the `ev=job phase=end` line. Pair by `start`..`t`. */
     stack: {

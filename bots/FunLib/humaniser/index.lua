@@ -53,6 +53,7 @@ local AggroOffer = require(GetScriptDirectory().."/FunLib/humaniser/aggro_offer"
 local HarassOffer = require(GetScriptDirectory().."/FunLib/humaniser/harass_offer")
 local CreepRow = require(GetScriptDirectory().."/FunLib/humaniser/creep_row")
 local AggroRow = require(GetScriptDirectory().."/FunLib/humaniser/aggro_row")
+local HarassRow = require(GetScriptDirectory().."/FunLib/humaniser/harass_row")
 local Chooser = require(GetScriptDirectory().."/FunLib/humaniser/chooser")
 local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
 local ChoiceShadow = require(GetScriptDirectory().."/FunLib/humaniser/choice_shadow")
@@ -294,7 +295,8 @@ local rows = {
     {"StackRow", StackJob.ROW},
     {"RuneDetourRow", RuneDetour.ROW},
     {"CreepRow", CreepRow.ROW},
-    {"AggroRow", AggroRow.ROW}
+    {"AggroRow", AggroRow.ROW},
+    {"HarassRow", HarassRow.ROW}
 }
 if __TS__ArrayIndexOf(Decider.ROWS, PullJob.ROW) < 0 then
     for ____, ____value in ipairs(rows) do

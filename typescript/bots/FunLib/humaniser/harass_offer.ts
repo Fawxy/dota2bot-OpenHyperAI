@@ -28,10 +28,12 @@ import * as HDebug from "bots/FunLib/humaniser/debug";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import * as LaneHits from "bots/FunLib/humaniser/lane_hits";
 import * as LaneOffers from "bots/FunLib/humaniser/lane_offers";
+import * as Ours from "bots/FunLib/humaniser/ours";
 import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as Threat from "bots/FunLib/humaniser/threat";
+import * as TripTable from "bots/FunLib/humaniser/states/trip_table";
 import * as WorldFacts from "bots/FunLib/humaniser/world_facts";
 
 export const SETTINGS = {
@@ -296,6 +298,52 @@ function close(bot: Unit, pid: number, fate: string): void {
     line(bot, c, fate);
 }
 
+/** A cycle's plan as stage 1 reads it (the shadow's open cycle carries the rest). */
+export type Plan = Cycle;
+
+/**
+ * Stage 1, the go rule's first bound (worth starting): the hero's situation, the nearest enemy hero it sees and a spot pass, else
+ * undefined. The shadow's cycle and the harass row's offer both start from it.
+ */
+export function ReadNow(bot: Unit): Plan | undefined {
+    return start(bot, DotaTime());
+}
+
+/**
+ * Stage 2, the go rule's second bound (still possible), asked again at the hero's place when it reaches the spot: undefined when
+ * the prime may go, else the first failed check: `gone` (the enemy dead or unseen), `filled` (their creeps would be drawn), `left`
+ * (the enemy beyond our reach plus the walk-in), `danger` (deadly there).
+ */
+export function Recheck(bot: Unit, p: Plan): string | undefined {
+    if (!seen(p.enemy)) return "gone";
+    const loc = bot.GetLocation();
+    const here = { x: loc.x, y: loc.y };
+    if (!Clear(here, theirCreeps(bot))) return "filled";
+    if (dist(here, p.enemy.GetLocation()) > p.reach + SETTINGS.WalkIn) return "left";
+    if (SafeGather.At(bot, loc, { remember: false, passive: true }).level === "deadly") return "danger";
+    return undefined;
+}
+
+/** Whether the hero is attacking an enemy hero now. */
+export function OnHero(bot: Unit): boolean {
+    return onHero(bot);
+}
+
+/** Whether the unit is alive and seen. */
+export function Seen(u: Unit): boolean {
+    return seen(u);
+}
+
+/** The harass row is on for this hero's team (Ours.Team scopes it). */
+export function RowOn(): boolean {
+    return Ours.On("LaneHarass");
+}
+
+/** A hero the row may act for: a bot whose position the trip table lets act on a `harass` row. */
+export function MayOffer(bot: Unit): boolean {
+    return bot.IsBot() && TripTable.Does("harass", LaneConfig.PositionOf(bot));
+}
+
 /** Stage 1: a fresh cycle when the hero's situation and a spot pass, else undefined. */
 function start(bot: Unit, now: number): Cycle | undefined {
     if (!FROM[bot.GetActiveMode()] || Tasks.Running(bot) !== undefined || onHero(bot)) return undefined;
@@ -417,6 +465,8 @@ function advance(bot: Unit, pid: number, c: Cycle, now: number): void {
 /** The shadow's step: every frame for an open cycle, every `Every` for a new one. Reads and logs; nothing is ordered. */
 export function Shadow(bot: Unit): void {
     if (!Telemetry.IsEnabled() || !bot.IsBot()) return;
+    // Where the row acts, its own line stands in for the shadow's (bot-structure s2).
+    if (RowOn() && MayOffer(bot)) return;
     const pid = bot.GetPlayerID();
     const now = DotaTime();
     const c = open[pid];

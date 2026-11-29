@@ -13,12 +13,14 @@
  *   `FreeFor`, creep_row's yield); a hero whose cell is above the lowest one (`Outranked`) needs Ours.SupportCreeps too.
  * - The draw (`aggro`, no-creep-unpaid s6b) is no chooser job either: its row says which positions the draw's shadow read
  *   (aggro_offer) covers, cores only for now.
+ * - The primed harass (`harass`, slice oha-harass) is no chooser job either: its row says which positions the harass row acts for
+ *   (harass_row, Ours.LaneHarass), mid and the supports first; the shadow (harass_offer) reads every bot hero where the row is off.
  * - A job's own situation (a claim open, a window due) decides whether it wants the hero now; the table only orders the
  *   jobs that apply.
  */
 export type Pos = 1 | 2 | 3 | 4 | 5;
 /** The chooser's job names; logs and other modules read them. */
-export type TripKind = "stack" | "rune" | "pull" | "creep" | "deny" | "aggro";
+export type TripKind = "stack" | "rune" | "pull" | "creep" | "deny" | "aggro" | "harass";
 
 export interface TripRow {
     kind: TripKind;
@@ -37,6 +39,7 @@ export const TRIPS: TripRow[] = [
     { kind: "creep", rank: by(60, 60, 60, 70, 70) },
     { kind: "deny", rank: by(undefined, undefined, undefined, 60, 60) },
     { kind: "aggro", rank: by(65, 65, 65, undefined, undefined) },
+    { kind: "harass", rank: by(undefined, 75, undefined, 75, 75) },
 ];
 
 function rowOf(kind: TripKind): TripRow | undefined {

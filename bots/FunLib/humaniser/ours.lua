@@ -76,6 +76,7 @@ ____exports.DEFAULTS = {
     AimedCasts = true,
     TowerStay = true,
     LaneAggro = true,
+    LaneHarass = false,
     FightFirst = true,
     Threat = false,
     Retreat = false,

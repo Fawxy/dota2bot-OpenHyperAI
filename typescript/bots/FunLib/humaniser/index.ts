@@ -30,6 +30,7 @@ import * as AggroOffer from "bots/FunLib/humaniser/aggro_offer";
 import * as HarassOffer from "bots/FunLib/humaniser/harass_offer";
 import * as CreepRow from "bots/FunLib/humaniser/creep_row";
 import * as AggroRow from "bots/FunLib/humaniser/aggro_row";
+import * as HarassRow from "bots/FunLib/humaniser/harass_row";
 import * as Chooser from "bots/FunLib/humaniser/chooser";
 import * as Decider from "bots/FunLib/humaniser/decider";
 import * as ChoiceShadow from "bots/FunLib/humaniser/choice_shadow";
@@ -205,6 +206,7 @@ const rows: [string, Decider.Row][] = [
     ["RuneDetourRow", RuneDetour.ROW],
     ["CreepRow", CreepRow.ROW],
     ["AggroRow", AggroRow.ROW],
+    ["HarassRow", HarassRow.ROW],
 ];
 if (Decider.ROWS.indexOf(PullJob.ROW) < 0) {
     for (const [where, row] of rows) {

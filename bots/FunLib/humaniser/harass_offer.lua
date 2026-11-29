@@ -26,6 +26,7 @@ local function __TS__SparseArraySpread(sparseArray)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
+local dist, reachOn, onHero, seen, theirCreeps, start, FROM
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local UnitType = ____dota.UnitType
@@ -37,30 +38,15 @@ local HDebug = require(GetScriptDirectory().."/FunLib/humaniser/debug")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local LaneHits = require(GetScriptDirectory().."/FunLib/humaniser/lane_hits")
 local LaneOffers = require(GetScriptDirectory().."/FunLib/humaniser/lane_offers")
+local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local SafeGather = require(GetScriptDirectory().."/FunLib/humaniser/safe_gather")
 local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Tasks = ____tasks.ForOurs
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local Threat = require(GetScriptDirectory().."/FunLib/humaniser/threat")
+local TripTable = require(GetScriptDirectory().."/FunLib/humaniser/states/trip_table")
 local WorldFacts = require(GetScriptDirectory().."/FunLib/humaniser/world_facts")
-____exports.SETTINGS = {
-    Every = 0.2,
-    Step = 300,
-    Ring = 100,
-    Angles = 16,
-    WalkIn = 300,
-    Safe = 100,
-    OwnNear = 800,
-    TowerMargin = 100,
-    FightMargin = 100,
-    Quiet = 3,
-    Lure = 300,
-    LureHp = 0.5,
-    Radius = 1600
-}
---- The modes a cycle may start from (as the draw's row): laning, farm or idle.
-local FROM = {[BotMode.None] = true, [BotMode.Laning] = true, [BotMode.Farm] = true}
-local function dist(a, b)
+function dist(a, b)
     return math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y))
 end
 --- The nearest fighting and idle creep of theirs to `p` (math.huge for none).
@@ -149,6 +135,239 @@ function ____exports.PickSpot(s)
     end
     return best
 end
+function reachOn(a, b)
+    return Tasks.Verbs().attackReach(a, b)
+end
+function onHero(bot)
+    local tg = bot:GetAttackTarget()
+    return tg ~= nil and tg ~= nil and tg:IsHero() and tg:GetTeam() ~= bot:GetTeam()
+end
+function seen(e)
+    return not e:IsNull() and e:IsAlive() and e:CanBeSeen()
+end
+function theirCreeps(bot)
+    local team = bot:GetTeam()
+    local out = {}
+    for ____, c in ipairs(bot:GetNearbyLaneCreeps(____exports.SETTINGS.Radius, true) or ({})) do
+        do
+            local __continue39
+            repeat
+                if not c:IsAlive() then
+                    __continue39 = true
+                    break
+                end
+                local at = c:GetLocation()
+                if at == nil or at == nil then
+                    __continue39 = true
+                    break
+                end
+                local tg = c:GetAttackTarget()
+                out[#out + 1] = {
+                    x = at.x,
+                    y = at.y,
+                    fight = tg ~= nil and tg ~= nil and tg:GetTeam() == team
+                }
+                __continue39 = true
+            until true
+            if not __continue39 then
+                break
+            end
+        end
+    end
+    return out
+end
+function start(bot, now)
+    if not FROM[bot:GetActiveMode()] or Tasks.Running(bot) ~= nil or onHero(bot) then
+        return nil
+    end
+    if bot:IsChanneling() or bot:IsUsingAbility() or bot:IsCastingAbility() then
+        return nil
+    end
+    local loc = bot:GetLocation()
+    local hero = {x = loc.x, y = loc.y}
+    local enemy
+    local ed = math.huge
+    for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
+        do
+            local __continue59
+            repeat
+                if not seen(e) or e:IsIllusion() or e:GetTeam() == bot:GetTeam() then
+                    __continue59 = true
+                    break
+                end
+                local d = dist(
+                    hero,
+                    e:GetLocation()
+                )
+                if d < ed then
+                    ed = d
+                    enemy = e
+                end
+                __continue59 = true
+            until true
+            if not __continue59 then
+                break
+            end
+        end
+    end
+    if enemy == nil then
+        return nil
+    end
+    local reach = reachOn(bot, enemy)
+    local theirReach = reachOn(enemy, bot)
+    if ed > reach + ____exports.SETTINGS.WalkIn + ____exports.SETTINGS.Step then
+        return nil
+    end
+    local eAt = enemy:GetLocation()
+    local creeps = theirCreeps(bot)
+    local own = {}
+    local mine = bot:GetNearbyLaneCreeps(____exports.SETTINGS.Radius, false) or ({})
+    local lure = false
+    for ____, c in ipairs(mine) do
+        do
+            local __continue65
+            repeat
+                if not c:IsAlive() then
+                    __continue65 = true
+                    break
+                end
+                local at = c:GetLocation()
+                if at == nil or at == nil then
+                    __continue65 = true
+                    break
+                end
+                own[#own + 1] = {x = at.x, y = at.y}
+                if c:GetHealth() < ____exports.SETTINGS.LureHp * c:GetMaxHealth() and dist(at, eAt) <= reachOn(enemy, c) + ____exports.SETTINGS.Lure then
+                    lure = true
+                end
+                __continue65 = true
+            until true
+            if not __continue65 then
+                break
+            end
+        end
+    end
+    local hull = bot:GetBoundingRadius()
+    local towers = {}
+    for ____, t in ipairs(bot:GetNearbyTowers(AggroOffer.SETTINGS.TowerRadius, true) or ({})) do
+        do
+            local __continue70
+            repeat
+                local at = t:GetLocation()
+                if at == nil or at == nil then
+                    __continue70 = true
+                    break
+                end
+                towers[#towers + 1] = {
+                    x = at.x,
+                    y = at.y,
+                    reach = WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull
+                }
+                __continue70 = true
+            until true
+            if not __continue70 then
+                break
+            end
+        end
+    end
+    local spot = ____exports.PickSpot({
+        hero = hero,
+        enemy = {x = eAt.x, y = eAt.y},
+        reach = reach,
+        theirReach = theirReach,
+        creeps = creeps,
+        own = own,
+        towers = towers
+    })
+    if spot == nil then
+        return nil
+    end
+    local soon
+    local offers = Tasks.Verbs().laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = ____exports.SETTINGS.Quiet})
+    for ____, t in ipairs(offers) do
+        do
+            local __continue74
+            repeat
+                if t.kind == "prehit" or not LaneOffers.Reachable(t) then
+                    __continue74 = true
+                    break
+                end
+                if soon == nil or t.due < soon then
+                    soon = t.due
+                end
+                __continue74 = true
+            until true
+            if not __continue74 then
+                break
+            end
+        end
+    end
+    if soon ~= nil and soon < ____exports.SETTINGS.Quiet then
+        return nil
+    end
+    local danger = SafeGather.At(
+        bot,
+        Vector(spot.x, spot.y, loc.z),
+        {remember = false, passive = true}
+    ).level
+    if danger == "deadly" then
+        return nil
+    end
+    local tw
+    for ____, t in ipairs(towers) do
+        local g = dist(spot, t) - t.reach
+        if tw == nil or g < tw then
+            tw = g
+        end
+    end
+    local speed = math.max(
+        100,
+        bot:GetCurrentMovementSpeed()
+    )
+    return {
+        t0 = now,
+        lane = bot:GetAssignedLane(),
+        spot = spot,
+        enemy = enemy,
+        epid = enemy:GetPlayerID(),
+        reach = reach,
+        theirReach = theirReach,
+        walk = spot.step / speed,
+        speed = speed,
+        cycle = AttackCycle(bot),
+        near0 = ____exports.Nearest(spot, creeps),
+        lure = lure,
+        due = soon,
+        mode = HDebug.ModeName(bot:GetActiveMode()),
+        hp = bot:GetHealth() / math.max(
+            1,
+            bot:GetMaxHealth()
+        ),
+        tw = tw,
+        danger = danger,
+        from = hero,
+        inSecs = 0,
+        hits = 0,
+        nextSwing = 0,
+        realHit = false
+    }
+end
+____exports.SETTINGS = {
+    Every = 0.2,
+    Step = 300,
+    Ring = 100,
+    Angles = 16,
+    WalkIn = 300,
+    Safe = 100,
+    OwnNear = 800,
+    TowerMargin = 100,
+    FightMargin = 100,
+    Quiet = 3,
+    Lure = 300,
+    LureHp = 0.5,
+    Radius = 1600
+}
+FROM = {[BotMode.None] = true, [BotMode.Laning] = true, [BotMode.Farm] = true}
 --- One step of the virtual hero's chase: `move` world units from `h` towards `e`, stopping at `reach` from it.
 function ____exports.Chase(h, e, reach, move)
     local d = dist(h, e)
@@ -190,49 +409,6 @@ local function whole(x)
         ____temp_0 = math.floor(x + 0.5)
     end
     return ____temp_0
-end
-local function reachOn(a, b)
-    return Tasks.Verbs().attackReach(a, b)
-end
---- Whether the hero is attacking an enemy hero now (its own play's harass, or the cooldown already running).
-local function onHero(bot)
-    local tg = bot:GetAttackTarget()
-    return tg ~= nil and tg ~= nil and tg:IsHero() and tg:GetTeam() ~= bot:GetTeam()
-end
-local function seen(e)
-    return not e:IsNull() and e:IsAlive() and e:CanBeSeen()
-end
---- Their lane creeps near the hero as the clearance reads them.
-local function theirCreeps(bot)
-    local team = bot:GetTeam()
-    local out = {}
-    for ____, c in ipairs(bot:GetNearbyLaneCreeps(____exports.SETTINGS.Radius, true) or ({})) do
-        do
-            local __continue39
-            repeat
-                if not c:IsAlive() then
-                    __continue39 = true
-                    break
-                end
-                local at = c:GetLocation()
-                if at == nil or at == nil then
-                    __continue39 = true
-                    break
-                end
-                local tg = c:GetAttackTarget()
-                out[#out + 1] = {
-                    x = at.x,
-                    y = at.y,
-                    fight = tg ~= nil and tg ~= nil and tg:GetTeam() == team
-                }
-                __continue39 = true
-            until true
-            if not __continue39 then
-                break
-            end
-        end
-    end
-    return out
 end
 local function line(bot, c, fate)
     local now = DotaTime()
@@ -364,182 +540,58 @@ local function close(bot, pid, fate)
     open[pid] = nil
     line(bot, c, fate)
 end
---- Stage 1: a fresh cycle when the hero's situation and a spot pass, else undefined.
-local function start(bot, now)
-    if not FROM[bot:GetActiveMode()] or Tasks.Running(bot) ~= nil or onHero(bot) then
-        return nil
-    end
-    if bot:IsChanneling() or bot:IsUsingAbility() or bot:IsCastingAbility() then
-        return nil
+--- Stage 1, the go rule's first bound (worth starting): the hero's situation, the nearest enemy hero it sees and a spot pass, else
+-- undefined. The shadow's cycle and the harass row's offer both start from it.
+function ____exports.ReadNow(bot)
+    return start(
+        bot,
+        DotaTime()
+    )
+end
+--- Stage 2, the go rule's second bound (still possible), asked again at the hero's place when it reaches the spot: undefined when
+-- the prime may go, else the first failed check: `gone` (the enemy dead or unseen), `filled` (their creeps would be drawn), `left`
+-- (the enemy beyond our reach plus the walk-in), `danger` (deadly there).
+function ____exports.Recheck(bot, p)
+    if not seen(p.enemy) then
+        return "gone"
     end
     local loc = bot:GetLocation()
-    local hero = {x = loc.x, y = loc.y}
-    local enemy
-    local ed = math.huge
-    for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
-        do
-            local __continue49
-            repeat
-                if not seen(e) or e:IsIllusion() or e:GetTeam() == bot:GetTeam() then
-                    __continue49 = true
-                    break
-                end
-                local d = dist(
-                    hero,
-                    e:GetLocation()
-                )
-                if d < ed then
-                    ed = d
-                    enemy = e
-                end
-                __continue49 = true
-            until true
-            if not __continue49 then
-                break
-            end
-        end
+    local here = {x = loc.x, y = loc.y}
+    if not ____exports.Clear(
+        here,
+        theirCreeps(bot)
+    ) then
+        return "filled"
     end
-    if enemy == nil then
-        return nil
+    if dist(
+        here,
+        p.enemy:GetLocation()
+    ) > p.reach + ____exports.SETTINGS.WalkIn then
+        return "left"
     end
-    local reach = reachOn(bot, enemy)
-    local theirReach = reachOn(enemy, bot)
-    if ed > reach + ____exports.SETTINGS.WalkIn + ____exports.SETTINGS.Step then
-        return nil
+    if SafeGather.At(bot, loc, {remember = false, passive = true}).level == "deadly" then
+        return "danger"
     end
-    local eAt = enemy:GetLocation()
-    local creeps = theirCreeps(bot)
-    local own = {}
-    local mine = bot:GetNearbyLaneCreeps(____exports.SETTINGS.Radius, false) or ({})
-    local lure = false
-    for ____, c in ipairs(mine) do
-        do
-            local __continue55
-            repeat
-                if not c:IsAlive() then
-                    __continue55 = true
-                    break
-                end
-                local at = c:GetLocation()
-                if at == nil or at == nil then
-                    __continue55 = true
-                    break
-                end
-                own[#own + 1] = {x = at.x, y = at.y}
-                if c:GetHealth() < ____exports.SETTINGS.LureHp * c:GetMaxHealth() and dist(at, eAt) <= reachOn(enemy, c) + ____exports.SETTINGS.Lure then
-                    lure = true
-                end
-                __continue55 = true
-            until true
-            if not __continue55 then
-                break
-            end
-        end
-    end
-    local hull = bot:GetBoundingRadius()
-    local towers = {}
-    for ____, t in ipairs(bot:GetNearbyTowers(AggroOffer.SETTINGS.TowerRadius, true) or ({})) do
-        do
-            local __continue60
-            repeat
-                local at = t:GetLocation()
-                if at == nil or at == nil then
-                    __continue60 = true
-                    break
-                end
-                towers[#towers + 1] = {
-                    x = at.x,
-                    y = at.y,
-                    reach = WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull
-                }
-                __continue60 = true
-            until true
-            if not __continue60 then
-                break
-            end
-        end
-    end
-    local spot = ____exports.PickSpot({
-        hero = hero,
-        enemy = {x = eAt.x, y = eAt.y},
-        reach = reach,
-        theirReach = theirReach,
-        creeps = creeps,
-        own = own,
-        towers = towers
-    })
-    if spot == nil then
-        return nil
-    end
-    local soon
-    local offers = Tasks.Verbs().laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = ____exports.SETTINGS.Quiet})
-    for ____, t in ipairs(offers) do
-        do
-            local __continue64
-            repeat
-                if t.kind == "prehit" or not LaneOffers.Reachable(t) then
-                    __continue64 = true
-                    break
-                end
-                if soon == nil or t.due < soon then
-                    soon = t.due
-                end
-                __continue64 = true
-            until true
-            if not __continue64 then
-                break
-            end
-        end
-    end
-    if soon ~= nil and soon < ____exports.SETTINGS.Quiet then
-        return nil
-    end
-    local danger = SafeGather.At(
-        bot,
-        Vector(spot.x, spot.y, loc.z),
-        {remember = false, passive = true}
-    ).level
-    if danger == "deadly" then
-        return nil
-    end
-    local tw
-    for ____, t in ipairs(towers) do
-        local g = dist(spot, t) - t.reach
-        if tw == nil or g < tw then
-            tw = g
-        end
-    end
-    local speed = math.max(
-        100,
-        bot:GetCurrentMovementSpeed()
+    return nil
+end
+--- Whether the hero is attacking an enemy hero now.
+function ____exports.OnHero(bot)
+    return onHero(bot)
+end
+--- Whether the unit is alive and seen.
+function ____exports.Seen(u)
+    return seen(u)
+end
+--- The harass row is on for this hero's team (Ours.Team scopes it).
+function ____exports.RowOn()
+    return Ours.On("LaneHarass")
+end
+--- A hero the row may act for: a bot whose position the trip table lets act on a `harass` row.
+function ____exports.MayOffer(bot)
+    return bot:IsBot() and TripTable.Does(
+        "harass",
+        LaneConfig.PositionOf(bot)
     )
-    return {
-        t0 = now,
-        lane = bot:GetAssignedLane(),
-        spot = spot,
-        enemy = enemy,
-        epid = enemy:GetPlayerID(),
-        reach = reach,
-        theirReach = theirReach,
-        walk = spot.step / speed,
-        speed = speed,
-        cycle = AttackCycle(bot),
-        near0 = ____exports.Nearest(spot, creeps),
-        lure = lure,
-        due = soon,
-        mode = HDebug.ModeName(bot:GetActiveMode()),
-        hp = bot:GetHealth() / math.max(
-            1,
-            bot:GetMaxHealth()
-        ),
-        tw = tw,
-        danger = danger,
-        from = hero,
-        inSecs = 0,
-        hits = 0,
-        nextSwing = 0,
-        realHit = false
-    }
 end
 --- Stages 2 and 3 for an open cycle, each frame the shadow runs; closes it with its fate.
 local function advance(bot, pid, c, now)
@@ -595,6 +647,9 @@ end
 --- The shadow's step: every frame for an open cycle, every `Every` for a new one. Reads and logs; nothing is ordered.
 function ____exports.Shadow(bot)
     if not Telemetry.IsEnabled() or not bot:IsBot() then
+        return
+    end
+    if ____exports.RowOn() and ____exports.MayOffer(bot) then
         return
     end
     local pid = bot:GetPlayerID()
