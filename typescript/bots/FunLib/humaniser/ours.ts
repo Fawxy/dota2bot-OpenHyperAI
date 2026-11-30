@@ -27,7 +27,7 @@ export const DEFAULTS = {
      *  neutrals), and stacks that camp in a minute the record is under it (stack_job.ts ROW; families proposal s5, lanecamp's
      *  stack-then-pull group). Off: both are logged as shadows and stock plays. On: it beat the reference arm on its line
      *  (oha-pull-row's batch pullstack1). */
-    SupportPull: true,
+    SupportPull: false,
     /** The lane's creeps, first group, a hard row of the decider (creep_row.ts, doctrine D11; no-creep-unpaid proposal s5): a core
      *  (pos 1 to 3) last-hits their ranged creep in the claimed cells (near, or a longer walk no enemy hero covers) once it is
      *  about to come due, whether or not stock is attacking it. Off: the read logs every offer as a shadow and stock plays.
