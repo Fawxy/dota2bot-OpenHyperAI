@@ -123,7 +123,7 @@ Per-frame creep queries are cached per bot.
 over the next `horizon` seconds from the hits the attacker index sees: `{ hp, regen, horizon, hits, unphased, unphasedTower }`.
 `hits` (sorted by `t`, seconds from now; `damage` after armour; `by` tower | creep | hero | self; `attacker` the unit; `commit`
 seconds until that attack can no longer be cancelled: 0 in flight, the wind-up left, a repeat's landing less its flight) holds every attack projectile
-in flight (the bot's own included; arrival = distance / projectile speed), every wind-up seen (as `incomingDamage`), and for a
+in flight (the bot's own included; arrival = distance / projectile speed, the distance counting the projectile's height above a point 110 over the creep's origin; a tower's shot not yet fired is taken to drop 150 on its way, measured on the tower-wave rig 01/12/2026: its shots landed a median 0.08 s after the ground-distance time), every wind-up seen (as `incomingDamage`), and for a
 tower or lane creep its latest known hit repeated every `GetSecondsPerAttack` while it stays on the creep (heroes are not
 repeated: their next attacks are choices). Repeats assume today's distance, so today's flight time. Attackers on the creep with
 no hit in flight or wind-up have an unknown phase: their DPS (`unphased`) is spread evenly from 0.45 s on, as `lastHit`'s

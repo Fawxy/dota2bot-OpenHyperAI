@@ -16,7 +16,7 @@ local function towerScene(o)
         secondsPerAttack = 1.5, cooldown = true }
     local creep = sim:addCreep{ x = 0, y = 0, hp = o.hp or 550, maxHp = 550, team = 3, passive = true,
         name = "npc_dota_creep_badguys_melee" }
-    local tower = sim:addTower{ x = -700, y = 0, team = 2, damage = 100, range = 700, attackPoint = 0.3, projectileSpeed = 750,
+    local tower = sim:addTower{ x = o.towerX or -700, y = 0, team = 2, damage = 100, range = 700, attackPoint = 0.3, projectileSpeed = 750,
         autoAttack = true, secondsPerAttack = 1, firstSwingAt = o.towerFirst or 0, attackTarget = creep, passive = true }
     local ally
     if not o.noCreep then
@@ -389,6 +389,18 @@ do
     for _, h in ipairs(f.hits) do if h.by == "tower" then towerHits = towerHits + 1 end end
     T.eq("fire frame: the forecast lists the shot once within one cycle", towerHits, 1)
     T.eq("fire frame: the belief's damage counts the shot once", V.incomingDamage(bot, creep, 1), 100)
+end
+
+-- A tower's shot drops as it flies (TOWER_DROP 150), so on a creep close to the tower it lands well after the ground
+-- distance says: 200 away, 0.31 s of flight and not 0.24. A swing timed to land just after the shot depends on it.
+do
+    local sim, bot, creep, tower = towerScene({ noCreep = true, towerX = -200 })
+    while tower:GetAnimActivity() ~= 1503 do sim:step(DT) end
+    sim:step(DT)
+    local left
+    for _, h in ipairs(V.hpForecast(bot, creep, 1).hits) do if h.by == "tower" then left = left or (h.t - h.commit) end end
+    local want = math.sqrt(178 * 178 + 150 * 150) / 750
+    T.check("tower drop: a close tower's shot flies " .. string.format("%.3f", left or -1) .. " s", left ~= nil and math.abs(left - want) < 0.005)
 end
 
 print("prehit [" .. T.runtime() .. "]")

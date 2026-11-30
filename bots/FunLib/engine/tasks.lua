@@ -1502,7 +1502,7 @@ local function __TS__DelegatedYield(iterable)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local now, dist, locOf, listedGone, laneCreeps, enemyHeroes, others, physical, projectileSpeed, windupOf, windupSeconds, windupLeft, windupLanding, attackersByTarget, flightsAt, sameShot, scanAttackers, ownOf, ownWindup, ownRange, cooldownAt, turnAt, ownCommitTime, ownHit, lowestHit, ACTIVITY_ATTACK, ACTIVITY_ATTACK2, RANGED_ABOVE, HERO_LAUNCH_OFFSET, CREEP_LAUNCH_OFFSET, QUERY_RADIUS, WINDUP_GAP, windups, FORECAST_MAX, atan2, TURN_RATE, TURN_SLACK
+local now, dist, locOf, listedGone, laneCreeps, enemyHeroes, others, physical, flightTime, launchFlight, projectileSpeed, windupOf, windupSeconds, windupLeft, windupLanding, attackersByTarget, flightsAt, sameShot, scanAttackers, ownOf, ownWindup, ownRange, cooldownAt, turnAt, ownCommitTime, ownHit, lowestHit, ACTIVITY_ATTACK, ACTIVITY_ATTACK2, RANGED_ABOVE, HERO_LAUNCH_OFFSET, CREEP_LAUNCH_OFFSET, QUERY_RADIUS, TOWER_DROP, HIT_HEIGHT, WINDUP_GAP, windups, FORECAST_MAX, atan2, TURN_RATE, TURN_SLACK
 local ____adapter = require("adapter")
 local get = ____adapter.get
 local Skill = require("skill")
@@ -1616,6 +1616,23 @@ function physical(creep, raw)
     end
     return creep:GetActualIncomingDamage(raw, DAMAGE_TYPE_PHYSICAL or 1)
 end
+function flightTime(ground, drop, speed)
+    return math.sqrt(ground * ground + drop * drop) / speed
+end
+function launchFlight(a, creep, n, bot, speed)
+    if speed <= 0 then
+        return 0
+    end
+    others(bot, n)
+    local ground = math.max(
+        0,
+        dist(
+            locOf(n, a),
+            locOf(n, creep)
+        ) - CREEP_LAUNCH_OFFSET
+    )
+    return flightTime(ground, n.towers[a] == true and TOWER_DROP or 0, speed)
+end
 function projectileSpeed(u)
     local ____this_19
     ____this_19 = u
@@ -1677,22 +1694,18 @@ function windupLeft(a)
     local left = windupOf(point, reading) - (t - w.t0) - w.c0 / speed
     return left > 0 and left or nil
 end
-function windupLanding(a, creep, n, known)
+function windupLanding(bot, a, creep, n, known)
     local t = windupLeft(a)
     if t == nil then
         return nil
     end
-    local speed = known ~= nil and known or projectileSpeed(a)
-    if speed > 0 then
-        t = t + math.max(
-            0,
-            dist(
-                locOf(n, a),
-                locOf(n, creep)
-            ) - CREEP_LAUNCH_OFFSET
-        ) / speed
-    end
-    return t
+    return t + launchFlight(
+        a,
+        creep,
+        n,
+        bot,
+        known ~= nil and known or projectileSpeed(a)
+    )
 end
 function attackersByTarget(bot, n)
     if n.byTarget ~= nil then
@@ -1765,7 +1778,7 @@ function flightsAt(bot, creep, withSelf, n)
     local ____opt_49 = ____this_50.GetIncomingTrackingProjectiles
     for ____, p in ipairs(____opt_49 and ____opt_49(____this_50) or ({})) do
         do
-            local __continue64
+            local __continue66
             repeat
                 local c = p.caster
                 local ____temp_43 = p.is_attack ~= true or c == nil or c == nil
@@ -1778,20 +1791,24 @@ function flightsAt(bot, creep, withSelf, n)
                     ____temp_43 = ____temp_42
                 end
                 if ____temp_43 then
-                    __continue64 = true
+                    __continue66 = true
                     break
                 end
                 if not withSelf and c == bot then
-                    __continue64 = true
+                    __continue66 = true
                     break
                 end
                 local ____opt_44 = c.GetAttackProjectileSpeed
                 local speed = ____opt_44 and ____opt_44(c) or 0
                 if speed <= 0 then
-                    __continue64 = true
+                    __continue66 = true
                     break
                 end
-                local t = dist(p.location, here) / speed
+                local t = flightTime(
+                    dist(p.location, here),
+                    math.max(0, (p.location.z or 0) - (here.z or 0) - HIT_HEIGHT),
+                    speed
+                )
                 local ____t_48 = t
                 local ____opt_46 = c.GetAttackDamage
                 flights[#flights + 1] = {
@@ -1800,9 +1817,9 @@ function flightsAt(bot, creep, withSelf, n)
                     damage = ____opt_46 and ____opt_46(c) or 0
                 }
                 latest[c] = math.max(latest[c] or -math.huge, t)
-                __continue64 = true
+                __continue66 = true
             until true
-            if not __continue64 then
+            if not __continue66 then
                 break
             end
         end
@@ -1827,17 +1844,17 @@ function scanAttackers(bot, creep, horizon, n)
     end
     for ____, a in ipairs(attackersByTarget(bot, n)[creep] or ({})) do
         do
-            local __continue74
+            local __continue76
             repeat
                 if a == creep then
-                    __continue74 = true
+                    __continue76 = true
                     break
                 end
                 local ____opt_52 = a.GetAttackDamage
                 local damage = ____opt_52 and ____opt_52(a) or 0
                 local ____opt_54 = a.GetSecondsPerAttack
                 local period = ____opt_54 and ____opt_54(a) or 1
-                local seen = windupLanding(a, creep, n)
+                local seen = windupLanding(bot, a, creep, n)
                 local ____sameShot_result_56
                 if sameShot(seen, latest[a], period) then
                     ____sameShot_result_56 = nil
@@ -1868,9 +1885,9 @@ function scanAttackers(bot, creep, horizon, n)
                         end
                     end
                 end
-                __continue74 = true
+                __continue76 = true
             until true
-            if not __continue74 then
+            if not __continue76 then
                 break
             end
         end
@@ -2039,6 +2056,8 @@ local function nearby(bot)
     nearbyCache[id] = n
     return n
 end
+TOWER_DROP = 150
+HIT_HEIGHT = 110
 WINDUP_GAP = 0.25
 windups = setmetatable({}, {__mode = "k"})
 --- Damage (after armour) the creep takes from others within `horizon` seconds (cut to FORECAST_MAX): attack projectiles in
@@ -2090,7 +2109,6 @@ function ____exports.hpForecast(bot, creep, horizon)
         return a == bot and "self" or (towers[a] == true and "tower" or (heroes[a] == true and "hero" or "creep"))
     end
     local hits = {}
-    local here = locOf(n, creep)
     local ____flightsAt_result_60 = flightsAt(bot, creep, true, n)
     local flights = ____flightsAt_result_60.flights
     local latest = ____flightsAt_result_60.latest
@@ -2110,10 +2128,10 @@ function ____exports.hpForecast(bot, creep, horizon)
     local unphasedHits = {}
     for ____, a in ipairs(attackersByTarget(bot, n)[creep] or ({})) do
         do
-            local __continue86
+            local __continue88
             repeat
                 if a == creep then
-                    __continue86 = true
+                    __continue88 = true
                     break
                 end
                 local kind = kindOf(a)
@@ -2127,7 +2145,13 @@ function ____exports.hpForecast(bot, creep, horizon)
                 local ____opt_65 = a.GetSecondsPerAttack
                 local period = ____opt_65 and ____opt_65(a) or 1
                 local speed = projectileSpeed(a)
-                local seen = windupLanding(a, creep, n, speed)
+                local seen = windupLanding(
+                    bot,
+                    a,
+                    creep,
+                    n,
+                    speed
+                )
                 local ____sameShot_result_67
                 if sameShot(seen, latest[a], period) then
                     ____sameShot_result_67 = nil
@@ -2135,13 +2159,13 @@ function ____exports.hpForecast(bot, creep, horizon)
                     ____sameShot_result_67 = seen
                 end
                 local land = ____sameShot_result_67
-                local flight = speed > 0 and math.max(
-                    0,
-                    dist(
-                        locOf(n, a),
-                        here
-                    ) - CREEP_LAUNCH_OFFSET
-                ) / speed or 0
+                local flight = launchFlight(
+                    a,
+                    creep,
+                    n,
+                    bot,
+                    speed
+                )
                 if land ~= nil and land <= horizon then
                     hits[#hits + 1] = {
                         t = land,
@@ -2163,11 +2187,11 @@ function ____exports.hpForecast(bot, creep, horizon)
                         first = windupSeconds(a) + flight,
                         last = period + flight
                     }
-                    __continue86 = true
+                    __continue88 = true
                     break
                 end
                 if kind == "hero" or period <= 0 then
-                    __continue86 = true
+                    __continue88 = true
                     break
                 end
                 do
@@ -2183,9 +2207,9 @@ function ____exports.hpForecast(bot, creep, horizon)
                         t = t + period
                     end
                 end
-                __continue86 = true
+                __continue88 = true
             until true
-            if not __continue86 then
+            if not __continue88 then
                 break
             end
         end
@@ -2243,10 +2267,10 @@ local function towerCount(bot, creep, horizon)
     local towers = n.towers
     for ____, a in ipairs(attackersByTarget(bot, n)[creep] or ({})) do
         do
-            local __continue105
+            local __continue107
             repeat
                 if towers[a] ~= true then
-                    __continue105 = true
+                    __continue107 = true
                     break
                 end
                 local q = 0
@@ -2256,19 +2280,19 @@ local function towerCount(bot, creep, horizon)
                 local latest = ____flightsAt_result_71.latest
                 for ____, f in ipairs(flights) do
                     do
-                        local __continue107
+                        local __continue109
                         repeat
                             if f.caster ~= a or f.t > horizon then
-                                __continue107 = true
+                                __continue109 = true
                                 break
                             end
                             q = q + 1
                             if first < 0 or f.t < first then
                                 first = f.t
                             end
-                            __continue107 = true
+                            __continue109 = true
                         until true
-                        if not __continue107 then
+                        if not __continue109 then
                             break
                         end
                     end
@@ -2276,7 +2300,7 @@ local function towerCount(bot, creep, horizon)
                 local left = windupLeft(a)
                 local ____opt_72 = a.GetSecondsPerAttack
                 local period = ____opt_72 and ____opt_72(a) or 1
-                local seen = windupLanding(a, creep, n)
+                local seen = windupLanding(bot, a, creep, n)
                 local ____sameShot_result_74
                 if sameShot(seen, latest[a], period) then
                     ____sameShot_result_74 = nil
@@ -2285,13 +2309,13 @@ local function towerCount(bot, creep, horizon)
                 end
                 local land = ____sameShot_result_74
                 local speed = projectileSpeed(a)
-                local flight = speed > 0 and math.max(
-                    0,
-                    dist(
-                        locOf(n, a),
-                        locOf(n, creep)
-                    ) - CREEP_LAUNCH_OFFSET
-                ) / speed or 0
+                local flight = launchFlight(
+                    a,
+                    creep,
+                    n,
+                    bot,
+                    speed
+                )
                 local hits = q
                 if land ~= nil and land <= horizon then
                     hits = hits + 1
@@ -2319,7 +2343,7 @@ local function towerCount(bot, creep, horizon)
                     period
                 )
             until true
-            if not __continue105 then
+            if not __continue107 then
                 break
             end
         end
@@ -2369,15 +2393,15 @@ local function enemyHeroWindups(bot, creep, horizon)
     local frame = nearby(bot)
     for ____, a in ipairs(attackersByTarget(bot, frame)[creep] or ({})) do
         do
-            local __continue126
+            local __continue128
             repeat
                 if heroes[a] ~= true then
-                    __continue126 = true
+                    __continue128 = true
                     break
                 end
-                local land = windupLanding(a, creep, frame)
+                local land = windupLanding(bot, a, creep, frame)
                 if land == nil or land > horizon then
-                    __continue126 = true
+                    __continue128 = true
                     break
                 end
                 n = n + 1
@@ -2387,9 +2411,9 @@ local function enemyHeroWindups(bot, creep, horizon)
                     commit,
                     windupLeft(a) or 0
                 )
-                __continue126 = true
+                __continue128 = true
             until true
-            if not __continue126 then
+            if not __continue128 then
                 break
             end
         end
@@ -2404,12 +2428,12 @@ local function watchHeroes(bot, creep, w)
         nearby(bot)
     )) do
         do
-            local __continue131
+            local __continue133
             repeat
                 local a = h
                 local ____opt_77 = a.GetAttackTarget
                 if (____opt_77 and ____opt_77(a)) ~= creep then
-                    __continue131 = true
+                    __continue133 = true
                     break
                 end
                 seen = true
@@ -2418,7 +2442,7 @@ local function watchHeroes(bot, creep, w)
                     winding = true
                 end
                 if not up and (winding or w.windup > 0) then
-                    __continue131 = true
+                    __continue133 = true
                     break
                 end
                 local ____w_81 = w
@@ -2430,9 +2454,9 @@ local function watchHeroes(bot, creep, w)
                 local ____w_87 = w
                 local ____opt_85 = a.GetAttackPoint
                 ____w_87.point = ____opt_85 and ____opt_85(a) or -1
-                __continue131 = true
+                __continue133 = true
             until true
-            if not __continue131 then
+            if not __continue133 then
                 break
             end
         end
@@ -2449,7 +2473,7 @@ local function watchCreeps(bot, creep, w)
     others(bot, n)
     for ____, a in ipairs(attackersByTarget(bot, n)[creep] or ({})) do
         do
-            local __continue139
+            local __continue141
             repeat
                 local ____temp_90 = a == creep
                 if not ____temp_90 then
@@ -2457,7 +2481,7 @@ local function watchCreeps(bot, creep, w)
                     ____temp_90 = (____opt_88 and ____opt_88[a]) == true
                 end
                 if ____temp_90 then
-                    __continue139 = true
+                    __continue141 = true
                     break
                 end
                 w.n = w.n + 1
@@ -2476,9 +2500,9 @@ local function watchCreeps(bot, creep, w)
                 local ____w_102 = w
                 local ____opt_100 = a.GetSecondsPerAttack
                 ____w_102.spa = ____opt_100 and ____opt_100(a) or -1
-                __continue139 = true
+                __continue141 = true
             until true
-            if not __continue139 then
+            if not __continue141 then
                 break
             end
         end
