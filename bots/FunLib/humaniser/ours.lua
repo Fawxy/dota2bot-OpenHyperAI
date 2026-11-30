@@ -78,6 +78,7 @@ ____exports.DEFAULTS = {
     LaneHarass = true,
     FightFirst = true,
     BusyFirst = true,
+    CampTake = false,
     Threat = false,
     Retreat = false,
     MidWater = false,

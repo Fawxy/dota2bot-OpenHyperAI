@@ -87,6 +87,11 @@ export const DEFAULTS = {
      *  order, channel or cast), and the pull and stack drop their own copies of those checks. Off: the pull and stack check them
      *  as before and the other rows begin from either. On: provisional, read at the next checkpoint batch; the flag deleted there. */
     BusyFirst: true,
+    /** The camp take (camp_take.ts, slice oha-camp-take-shadow; docs/proposals/2026-12-01-core-takes-the-stack.md): a core (pos 1 to 3) walks
+     *  to a neutral camp beside its lane in the gap between waves, clears it and goes back when its gold beats the lane creeps it misses.
+     *  Nothing reads the switch yet: the rule is computed and logged for every core in the laning stage (`ev=choice kind=camptake src=shadow`)
+     *  with the switch either way. A later slice makes it the row's switch. */
+    CampTake: false,
     /** Slice threat (design docs/proposals/2026-11-09-fights-and-retreat.md s5.1-5.2): the missing-hero and visible-threat
      *  gates of the jobs' trip read (SafeGather.TripGate) read Threat.Read (the missing belief, a
      *  weight per unseen hero by game minute, in place of a count) and log ev=threat. */

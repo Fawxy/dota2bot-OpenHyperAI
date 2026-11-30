@@ -154,6 +154,8 @@ local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local DamageType = ____dota.DamageType
 local CreepClaim = require(GetScriptDirectory().."/FunLib/humaniser/creep_claim")
+local ____creep_gold = require(GetScriptDirectory().."/FunLib/humaniser/creep_gold")
+local CreepGold = ____creep_gold.CreepGold
 local Claims = require(GetScriptDirectory().."/FunLib/humaniser/claims")
 local CreepOffer = require(GetScriptDirectory().."/FunLib/humaniser/creep_offer")
 local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
@@ -333,7 +335,7 @@ function goldOf(creep, ck)
     if hi > 0 then
         return {(lo + hi) / 2, "a"}
     end
-    return {____exports.SETTINGS.CastGold[ck] or ____exports.SETTINGS.CastGold.m, "t"}
+    return {CreepGold[ck] or CreepGold.m, "t"}
 end
 function ownTowers(bot)
     return bot:GetNearbyTowers(CreepOffer.SETTINGS.TowerRadius, false) or ({})
@@ -780,7 +782,6 @@ ____exports.SETTINGS = {
     AimTol = 0.5,
     TurnStep = 100,
     TurnTimeout = 0.5,
-    CastGold = {m = 37, f = 37, r = 47, s = 65},
     CastTeamShare = {iu = 0.69, ic = 0.36, ou = 0.42, oc = 0.2},
     GoldPerMana = 0.33,
     HeroCredit = 7,

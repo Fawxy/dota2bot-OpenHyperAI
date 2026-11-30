@@ -176,6 +176,17 @@ local function __TS__ArrayEvery(self, callbackfn, thisArg)
     end
     return true
 end
+
+local function __TS__ObjectAssign(target, ...)
+    local sources = {...}
+    for i = 1, #sources do
+        local source = sources[i]
+        for key in pairs(source) do
+            target[key] = source[key]
+        end
+    end
+    return target
+end
 -- End of Lua Library inline imports
 local ____exports = {}
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
@@ -189,6 +200,7 @@ ____exports.SETTINGS = {
     HPLevelStep = 0.8,
     HPLevelScale = {0.6, 3.2},
     StackedClearMul = 0.8,
+    ClearSecs = {small = 7, medium = 10, large = 14, ancient = 20},
     ArriveHP = 0.4,
     SwitchSec = 0.6,
     DefaultSPA = 1.7
@@ -221,10 +233,10 @@ local function priorClearHP(____type, level, stacks)
     local scale = clamp(s.HPLevelStep ^ (level - s.HPRefLevel), s.HPLevelScale)
     return (s.ClearHP[____type] or s.ClearHP.medium) * scale * (1 + s.StackedClearMul * stacks)
 end
---- The fraction of its max HP `bot` loses clearing `camp`. The neutrals die one at a time in the order that loses the least HP
+--- What `bot` spends clearing `camp`. The neutrals die one at a time in the order that loses the least HP
 -- (most damage a second per second of kill time first); each hits until it dies; SwitchSec between kills; the core's regen
 -- offsets the loss. Spells and cleave are not in it.
-local function clearHP(bot, camp)
+local function clearOf(bot, camp)
     local hit = bot:GetAttackDamage() / spaOf(bot)
     local foes = {}
     for ____, n in ipairs(camp) do
@@ -243,17 +255,19 @@ local function clearHP(bot, camp)
         t = t + f.kill
         taken = taken + f.dps * t
     end
-    return math.max(
-        0,
-        taken - bot:GetHealthRegen() * t
-    ) / math.max(
-        bot:GetMaxHealth(),
-        1
-    )
+    return {
+        secs = t,
+        hp = math.max(
+            0,
+            taken - bot:GetHealthRegen() * t
+        ) / math.max(
+            bot:GetMaxHealth(),
+            1
+        )
+    }
 end
---- The camp's live neutrals (the API returns none in fog). Kept as its make-up only when untouched (every one at full HP),
--- and never replaced by fewer: a read of a half-cleared or half-seen camp would price it at what is left.
-local function liveNeutrals(team, idx, center)
+--- The camp's live neutrals (the API returns none in fog), and whether every one is at full HP. Reads only.
+local function scanNeutrals(center)
     local live = {}
     local untouched = true
     for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps) or ({})) do
@@ -287,38 +301,121 @@ local function liveNeutrals(team, idx, center)
             end
         end
     end
-    local ____opt_2 = lastSeen[team]
-    local old = ____opt_2 and ____opt_2[idx]
+    return {live = live, untouched = untouched}
+end
+--- The camp's live neutrals. Kept as its make-up only when untouched (every one at full HP), and never replaced by fewer: a read of a
+-- half-cleared or half-seen camp would price it at what is left.
+local function liveNeutrals(team, idx, center)
+    local ____scanNeutrals_result_2 = scanNeutrals(center)
+    local live = ____scanNeutrals_result_2.live
+    local untouched = ____scanNeutrals_result_2.untouched
+    local ____opt_3 = lastSeen[team]
+    local old = ____opt_3 and ____opt_3[idx]
     if #live > 0 and untouched and (old == nil or #live >= #old) then
         lastSeen[team] = lastSeen[team] or ({})
         lastSeen[team][idx] = live
     end
     return live
 end
---- The clear's HP fraction: from the live neutrals, else the last untouched sighting scaled by `stacks`, else the type's table.
-local function clearPrice(bot, spawner, stacks)
+--- The clear's plan: from the live neutrals, else the last untouched sighting scaled by `stacks`, else the type's table.
+-- What a clear costs: seconds from the first hit to the last kill, and the share of max HP lost.
+function ____exports.Plan(bot, spawner, stacks)
     local live = liveNeutrals(
         bot:GetTeam(),
         spawner.idx,
         Camps.BoxCenter(spawner)
     )
-    local ____opt_4 = lastSeen[bot:GetTeam()]
-    local seen = ____opt_4 and ____opt_4[spawner.idx]
+    local ____opt_5 = lastSeen[bot:GetTeam()]
+    local seen = ____opt_5 and ____opt_5[spawner.idx]
     local partial = seen ~= nil and #live < #seen and __TS__ArrayEvery(
         live,
         function(____, n) return n.full end
     )
     if #live > 0 and not partial then
-        return clearHP(bot, live)
+        return clearOf(bot, live)
+    end
+    local mul = 1 + ____exports.SETTINGS.StackedClearMul * stacks
+    if seen ~= nil then
+        local p = clearOf(bot, seen)
+        return {secs = p.secs * mul, hp = p.hp * mul}
+    end
+    return {
+        secs = (____exports.SETTINGS.ClearSecs[spawner.type] or ____exports.SETTINGS.ClearSecs.medium) * mul,
+        hp = priorClearHP(
+            spawner.type,
+            bot:GetLevel(),
+            stacks
+        )
+    }
+end
+--- `list` priced as a camp of `n`: its neutrals repeated in order up to `n`, so the model's own count scaling applies.
+local function sized(list, n)
+    local out = {unpack(list)}
+    do
+        local i = 0
+        while #out < n and #list > 0 do
+            out[#out + 1] = list[i % #list + 1]
+            i = i + 1
+        end
+    end
+    return out
+end
+--- The plan for a camp holding `n` neutrals on the record, writing nothing (the shadow's read: `Plan` stores the sighting `CanClear` later
+-- reads in fog). Fewer neutrals in sight than the record's, all at full HP, are a part of the camp, not a smaller one: they are priced as
+-- `n` of that make-up, which `Plan` cannot do without a stored sighting. A stored sighting is sized the same way; the table path takes
+-- `stacks` as `Plan` does.
+function ____exports.PlanRead(bot, spawner, n, stacks)
+    local ____scanNeutrals_result_7 = scanNeutrals(Camps.BoxCenter(spawner))
+    local live = ____scanNeutrals_result_7.live
+    local ____opt_8 = lastSeen[bot:GetTeam()]
+    local seen = ____opt_8 and ____opt_8[spawner.idx]
+    local partial = seen ~= nil and #live < #seen and __TS__ArrayEvery(
+        live,
+        function(____, u) return u.full end
+    )
+    if #live > 0 and not partial then
+        if #live < n and __TS__ArrayEvery(
+            live,
+            function(____, u) return u.full end
+        ) then
+            return __TS__ObjectAssign(
+                {},
+                clearOf(
+                    bot,
+                    sized(live, n)
+                ),
+                {path = "live+", count = n}
+            )
+        end
+        return __TS__ObjectAssign(
+            {},
+            clearOf(bot, live),
+            {path = "live", count = #live}
+        )
     end
     if seen ~= nil then
-        return clearHP(bot, seen) * (1 + ____exports.SETTINGS.StackedClearMul * stacks)
+        return __TS__ObjectAssign(
+            {},
+            clearOf(
+                bot,
+                sized(seen, n)
+            ),
+            {
+                path = "seen",
+                count = math.max(n, #seen)
+            }
+        )
     end
-    return priorClearHP(
-        spawner.type,
-        bot:GetLevel(),
-        stacks
-    )
+    return {
+        secs = (____exports.SETTINGS.ClearSecs[spawner.type] or ____exports.SETTINGS.ClearSecs.medium) * (1 + ____exports.SETTINGS.StackedClearMul * stacks),
+        hp = priorClearHP(
+            spawner.type,
+            bot:GetLevel(),
+            stacks
+        ),
+        path = "table",
+        count = n
+    }
 end
 --- Whether `core` could clear camp `idx` holding `stacks` stacks and keep ArriveHP of its max HP from full.
 function ____exports.CanClear(core, idx, stacks)
@@ -326,6 +423,6 @@ function ____exports.CanClear(core, idx, stacks)
     if spawner == nil then
         return false
     end
-    return 1 - clearPrice(core, spawner, stacks) >= ____exports.SETTINGS.ArriveHP
+    return 1 - ____exports.Plan(core, spawner, stacks).hp >= ____exports.SETTINGS.ArriveHP
 end
 return ____exports

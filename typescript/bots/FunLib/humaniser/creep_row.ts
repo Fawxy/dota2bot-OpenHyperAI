@@ -48,6 +48,7 @@
 import type * as Lib from "bots/FunLib/engine/tasks";
 import { BotMode, DamageType, Unit } from "bots/ts_libs/dota";
 import * as CreepClaim from "bots/FunLib/humaniser/creep_claim";
+import { CreepGold } from "bots/FunLib/humaniser/creep_gold";
 import * as Claims from "bots/FunLib/humaniser/claims";
 import * as CreepOffer from "bots/FunLib/humaniser/creep_offer";
 import * as Decider from "bots/FunLib/humaniser/decider";
@@ -104,11 +105,7 @@ export const SETTINGS = {
     TurnStep: 100,
     /** judgement: seconds the turn may take before the attempt ends `timeout` (a hero turns half a circle in about 0.2 s). */
     TurnTimeout: 0.5,
-    /**
-     * The value rule's inputs (master docs/proposals/2026-11-30-cast-on-marginal-gold.md s4), read by its shadow only. A creep's gold by
-     * kind when the API gives no bounty (`m` melee, `f` flag, `r` ranged, `s` siege): the pro read's mean face gold.
-     */
-    CastGold: { m: 37, f: 37, r: 47, s: 65 } as Record<string, number>,
+    /** The value rule's inputs (master docs/proposals/2026-11-30-cast-on-marginal-gold.md s4), read by its shadow only; a creep's gold by kind is `CreepGold`. */
     /**
      * judgement: the share of such creeps our own team's attacks get when no cast goes, by `CastCell`. Pro read stand-ins (s3), to be
      * replaced by our own measured rates (s5 step 2).
@@ -299,13 +296,13 @@ export function CastValue(this: void, v: ValueIn): Value {
 
 type Bountied = Unit & { GetBountyGoldMin?(): number; GetBountyGoldMax?(): number };
 
-/** The creep's gold: the API's bounty range's middle when it gives one (`a`), else `CastGold` by kind (`t`). Not yet verified in a game. */
+/** The creep's gold: the API's bounty range's middle when it gives one (`a`), else `CreepGold` by kind (`t`). Not yet verified in a game. */
 function goldOf(creep: Unit, ck: string): [number, string] {
     const c = creep as Bountied;
     const lo = c.GetBountyGoldMin?.() ?? 0;
     const hi = c.GetBountyGoldMax?.() ?? 0;
     if (hi > 0) return [(lo + hi) / 2, "a"];
-    return [SETTINGS.CastGold[ck] ?? SETTINGS.CastGold.m, "t"];
+    return [CreepGold[ck] ?? CreepGold.m, "t"];
 }
 
 export type Vd = "wait" | "prehit" | "none";
