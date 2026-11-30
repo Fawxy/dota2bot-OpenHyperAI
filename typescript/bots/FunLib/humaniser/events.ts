@@ -1366,7 +1366,8 @@ export const EVENTS = {
         /**
          * `job=creep k=sp` end, a cast with a walk: seconds from the go to the cast order (-1 none ordered: `msg` is `walk=late` the creep
          * dead before the spell would land, `walk=dead`, `walk=mate`, or at the planned landing plus CastWalkSlack `walk=time` out of reach,
-         * `walk=nokill` in reach with no kill, `walk=key` a key spell with no enemy hero in it, `walk=aim` no slack to turn to), and `av`
+         * `walk=nokill` in reach with no kill, `walk=key` a key spell with no enemy hero in it, `walk=aim` no slack to turn to; or the walk
+         * rule asked again mid-walk refused the stand, `walk=wtower`, `walk=wcov`, `walk=wfar`), and `av`
          * the enemy heroes the cast was to hit when ordered.
          */
         ax: "num",
@@ -3272,10 +3273,13 @@ export const EVENTS = {
         vsm: "num",
         /**
          * `kind=creep`, their creep (slice oha-cast-walk, Ours.CastWalk): the cast with a walk, where the row's cast pass weighed a creep the
-         * attack could not take and no cast from where the hero stood passed. 1 when a cast that needs a walk passed every gate (on: it was
-         * offered, `cg` says whether it went; off: its shadow, nothing walks), else 0. Kept from the first read with 1, else the latest.
+         * attack could not take. 1 when, with walks allowed, the pick was a cast that needs a walk (on: it was offered, `cg` says whether it
+         * went; off: its shadow, nothing walks); 0 when no cast from where the hero stood passed and none with a walk did either. Kept from
+         * the first read with 1, else the latest.
          */
         wk: "num",
+        /** `kind=creep`, `wk=1`: 1 when a cast from where the hero stood passed too, so the walk was picked for its hit on an enemy hero; else 0. */
+        wp: "num",
         /** `kind=creep`, `wk=1`: seconds from `slot` to the first such read. */
         wf: "num",
         /**

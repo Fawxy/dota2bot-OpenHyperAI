@@ -178,6 +178,12 @@ do -- slice oha-cast-walk: the pick with walks allowed
 	check("a key spell walks only to a stand that hits an enemy hero",
 		pick({ ans({ name = "stun", key = true, gap = 200, also = 1, both = true }) }, free) == "stun" and select(2, pick({ ans({ name = "stun", key = true, gap = 200 }) }, free)) == "key")
 	check("a damage spell from the spot still goes before a key spell that lines up", pick({ ans({ name = "stun", key = true, gap = 200, also = 1 }), ans({ name = "nuke" }) }, free) == "nuke")
+	-- With no walk rule (the switch off) a stand chosen for a hero hit is not an answer at all: the reason is the cast-at-the-creep's own.
+	local miss = ans({ name = "nuke" })
+	miss.kill = false
+	_, why = pick({ miss, ans({ name = "nuke", gap = 300, also = 1, both = true }) })
+	check("no walk rule: only the lined-up stand kills, and the reason stays nokill, not walk", why == "nokill")
+	check("the line's best answer never is a stand chosen for a hero hit", S.Best({ miss, ans({ name = "nuke", gap = 300, also = 1, both = true }) }) == miss)
 end
 
 finish()

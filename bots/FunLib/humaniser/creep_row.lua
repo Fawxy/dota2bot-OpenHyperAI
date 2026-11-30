@@ -626,7 +626,8 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
                         also = wp.also,
                         both = wp.both == true,
                         spell = wp.spell.name,
-                        cover = c.standFacts(wp.stand, wp.timing.walk).path.covering
+                        cover = c.standFacts(wp.stand, wp.timing.walk).path.covering,
+                        over = p ~= nil
                     })
                     if Ours.On("CastWalk") then
                         p = wp
@@ -705,7 +706,7 @@ function ____exports.CastWalkWhy(walk, s)
 end
 function killsAny(as)
     for ____, a in ipairs(as) do
-        if a.kill then
+        if a.kill and a.both ~= true then
             return true
         end
     end
@@ -838,6 +839,7 @@ ____exports.SETTINGS = {
     TurnStep = 100,
     TurnTimeout = 0.5,
     CastWalkMax = 2,
+    StandMoved = 25,
     CastWalkSlack = 0.5,
     CastGold = {m = 37, f = 37, r = 47, s = 65},
     CastTeamShare = {iu = 0.69, ic = 0.36, ou = 0.42, oc = 0.2},
@@ -1873,100 +1875,131 @@ end)
 -- creep alone and a key spell walks on to the planned stand. In reach with the creep's HP still over the damage it waits: the plan's kill
 -- is at its landing. It ends with no cast when the creep is dead (`walk=dead`), a teammate's hit takes it (`walk=mate`), the creep will be
 -- dead before the spell lands (`walk=late`), or the landing read at the go plus CastWalkSlack has passed: out of reach `walk=time`, in
--- reach with no kill `walk=nokill`, a key spell with no hero in it `walk=key`, a cast with no slack to turn to `walk=aim`.
+-- reach with no kill `walk=nokill`, a key spell with no hero in it `walk=key`, a cast with no slack to turn to `walk=aim`. The walk rule
+-- (`CastWalkWhy`) is asked every step of the stand walked to, the walk left counted: its refusal ends the walk (`walk=wtower`, `walk=wcov`).
 local walkCast = __TS__Generator(function(ctx, bot, ability, cast, creep, turn)
     local t0 = ctx.now()
     local by = t0 + cast.timing.land + ____exports.SETTINGS.CastWalkSlack
+    local ordered
+    local function halt()
+        if ordered ~= nil then
+            bot:Action_MoveToLocation(bot:GetLocation())
+        end
+        ordered = nil
+    end
     local function stop(r)
-        bot:Action_MoveToLocation(bot:GetLocation())
+        halt()
         return r
     end
     while true do
-        if creep:IsNull() or not creep:IsAlive() then
-            return stop(ctx.fail("no_target", "walk=dead"))
-        end
-        if mateTakes(bot, creep) then
-            return stop(ctx.fail("interrupted", "walk=mate"))
-        end
-        local plain
-        local both
-        for ____, a in ipairs(CreepOffer.SpellAnswersNow(bot, creep)) do
-            do
-                local __continue253
-                repeat
-                    if a.spell.name ~= cast.spell.name then
-                        __continue253 = true
-                        break
+        do
+            local __continue252
+            repeat
+                if creep:IsNull() or not creep:IsAlive() then
+                    return stop(ctx.fail("no_target", "walk=dead"))
+                end
+                if mateTakes(bot, creep) then
+                    return stop(ctx.fail("interrupted", "walk=mate"))
+                end
+                local plain
+                local both
+                local read = CreepOffer.SpellAnswersNow(bot, creep)
+                for ____, a in ipairs(read.answers) do
+                    do
+                        local __continue255
+                        repeat
+                            if a.spell.name ~= cast.spell.name then
+                                __continue255 = true
+                                break
+                            end
+                            if a.both == true then
+                                both = a
+                            else
+                                plain = a
+                            end
+                            __continue255 = true
+                        until true
+                        if not __continue255 then
+                            break
+                        end
                     end
-                    if a.both == true then
-                        both = a
+                end
+                local late = ctx.now() >= by
+                local lined = cast.both == true and both ~= nil and both.kill and not late
+                if plain == nil then
+                    return stop(ctx.fail("missed", "walk=nokill"))
+                end
+                if plain.hp <= 0 and not lined then
+                    return stop(ctx.fail("missed", "walk=late"))
+                end
+                local held
+                if not lined and plain.kill and plain.timing.gap <= 0 then
+                    if plain.spell.key and plain.also <= 0 then
+                        held = "walk=key"
+                    elseif SpellSecure.Turns(plain.spell) and (plain.aim.slack or 0) < ____exports.SETTINGS.AimSlack then
+                        held = "walk=aim"
                     else
-                        plain = a
+                        ordered = nil
+                        turn.ax = ctx.now() - t0
+                        turn.av = plain.also
+                        return __TS__DelegatedYield(castOn(
+                            ctx,
+                            bot,
+                            ability,
+                            plain,
+                            creep,
+                            turn
+                        ))
                     end
-                    __continue253 = true
-                until true
-                if not __continue253 then
+                end
+                if late then
+                    return stop(ctx.fail("timeout", held or (plain.timing.gap <= 0 and "walk=nokill" or "walk=time")))
+                end
+                local ____lined_112
+                if lined then
+                    ____lined_112 = both.stand
+                else
+                    local ____temp_111
+                    if plain.timing.gap > 0 then
+                        ____temp_111 = plain.stand or cast.stand
+                    else
+                        local ____temp_110
+                        if held == "walk=key" then
+                            ____temp_110 = cast.stand
+                        else
+                            ____temp_110 = nil
+                        end
+                        ____temp_111 = ____temp_110
+                    end
+                    ____lined_112 = ____temp_111
+                end
+                local to = ____lined_112
+                if to == nil then
+                    halt()
+                    coroutine.yield()
+                    __continue252 = true
                     break
                 end
-            end
-        end
-        local late = ctx.now() >= by
-        local lined = cast.both == true and both ~= nil and both.kill and not late
-        if plain == nil then
-            return stop(ctx.fail("missed", "walk=nokill"))
-        end
-        if plain.hp <= 0 and not lined then
-            return stop(ctx.fail("missed", "walk=late"))
-        end
-        local held
-        if not lined and plain.kill and plain.timing.gap <= 0 then
-            if plain.spell.key and plain.also <= 0 then
-                held = "walk=key"
-            elseif SpellSecure.Turns(plain.spell) and (plain.aim.slack or 0) < ____exports.SETTINGS.AimSlack then
-                held = "walk=aim"
-            else
-                turn.ax = ctx.now() - t0
-                turn.av = plain.also
-                return __TS__DelegatedYield(castOn(
-                    ctx,
-                    bot,
-                    ability,
-                    plain,
-                    creep,
-                    turn
-                ))
-            end
-        end
-        if late then
-            return stop(ctx.fail("timeout", held or (plain.timing.gap <= 0 and "walk=nokill" or "walk=time")))
-        end
-        local ____lined_112
-        if lined then
-            ____lined_112 = both.stand
-        else
-            local ____temp_111
-            if plain.timing.gap > 0 then
-                ____temp_111 = plain.stand or cast.stand
-            else
-                local ____temp_110
-                if held == "walk=key" then
-                    ____temp_110 = cast.stand
-                else
-                    ____temp_110 = nil
+                local me = bot:GetLocation()
+                local left = math.sqrt((to.x - me.x) * (to.x - me.x) + (to.y - me.y) * (to.y - me.y))
+                local why = ____exports.CastWalkWhy(
+                    left / read.speed,
+                    read.pathTo(to)
+                )
+                if why ~= nil then
+                    return stop(ctx.fail("interrupted", "walk=" .. why))
                 end
-                ____temp_111 = ____temp_110
+                if ordered == nil or math.abs(ordered.x - to.x) + math.abs(ordered.y - to.y) > ____exports.SETTINGS.StandMoved then
+                    bot:Action_MoveToLocation(Vector(to.x, to.y, me.z))
+                    ordered = to
+                end
+                coroutine.yield()
+                __continue252 = true
+            until true
+            if not __continue252 then
+                break
             end
-            ____lined_112 = ____temp_111
         end
-        local to = ____lined_112
-        if to ~= nil then
-            bot:Action_MoveToLocation(Vector(
-                to.x,
-                to.y,
-                bot:GetLocation().z
-            ))
-        end
-        coroutine.yield()
     end
 end)
 --- The row's `begin`: starts the attempt on the creep Consider chose, at the read's moment.

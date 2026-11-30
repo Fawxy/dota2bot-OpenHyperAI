@@ -109,6 +109,8 @@ export const SETTINGS = {
      * past two seconds of creeps trading hits is not graded.
      */
     CastWalkMax: 2.0,
+    /** judgement: how far (units, summed over x and y) the stand must move before the walk's move order is given again. */
+    StandMoved: 25,
     /** judgement: seconds past the landing read at the go before a walk that has not cast ends. */
     CastWalkSlack: 0.5,
     /**
@@ -1081,7 +1083,7 @@ function castPass(bot: Unit, cands: CreepOffer.Candidate[], whys: Record<number,
         // The cast with a walk (slice oha-cast-walk): with walks allowed the pick may be one that walks, to reach the creep or to a stand
         // that also hits an enemy hero. Off, it is noted and nothing walks.
         if (wp !== undefined && wp.stand !== undefined) {
-            c.noteWalk({ go: true, secs: wp.timing.walk, also: wp.also, both: wp.both === true, spell: wp.spell.name, cover: c.standFacts(wp.stand, wp.timing.walk).path.covering });
+            c.noteWalk({ go: true, secs: wp.timing.walk, also: wp.also, both: wp.both === true, spell: wp.spell.name, cover: c.standFacts(wp.stand, wp.timing.walk).path.covering, over: p !== undefined });
             if (Ours.On("CastWalk")) {
                 p = wp;
                 no = undefined;
@@ -1126,7 +1128,7 @@ export function CastWalkWhy(this: void, walk: number, s: CreepOffer.StandFacts):
 }
 
 function killsAny(as: SpellSecure.Answer[]): boolean {
-    for (const a of as) if (a.kill) return true;
+    for (const a of as) if (a.kill && a.both !== true) return true;
     return false;
 }
 
@@ -1276,13 +1278,20 @@ function* castOn(ctx: Lib.Ctx, bot: Unit, ability: Lib.TaskAbility, cast: SpellS
  * creep alone and a key spell walks on to the planned stand. In reach with the creep's HP still over the damage it waits: the plan's kill
  * is at its landing. It ends with no cast when the creep is dead (`walk=dead`), a teammate's hit takes it (`walk=mate`), the creep will be
  * dead before the spell lands (`walk=late`), or the landing read at the go plus CastWalkSlack has passed: out of reach `walk=time`, in
- * reach with no kill `walk=nokill`, a key spell with no hero in it `walk=key`, a cast with no slack to turn to `walk=aim`.
+ * reach with no kill `walk=nokill`, a key spell with no hero in it `walk=key`, a cast with no slack to turn to `walk=aim`. The walk rule
+ * (`CastWalkWhy`) is asked every step of the stand walked to, the walk left counted: its refusal ends the walk (`walk=wtower`, `walk=wcov`).
  */
 function* walkCast(ctx: Lib.Ctx, bot: Unit, ability: Lib.TaskAbility, cast: SpellSecure.Answer, creep: Unit, turn: Turn): Lib.TaskBody {
     const t0 = ctx.now();
     const by = t0 + cast.timing.land + SETTINGS.CastWalkSlack;
+    // The stand last ordered to: the move order is given again only when the stand has moved (rule 12), and cancelled when the hero waits.
+    let ordered: SpellSecure.Place | undefined;
+    const halt = (): void => {
+        if (ordered !== undefined) bot.Action_MoveToLocation(bot.GetLocation());
+        ordered = undefined;
+    };
     const stop = (r: Lib.Result): Lib.Result => {
-        bot.Action_MoveToLocation(bot.GetLocation());
+        halt();
         return r;
     };
     while (true) {
@@ -1290,7 +1299,8 @@ function* walkCast(ctx: Lib.Ctx, bot: Unit, ability: Lib.TaskAbility, cast: Spel
         if (mateTakes(bot, creep)) return stop(ctx.fail("interrupted", "walk=mate"));
         let plain: SpellSecure.Answer | undefined;
         let both: SpellSecure.Answer | undefined;
-        for (const a of CreepOffer.SpellAnswersNow(bot, creep)) {
+        const read = CreepOffer.SpellAnswersNow(bot, creep);
+        for (const a of read.answers) {
             if (a.spell.name !== cast.spell.name) continue;
             if (a.both === true) both = a;
             else plain = a;
@@ -1306,6 +1316,7 @@ function* walkCast(ctx: Lib.Ctx, bot: Unit, ability: Lib.TaskAbility, cast: Spel
             if (plain.spell.key && plain.also <= 0) held = "walk=key";
             else if (SpellSecure.Turns(plain.spell) && (plain.aim!.slack ?? 0) < SETTINGS.AimSlack) held = "walk=aim";
             else {
+                ordered = undefined;
                 turn.ax = ctx.now() - t0;
                 turn.av = plain.also;
                 return yield* castOn(ctx, bot, ability, plain, creep, turn);
@@ -1315,7 +1326,20 @@ function* walkCast(ctx: Lib.Ctx, bot: Unit, ability: Lib.TaskAbility, cast: Spel
         // Where to: the lined-up stand as read now; else into the spell's reach; in reach, a key spell with no hero in it goes on to the
         // planned stand and any other cast waits where the hero stands.
         const to = lined ? both!.stand : plain.timing.gap > 0 ? (plain.stand ?? cast.stand) : held === "walk=key" ? cast.stand : undefined;
-        if (to !== undefined) bot.Action_MoveToLocation(Vector(to.x, to.y, bot.GetLocation().z));
+        if (to === undefined) {
+            halt();
+            yield;
+            continue;
+        }
+        // The go rule again (rule 5): the stand moves with the creep and the enemy hero, so the walk rule is asked of where it is now.
+        const me = bot.GetLocation();
+        const left = math.sqrt((to.x - me.x) * (to.x - me.x) + (to.y - me.y) * (to.y - me.y));
+        const why = CastWalkWhy(left / read.speed, read.pathTo(to));
+        if (why !== undefined) return stop(ctx.fail("interrupted", `walk=${why}`));
+        if (ordered === undefined || math.abs(ordered.x - to.x) + math.abs(ordered.y - to.y) > SETTINGS.StandMoved) {
+            bot.Action_MoveToLocation(Vector(to.x, to.y, me.z));
+            ordered = to;
+        }
         yield;
     }
 }

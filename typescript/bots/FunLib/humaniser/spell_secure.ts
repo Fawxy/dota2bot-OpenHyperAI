@@ -306,12 +306,13 @@ function short(a: Answer): number {
 }
 
 /**
- * The best of a read's answers (the line's, nothing decides on it): a kill before none, then the reserve met, then no walk, then the cheaper. With no kill: the creep alive when it
+ * The best of a read's answers (the line's, nothing decides on it; a stand chosen for a hero hit, `both`, is not one of them): a kill before none, then the reserve met, then no walk, then the cheaper. With no kill: the creep alive when it
  * lands before dead by then, then the one with the least HP still to lose.
  */
 export function Best(this: void, as: Answer[]): Answer | undefined {
     let best: Answer | undefined;
     for (const a of as) {
+        if (a.both === true) continue;
         if (best === undefined) {
             best = a;
             continue;
@@ -420,6 +421,8 @@ export function CastPick(this: void, as: Answer[], o: PickOpts = UNIT_ONLY): { p
     let pick: Answer | undefined;
     let far = -1;
     for (const a of as) {
+        // A stand chosen for a hero hit exists only for the walk: without it the pick and its reason read as before the slice.
+        if (a.both === true && o.walk === undefined) continue;
         const why = castWhyOf(a, o);
         if (why === undefined) {
             if (pick === undefined || castBefore(a, pick, o.walk !== undefined)) pick = a;

@@ -423,7 +423,7 @@ end
 local function short(a)
     return a.hp - a.taken
 end
---- The best of a read's answers (the line's, nothing decides on it): a kill before none, then the reserve met, then no walk, then the cheaper. With no kill: the creep alive when it
+--- The best of a read's answers (the line's, nothing decides on it; a stand chosen for a hero hit, `both`, is not one of them): a kill before none, then the reserve met, then no walk, then the cheaper. With no kill: the creep alive when it
 -- lands before dead by then, then the one with the least HP still to lose.
 function ____exports.Best(as)
     local best
@@ -431,6 +431,10 @@ function ____exports.Best(as)
         do
             local __continue68
             repeat
+                if a.both == true then
+                    __continue68 = true
+                    break
+                end
                 if best == nil then
                     best = a
                     __continue68 = true
@@ -570,23 +574,27 @@ function ____exports.CastPick(as, o)
     local far = -1
     for ____, a in ipairs(as) do
         do
-            local __continue102
+            local __continue103
             repeat
+                if a.both == true and o.walk == nil then
+                    __continue103 = true
+                    break
+                end
                 local why = castWhyOf(a, o)
                 if why == nil then
                     if pick == nil or castBefore(a, pick, o.walk ~= nil) then
                         pick = a
                     end
-                    __continue102 = true
+                    __continue103 = true
                     break
                 end
                 local at = __TS__ArrayIndexOf(CAST_STAGES, why)
                 if at > far then
                     far = at
                 end
-                __continue102 = true
+                __continue103 = true
             until true
-            if not __continue102 then
+            if not __continue103 then
                 break
             end
         end

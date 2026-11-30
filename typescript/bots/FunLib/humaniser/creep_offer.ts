@@ -191,6 +191,8 @@ export interface WalkSnap {
     both?: boolean;
     spell?: string;
     cover?: number;
+    /** A cast from where the hero stood passed too: the walk was taken for the hero hit. */
+    over?: boolean;
 }
 
 /** What the row's walk rule reads about a stand (`Candidate.standFacts`): the walk's path cost and what the hero gives up where it stands. */
@@ -375,6 +377,7 @@ function walkFields(o: Opp): Telemetry.Fields<"choice"> {
         ["wb", w.both === undefined ? undefined : w.both ? 1 : 0],
         ["wn", w.spell],
         ["wc", w.cover],
+        ["wp", w.over === undefined ? undefined : w.over ? 1 : 0],
     ];
 }
 
@@ -684,7 +687,11 @@ function spellAnswers(bot: Unit, f: Frame, creep: Unit): SpellSecure.Answer[] {
         const over = SpellSecure.OverReserve(mana, s, cs.keys);
         const aimed = aims.get(i);
         const walks = timing.gap > 0;
-        if (aimed === undefined) answers.push({ spell: s, timing, taken, hp, kill, over, also: SpellSecure.AlsoHit(s, f.hero, at, f.foes), stand: walks ? SpellSecure.StandTowards(f.hero, at, timing.gap) : undefined });
+        if (aimed === undefined) {
+            // A unit-target line is from where the hero casts: after a walk, from the stand.
+            const stand = walks ? SpellSecure.StandTowards(f.hero, at, timing.gap) : undefined;
+            answers.push({ spell: s, timing, taken, hp, kill, over, also: SpellSecure.AlsoHit(s, stand ?? f.hero, at, f.foes), stand });
+        }
         else answers.push({ spell: s, timing, taken, hp, kill, over, also: aimed.aim.also, aim: aimed.aim, centre: aimed.centre, stand: walks ? aimed.aim.from : undefined });
         const b = boths.get(i);
         if (b === undefined) continue;
@@ -696,12 +703,20 @@ function spellAnswers(bot: Unit, f: Frame, creep: Unit): SpellSecure.Answer[] {
 
 /**
  * The spell read on one creep from where the hero stands now, outside the offer's own call (the creep row's walk to a cast asks it
- * every step, slice oha-cast-walk). The same answers as the read's, on a frame of its own.
+ * every step, slice oha-cast-walk). The same answers as the read's, on a frame of its own, and `pathTo`: the path cost of the walk from
+ * here to a stand, as `Candidate.standFacts` reads it (nothing given up is counted: the hero is already on its way).
  */
-export function SpellAnswersNow(bot: Unit, creep: Unit): SpellSecure.Answer[] {
+export function SpellAnswersNow(bot: Unit, creep: Unit): { answers: SpellSecure.Answer[]; speed: number; pathTo: (this: void, stand: SpellSecure.Place) => StandFacts } {
     const loc = bot.GetLocation();
     const f: Frame = { hero: { x: loc.x, y: loc.y }, speed: math.max(100, bot.GetCurrentMovementSpeed()), hull: bot.GetBoundingRadius(), enemyCreeps: bot.GetNearbyLaneCreeps(LaneHits.READER_RADIUS, true) };
-    return answersOf(bot, f, creep);
+    return {
+        answers: answersOf(bot, f, creep),
+        speed: f.speed,
+        pathTo: (stand: SpellSecure.Place) => ({
+            path: Offer.PathCost({ from: f.hero, spot: stand, speed: f.speed, hull: f.hull, creeps: creepsOf(f), towers: towersOf(bot, f), enemies: enemiesOf(f) }),
+            given: { due: 0, ranged: 0 },
+        }),
+    };
 }
 
 /** A unit's velocity from the API's extrapolation one second on (0 where the API gives none, as in the unit tests' mocks). */

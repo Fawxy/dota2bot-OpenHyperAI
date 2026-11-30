@@ -1472,6 +1472,20 @@ do -- controls: the cast waits while the attack can still take the creep, and ke
 	check("walk: in reach and the kill never comes by the planned landing plus its slack: ends walk=nokill with no cast",
 		r ~= nil and r.reason == "timeout" and r.message == "walk=nokill" and got.a == nil, r and r.message)
 
+	w, c, out = walkRead({ x = 1300 })
+	local orders = 0
+	w.core.Action_MoveToLocation = function() orders = orders + 1 end
+	r, got = driveCast(w, function(i)
+		if i == 2 then
+			local tw = MakeLaneTowers()[3][dota.Tower.Bot1]
+			tw.loc = Vector(500, -5000)
+			TOWERS_W[3] = { [dota.Tower.Bot1] = tw }
+		end
+	end)
+	check("walk: the walk rule is asked again every step: their tower's reach on the stand ends the walk with no cast",
+		r ~= nil and not r.success and r.message == "walk=wtower" and got.a == nil, r and r.message)
+	check("walk: the move order is given once for a stand that does not move, and cancelled at the end", orders == 2, tostring(orders))
+
 	w, c, out = walkRead({ x = 1000, setup = function()
 		local tw = MakeLaneTowers()[3][dota.Tower.Bot1]
 		tw.loc = Vector(200, -5000)

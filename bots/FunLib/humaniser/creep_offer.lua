@@ -78,7 +78,7 @@ function walkFields(o)
     if w == nil then
         return {}
     end
-    local ____array_11 = __TS__SparseArrayNew(
+    local ____array_12 = __TS__SparseArrayNew(
         {"wk", w.go and 1 or 0},
         {
             "wf",
@@ -92,7 +92,7 @@ function walkFields(o)
         ____w_go_9 = w.why
     end
     __TS__SparseArrayPush(
-        ____array_11,
+        ____array_12,
         {"ww", ____w_go_9},
         {
             "wg",
@@ -106,29 +106,36 @@ function walkFields(o)
     else
         ____temp_10 = w.both and 1 or 0
     end
-    __TS__SparseArrayPush(____array_11, {"wb", ____temp_10}, {"wn", w.spell}, {"wc", w.cover})
-    return {__TS__SparseArraySpread(____array_11)}
+    __TS__SparseArrayPush(____array_12, {"wb", ____temp_10}, {"wn", w.spell}, {"wc", w.cover})
+    local ____temp_11
+    if w.over == nil then
+        ____temp_11 = nil
+    else
+        ____temp_11 = w.over and 1 or 0
+    end
+    __TS__SparseArrayPush(____array_12, {"wp", ____temp_11})
+    return {__TS__SparseArraySpread(____array_12)}
 end
 function valueFields(o)
     local v = o.v
     if v == nil then
         return {}
     end
-    local ____temp_13 = {"vk", v.go and 1 or 0}
-    local ____temp_14 = {
+    local ____temp_14 = {"vk", v.go and 1 or 0}
+    local ____temp_15 = {
         "va",
         o.vFrom ~= nil and r1(o.vFrom - o.first) or nil
     }
-    local ____v_go_12
+    local ____v_go_13
     if v.go then
-        ____v_go_12 = nil
+        ____v_go_13 = nil
     else
-        ____v_go_12 = v.why
+        ____v_go_13 = v.why
     end
     return {
-        ____temp_13,
         ____temp_14,
-        {"vw", ____v_go_12},
+        ____temp_15,
+        {"vw", ____v_go_13},
         {"vc", v.cell},
         {"vad", v.added and 1 or 0},
         {
@@ -325,10 +332,10 @@ function creepsOf(f)
                     __continue51 = true
                     break
                 end
-                local ____this_16
-                ____this_16 = c
-                local ____opt_15 = ____this_16.GetSecondsPerAttack
-                local spa = ____opt_15 and ____opt_15(____this_16) or 1
+                local ____this_17
+                ____this_17 = c
+                local ____opt_16 = ____this_17.GetSecondsPerAttack
+                local spa = ____opt_16 and ____opt_16(____this_17) or 1
                 out[#out + 1] = {
                     x = at.x,
                     y = at.y,
@@ -367,23 +374,23 @@ function enemiesOf(f)
                     break
                 end
                 units[#units + 1] = e
-                local ____at_x_19 = at.x
-                local ____at_y_20 = at.y
-                local ____temp_21 = e:GetPlayerID()
-                local ____temp_22 = e:GetAttackRange()
-                local ____temp_23 = e:GetBoundingRadius()
-                local ____temp_24 = e:GetAttackDamage()
-                local ____this_18
-                ____this_18 = e
-                local ____opt_17 = ____this_18.GetSecondsPerAttack
+                local ____at_x_20 = at.x
+                local ____at_y_21 = at.y
+                local ____temp_22 = e:GetPlayerID()
+                local ____temp_23 = e:GetAttackRange()
+                local ____temp_24 = e:GetBoundingRadius()
+                local ____temp_25 = e:GetAttackDamage()
+                local ____this_19
+                ____this_19 = e
+                local ____opt_18 = ____this_19.GetSecondsPerAttack
                 out[#out + 1] = {
-                    x = ____at_x_19,
-                    y = ____at_y_20,
-                    pid = ____temp_21,
-                    range = ____temp_22,
-                    hull = ____temp_23,
-                    dmg = ____temp_24,
-                    spa = ____opt_17 and ____opt_17(____this_18) or 1,
+                    x = ____at_x_20,
+                    y = ____at_y_21,
+                    pid = ____temp_22,
+                    range = ____temp_23,
+                    hull = ____temp_24,
+                    dmg = ____temp_25,
+                    spa = ____opt_18 and ____opt_18(____this_19) or 1,
                     speed = e:GetCurrentMovementSpeed()
                 }
                 hs[#hs + 1] = (tostring(e:GetPlayerID()) .. ":") .. tostring(heightAt(at.x, at.y) or "-")
@@ -604,6 +611,7 @@ function spellAnswers(bot, f, creep)
                     local aimed = aims[i]
                     local walks = timing.gap > 0
                     if aimed == nil then
+                        local stand = walks and SpellSecure.StandTowards(f.hero, at, timing.gap) or nil
                         answers[#answers + 1] = {
                             spell = s,
                             timing = timing,
@@ -611,8 +619,8 @@ function spellAnswers(bot, f, creep)
                             hp = hp,
                             kill = kill,
                             over = over,
-                            also = SpellSecure.AlsoHit(s, f.hero, at, f.foes),
-                            stand = walks and SpellSecure.StandTowards(f.hero, at, timing.gap) or nil
+                            also = SpellSecure.AlsoHit(s, stand or f.hero, at, f.foes),
+                            stand = stand
                         }
                     else
                         answers[#answers + 1] = {
@@ -658,10 +666,10 @@ function spellAnswers(bot, f, creep)
     return answers
 end
 function velocityOf(u, at)
-    local ____this_26
-    ____this_26 = u
-    local ____opt_25 = ____this_26.GetExtrapolatedLocation
-    local ex = ____opt_25 and ____opt_25(____this_26, 1)
+    local ____this_27
+    ____this_27 = u
+    local ____opt_26 = ____this_27.GetExtrapolatedLocation
+    local ex = ____opt_26 and ____opt_26(____this_27, 1)
     if ex == nil or ex == nil then
         return {0, 0}
     end
@@ -1100,7 +1108,8 @@ local function closeAll(bot, pid)
 end
 LANES = {Lane.Top, Lane.Mid, Lane.Bot}
 --- The spell read on one creep from where the hero stands now, outside the offer's own call (the creep row's walk to a cast asks it
--- every step, slice oha-cast-walk). The same answers as the read's, on a frame of its own.
+-- every step, slice oha-cast-walk). The same answers as the read's, on a frame of its own, and `pathTo`: the path cost of the walk from
+-- here to a stand, as `Candidate.standFacts` reads it (nothing given up is counted: the hero is already on its way).
 function ____exports.SpellAnswersNow(bot, creep)
     local loc = bot:GetLocation()
     local f = {
@@ -1112,7 +1121,22 @@ function ____exports.SpellAnswersNow(bot, creep)
         hull = bot:GetBoundingRadius(),
         enemyCreeps = bot:GetNearbyLaneCreeps(LaneHits.READER_RADIUS, true)
     }
-    return answersOf(bot, f, creep)
+    return {
+        answers = answersOf(bot, f, creep),
+        speed = f.speed,
+        pathTo = function(stand) return {
+            path = Offer.PathCost({
+                from = f.hero,
+                spot = stand,
+                speed = f.speed,
+                hull = f.hull,
+                creeps = creepsOf(f),
+                towers = towersOf(bot, f),
+                enemies = enemiesOf(f)
+            }),
+            given = {due = 0, ranged = 0}
+        } end
+    }
 end
 --- The best of the read's answers kept on the opportunity as `Opp.sp` says.
 local function spellRecord(o, answers, n, now)
@@ -1130,39 +1154,39 @@ local function spellRecord(o, answers, n, now)
     if not best.kill and not closer then
         return
     end
-    local ____o_45 = o
-    local ____best_spell_name_31 = best.spell.name
-    local ____best_spell_shape_32 = best.spell.shape
-    local ____best_spell_key_33 = best.spell.key
-    local ____best_timing_gap_34 = best.timing.gap
-    local ____best_timing_land_35 = best.timing.land
-    local ____best_taken_36 = best.taken
-    local ____best_hp_37 = best.hp
-    local ____best_over_38 = best.over
-    local ____best_also_39 = best.also
-    local ____best_spell_mana_40 = best.spell.mana
-    local ____best_spell_cd_41 = best.spell.cd
-    local ____n_42 = n
-    local ____temp_43 = best.aim ~= nil and SpellSecure.GeomOf(best.spell).k or nil
-    local ____opt_27 = best.aim
-    local ____temp_44 = ____opt_27 and ____opt_27.off
-    local ____opt_29 = best.aim
-    ____o_45.sp = {
-        name = ____best_spell_name_31,
-        shape = ____best_spell_shape_32,
-        key = ____best_spell_key_33,
-        gap = ____best_timing_gap_34,
-        land = ____best_timing_land_35,
-        taken = ____best_taken_36,
-        hp = ____best_hp_37,
-        over = ____best_over_38,
-        also = ____best_also_39,
-        mana = ____best_spell_mana_40,
-        cd = ____best_spell_cd_41,
-        n = ____n_42,
-        geom = ____temp_43,
-        off = ____temp_44,
-        others = ____opt_29 and ____opt_29.others,
+    local ____o_46 = o
+    local ____best_spell_name_32 = best.spell.name
+    local ____best_spell_shape_33 = best.spell.shape
+    local ____best_spell_key_34 = best.spell.key
+    local ____best_timing_gap_35 = best.timing.gap
+    local ____best_timing_land_36 = best.timing.land
+    local ____best_taken_37 = best.taken
+    local ____best_hp_38 = best.hp
+    local ____best_over_39 = best.over
+    local ____best_also_40 = best.also
+    local ____best_spell_mana_41 = best.spell.mana
+    local ____best_spell_cd_42 = best.spell.cd
+    local ____n_43 = n
+    local ____temp_44 = best.aim ~= nil and SpellSecure.GeomOf(best.spell).k or nil
+    local ____opt_28 = best.aim
+    local ____temp_45 = ____opt_28 and ____opt_28.off
+    local ____opt_30 = best.aim
+    ____o_46.sp = {
+        name = ____best_spell_name_32,
+        shape = ____best_spell_shape_33,
+        key = ____best_spell_key_34,
+        gap = ____best_timing_gap_35,
+        land = ____best_timing_land_36,
+        taken = ____best_taken_37,
+        hp = ____best_hp_38,
+        over = ____best_over_39,
+        also = ____best_also_40,
+        mana = ____best_spell_mana_41,
+        cd = ____best_spell_cd_42,
+        n = ____n_43,
+        geom = ____temp_44,
+        off = ____temp_45,
+        others = ____opt_30 and ____opt_30.others,
         centre = best.centre
     }
     if best.kill then
@@ -1199,24 +1223,24 @@ function ____exports.Shadow(bot)
     if #targets == 0 and not hasOpen(pid) then
         return
     end
-    local ____P_lists_result_46 = P.lists(bot)
-    local listed = ____P_lists_result_46.listed
-    local theirs = ____P_lists_result_46.theirs
+    local ____P_lists_result_47 = P.lists(bot)
+    local listed = ____P_lists_result_47.listed
+    local theirs = ____P_lists_result_47.theirs
     local m = opps[pid]
     if m ~= nil then
         for cid, o in pairs(m) do
             do
-                local __continue132
+                local __continue133
                 repeat
                     if listed[o.creep] == true then
-                        __continue132 = true
+                        __continue133 = true
                         break
                     end
                     line(bot, o)
                     m[cid] = nil
-                    __continue132 = true
+                    __continue133 = true
                 until true
-                if not __continue132 then
+                if not __continue133 then
                     break
                 end
             end
@@ -1248,12 +1272,12 @@ function ____exports.Shadow(bot)
     local spellTargets = {}
     for ____, t in ipairs(targets) do
         do
-            local __continue137
+            local __continue138
             repeat
                 local creep = t.creep
                 local here = creep:GetLocation()
                 if here == nil or here == nil then
-                    __continue137 = true
+                    __continue138 = true
                     break
                 end
                 local cid = Telemetry.CreepId(creep)
@@ -1318,9 +1342,9 @@ function ____exports.Shadow(bot)
                         now
                     )
                 end
-                __continue137 = true
+                __continue138 = true
             until true
-            if not __continue137 then
+            if not __continue138 then
                 break
             end
         end
