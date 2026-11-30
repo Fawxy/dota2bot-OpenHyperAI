@@ -199,7 +199,10 @@ function runningTask(bot: Unit): string | undefined {
  */
 const FIGHT: Record<number, boolean> = { [BotMode.Attack]: true, [BotMode.Roam]: true, [BotMode.TeamRoam]: true };
 
-/** The hero's own action is under way: a queued order (a TP), a channel or a cast (OHA's). The one home of this test (rule 1). */
+/**
+ * The hero's own action is under way: a queued order (a TP), a channel or a cast (OHA's). The decider's copy of this test; the rows'
+ * copies (creep_row, rune_job, the draw's and harass's mid-run cancels, chooser's `busy`) move here as each row converts (rule 1).
+ */
 export function Acting(bot: Unit): boolean {
     return bot.NumQueuedActions() > 0 || bot.IsChanneling() || bot.IsUsingAbility() || bot.IsCastingAbility();
 }
@@ -305,10 +308,10 @@ function rowEnded(bot: Unit, name: string): void {
 }
 Tasks.OnRowEnd(rowEnded);
 
-/** Keeps a refusal for the row and writes its line once per row and target while it repeats. */
+/** Keeps a refusal for the row and writes its line once per row, target and reason while it repeats. */
 function refuse(bot: Unit, s: HeroState, r: Refused): void {
     s.refused[r.row] = r;
-    const key = `${r.row}|${r.tgt ?? ""}`;
+    const key = `${r.row}|${r.tgt ?? ""}|${r.why}`;
     const seen = (s.refLines ??= {});
     if (seen[key] === true) return;
     seen[key] = true;

@@ -732,11 +732,12 @@ function startBlock(bot: Unit, camp: CampState, now: number, hitAt: number, read
     const gate = read.CampGate(camp, now, hitAt);
     if (gate !== undefined) return gate;
     if (SafeGather.At(bot, bot.GetLocation(), { who: "pull_start" }).level === "deadly") return "enemy-near";
-    // Ours.BusyFirst: the decider refuses a start in retreat or over the hero's own action, and the fight is FightFirst's; off, the
-    // row's own check as before (deleted with the flag once judged).
+    // Ours.BusyFirst: the decider refuses a start in retreat or over the hero's own action; off, the row's own check as before (deleted
+    // with the flag once judged). Attack stays the row's while Ours.FightFirst, which refuses it in the decider, is off.
     const own = !Ours.On("BusyFirst");
     const mode = bot.GetActiveMode();
-    if (own && (mode === BotMode.Attack || mode === BotMode.Retreat)) return "busy";
+    if ((own || !Ours.On("FightFirst")) && mode === BotMode.Attack) return "busy";
+    if (own && mode === BotMode.Retreat) return "busy";
     return campDmgGate(bot, camp.dmg!) ?? (own && Decider.Acting(bot) ? "acting" : undefined);
 }
 

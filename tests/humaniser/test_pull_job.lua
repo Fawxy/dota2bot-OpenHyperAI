@@ -265,6 +265,24 @@ do
 	started, choice, ref = slot(false)
 	check("busy first off: the row's own check, why=busy, no refusal line", not started and #choice == 1 and field(choice[1], "why") == "busy"
 		and #ref == 0, table.concat(choice, " | "))
+	-- BusyFirst on with FightFirst off: in Valve's attack the row's own check still holds the pull back (nothing else refuses it).
+	local w = world({ reading = OUT })
+	local O = package.loaded["bots/FunLib/custom_loader"].Ours
+	O.BusyFirst, O.FightFirst = true, false
+	local began = false
+	local out = stubAlongs(waveBehind(function() return 0 end), function()
+		return capture(function()
+			while T < 90 do
+				w.sup.mode = dota.BotMode.Attack
+				frame(w)
+				if w.H.PullJob.Running(w.sup) then began = true end
+			end
+		end)
+	end)
+	O.BusyFirst, O.FightFirst = nil, nil
+	local c = lines(out, "choice")
+	check("busy first on, fight first off: in attack the pull is not begun, why=busy", not began and #c == 1 and field(c[1], "why") == "busy",
+		table.concat(c, " | "))
 end
 
 -- Ours.FightFirst (slice oha-no-start-over-fight): a puller in team roam the whole slot is never begun; the slot ends late with why

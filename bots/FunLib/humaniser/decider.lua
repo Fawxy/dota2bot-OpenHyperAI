@@ -50,7 +50,7 @@ local Tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 function refuse(bot, s, r)
     s.refused[r.row] = r
-    local key = (r.row .. "|") .. (r.tgt or "")
+    local key = (((r.row .. "|") .. (r.tgt or "")) .. "|") .. r.why
     local ____s_14, ____refLines_15 = s, "refLines"
     if ____s_14[____refLines_15] == nil then
         ____s_14[____refLines_15] = {}
@@ -140,7 +140,8 @@ end
 --- The modes a row's start is refused from (offers-and-the-decider s4 1a, user 27/11/2026: a row never starts over a fight;
 -- fights stay Valve's). A row already holding the hero when a fight starts is not cut by this.
 local FIGHT = {[BotMode.Attack] = true, [BotMode.Roam] = true, [BotMode.TeamRoam] = true}
---- The hero's own action is under way: a queued order (a TP), a channel or a cast (OHA's). The one home of this test (rule 1).
+--- The hero's own action is under way: a queued order (a TP), a channel or a cast (OHA's). The decider's copy of this test; the rows'
+-- copies (creep_row, rune_job, the draw's and harass's mid-run cancels, chooser's `busy`) move here as each row converts (rule 1).
 function ____exports.Acting(bot)
     return bot:NumQueuedActions() > 0 or bot:IsChanneling() or bot:IsUsingAbility() or bot:IsCastingAbility()
 end

@@ -2792,7 +2792,10 @@ local function rowBlock(bot)
     end
     local own = not Ours.On("BusyFirst")
     local mode = bot:GetActiveMode()
-    if own and (mode == BotMode.Attack or mode == BotMode.Retreat) then
+    if (own or not Ours.On("FightFirst")) and mode == BotMode.Attack then
+        return "busy"
+    end
+    if own and mode == BotMode.Retreat then
         return "busy"
     end
     if bot:GetHealth() < bot:GetMaxHealth() * ____exports.SETTINGS.RowMinHp then

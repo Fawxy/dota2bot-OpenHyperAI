@@ -1176,7 +1176,10 @@ local function startBlock(bot, camp, now, hitAt, read)
     end
     local own = not Ours.On("BusyFirst")
     local mode = bot:GetActiveMode()
-    if own and (mode == BotMode.Attack or mode == BotMode.Retreat) then
+    if (own or not Ours.On("FightFirst")) and mode == BotMode.Attack then
+        return "busy"
+    end
+    if own and mode == BotMode.Retreat then
         return "busy"
     end
     return campDmgGate(bot, camp.dmg) or (own and Decider.Acting(bot) and "acting" or nil)
