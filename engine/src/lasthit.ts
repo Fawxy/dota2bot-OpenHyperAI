@@ -504,6 +504,42 @@ export function forecastHp(f: HpForecast, t: number, schedule: ForecastSchedule 
 }
 
 /**
+ * How the belief counted a tower attacking the creep within `horizon` (the swing's relied horizon), read as `scanAttackers`
+ * reads it: `n` its hits counted, `q` its projectiles in flight landing inside the horizon and `f` the earliest of them (s; -1
+ * none), `u` its wind-up left and `l` that wind-up's landing (s; -1 not winding up), `d` the flight time by its distance and
+ * projectile speed (0: read as no projectile), `r` the repeats counted and `p` its attack cycle (s). Undefined with no tower on
+ * the creep. Swing-message attribution only.
+ */
+function towerCount(bot: TaskUnit, creep: TaskCreep, horizon: number): string | undefined {
+    const n = nearby(bot);
+    others(bot, n);
+    const towers = n.towers!;
+    for (const a of attackersByTarget(bot, n).get(creep as TaskAttacker) ?? []) {
+        if (towers.get(a) !== true) continue;
+        let q = 0;
+        let first = -1;
+        const { flights, latest } = flightsAt(bot, creep, false, n);
+        for (const f of flights) {
+            if (f.caster !== a || f.t > horizon) continue;
+            q++;
+            if (first < 0 || f.t < first) first = f.t;
+        }
+        const left = windupLeft(a);
+        const land = windupLanding(a, creep, n);
+        const period = a.GetSecondsPerAttack?.() ?? 1;
+        const speed = projectileSpeed(a);
+        const flight = speed > 0 ? math.max(0, dist(locOf(n, a)!, locOf(n, creep)!) - CREEP_LAUNCH_OFFSET) / speed : 0;
+        let hits = q;
+        if (land !== undefined && land <= horizon) hits++;
+        let repeats = 0;
+        const last = land ?? latest.get(a);
+        if (last !== undefined && period > 0) for (let t = last + period; t <= horizon; t += period) repeats++;
+        return string.format("tn=%d tq=%d tf=%.2f tu=%.2f tl=%.2f td=%.2f tr=%d tp=%.2f", hits + repeats, q, first, left ?? -1, land ?? -1, flight, repeats, period);
+    }
+    return undefined;
+}
+
+/**
  * Enemy heroes in the attacker index on the creep whose wind-up lands within `horizon` (the hits `believe` credited
  * as certain): their count, raw damage, and the latest of their commit points (seconds until their attack point).
  * Swing-message attribution only.
@@ -1163,6 +1199,8 @@ function* strike(bot: TaskUnit, mode: Mode, opts: LastHitOpts): TaskBody {
                     if (ew.n > 0) {
                         diag = string.format("%s ew=%d er=%d ec=%.2f oc=%.2f", diag, ew.n, b.hpAtHit + physical(creep, ew.raw) > b.mine ? 1 : 0, ew.commit, ownCommitTime(bot, creep, nearby(bot)));
                     }
+                    const tc = towerCount(bot, creep, b.relied);
+                    if (tc !== undefined) diag = diag + " " + tc;
                     bot.Action_AttackUnit(creep, true);
                     enter("swing");
                     break;
