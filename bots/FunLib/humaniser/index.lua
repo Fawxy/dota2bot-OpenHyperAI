@@ -47,7 +47,6 @@ local RunePlan = require(GetScriptDirectory().."/FunLib/humaniser/rune_plan")
 local Plays = require(GetScriptDirectory().."/FunLib/humaniser/plays/plays")
 local PullJob = require(GetScriptDirectory().."/FunLib/humaniser/pull_job")
 local CampRead = require(GetScriptDirectory().."/FunLib/humaniser/camp_read")
-local RuneDetour = require(GetScriptDirectory().."/FunLib/humaniser/rune_detour")
 local CreepOffer = require(GetScriptDirectory().."/FunLib/humaniser/creep_offer")
 local AggroOffer = require(GetScriptDirectory().."/FunLib/humaniser/aggro_offer")
 local HarassOffer = require(GetScriptDirectory().."/FunLib/humaniser/harass_offer")
@@ -79,7 +78,6 @@ ____exports.RunePlan = RunePlan
 ____exports.Plays = Plays
 ____exports.PullJob = PullJob
 ____exports.CampRead = CampRead
-____exports.RuneDetour = RuneDetour
 ____exports.CreepOffer = CreepOffer
 ____exports.CreepRow = CreepRow
 ____exports.AggroRow = AggroRow
@@ -118,7 +116,6 @@ local steps = {
     landing = SafeGather.Tick,
     pullShadow = PullJob.Shadow,
     stackShadow = StackJob.Shadow,
-    runeDetourShadow = RuneDetour.Shadow,
     creepOfferShadow = CreepOffer.Shadow,
     aggroShadow = AggroOffer.Shadow,
     harassShadow = HarassOffer.Shadow,
@@ -183,7 +180,6 @@ local function tick(bot)
     pcall(steps.sustain, bot)
     pcall(steps.pullShadow, bot)
     pcall(steps.stackShadow, bot)
-    pcall(steps.runeDetourShadow, bot)
     pcall(steps.creepOfferShadow, bot)
     pcall(steps.aggroShadow, bot)
     pcall(steps.harassShadow, bot)
@@ -293,7 +289,6 @@ Telemetry.PerfDeepInstall()
 local rows = {
     {"PullRow", PullJob.ROW},
     {"StackRow", StackJob.ROW},
-    {"RuneDetourRow", RuneDetour.ROW},
     {"CreepRow", CreepRow.ROW},
     {"HarassRow", HarassRow.ROW},
     {"AggroRow", AggroRow.ROW}

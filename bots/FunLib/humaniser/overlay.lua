@@ -33,7 +33,7 @@ local RING = 140
 local OURS_COLOUR = {255, 220, 0}
 local WAITING_COLOUR = {200, 180, 110}
 local STOCK_COLOUR = {140, 140, 140}
-local RING_COLOUR = {pull = {0, 200, 255}, stack = {80, 230, 80}, rune_detour = {230, 80, 230}}
+local RING_COLOUR = {pull = {0, 200, 255}, stack = {80, 230, 80}}
 local headerAt = -1
 local switchesLine
 local function label()

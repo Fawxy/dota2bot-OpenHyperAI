@@ -30,7 +30,6 @@ const STOCK_COLOUR: [number, number, number] = [140, 140, 140];
 const RING_COLOUR: Record<string, [number, number, number]> = {
     pull: [0, 200, 255],
     stack: [80, 230, 80],
-    rune_detour: [230, 80, 230],
 };
 
 let headerAt = -1;
