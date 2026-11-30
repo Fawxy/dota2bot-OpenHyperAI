@@ -915,6 +915,7 @@
    "vg": "str",
    "vu": "str",
    "vr": "num",
+   "cn": "num",
    "spell": "str",
    "lvl": "num",
    "s": "num",
@@ -2445,6 +2446,40 @@
   "cut_towers": {
    "team": "num",
    "tw": "str"
+  },
+  "camp_clear": {
+   "ph": "str",
+   "pid": "num",
+   "team": "num",
+   "hero": "str",
+   "rep": "num",
+   "kind": "str",
+   "lvl": "num",
+   "lvl1": "num",
+   "cidx": "num",
+   "ctype": "str",
+   "n0": "num",
+   "mls": "num",
+   "mlh": "num",
+   "mln": "num",
+   "mts": "num",
+   "mth": "num",
+   "stk": "num",
+   "atk": "num",
+   "spa": "num",
+   "arm": "num",
+   "mhp": "num",
+   "regen": "num",
+   "hp": "num",
+   "end": "str",
+   "secs": "num",
+   "lead": "num",
+   "hp0": "num",
+   "hpl": "num",
+   "hpmin": "num",
+   "killed": "num",
+   "maxn": "num",
+   "lanes": "num"
   }
  },
  "kinds": {
@@ -3216,6 +3251,13 @@
   },
   "ev_cut_towers": {
    "tw": "text"
+  },
+  "ev_camp_clear": {
+   "ph": "text",
+   "hero": "text",
+   "kind": "text",
+   "ctype": "text",
+   "end": "text"
   },
   "ev_own_creep_death": {
    "kind": "text"

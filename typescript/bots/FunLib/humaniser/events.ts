@@ -1289,6 +1289,8 @@ export const EVENTS = {
          *  2,000, `x:y:range` joined by ";" (sight.ts Viewers), and `vr` the cast's own GetCurrentVisionRange. */
         vu: "str",
         vr: "num",
+        /** camp-clear (a rig with a `verb`), on ph=wait and ph=ready: the neutrals counted at the cast's camp (the ready check `camp` needs the kind's count). */
+        cn: "num",
         /** burst-read: ph=cast per spell order of a `burst` actor `pid` (`spell`, its `lvl`, `s` seconds from the burst's first
          *  order, the actor's `mana`, the target `tgt`); ph=trace every 0.25 s for the rig's `trace` seconds after ready (`s` from
          *  ready, the cast's `hp` and `mhp`, `est` the summed GetEstimatedDamageToTarget(true, cast, 3, all) of the `n` enemy
@@ -3976,6 +3978,53 @@ export const EVENTS = {
     cut_towers: {
         team: "num",
         tw: "str",
+    },
+    /**
+     * The camp-clear rig (drill `camp-clear`, camp_clear_rig.ts): the clear model against a real clear, one `ph=start` line at release
+     * and one `ph=result` at the end per rep and cast hero. Both carry the hero (`hero` unit name without its prefix, `team` its side,
+     * `rep`, `kind` the rep kind `n3` or `n6`, `lvl` its level at release), the camp (`cidx`, `ctype`, `n0` the neutrals at release) and the
+     * model at release: `mls` and `mlh` the live path's seconds and share of max HP over the neutrals in sight (`mln` of them), `mts` and `mth`
+     * the table path's at `stk` stacks (neutrals over 3, less 1), and the inputs to check them: `atk` the hero's attack damage, `spa` its
+     * seconds per attack, `arm` its armour, `mhp` its max HP, `regen` its HP regen a second. `ph=start` also has `hp`, the HP share at release.
+     * `ph=result`: `end` (`cleared`, `empty`, `hp` the share fell to 0.15, `timeout` 90 s from release, `rep_end`, `dead`, `refused`, or the verb's
+     * reason), `secs` from the hero's first attack to the end (the last neutral's death when `cleared`), `lead` seconds from release to that
+     * first attack, `hp0` the HP share at it, `hpl` the share lost from `hp0` to the end (net of regen, as the model's), `hpmin` the lowest share
+     * since release, `killed` of the `n0` neutrals, `maxn` the most neutrals at the camp at once (above `n0`: a spawn joined), `lanes` the most lane
+     * creeps within 1,500 of the hero in any frame (a clear with any is distorted), and `lvl1` its level at the end.
+     */
+    camp_clear: {
+        ph: "str",
+        pid: "num",
+        team: "num",
+        hero: "str",
+        rep: "num",
+        kind: "str",
+        lvl: "num",
+        lvl1: "num",
+        cidx: "num",
+        ctype: "str",
+        n0: "num",
+        mls: "num",
+        mlh: "num",
+        mln: "num",
+        mts: "num",
+        mth: "num",
+        stk: "num",
+        atk: "num",
+        spa: "num",
+        arm: "num",
+        mhp: "num",
+        regen: "num",
+        hp: "num",
+        end: "str",
+        secs: "num",
+        lead: "num",
+        hp0: "num",
+        hpl: "num",
+        hpmin: "num",
+        killed: "num",
+        maxn: "num",
+        lanes: "num",
     },
 } as const;
 

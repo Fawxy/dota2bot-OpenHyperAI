@@ -122,6 +122,11 @@ function liveNeutrals(team: number, idx: number, center: Vector): Neutral[] {
     return live;
 }
 
+/** The type's table: seconds and the share of max HP for a camp of `spawner`'s type holding `stacks` stacks, whatever is in sight. */
+function tablePlan(bot: Unit, spawner: Camps.Spawner, stacks: number): Plan {
+    return { secs: (SETTINGS.ClearSecs[spawner.type] ?? SETTINGS.ClearSecs.medium) * (1 + SETTINGS.StackedClearMul * stacks), hp: priorClearHP(spawner.type, bot.GetLevel(), stacks) };
+}
+
 /** The clear's plan: from the live neutrals, else the last untouched sighting scaled by `stacks`, else the type's table. */
 export function Plan(bot: Unit, spawner: Camps.Spawner, stacks: number): Plan {
     const live = liveNeutrals(bot.GetTeam(), spawner.idx, Camps.BoxCenter(spawner));
@@ -134,7 +139,7 @@ export function Plan(bot: Unit, spawner: Camps.Spawner, stacks: number): Plan {
         const p = clearOf(bot, seen);
         return { secs: p.secs * mul, hp: p.hp * mul };
     }
-    return { secs: (SETTINGS.ClearSecs[spawner.type] ?? SETTINGS.ClearSecs.medium) * mul, hp: priorClearHP(spawner.type, bot.GetLevel(), stacks) };
+    return tablePlan(bot, spawner, stacks);
 }
 
 /** `list` priced as a camp of `n`: its neutrals repeated in order up to `n`, so the model's own count scaling applies. */
@@ -165,7 +170,7 @@ export function PlanRead(bot: Unit, spawner: Camps.Spawner, n: number, stacks: n
         return { ...clearOf(bot, live), path: "live", count: live.length };
     }
     if (seen !== undefined) return { ...clearOf(bot, sized(seen, n)), path: "seen", count: math.max(n, seen.length) };
-    return { secs: (SETTINGS.ClearSecs[spawner.type] ?? SETTINGS.ClearSecs.medium) * (1 + SETTINGS.StackedClearMul * stacks), hp: priorClearHP(spawner.type, bot.GetLevel(), stacks), path: "table", count: n };
+    return { ...tablePlan(bot, spawner, stacks), path: "table", count: n };
 }
 
 /** Whether `core` could clear camp `idx` holding `stacks` stacks and keep ArriveHP of its max HP from full. */
@@ -173,4 +178,22 @@ export function CanClear(core: Unit, idx: number, stacks: number): boolean {
     const spawner = Camps.SpawnerByIdx(idx);
     if (spawner === undefined) return false;
     return 1 - Plan(core, spawner, stacks).hp >= SETTINGS.ArriveHP;
+}
+
+/** The model's two paths for one camp, side by side: the live path over every neutral in sight (none: undefined) and the table path at `stacks`. Writes nothing (the camp-clear rig's model line). */
+export interface PlanPaths {
+    live?: Plan;
+    /** Neutrals in sight at the camp. */
+    seen: number;
+    table: Plan;
+}
+
+export function PlanPaths(bot: Unit, spawner: Camps.Spawner, stacks: number): PlanPaths {
+    const { live } = scanNeutrals(Camps.BoxCenter(spawner));
+    return { live: live.length > 0 ? clearOf(bot, live) : undefined, seen: live.length, table: tablePlan(bot, spawner, stacks) };
+}
+
+/** How many neutrals of the camp are in sight (the rig's ready check and its start count). */
+export function SeenAt(spawner: Camps.Spawner): number {
+    return scanNeutrals(Camps.BoxCenter(spawner)).live.length;
 }
