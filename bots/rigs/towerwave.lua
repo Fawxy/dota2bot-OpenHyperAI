@@ -5,7 +5,7 @@
 -- rooted where they stand for 600 s (a rooted creep still attacks), and the rest die, as do the last wave's survivors. The enemy wave then walks into the
 -- T1's reach with that many of our creeps beside the tower. Every 30 s (:00, :30) our towers and heroes are healed.
 -- Log lines, all `[RIG] tw ...`: `armed` per lane (T1, axis, reach); `wave` 4 s after a wave's first creep is gated (arrived, kept,
--- killed); `meet` the first time an enemy lane creep is inside reach after a wave line (our creeps within 1000, enemy
+-- killed); `meet` the first time an enemy lane creep is inside reach from a wave's first gating (it may precede the wave line) (our creeps within 1000, enemy
 -- creeps in reach and within 1500); `st` once a second while one is inside reach (what the tower attacks, our nearest hero);
 -- `lane_end` when a T1 dies; `error`. The think runs on a hero: a plain `map dota` game has no game-mode entity.
 local function say(s) print("[RIG] " .. s) end
@@ -94,7 +94,9 @@ local function arm(team)
 			end
 			if not rec.handled then
 				local along, sd, dist = geom(L, u:GetAbsOrigin())
-				if along >= 150 and sd <= 900 and dist <= 1500 then table.insert(cands, { u = u, rec = rec, along = along }) end
+				-- An enemy wave already in reach stops our creeps short of the line: one fighting near the tower is gated where it stands.
+				local met = dist <= 1500 and targetOf(u) ~= nil
+				if (along >= 150 and sd <= 900 and dist <= 1500) or met then table.insert(cands, { u = u, rec = rec, along = along }) end
 			end
 		end
 		-- the furthest past the tower arrived first
@@ -109,6 +111,7 @@ local function arm(team)
 				w = { n = wn, keep = KEEPS[((wn + L.idx) % 4) + 1], arrived = 0, kept = 0, killed = 0, byKind = { melee = 0, ranged = 0, siege = 0 },
 					firstHandled = t, logged = false }
 				L.waves[wn] = w
+				L.awaitMeet = wn
 				-- Earlier waves' survivors would add to this wave's count: the kind is how many of ours stand there, so they go.
 				for _, old in ipairs(L.keptUnits) do
 					if not old:IsNull() and old:IsAlive() then old:ForceKill(false) end
@@ -129,7 +132,6 @@ local function arm(team)
 		for _, w in pairs(L.waves) do
 			if not w.logged and t >= w.firstHandled + 4 then
 				w.logged = true
-				L.awaitMeet = w.n
 				say(string.format("tw wave t=%.1f lane=%s w=%d keep=%d arrived=%d kept=%d killed=%d", t, L.name, w.n, w.keep, w.arrived, w.kept, w.killed))
 			end
 		end
