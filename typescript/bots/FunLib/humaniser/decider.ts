@@ -59,7 +59,7 @@ export interface Row {
     /**
      * True: the row holds at SOFT, so the Valve-only modes take the hero when they want it (plan s3). Absent: HARD. A function is asked once
      * each round (in `Host`), so a row can hold soft in one phase of its verb and hard in another.
-     * CANDIDATE(soft-per-phase): no row uses the function form today; ARCHITECTURE rule 10 wants a hold per phase.
+     * The pull uses the function form (pull_job.ts `PHASES`, a hold per phase, all hard so far); ARCHITECTURE rule 8.
      */
     soft?: boolean | ((this: void, bot: Unit) => boolean);
 }

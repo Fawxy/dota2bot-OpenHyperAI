@@ -834,6 +834,7 @@ ____exports.EVENTS = {
         tgt = "str",
         job = "str",
         phase = "str",
+        hold = "str",
         why = "str",
         host = "num",
         hit = "num",
