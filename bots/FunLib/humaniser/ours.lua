@@ -66,7 +66,6 @@ ____exports.DEFAULTS = {
     JobChooser = false,
     RuneRotation = false,
     RuneSpawn = false,
-    RuneDetour = true,
     SupportPull = true,
     LaneCreeps = true,
     CreepDeny = true,

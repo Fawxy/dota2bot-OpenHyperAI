@@ -24,7 +24,6 @@ import * as RunePlan from "bots/FunLib/humaniser/rune_plan";
 import * as Plays from "bots/FunLib/humaniser/plays/plays";
 import * as PullJob from "bots/FunLib/humaniser/pull_job";
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
-import * as RuneDetour from "bots/FunLib/humaniser/rune_detour";
 import * as CreepOffer from "bots/FunLib/humaniser/creep_offer";
 import * as AggroOffer from "bots/FunLib/humaniser/aggro_offer";
 import * as HarassOffer from "bots/FunLib/humaniser/harass_offer";
@@ -37,7 +36,7 @@ import * as ChoiceShadow from "bots/FunLib/humaniser/choice_shadow";
 import * as Overrides from "bots/FunLib/humaniser/overrides";
 import * as Drill from "bots/FunLib/humaniser/drill";
 
-export { Config, HDebug, Chat, LaneConfig, Telemetry, Ours, StackJob, RuneJob, RunePickup, RunePlan, Plays, PullJob, CampRead, RuneDetour, CreepOffer, CreepRow, AggroRow, Chooser, Decider, Overrides, Drill, ChoiceShadow };
+export { Config, HDebug, Chat, LaneConfig, Telemetry, Ours, StackJob, RuneJob, RunePickup, RunePlan, Plays, PullJob, CampRead, CreepOffer, CreepRow, AggroRow, Chooser, Decider, Overrides, Drill, ChoiceShadow };
 // tasks: task runner spike
 import * as Tasks from "bots/FunLib/humaniser/tasks";
 // tasks: task runner spike
@@ -75,7 +74,6 @@ const steps = {
     landing: SafeGather.Tick,
     pullShadow: PullJob.Shadow,
     stackShadow: StackJob.Shadow,
-    runeDetourShadow: RuneDetour.Shadow,
     creepOfferShadow: CreepOffer.Shadow,
     aggroShadow: AggroOffer.Shadow,
     harassShadow: HarassOffer.Shadow,
@@ -154,8 +152,6 @@ function tick(this: void, bot: Unit): void {
     pcall(steps.pullShadow, bot);
     // The stack row's minute where the group is switched off (ev=choice kind=stack src=shadow): reads and logs, no order.
     pcall(steps.stackShadow, bot);
-    // The rune detour's pass where the row is switched off (ev=choice kind=rune_detour src=shadow): reads and logs, no order.
-    pcall(steps.runeDetourShadow, bot);
     // The lane creep offers of the cores (ev=choice kind=creep src=shadow): the offer's answers, one line a creep when it leaves the lists; reads and logs, no order.
     pcall(steps.creepOfferShadow, bot);
     // The draw's chance for the cores (ev=choice kind=aggro src=shadow, no-creep-unpaid s6b): reads and logs, no order.
@@ -203,7 +199,6 @@ Telemetry.PerfDeepInstall();
 const rows: [string, Decider.Row][] = [
     ["PullRow", PullJob.ROW],
     ["StackRow", StackJob.ROW],
-    ["RuneDetourRow", RuneDetour.ROW],
     ["CreepRow", CreepRow.ROW],
     // The harass above the creep-aggro draw (the user 30/11/2026: hitting the hero is worth more than moving the wave).
     ["HarassRow", HarassRow.ROW],

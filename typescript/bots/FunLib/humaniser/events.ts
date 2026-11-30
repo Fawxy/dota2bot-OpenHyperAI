@@ -1329,7 +1329,7 @@ export const EVENTS = {
         cut: "str",
         /** With `cut=retreat`: the hero's HP share then. */
         hp: "num",
-        /** `job=rune_detour`: the seconds the path by the rune was read to add when the walk started. */
+        /** `job=rune_detour` (logs before the row's deletion, oha-rune-detour-delete; so are `took` and `gj`): the seconds the path by the rune was read to add when the walk started. */
         ex: "num",
         /** `job=rune_detour` end: 1 on a pickup: the verb's ok, or one step's gold gain reaching RuneDetour TookGold (GetRuneStatus stays available while a second rune lies on the spot). */
         took: "num",
@@ -2978,7 +2978,7 @@ export const EVENTS = {
         pid: "num",
         /** The attempt id, on a line with `go=1` only (`kind=pull`, `stack`, `rune_detour`, `creep`, `aggro`): shared by the `ev=job` lines and the result line of the job it starts. Absent on `go=0`, on `shadow` and `decider` lines, and on `kind=creep` lines before oha-creep-swing. */
         aid: "num",
-        /** The decision; `pull`, `rune_detour` (rune_detour.ts: one line per pass), `stack` (the stack row, stack_job.ts: once a minute at its leave time, `want` the puller's record of the camp under the pull's bar, `slot` the hit second), `creep` (creep_offer.ts: one line per hero and lane creep, `src=shadow go=0 why=off` where the creep row (creep_row.ts, Ours.LaneCreeps) is off, else `src=own` with the row's `go`, its first reason `why` and its latest `lw`, written when the creep leaves the hero's nearby lists; `want` 1 when arriving in time was ever possible, `slot` the second it was first offered; the fields below marked kind=creep hold the offer's answers as they stood when arriving first became possible, else at the largest slack), `shadow` (Ours.ChoiceShadow) or `decider` (decider.ts, every hero of both teams: one line per change of `held`, `let`, `win` or `hs`, and one per begin (`beg`), the creep row's at its read's moment; and one per refused begin (`ref`), once per row and target while it repeats). */
+        /** The decision; `pull`, `rune_detour` (one line per pass; logs before the row's deletion, oha-rune-detour-delete), `stack` (the stack row, stack_job.ts: once a minute at its leave time, `want` the puller's record of the camp under the pull's bar, `slot` the hit second), `creep` (creep_offer.ts: one line per hero and lane creep, `src=shadow go=0 why=off` where the creep row (creep_row.ts, Ours.LaneCreeps) is off, else `src=own` with the row's `go`, its first reason `why` and its latest `lw`, written when the creep leaves the hero's nearby lists; `want` 1 when arriving in time was ever possible, `slot` the second it was first offered; the fields below marked kind=creep hold the offer's answers as they stood when arriving first became possible, else at the largest slack), `shadow` (Ours.ChoiceShadow) or `decider` (decider.ts, every hero of both teams: one line per change of `held`, `let`, `win` or `hs`, and one per begin (`beg`), the creep row's at its read's moment; and one per refused begin (`ref`), once per row and target while it repeats). */
         kind: "str",
         /** kind=decider: the row the decider holds the hero with, `-` when it yields to the host's own code. */
         held: "str",
@@ -3044,7 +3044,7 @@ export const EVENTS = {
         lane: "num",
         /** The planned hit second. */
         slot: "num",
-        /** `kind=rune_detour`: the own jungle bounty's rune id. */
+        /** `kind=rune_detour` (logs before the row's deletion, oha-rune-detour-delete; so are `ex` and `dr`): the own jungle bounty's rune id. */
         rune: "num",
         /** `kind=rune_detour`: the smallest detour the pass read (s): the walk by the rune to the lane front, less the walk there. */
         ex: "num",
