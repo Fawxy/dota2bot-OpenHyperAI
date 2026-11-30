@@ -176,6 +176,17 @@ local function __TS__ArrayEvery(self, callbackfn, thisArg)
     end
     return true
 end
+
+local function __TS__ObjectAssign(target, ...)
+    local sources = {...}
+    for i = 1, #sources do
+        local source = sources[i]
+        for key in pairs(source) do
+            target[key] = source[key]
+        end
+    end
+    return target
+end
 -- End of Lua Library inline imports
 local ____exports = {}
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
@@ -337,9 +348,22 @@ function ____exports.Plan(bot, spawner, stacks)
         )
     }
 end
+--- `list` priced as a camp of `n`: its neutrals repeated in order up to `n`, so the model's own count scaling applies.
+local function sized(list, n)
+    local out = {unpack(list)}
+    do
+        local i = 0
+        while #out < n and #list > 0 do
+            out[#out + 1] = list[i % #list + 1]
+            i = i + 1
+        end
+    end
+    return out
+end
 --- The plan for a camp holding `n` neutrals on the record, writing nothing (the shadow's read: `Plan` stores the sighting `CanClear` later
--- reads in fog). A stored sighting is scaled by `n` over its neutral count, so a stacked camp seen stacked is not scaled again; the table
--- path takes `stacks` as `Plan` does.
+-- reads in fog). Fewer neutrals in sight than the record's, all at full HP, are a part of the camp, not a smaller one: they are priced as
+-- `n` of that make-up, which `Plan` cannot do without a stored sighting. A stored sighting is sized the same way; the table path takes
+-- `stacks` as `Plan` does.
 function ____exports.PlanRead(bot, spawner, n, stacks)
     local ____scanNeutrals_result_7 = scanNeutrals(Camps.BoxCenter(spawner))
     local live = ____scanNeutrals_result_7.live
@@ -350,12 +374,37 @@ function ____exports.PlanRead(bot, spawner, n, stacks)
         function(____, u) return u.full end
     )
     if #live > 0 and not partial then
-        return clearOf(bot, live)
+        if #live < n and __TS__ArrayEvery(
+            live,
+            function(____, u) return u.full end
+        ) then
+            return __TS__ObjectAssign(
+                {},
+                clearOf(
+                    bot,
+                    sized(live, n)
+                ),
+                {path = "live+", count = n}
+            )
+        end
+        return __TS__ObjectAssign(
+            {},
+            clearOf(bot, live),
+            {path = "live", count = #live}
+        )
     end
     if seen ~= nil then
-        local p = clearOf(bot, seen)
-        local k = n / math.max(#seen, 1)
-        return {secs = p.secs * k, hp = p.hp * k}
+        return __TS__ObjectAssign(
+            {},
+            clearOf(
+                bot,
+                sized(seen, n)
+            ),
+            {
+                path = "seen",
+                count = math.max(n, #seen)
+            }
+        )
     end
     return {
         secs = (____exports.SETTINGS.ClearSecs[spawner.type] or ____exports.SETTINGS.ClearSecs.medium) * (1 + ____exports.SETTINGS.StackedClearMul * stacks),
@@ -363,7 +412,9 @@ function ____exports.PlanRead(bot, spawner, n, stacks)
             spawner.type,
             bot:GetLevel(),
             stacks
-        )
+        ),
+        path = "table",
+        count = n
     }
 end
 --- Whether `core` could clear camp `idx` holding `stacks` stacks and keep ArriveHP of its max HP from full.

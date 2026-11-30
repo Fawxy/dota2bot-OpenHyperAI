@@ -187,6 +187,8 @@ local function line(bot, c, known, plan, i, v, now)
             },
             {"ctq", i.creeps},
             {"ctgo1", v.go1 and 1 or 0},
+            {"ctpath", plan.path},
+            {"ctpn", plan.count},
             {"ctwhy1", v.why1}
         }
     )

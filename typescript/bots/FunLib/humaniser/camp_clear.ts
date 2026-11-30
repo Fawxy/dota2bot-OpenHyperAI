@@ -137,22 +137,35 @@ export function Plan(bot: Unit, spawner: Camps.Spawner, stacks: number): Plan {
     return { secs: (SETTINGS.ClearSecs[spawner.type] ?? SETTINGS.ClearSecs.medium) * mul, hp: priorClearHP(spawner.type, bot.GetLevel(), stacks) };
 }
 
+/** `list` priced as a camp of `n`: its neutrals repeated in order up to `n`, so the model's own count scaling applies. */
+function sized(list: Neutral[], n: number): Neutral[] {
+    const out = [...list];
+    for (let i = 0; out.length < n && list.length > 0; i++) out.push(list[i % list.length]);
+    return out;
+}
+
+/** `PlanRead`'s answer and how it came: `live` the neutrals in sight, as many as the record holds or more; `live+` a part of the camp in sight, repeated up to the record's count; `seen` the stored sighting, repeated the same way; `table` the type's table (nothing in sight or stored). `count` the neutrals priced. */
+export interface PlanFrom extends Plan {
+    path: "live" | "live+" | "seen" | "table";
+    count: number;
+}
+
 /**
  * The plan for a camp holding `n` neutrals on the record, writing nothing (the shadow's read: `Plan` stores the sighting `CanClear` later
- * reads in fog). A stored sighting is scaled by `n` over its neutral count, so a stacked camp seen stacked is not scaled again; the table
- * path takes `stacks` as `Plan` does.
+ * reads in fog). Fewer neutrals in sight than the record's, all at full HP, are a part of the camp, not a smaller one: they are priced as
+ * `n` of that make-up, which `Plan` cannot do without a stored sighting. A stored sighting is sized the same way; the table path takes
+ * `stacks` as `Plan` does.
  */
-export function PlanRead(bot: Unit, spawner: Camps.Spawner, n: number, stacks: number): Plan {
+export function PlanRead(bot: Unit, spawner: Camps.Spawner, n: number, stacks: number): PlanFrom {
     const { live } = scanNeutrals(Camps.BoxCenter(spawner));
     const seen = lastSeen[bot.GetTeam()]?.[spawner.idx];
     const partial = seen !== undefined && live.length < seen.length && live.every((u) => u.full);
-    if (live.length > 0 && !partial) return clearOf(bot, live);
-    if (seen !== undefined) {
-        const p = clearOf(bot, seen);
-        const k = n / math.max(seen.length, 1);
-        return { secs: p.secs * k, hp: p.hp * k };
+    if (live.length > 0 && !partial) {
+        if (live.length < n && live.every((u) => u.full)) return { ...clearOf(bot, sized(live, n)), path: "live+", count: n };
+        return { ...clearOf(bot, live), path: "live", count: live.length };
     }
-    return { secs: (SETTINGS.ClearSecs[spawner.type] ?? SETTINGS.ClearSecs.medium) * (1 + SETTINGS.StackedClearMul * stacks), hp: priorClearHP(spawner.type, bot.GetLevel(), stacks) };
+    if (seen !== undefined) return { ...clearOf(bot, sized(seen, n)), path: "seen", count: math.max(n, seen.length) };
+    return { secs: (SETTINGS.ClearSecs[spawner.type] ?? SETTINGS.ClearSecs.medium) * (1 + SETTINGS.StackedClearMul * stacks), hp: priorClearHP(spawner.type, bot.GetLevel(), stacks), path: "table", count: n };
 }
 
 /** Whether `core` could clear camp `idx` holding `stacks` stacks and keep ArriveHP of its max HP from full. */

@@ -3384,7 +3384,8 @@ export const EVENTS = {
          * (0.25 gold a hit point lost), `ctnet` = `ctpay` - 0.6 `ctmg` - `cthpg`. `cthp` the hero's HP share, `ctq` enemy lane
          * creeps within 1,200 of it. `ctgo1`, `ctwhy1`: the same rule with the stack bar set aside (a record of one neutral is enough, every other bar as
          * for `go`): whether it would go, and its first failing part (`stack`, `far`, `quiet`, `hp`, `price`, `ok` when it would). A line is written when
-         * `go`, `why`, `ctgo1` or `ctwhy1` changes.
+         * `go`, `why`, `ctgo1` or `ctwhy1` changes. `ctpath` how the clear's plan was found (`live` the neutrals in sight, `live+` a part of the camp in sight repeated
+         * up to the record's count, `seen` a stored sighting, `table` the type's table) and `ctpn` the neutrals it priced.
          */
         ctidx: "num",
         cttype: "str",
@@ -3411,6 +3412,8 @@ export const EVENTS = {
         ctq: "num",
         ctgo1: "num",
         ctwhy1: "str",
+        ctpath: "str",
+        ctpn: "num",
     },
     /**
      * The harass opening's window (harass_offer.ts, slice oha-harass; the batch's line): one line `WINDOW` (4 s) after each opening, a

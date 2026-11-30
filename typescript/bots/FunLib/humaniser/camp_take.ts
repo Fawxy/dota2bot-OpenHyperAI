@@ -146,7 +146,7 @@ function missedIn(samples: LanePush.Sample[] | undefined, team: number, away: nu
     return { n, gold: n * WAVE_GOLD, fc: true, hz };
 }
 
-function line(bot: Unit, c: CampRead.CampAt, known: CampRead.CampKnown, plan: CampClear.Plan, i: Inputs, v: Verdict, now: number): void {
+function line(bot: Unit, c: CampRead.CampAt, known: CampRead.CampKnown, plan: CampClear.PlanFrom, i: Inputs, v: Verdict, now: number): void {
     Telemetry.Event("choice", [
         ["pid", bot.GetPlayerID()],
         ["kind", "camptake"],
@@ -180,6 +180,8 @@ function line(bot: Unit, c: CampRead.CampAt, known: CampRead.CampKnown, plan: Ca
         ["cthp", r2(i.hpShare)],
         ["ctq", i.creeps],
         ["ctgo1", v.go1 ? 1 : 0],
+        ["ctpath", plan.path],
+        ["ctpn", plan.count],
         ["ctwhy1", v.why1],
     ]);
 }
@@ -202,7 +204,7 @@ export function Shadow(bot: Unit): void {
     for (const c of bot.GetNearbyLaneCreeps(SETTINGS.QuietRange, true) ?? []) if (c.IsAlive()) creeps++;
     const sets = CampRead.SETTINGS.SetSize;
     const speed = bot.GetCurrentMovementSpeed();
-    const priced: { c: CampRead.CampAt; known: CampRead.CampKnown; plan: CampClear.Plan; i: Inputs }[] = [];
+    const priced: { c: CampRead.CampAt; known: CampRead.CampKnown; plan: CampClear.PlanFrom; i: Inputs }[] = [];
     let widest = 0;
     for (const c of CampRead.InReach(at, SETTINGS.MaxDist)) {
         const known = CampRead.Peek(c.spawner);

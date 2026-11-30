@@ -105,18 +105,45 @@ do
 	check("control: Plan does store it, and the same fog read clears", CCs.CanClear(coreS, 1, 0) == true)
 end
 
--- A stored sighting is scaled by the record's count over its neutrals, so a stacked camp seen stacked is not scaled twice.
+-- A stored sighting is priced as the record's count of that make-up through the model itself: seen three, recorded six, in fog, it is what
+-- six live neutrals of the same make-up cost (the model's cost is not linear in the count, so no ratio stands in for it).
+do
+	local spawner
+	local function six()
+		local CC, core = world()
+		spawner = require("bots/FunLib/humaniser/camps").Spawners()[1]
+		core.level = 3
+		for i = 0, 5 do neutral(i * 50) end
+		return CC.PlanRead(core, spawner, 6, 1)
+	end
+	local live6 = six()
+	local CC, core = world()
+	core.level = 3
+	local ns = { neutral(0), neutral(50), neutral(100) }
+	CC.Plan(core, spawner, 0)
+	for _, u in ipairs(ns) do u.loc = Vector(99999, 99999) end
+	local p = CC.PlanRead(core, spawner, 6, 1)
+	check("planread in fog: a stored sighting of three recorded as six is six neutrals' price", p.path == "seen" and p.count == 6 and math.abs(p.secs - live6.secs) < 1e-6 and math.abs(p.hp - live6.hp) < 1e-6, p.path .. " " .. p.secs .. " " .. live6.secs)
+end
+
+-- A part of the camp in sight is not a smaller camp (smoke 2: one neutral of seven in sight priced the camp at 6 s and 8% of HP, while all in sight read 55 s
+-- and 263%): with the record at seven and one neutral in sight at full HP, the shadow's path prices seven of it, not one.
 do
 	local CC, core = world()
 	local spawner = require("bots/FunLib/humaniser/camps").Spawners()[1]
 	core.level = 3
-	local ns = { neutral(0), neutral(50), neutral(100) }
-	local seen = CC.Plan(core, spawner, 0)
-	for _, u in ipairs(ns) do u.loc = Vector(99999, 99999) end
-	local same = CC.PlanRead(core, spawner, 3, 1)
-	local twice = CC.PlanRead(core, spawner, 6, 1)
-	check("planread in fog: n equal to the sighting's count is the sighting, whatever the stacks say", math.abs(same.secs - seen.secs) < 1e-6 and math.abs(same.hp - seen.hp) < 1e-6, same.secs .. " " .. seen.secs)
-	check("planread in fog: twice the neutrals is twice the seconds and HP", math.abs(twice.secs - 2 * seen.secs) < 1e-6 and math.abs(twice.hp - 2 * seen.hp) < 1e-6, twice.secs)
+	neutral(0)
+	local part = CC.PlanRead(core, spawner, 7, 1)
+	local CC1, core1 = world()
+	core1.level = 3
+	neutral(0)
+	local one = CC1.PlanRead(core1, spawner, 1, 1)
+	local CC7, core7 = world()
+	core7.level = 3
+	for i = 0, 6 do neutral(i * 50) end
+	local all = CC7.PlanRead(core7, spawner, 7, 1)
+	check("planread part: one of seven in sight is priced as seven of it", part.path == "live+" and part.count == 7 and math.abs(part.hp - all.hp) < 1e-6 and math.abs(part.secs - all.secs) < 1e-6, part.path .. " " .. part.hp .. " " .. all.hp)
+	check("planread part: the control, a record of one in sight is the one neutral's price and a seven is far more", one.path == "live" and part.hp > 10 * one.hp, one.hp .. " " .. part.hp)
 end
 
 finish()

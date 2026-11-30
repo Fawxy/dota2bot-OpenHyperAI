@@ -2110,7 +2110,9 @@
    "cthp": "num",
    "ctq": "num",
    "ctgo1": "num",
-   "ctwhy1": "str"
+   "ctwhy1": "str",
+   "ctpath": "str",
+   "ctpn": "num"
   },
   "harass_window": {
    "pid": "num",
@@ -3078,7 +3080,8 @@
    "hrt": "text",
    "cttype": "text",
    "ctsrc": "text",
-   "ctwhy1": "text"
+   "ctwhy1": "text",
+   "ctpath": "text"
   },
   "ev_harass_window": {
    "src": "text"
