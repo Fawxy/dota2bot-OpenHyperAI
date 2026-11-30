@@ -9,6 +9,219 @@ local function __TS__ArraySome(self, callbackfn, thisArg)
     return false
 end
 
+local function __TS__Class(self)
+    local c = {prototype = {}}
+    c.prototype.__index = c.prototype
+    c.prototype.constructor = c
+    return c
+end
+
+local __TS__Symbol, Symbol
+do
+    local symbolMetatable = {__tostring = function(self)
+        return ("Symbol(" .. (self.description or "")) .. ")"
+    end}
+    function __TS__Symbol(description)
+        return setmetatable({description = description}, symbolMetatable)
+    end
+    Symbol = {
+        asyncDispose = __TS__Symbol("Symbol.asyncDispose"),
+        dispose = __TS__Symbol("Symbol.dispose"),
+        iterator = __TS__Symbol("Symbol.iterator"),
+        hasInstance = __TS__Symbol("Symbol.hasInstance"),
+        species = __TS__Symbol("Symbol.species"),
+        toStringTag = __TS__Symbol("Symbol.toStringTag")
+    }
+end
+
+local __TS__Iterator
+do
+    local function iteratorGeneratorStep(self)
+        local co = self.____coroutine
+        local status, value = coroutine.resume(co)
+        if not status then
+            error(value, 0)
+        end
+        if coroutine.status(co) == "dead" then
+            return
+        end
+        return true, value
+    end
+    local function iteratorIteratorStep(self)
+        local result = self:next()
+        if result.done then
+            return
+        end
+        return true, result.value
+    end
+    local function iteratorStringStep(self, index)
+        index = index + 1
+        if index > #self then
+            return
+        end
+        return index, string.sub(self, index, index)
+    end
+    function __TS__Iterator(iterable)
+        if type(iterable) == "string" then
+            return iteratorStringStep, iterable, 0
+        elseif iterable.____coroutine ~= nil then
+            return iteratorGeneratorStep, iterable
+        elseif iterable[Symbol.iterator] then
+            local iterator = iterable[Symbol.iterator](iterable)
+            return iteratorIteratorStep, iterator
+        else
+            return ipairs(iterable)
+        end
+    end
+end
+
+local Map
+do
+    Map = __TS__Class()
+    Map.name = "Map"
+    function Map.prototype.____constructor(self, entries)
+        self[Symbol.toStringTag] = "Map"
+        self.items = {}
+        self.size = 0
+        self.nextKey = {}
+        self.previousKey = {}
+        if entries == nil then
+            return
+        end
+        local iterable = entries
+        if iterable[Symbol.iterator] then
+            local iterator = iterable[Symbol.iterator](iterable)
+            while true do
+                local result = iterator:next()
+                if result.done then
+                    break
+                end
+                local value = result.value
+                self:set(value[1], value[2])
+            end
+        else
+            local array = entries
+            for ____, kvp in ipairs(array) do
+                self:set(kvp[1], kvp[2])
+            end
+        end
+    end
+    function Map.prototype.clear(self)
+        self.items = {}
+        self.nextKey = {}
+        self.previousKey = {}
+        self.firstKey = nil
+        self.lastKey = nil
+        self.size = 0
+    end
+    function Map.prototype.delete(self, key)
+        local contains = self:has(key)
+        if contains then
+            self.size = self.size - 1
+            local next = self.nextKey[key]
+            local previous = self.previousKey[key]
+            if next ~= nil and previous ~= nil then
+                self.nextKey[previous] = next
+                self.previousKey[next] = previous
+            elseif next ~= nil then
+                self.firstKey = next
+                self.previousKey[next] = nil
+            elseif previous ~= nil then
+                self.lastKey = previous
+                self.nextKey[previous] = nil
+            else
+                self.firstKey = nil
+                self.lastKey = nil
+            end
+            self.nextKey[key] = nil
+            self.previousKey[key] = nil
+        end
+        self.items[key] = nil
+        return contains
+    end
+    function Map.prototype.forEach(self, callback)
+        for ____, key in __TS__Iterator(self:keys()) do
+            callback(nil, self.items[key], key, self)
+        end
+    end
+    function Map.prototype.get(self, key)
+        return self.items[key]
+    end
+    function Map.prototype.has(self, key)
+        return self.nextKey[key] ~= nil or self.lastKey == key
+    end
+    function Map.prototype.set(self, key, value)
+        local isNewValue = not self:has(key)
+        if isNewValue then
+            self.size = self.size + 1
+        end
+        self.items[key] = value
+        if self.firstKey == nil then
+            self.firstKey = key
+            self.lastKey = key
+        elseif isNewValue then
+            self.nextKey[self.lastKey] = key
+            self.previousKey[key] = self.lastKey
+            self.lastKey = key
+        end
+        return self
+    end
+    Map.prototype[Symbol.iterator] = function(self)
+        return self:entries()
+    end
+    function Map.prototype.entries(self)
+        local items = self.items
+        local nextKey = self.nextKey
+        local key = self.firstKey
+        return {
+            [Symbol.iterator] = function(self)
+                return self
+            end,
+            next = function(self)
+                local result = {done = not key, value = {key, items[key]}}
+                key = nextKey[key]
+                return result
+            end
+        }
+    end
+    function Map.prototype.keys(self)
+        local nextKey = self.nextKey
+        local key = self.firstKey
+        return {
+            [Symbol.iterator] = function(self)
+                return self
+            end,
+            next = function(self)
+                local result = {done = not key, value = key}
+                key = nextKey[key]
+                return result
+            end
+        }
+    end
+    function Map.prototype.values(self)
+        local items = self.items
+        local nextKey = self.nextKey
+        local key = self.firstKey
+        return {
+            [Symbol.iterator] = function(self)
+                return self
+            end,
+            next = function(self)
+                local result = {done = not key, value = items[key]}
+                key = nextKey[key]
+                return result
+            end
+        }
+    end
+    Map[Symbol.species] = Map
+end
+
+local function __TS__New(target, ...)
+    local instance = setmetatable({}, target.prototype)
+    instance:____constructor(...)
+    return instance
+end
+
 local function __TS__CountVarargs(...)
     return select("#", ...)
 end
@@ -38,24 +251,6 @@ local function __TS__StringAccess(self, index)
     if index >= 0 and index < #self then
         return string.sub(self, index + 1, index + 1)
     end
-end
-
-local __TS__Symbol, Symbol
-do
-    local symbolMetatable = {__tostring = function(self)
-        return ("Symbol(" .. (self.description or "")) .. ")"
-    end}
-    function __TS__Symbol(description)
-        return setmetatable({description = description}, symbolMetatable)
-    end
-    Symbol = {
-        asyncDispose = __TS__Symbol("Symbol.asyncDispose"),
-        dispose = __TS__Symbol("Symbol.dispose"),
-        iterator = __TS__Symbol("Symbol.iterator"),
-        hasInstance = __TS__Symbol("Symbol.hasInstance"),
-        species = __TS__Symbol("Symbol.species"),
-        toStringTag = __TS__Symbol("Symbol.toStringTag")
-    }
 end
 
 local function __TS__DelegatedYield(iterable)
@@ -128,7 +323,7 @@ do
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local holdOf, campDmgGate, ourTower, phaseNow, notePhase, share, laneCreepsNear, onNeutral, sample, sampleWave, countDiverted, watch, logSeeds, Step, End, running, watchedAt, HOST, seedsLogged
+local holdOf, campDmgGate, ourTower, phaseNow, notePhase, share, freeCheck, laneCreepsNear, onNeutral, sample, sampleWave, countDiverted, watch, logSeeds, Step, End, running, watchedAt, HOST, seedsLogged
 local GameRules = require(GetScriptDirectory().."/FunLib/humaniser/game_rules")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
@@ -217,22 +412,53 @@ end
 function share(p)
     return p.wave > 0 and math.floor(p.peak / p.wave * 100 + 0.5) / 100 or 0
 end
+function freeCheck(bot, p)
+    if p.we ~= "free" or p.fn ~= nil or p.endAt == nil or DotaTime() < p.endAt + ____exports.SETTINGS.FreeCheckAfter or not bot:IsAlive() then
+        return
+    end
+    local near = math.huge
+    local on = 0
+    for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps)) do
+        do
+            local __continue94
+            repeat
+                if not u:IsAlive() then
+                    __continue94 = true
+                    break
+                end
+                near = math.min(
+                    near,
+                    GetUnitToUnitDistance(u, bot)
+                )
+                if u:GetAttackTarget() == bot then
+                    on = 1
+                end
+                __continue94 = true
+            until true
+            if not __continue94 then
+                break
+            end
+        end
+    end
+    p.fn = near == math.huge and -1 or math.floor(near + 0.5)
+    p.ft = on
+end
 function laneCreepsNear(p, radius)
     local out = {}
     for ____, c in ipairs(GetUnitList(UnitType.AlliedCreeps)) do
         do
-            local __continue80
+            local __continue99
             repeat
                 if not c:IsAlive() or not LanePush.IsLaneCreep(c:GetUnitName()) then
-                    __continue80 = true
+                    __continue99 = true
                     break
                 end
                 if GetUnitToLocationDistance(c, p.meet) <= radius or GetUnitToLocationDistance(c, p.spawner.location) <= radius then
                     out[#out + 1] = c
                 end
-                __continue80 = true
+                __continue99 = true
             until true
-            if not __continue80 then
+            if not __continue99 then
                 break
             end
         end
@@ -255,19 +481,19 @@ function sample(p)
     local radii = LaneConfig.Settings().Radii
     for ____, c in ipairs(GetUnitList(UnitType.AlliedCreeps)) do
         do
-            local __continue88
+            local __continue107
             repeat
                 if not c:IsAlive() or not LanePush.IsLaneCreep(c:GetUnitName()) then
-                    __continue88 = true
+                    __continue107 = true
                     break
                 end
                 local d = GetUnitToLocationDistance(c, p.plan.meet)
                 if p.near == nil or d < p.near then
                     p.near = d
                 end
-                __continue88 = true
+                __continue107 = true
             until true
-            if not __continue88 then
+            if not __continue107 then
                 break
             end
         end
@@ -404,6 +630,10 @@ ____exports.SETTINGS = {
     BailStep = 700,
     ShedMargin = 300,
     ShedFor = 5,
+    FreeFor = 0.5,
+    ChaseRate = 150,
+    FightNear = 300,
+    FreeCheckAfter = 2,
     RecordEvery = 0.5
 }
 --- The pull's phases and each one's hold (offers proposal s6, ARCHITECTURE rule 8), read by the row's `soft` each decider round.
@@ -645,6 +875,76 @@ local function shedPoint(bot, pull)
     pull.shedTo = Vector(cx + dx * r, cy + dy * r, at.z)
     return pull.shedTo
 end
+--- The neutrals are off the puller and on our creeps (SETTINGS FreeFor): true once that has held FreeFor s.
+local function freed(bot, pull)
+    local now = DotaTime()
+    local ours = laneCreepsNear(
+        pull.plan,
+        LaneConfig.Settings().Radii.MeetWatch
+    )
+    local why = (not bot:IsAlive() or not __TS__ArraySome(
+        ours,
+        function(____, c) return onNeutral(c) end
+    )) and "creep" or nil
+    local last = pull.idleD or __TS__New(Map)
+    local idle = __TS__New(Map)
+    for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps)) do
+        do
+            local __continue49
+            repeat
+                if not u:IsAlive() then
+                    __continue49 = true
+                    break
+                end
+                local d = GetUnitToUnitDistance(u, bot)
+                if d > ____exports.SETTINGS.BailScan then
+                    __continue49 = true
+                    break
+                end
+                local t = u:GetAttackTarget()
+                if t == bot then
+                    if why == nil then
+                        why = "on"
+                    end
+                elseif t == nil or t == nil then
+                    idle:set(u, {d = d, t = now})
+                    local was = last:get(u)
+                    local fighting = __TS__ArraySome(
+                        ours,
+                        function(____, c) return GetUnitToUnitDistance(c, u) <= ____exports.SETTINGS.FightNear end
+                    )
+                    if d <= u:GetAttackRange() + ____exports.SETTINGS.ShedMargin then
+                        if why == nil then
+                            why = "near"
+                        end
+                    elseif not fighting and was ~= nil and now > was.t and (was.d - d) / (now - was.t) >= ____exports.SETTINGS.ChaseRate then
+                        if why == nil then
+                            why = "close"
+                        end
+                    end
+                end
+                __continue49 = true
+            until true
+            if not __continue49 then
+                break
+            end
+        end
+    end
+    pull.idleD = idle
+    if why ~= nil then
+        pull.wb = why
+        pull.freeAt = nil
+        return false
+    end
+    if pull.freeAt == nil then
+        pull.freeAt = now
+    end
+    if now - pull.freeAt < ____exports.SETTINGS.FreeFor then
+        return false
+    end
+    pull.we = "free"
+    return true
+end
 --- The reading wants a pull: the clash is forecast beyond the lane's target point (`target`, from our T1) and is not coming
 -- in. Lane aggro feeds on the same target and the wave hold meets their wave at it, so all three aim at one meeting point.
 function ____exports.Wanted(g, target)
@@ -665,10 +965,10 @@ local function siteEnemy(p)
     local near
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes)) do
         do
-            local __continue56
+            local __continue69
             repeat
                 if not e:IsAlive() or e:IsIllusion() then
-                    __continue56 = true
+                    __continue69 = true
                     break
                 end
                 local d = math.min(
@@ -678,9 +978,9 @@ local function siteEnemy(p)
                 if near == nil or d < near then
                     near = d
                 end
-                __continue56 = true
+                __continue69 = true
             until true
-            if not __continue56 then
+            if not __continue69 then
                 break
             end
         end
@@ -876,7 +1176,7 @@ local function finish(bot, p, ____end, label)
     local function r1(x)
         return math.floor(x * 10) / 10
     end
-    local ____array_31 = __TS__SparseArrayNew(
+    local ____array_32 = __TS__SparseArrayNew(
         {
             "pid",
             bot:GetPlayerID()
@@ -922,7 +1222,7 @@ local function finish(bot, p, ____end, label)
         unpack(campFields(p.start))
     )
     __TS__SparseArrayPush(
-        ____array_31,
+        ____array_32,
         {
             "sh",
             math.floor((p.hitAt - p.plan.slot) * 10 + 0.5) / 10
@@ -950,12 +1250,20 @@ local function finish(bot, p, ____end, label)
             p.shh ~= nil and math.floor(p.shh * 100 + 0.5) / 100 or nil
         }
     )
-    local fields = {__TS__SparseArraySpread(____array_31)}
+    local ____r_success_31
+    if r.success then
+        ____r_success_31 = r.message == "done" and "free" or (r.message == "timer" and "timer" or nil)
+    else
+        ____r_success_31 = nil
+    end
+    __TS__SparseArrayPush(____array_32, {"we", ____r_success_31})
+    local fields = {__TS__SparseArraySpread(____array_32)}
     if not r.success then
         Telemetry.Event("pull_job", fields)
         return
     end
     local now = DotaTime()
+    p.endAt = now
     trailing[bot:GetPlayerID()] = {
         pull = p,
         fields = fields,
@@ -974,21 +1282,26 @@ local function trail(bot, flush)
     end
     if not flush and DotaTime() < tr["until"] then
         sampleWave(tr.pull)
+        freeCheck(bot, tr.pull)
         return
     end
     trailing[pid] = nil
-    local ____Telemetry_Event_33 = Telemetry.Event
-    local ____array_32 = __TS__SparseArrayNew(unpack(tr.fields))
+    local p = tr.pull
+    local ____Telemetry_Event_34 = Telemetry.Event
+    local ____array_33 = __TS__SparseArrayNew(unpack(tr.fields))
     __TS__SparseArrayPush(
-        ____array_32,
+        ____array_33,
         {
             "dt",
-            share(tr.pull)
-        }
+            share(p)
+        },
+        {"fn", p.fn},
+        {"ft", p.ft},
+        {"wb", p.wb}
     )
-    ____Telemetry_Event_33(
+    ____Telemetry_Event_34(
         "pull_job",
-        {__TS__SparseArraySpread(____array_32)}
+        {__TS__SparseArraySpread(____array_33)}
     )
 end
 local function verbCamp(p)
@@ -1023,6 +1336,7 @@ local function verbPlan(bot, pull, aggroAt)
         aggroAt = aggroAt,
         lead = p.lead,
         watchAt = function() return shedPoint(bot, pull) end,
+        watchDone = function() return freed(bot, pull) end,
         watchSec = s.Timing.WatchSec,
         watchUntil = function()
             local w = PullTiming.WaveAt(pull.timer)

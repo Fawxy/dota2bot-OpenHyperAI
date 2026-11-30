@@ -1867,6 +1867,10 @@
    "nm": "num",
    "shs": "num",
    "shh": "num",
+   "we": "str",
+   "fn": "num",
+   "ft": "num",
+   "wb": "str",
    "st": "str",
    "ss": "num",
    "sdt": "num",
@@ -2997,6 +3001,8 @@
    "label": "text",
    "rsrc": "text",
    "hr": "text",
+   "we": "text",
+   "wb": "text",
    "st": "text"
   },
   "ev_choice": {

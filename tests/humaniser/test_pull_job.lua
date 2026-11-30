@@ -654,13 +654,16 @@ end
 -- stays there; the job still ends ok. Bug-hunt mark 13, ~/.dotactl/logs/2026-11-05T18-13-16-bug-hunt_observe_team-bots_e3fcbd4.log
 -- t=322-330 (WD pid 7, camp 26): held the watch point at 67% -> 44% HP while 1-4 creeps fought the neutrals from t=324.
 local function dist2(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
-local function shedPull(engage)
+-- `opp` (slice oha-pull-shed-end, the opposite rule): once our creep is on the kobold, a second neutral with no attack target
+-- either stands beside the puller (`idle`) or closes on it at 300 a second from 1,100 to its attack range plus 400, then stops
+-- there (`chase`; returned: when it stopped, and when the job ended).
+local function shedPull(engage, opp)
 	local w = world({ reading = OUT })
 	for k in pairs(NEUTRALS) do NEUTRALS[k] = nil end
 	local kobold = MakeNeutral({ x = SMALL.x, y = SMALL.y })
 	kobold.target = w.sup
 	local meet = require("bots/FunLib/humaniser/camps").ByIdx(1).pull.meetPoint
-	local creep, far, ended
+	local creep, far, ended, extra, ed, stopT
 	local out = capture(function()
 		while T < 140 and ended == nil do
 			frame(w)
@@ -672,13 +675,26 @@ local function shedPull(engage)
 			end
 			if creep ~= nil and kobold.target == w.sup and dist2(w.sup.loc, kobold.loc) > kobold:GetAttackRange() + 200 then kobold.target = creep end
 			if creep ~= nil then far = math.max(far or 0, dist2(w.sup.loc, kobold.loc)) end
+			if opp ~= nil and creep ~= nil and running then
+				if extra == nil then
+					extra = MakeNeutral({ x = w.sup.loc.x, y = w.sup.loc.y })
+					ed = 1100
+				end
+				local r = extra:GetAttackRange()
+				ed = opp == "idle" and r + 100 or math.max(r + 400, ed - 30)
+				if opp == "chase" and ed == r + 400 and stopT == nil then stopT = T end
+				extra.loc = Vector(w.sup.loc.x + ed, w.sup.loc.y)
+			end
 			if (creep ~= nil or T > 100) and not running then ended = T end
 		end
 	end)
 	local during = out
 	out = capture(function() local t = T while T < t + 30 do frame(w) end end)
 	for _, l in ipairs(out) do table.insert(during, l) end
-	return lines(out, "pull_job")[1], far, kobold, w, during
+	-- The first pull's line: a later slot's pull may write first in the 30 s after (a failed one has no trail to wait for).
+	local first
+	for _, l in ipairs(lines(during, "pull_job")) do if first == nil and field(l, "res") == "ok" then first = l end end
+	return first or lines(out, "pull_job")[1], far, kobold, w, during, stopT, ended
 end
 do
 	local pull, far, kobold, w = shedPull(true)
@@ -688,6 +704,16 @@ do
 		and field(pull, "shs") ~= nil and field(pull, "shh") ~= nil, pull)
 	local plain, _, _, _, plainOut = shedPull(false)
 	check("shed: no creep on the neutral, no shed", plain ~= nil and field(plain, "shs") == nil, plain)
+	check("shed end: with no creep on the neutral the watch runs to its timer", plain ~= nil and field(plain, "we") == "timer", plain)
+	-- The opposite rule: a neutral beside the puller, or one closing on it from out of range, keeps the watch to its timer.
+	local held = shedPull(true, "idle")
+	check("shed end: a neutral idle beside the puller holds the watch to its timer", held ~= nil and field(held, "res") == "ok"
+		and field(held, "we") == "timer" and field(held, "wb") == "near", held)
+	local chased, _, _, _, _, stopT, endT = shedPull(true, "chase")
+	check("shed end: a neutral closing on the puller holds the release until it stops closing", chased ~= nil and field(chased, "res") == "ok"
+		and stopT ~= nil and endT ~= nil and endT >= stopT and field(chased, "wb") == "close", tostring(stopT) .. " " .. tostring(endT) .. " " .. tostring(chased))
+	check("shed end: a free release logs the neutrals' distance to the puller 2 s after, none on it", pull ~= nil
+		and tonumber(field(pull, "fn") or "") ~= nil and field(pull, "ft") == "0", pull)
 	check("phases: no shed line without a creep on the neutral", (function()
 		for _, l in ipairs(phases(plainOut)) do if field(l, "phase") == "shed" then return false end end
 		return #phases(plainOut) > 0
@@ -697,8 +723,9 @@ end
 -- Slice oha-pull-phases: each phase the pull enters writes one line with its hold (PHASES), between the job's start and end
 -- lines and with its aid; the shed is its own phase inside the watch, and the watch follows it once ShedFor has run out.
 do
-	local _, _, _, w, out = shedPull(true)
+	local pull, _, _, w, out = shedPull(true)
 	local seq, aid, ok = {}, nil, true
+	local watchT, endT
 	local started, ended = false, false
 	for _, l in ipairs(out) do
 		if l:find("ev=job ", 1, true) and field(l, "job") == "pull" then
@@ -706,8 +733,9 @@ do
 			-- The trail runs into the next slot's pull: only the first attempt's lines are read.
 			if aid ~= nil and field(l, "aid") ~= aid then
 			elseif ph == "start" then started, aid = true, field(l, "aid")
-			elseif ph == "end" then ended = true
+			elseif ph == "end" then ended, endT = true, tonumber(l:match("t=([%d.]+)"))
 			else
+				if ph == "watch" and watchT == nil then watchT = tonumber(l:match("t=([%d.]+)")) end
 				ok = ok and started and not ended and field(l, "hold") == "hard" and field(l, "aid") == aid
 				table.insert(seq, ph)
 			end
@@ -721,9 +749,13 @@ do
 	local ld = ag and index("lead", ag)
 	local wt = ld and index("watch", ld)
 	local sh = wt and index("shed", wt)
-	local back = sh and index("watch", sh)
 	check("phases: each line inside the job, hard, with the job's aid", ok and aid ~= nil, table.concat(seq, ","))
-	check("phases: travel, aggro, lead, watch, shed, then the watch again, in order", back ~= nil, table.concat(seq, ","))
+	check("phases: travel, aggro, lead, watch, shed, in order, and the job ends in the shed", sh ~= nil and sh == #seq, table.concat(seq, ","))
+	-- Slice oha-pull-shed-end: the neutral is off the puller and on our creep, so the watch ends `free`, well before its timer (8 s past
+	-- the meet at the least).
+	check("shed end: the ok pull's watch ended free", pull ~= nil and field(pull, "res") == "ok" and field(pull, "we") == "free", pull)
+	check("shed end: the job ended within the watch's first 8 s", watchT ~= nil and endT ~= nil and endT - watchT < 8,
+		tostring(watchT) .. " " .. tostring(endT))
 	check("phases: no phase written twice in a row", (function()
 		for i = 2, #seq do if seq[i] == seq[i - 1] then return false end end
 		return true

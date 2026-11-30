@@ -58,8 +58,8 @@ const RUNE_GRACE = 2;
 const RUNE_PICKUP_FOR = 10;
 const SHRINE_RADIUS = 300;
 
-function ok(): Result {
-    return { success: true, reason: "ok" };
+function ok(message?: string): Result {
+    return { success: true, reason: "ok", message };
 }
 
 function fail(reason: Reason, message?: string): Result {
@@ -358,6 +358,9 @@ export interface PullPlan extends AggroOpts {
     bailFor?: number;
     /** Read every frame of the watch: where to stand now instead of the lead's end (the pull job's shed), within 30. */
     watchAt?: (this: void) => Vec | undefined;
+    /** Read every frame of the watch: true once the host sees the watch's work done (the pull job: the neutrals off the bot and
+     *  on its creeps); the verb ends ok with message `done`. `watchSec` and `watchUntil` are then only the backstop (message `timer`). */
+    watchDone?: (this: void) => boolean;
 }
 
 function* stepBack(bot: TaskUnit, p: PullPlan, h: JobHooks): TaskBody {
@@ -410,8 +413,9 @@ export function* pull(bot: TaskUnit, p: PullPlan, h: JobHooks = {}): TaskBody {
     while (true) {
         if (!bot.IsAlive()) return fail("dead");
         const w = typeof p.watchUntil === "function" ? p.watchUntil() : p.watchUntil;
-        if (now() >= math.max(least, w ?? 0)) return ok();
+        if (now() >= math.max(least, w ?? 0)) return ok("timer");
         if (p.bail !== undefined && p.bail() !== undefined) return yield* stepBack(bot, p, h);
+        if (p.watchDone?.() === true) return ok("done");
         const at = p.watchAt?.();
         const to = at ?? spot;
         if (dist(bot.GetLocation(), to) > (at !== undefined ? 30 : arrive)) bot.Action_MoveToLocation(to);
