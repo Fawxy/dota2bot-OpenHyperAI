@@ -157,6 +157,13 @@ do -- the camps in reach of a point, nearest first
 	check("in reach: the distance is to the box centre", math.abs(both[1].dist - math.sqrt(1200 ^ 2 + 400 ^ 2)) < 1e-6, both[1].dist)
 end
 
+do -- the shadow alone writes no ev=arb line (the held share of hlog's held.js reads it as our code's hold)
+	local w = world()
+	local out = capture(function() w.C.Shadow(w.core) T = T + 1.1 w.C.Shadow(w.core) end)
+	check("shadow: a camptake line was written", #lines(out, "kind=camptake") == 1)
+	check("shadow: no ev=arb line", #lines(out, "ev=arb") == 0, table.concat(lines(out, "ev=arb"), " | "))
+end
+
 do -- who is read: a support, a dead hero and a hero past the laning stage are not
 	local w = world()
 	w.core.pos = 5

@@ -7,8 +7,6 @@ local CreepGold = ____creep_gold.CreepGold
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
 local LanePush = require(GetScriptDirectory().."/FunLib/humaniser/lane_push")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
-local ____laning_held = require(GetScriptDirectory().."/FunLib/humaniser/laning_held")
-local LaningHeld = ____laning_held.LaningHeld
 local ____neutral_gold = require(GetScriptDirectory().."/FunLib/humaniser/neutral_gold")
 local NeutralGold = ____neutral_gold.NeutralGold
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
@@ -208,7 +206,7 @@ function ____exports.Shadow(bot)
     if not due(pid, now) then
         return
     end
-    if not bot:IsAlive() or Drill.Held(bot) or not LaningHeld(bot) then
+    if not bot:IsAlive() or Drill.Held(bot) or not LaneConfig.InLaningPhase() then
         return forget(pid)
     end
     local at = bot:GetLocation()

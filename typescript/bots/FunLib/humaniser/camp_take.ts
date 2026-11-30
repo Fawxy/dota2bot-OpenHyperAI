@@ -1,6 +1,6 @@
 /**
  * The camp take as a shadow (master docs/proposals/2026-12-01-core-takes-the-stack.md s4 and s5 step 1, slice
- * oha-camp-take-shadow, doctrine D14): for a core (trip table `camp_take`) in its laning stage, the rule "walk to a neutral camp
+ * oha-camp-take-shadow, doctrine D14): for a core (trip table `camp_take`) in the laning phase (`LaneConfig.InLaningPhase`, a clock read: `LaningHeld` writes `ev=arb`), the rule "walk to a neutral camp
  * beside the lane, clear it and return" priced for every camp within `MaxDist`, and one `ev=choice kind=camptake src=shadow` line
  * per hero and camp each time the answer or its `why` changes. It starts no task, reserves nothing, is no decider row and writes
  * nothing: not the camp's record (`CampRead.Peek`, not `Known`) and not the clear model's sightings (`CampClear.PlanRead`, not `Plan`). The rule is `Rule`, pure, so its fixtures need no world.
@@ -11,7 +11,6 @@ import { CreepGold } from "bots/FunLib/humaniser/creep_gold";
 import * as Drill from "bots/FunLib/humaniser/drill";
 import * as LanePush from "bots/FunLib/humaniser/lane_push";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
-import { LaningHeld } from "bots/FunLib/humaniser/laning_held";
 import { NeutralGold } from "bots/FunLib/humaniser/neutral_gold";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as TripTable from "bots/FunLib/humaniser/states/trip_table";
@@ -191,7 +190,7 @@ export function Shadow(bot: Unit): void {
     const pid = bot.GetPlayerID();
     const now = DotaTime();
     if (!due(pid, now)) return;
-    if (!bot.IsAlive() || Drill.Held(bot) || !LaningHeld(bot)) return forget(pid);
+    if (!bot.IsAlive() || Drill.Held(bot) || !LaneConfig.InLaningPhase()) return forget(pid);
     const at = bot.GetLocation();
     const maxHP = bot.GetMaxHealth();
     let creeps = 0;
