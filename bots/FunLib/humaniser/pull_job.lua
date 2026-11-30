@@ -420,10 +420,10 @@ function freeCheck(bot, p)
     local on = 0
     for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps)) do
         do
-            local __continue92
+            local __continue94
             repeat
                 if not u:IsAlive() then
-                    __continue92 = true
+                    __continue94 = true
                     break
                 end
                 near = math.min(
@@ -433,9 +433,9 @@ function freeCheck(bot, p)
                 if u:GetAttackTarget() == bot then
                     on = 1
                 end
-                __continue92 = true
+                __continue94 = true
             until true
-            if not __continue92 then
+            if not __continue94 then
                 break
             end
         end
@@ -447,18 +447,18 @@ function laneCreepsNear(p, radius)
     local out = {}
     for ____, c in ipairs(GetUnitList(UnitType.AlliedCreeps)) do
         do
-            local __continue97
+            local __continue99
             repeat
                 if not c:IsAlive() or not LanePush.IsLaneCreep(c:GetUnitName()) then
-                    __continue97 = true
+                    __continue99 = true
                     break
                 end
                 if GetUnitToLocationDistance(c, p.meet) <= radius or GetUnitToLocationDistance(c, p.spawner.location) <= radius then
                     out[#out + 1] = c
                 end
-                __continue97 = true
+                __continue99 = true
             until true
-            if not __continue97 then
+            if not __continue99 then
                 break
             end
         end
@@ -481,19 +481,19 @@ function sample(p)
     local radii = LaneConfig.Settings().Radii
     for ____, c in ipairs(GetUnitList(UnitType.AlliedCreeps)) do
         do
-            local __continue105
+            local __continue107
             repeat
                 if not c:IsAlive() or not LanePush.IsLaneCreep(c:GetUnitName()) then
-                    __continue105 = true
+                    __continue107 = true
                     break
                 end
                 local d = GetUnitToLocationDistance(c, p.plan.meet)
                 if p.near == nil or d < p.near then
                     p.near = d
                 end
-                __continue105 = true
+                __continue107 = true
             until true
-            if not __continue105 then
+            if not __continue107 then
                 break
             end
         end
@@ -631,6 +631,8 @@ ____exports.SETTINGS = {
     ShedMargin = 300,
     ShedFor = 5,
     FreeFor = 0.5,
+    ChaseRate = 150,
+    FightNear = 300,
     FreeCheckAfter = 2,
     RecordEvery = 0.5
 }
@@ -876,13 +878,14 @@ end
 --- The neutrals are off the puller and on our creeps (SETTINGS FreeFor): true once that has held FreeFor s.
 local function freed(bot, pull)
     local now = DotaTime()
-    local free = bot:IsAlive() and __TS__ArraySome(
-        laneCreepsNear(
-            pull.plan,
-            LaneConfig.Settings().Radii.MeetWatch
-        ),
-        function(____, c) return onNeutral(c) end
+    local ours = laneCreepsNear(
+        pull.plan,
+        LaneConfig.Settings().Radii.MeetWatch
     )
+    local why = (not bot:IsAlive() or not __TS__ArraySome(
+        ours,
+        function(____, c) return onNeutral(c) end
+    )) and "creep" or nil
     local last = pull.idleD or __TS__New(Map)
     local idle = __TS__New(Map)
     for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps)) do
@@ -900,12 +903,24 @@ local function freed(bot, pull)
                 end
                 local t = u:GetAttackTarget()
                 if t == bot then
-                    free = false
+                    if why == nil then
+                        why = "on"
+                    end
                 elseif t == nil or t == nil then
-                    idle:set(u, d)
+                    idle:set(u, {d = d, t = now})
                     local was = last:get(u)
-                    if d <= u:GetAttackRange() + ____exports.SETTINGS.ShedMargin or was ~= nil and d < was - 1 then
-                        free = false
+                    local fighting = __TS__ArraySome(
+                        ours,
+                        function(____, c) return GetUnitToUnitDistance(c, u) <= ____exports.SETTINGS.FightNear end
+                    )
+                    if d <= u:GetAttackRange() + ____exports.SETTINGS.ShedMargin then
+                        if why == nil then
+                            why = "near"
+                        end
+                    elseif not fighting and was ~= nil and now > was.t and (was.d - d) / (now - was.t) >= ____exports.SETTINGS.ChaseRate then
+                        if why == nil then
+                            why = "close"
+                        end
                     end
                 end
                 __continue49 = true
@@ -916,7 +931,8 @@ local function freed(bot, pull)
         end
     end
     pull.idleD = idle
-    if not free then
+    if why ~= nil then
+        pull.wb = why
         pull.freeAt = nil
         return false
     end
@@ -949,10 +965,10 @@ local function siteEnemy(p)
     local near
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes)) do
         do
-            local __continue67
+            local __continue69
             repeat
                 if not e:IsAlive() or e:IsIllusion() then
-                    __continue67 = true
+                    __continue69 = true
                     break
                 end
                 local d = math.min(
@@ -962,9 +978,9 @@ local function siteEnemy(p)
                 if near == nil or d < near then
                     near = d
                 end
-                __continue67 = true
+                __continue69 = true
             until true
-            if not __continue67 then
+            if not __continue69 then
                 break
             end
         end
@@ -1280,7 +1296,8 @@ local function trail(bot, flush)
             share(p)
         },
         {"fn", p.fn},
-        {"ft", p.ft}
+        {"ft", p.ft},
+        {"wb", p.wb}
     )
     ____Telemetry_Event_34(
         "pull_job",

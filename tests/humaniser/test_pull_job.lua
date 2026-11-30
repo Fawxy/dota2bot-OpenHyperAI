@@ -655,14 +655,15 @@ end
 -- t=322-330 (WD pid 7, camp 26): held the watch point at 67% -> 44% HP while 1-4 creeps fought the neutrals from t=324.
 local function dist2(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
 -- `opp` (slice oha-pull-shed-end, the opposite rule): once our creep is on the kobold, a second neutral with no attack target
--- either stands beside the puller (`idle`) or closes on it from beyond its attack range plus ShedMargin (`chase`).
+-- either stands beside the puller (`idle`) or closes on it at 300 a second from 1,100 to its attack range plus 400, then stops
+-- there (`chase`; returned: when it stopped, and when the job ended).
 local function shedPull(engage, opp)
 	local w = world({ reading = OUT })
 	for k in pairs(NEUTRALS) do NEUTRALS[k] = nil end
 	local kobold = MakeNeutral({ x = SMALL.x, y = SMALL.y })
 	kobold.target = w.sup
 	local meet = require("bots/FunLib/humaniser/camps").ByIdx(1).pull.meetPoint
-	local creep, far, ended, extra, ed
+	local creep, far, ended, extra, ed, stopT
 	local out = capture(function()
 		while T < 140 and ended == nil do
 			frame(w)
@@ -680,7 +681,8 @@ local function shedPull(engage, opp)
 					ed = 1100
 				end
 				local r = extra:GetAttackRange()
-				ed = opp == "idle" and r + 100 or math.max(r + 400, ed - 3)
+				ed = opp == "idle" and r + 100 or math.max(r + 400, ed - 30)
+				if opp == "chase" and ed == r + 400 and stopT == nil then stopT = T end
 				extra.loc = Vector(w.sup.loc.x + ed, w.sup.loc.y)
 			end
 			if (creep ~= nil or T > 100) and not running then ended = T end
@@ -692,7 +694,7 @@ local function shedPull(engage, opp)
 	-- The first pull's line: a later slot's pull may write first in the 30 s after (a failed one has no trail to wait for).
 	local first
 	for _, l in ipairs(lines(during, "pull_job")) do if first == nil and field(l, "res") == "ok" then first = l end end
-	return first or lines(out, "pull_job")[1], far, kobold, w, during
+	return first or lines(out, "pull_job")[1], far, kobold, w, during, stopT, ended
 end
 do
 	local pull, far, kobold, w = shedPull(true)
@@ -704,11 +706,12 @@ do
 	check("shed: no creep on the neutral, no shed", plain ~= nil and field(plain, "shs") == nil, plain)
 	check("shed end: with no creep on the neutral the watch runs to its timer", plain ~= nil and field(plain, "we") == "timer", plain)
 	-- The opposite rule: a neutral beside the puller, or one closing on it from out of range, keeps the watch to its timer.
-	for _, opp in ipairs({ "idle", "chase" }) do
-		local held = shedPull(true, opp)
-		check("shed end: a neutral " .. opp .. " near the puller holds the watch to its timer", held ~= nil and field(held, "res") == "ok"
-			and field(held, "we") == "timer", held)
-	end
+	local held = shedPull(true, "idle")
+	check("shed end: a neutral idle beside the puller holds the watch to its timer", held ~= nil and field(held, "res") == "ok"
+		and field(held, "we") == "timer" and field(held, "wb") == "near", held)
+	local chased, _, _, _, _, stopT, endT = shedPull(true, "chase")
+	check("shed end: a neutral closing on the puller holds the release until it stops closing", chased ~= nil and field(chased, "res") == "ok"
+		and stopT ~= nil and endT ~= nil and endT >= stopT and field(chased, "wb") == "close", tostring(stopT) .. " " .. tostring(endT) .. " " .. tostring(chased))
 	check("shed end: a free release logs the neutrals' distance to the puller 2 s after, none on it", pull ~= nil
 		and tonumber(field(pull, "fn") or "") ~= nil and field(pull, "ft") == "0", pull)
 	check("phases: no shed line without a creep on the neutral", (function()

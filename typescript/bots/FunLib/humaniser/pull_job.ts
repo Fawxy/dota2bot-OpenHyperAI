@@ -102,6 +102,12 @@ export const SETTINGS = {
      *  chase out of attack range reads no target, so distance and its change stand in for it). The watch's timer is the backstop.
      *  568 banked ok pulls: free 5.6 s after the hit, released 10.4 s after it. `judgement`. */
     FreeFor: 0.5,
+    /** A neutral with no target closing on the puller at least this fast (units a second) is chasing it: a chaser walks at
+     *  about 300 at a standing puller; one that shuffles in its fight closes slower (smoke2 of the slice: a closing of any size
+     *  held 4 of 6 pulls to the timer). `judgement`. */
+    ChaseRate: 150,
+    /** A neutral with no target within this of one of our lane creeps is in their fight, not chasing (`judgement`). */
+    FightNear: 300,
     /** After a `free` end, the nearest live neutral to the puller and whether one targets it are logged this long after (`fn`,
      *  `ft`): the check that no neutral followed the released puller. */
     FreeCheckAfter: 2,
@@ -170,7 +176,10 @@ interface Pull {
     freeAt?: number;
     we?: string;
     /** Each idle neutral's distance to the puller at the last free read: one that came nearer is chasing. */
-    idleD?: Map<Unit, number>;
+    idleD?: Map<Unit, { d: number; t: number }>;
+    /** What last held the release back: `creep` (none of ours on a neutral), `on` (a neutral targets the puller), `near` (one with no
+     *  target in its attack range plus ShedMargin), `close` (one closing at ChaseRate). */
+    wb?: string;
     /** When the job ended, and the free check after it (SETTINGS FreeCheckAfter): nearest neutral, one targeting the puller. */
     endAt?: number;
     fn?: number;
@@ -343,23 +352,27 @@ function shedPoint(bot: Unit, pull: Pull): Vector | undefined {
 /** The neutrals are off the puller and on our creeps (SETTINGS FreeFor): true once that has held FreeFor s. */
 function freed(bot: Unit, pull: Pull): boolean {
     const now = DotaTime();
-    let free = bot.IsAlive() && laneCreepsNear(pull.plan, LaneConfig.Settings().Radii.MeetWatch).some((c) => onNeutral(c));
-    const last = pull.idleD ?? new Map<Unit, number>();
-    const idle = new Map<Unit, number>();
+    const ours = laneCreepsNear(pull.plan, LaneConfig.Settings().Radii.MeetWatch);
+    let why = !bot.IsAlive() || !ours.some((c) => onNeutral(c)) ? "creep" : undefined;
+    const last = pull.idleD ?? new Map<Unit, { d: number; t: number }>();
+    const idle = new Map<Unit, { d: number; t: number }>();
     for (const u of GetUnitList(UnitType.NeutralCreeps)) {
         if (!u.IsAlive()) continue;
         const d = GetUnitToUnitDistance(u, bot);
         if (d > SETTINGS.BailScan) continue;
         const t = u.GetAttackTarget();
-        if (t === bot) free = false;
+        if (t === bot) why ??= "on";
         else if (t === undefined || t === null) {
-            idle.set(u, d);
+            idle.set(u, { d, t: now });
             const was = last.get(u);
-            if (d <= u.GetAttackRange() + SETTINGS.ShedMargin || (was !== undefined && d < was - 1)) free = false;
+            const fighting = ours.some((c) => GetUnitToUnitDistance(c, u) <= SETTINGS.FightNear);
+            if (d <= u.GetAttackRange() + SETTINGS.ShedMargin) why ??= "near";
+            else if (!fighting && was !== undefined && now > was.t && (was.d - d) / (now - was.t) >= SETTINGS.ChaseRate) why ??= "close";
         }
     }
     pull.idleD = idle;
-    if (!free) {
+    if (why !== undefined) {
+        pull.wb = why;
         pull.freeAt = undefined;
         return false;
     }
@@ -574,7 +587,7 @@ function trail(bot: Unit, flush: boolean): void {
     }
     trailing[pid] = undefined;
     const p = tr.pull;
-    Telemetry.Event("pull_job", [...tr.fields, ["dt", share(p)], ["fn", p.fn], ["ft", p.ft]]);
+    Telemetry.Event("pull_job", [...tr.fields, ["dt", share(p)], ["fn", p.fn], ["ft", p.ft], ["wb", p.wb]]);
 }
 
 /** After a `free` end (SETTINGS FreeCheckAfter): the nearest live neutral to the puller and whether any targets it, once. */

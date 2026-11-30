@@ -2906,6 +2906,8 @@ export const EVENTS = {
         /** After a `we=free` end, PullJob FreeCheckAfter (2 s) later while the trail runs: the nearest live neutral's distance to the puller (-1: none), and 1 when a neutral targets it (the release dragged one along). */
         fn: "num",
         ft: "num",
+        /** The last read that held an ok pull's release back (oha-pull-shed-end, PullJob freed): `creep` (none of our creeps on a neutral), `on` (a neutral targets the puller), `near` (one with no target within its attack range plus ShedMargin), `close` (one with no target, away from our creeps, closing at ChaseRate or faster). */
+        wb: "str",
         // Banked logs only (the stay, Ours.SupportPullStay, deleted at oha-pull-row's close; pullchain1, pullstay6): on a pull that ended ok and stayed: st its end (`done` none of our creeps and no
         // neutral left at the camp, `left` neutrals left uncleared, `cleared`, `timeout:late` the backstop, `dead`, or the cut:
         // `preempted:<msg>:<what took it>`), ss its seconds; sdt deny tries and sdk denies got, slt neutral last-hit tries and slk got.

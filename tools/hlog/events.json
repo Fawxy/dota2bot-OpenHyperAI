@@ -1870,6 +1870,7 @@
    "we": "str",
    "fn": "num",
    "ft": "num",
+   "wb": "str",
    "st": "str",
    "ss": "num",
    "sdt": "num",
@@ -3001,6 +3002,7 @@
    "rsrc": "text",
    "hr": "text",
    "we": "text",
+   "wb": "text",
    "st": "text"
   },
   "ev_choice": {

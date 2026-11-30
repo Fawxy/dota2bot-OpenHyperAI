@@ -1436,6 +1436,7 @@ One line per pull the support's pull job started (`Ours.SupportPull`). Views `pu
 - `shs` num: The shed (PullJob ShedMargin, user 06/11/2026): shs the time the puller began walking out of the neutrals' range once our creeps fought them while a neutral still hit it, shh its HP share of max then; unset when it never shed.
 - `we` str: How an ok pull's watch ended (oha-pull-shed-end): `free` (the neutrals off the puller and on our creeps, PullJob FreeFor) or `timer` (the watch's backstop: 8 s past the meet or 3 s past the wave's due time).
 - `fn` num: After a `we=free` end, PullJob FreeCheckAfter (2 s) later while the trail runs: the nearest live neutral's distance to the puller (-1: none), and 1 when a neutral targets it (the release dragged one along).
+- `wb` str: The last read that held an ok pull's release back (oha-pull-shed-end, PullJob freed): `creep` (none of our creeps on a neutral), `on` (a neutral targets the puller), `near` (one with no target within its attack range plus ShedMargin), `close` (one with no target, away from our creeps, closing at ChaseRate or faster).
 - `st` str: Banked logs only (the stay, Ours.SupportPullStay, deleted at oha-pull-row's close; pullchain1, pullstay6): on a pull that ended ok and stayed: st its end (`done` none of our creeps and no neutral left at the camp, `left` neutrals left uncleared, `cleared`, `timeout:late` the backstop, `dead`, or the cut: `preempted:<msg>:<what took it>`), ss its seconds; sdt deny tries and sdk denies got, slt neutral last-hit tries and slk got.
 
 ## choice
