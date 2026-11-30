@@ -143,7 +143,6 @@ interface Pull {
     hit?: boolean;
     idle?: number;
     sampledAt?: number;
-    watchedAt?: number;
     wave: number;
     peak: number;
     near?: number;

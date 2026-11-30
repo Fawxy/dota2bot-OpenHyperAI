@@ -157,7 +157,7 @@ export function CampStateOf(spawner: Camps.Spawner): CampState {
 }
 
 /** A camp's neutrals within this of its origin, seen alive, stay on the record through a sighting of the box: a stack's
- *  pulled set walks back over :00 and stands outside the counted box (`judgement`, the pull's TagRadius). */
+ *  pulled set walks back over :00 and stands outside the counted box (`judgement`, 1,200: the radius the pull once tagged its camp's neutrals in). */
 const RECORD_LEASH = 1200;
 
 function alive(u: Unit): boolean {

@@ -2721,8 +2721,9 @@ export const EVENTS = {
     // the plan, which already holds the lane's WaveAhead; slice pull-live: read again every LiveEvery s up to the order, so
     // sh is the last before it), lv the live readings taken (0: sh is 0 because nothing was seen; before slice pull-live
     // 1 or 0), sf the shift the last reading's front creep alone would have given; ht the game time the verb's hit
-    // was confirmed (label lead began; absent when it never got there). The camp's own neutrals are tagged at ht (in its
-    // box, or attacking the puller within PullJob TagRadius); on them, sampled every PullJob WatchEvery to the trail's end:
+    // was confirmed (label lead began; absent when it never got there). Banked logs only (no longer written since
+    // oha-pull-diag-cut, 01/12/2026; the phase lines of ev=job job=pull say when the hit, the meet and the shed began): the
+    // camp's own neutrals were tagged at ht (in its box, or attacking the puller within 1,200); on them, sampled every 0.25 s:
     // g4 the first time one was past PullJob Left (400, EC-084: the give-up timer starts there), gh the farthest any came
     // from the camp origin, na the first time one came within PullJob Acquire of our lane creeps, gu the first time every
     // tagged neutral that went past Left was back PullJob HomeMargin from its own farthest point with no attack target (they
@@ -2800,7 +2801,7 @@ export const EVENTS = {
         /** 1 when it became the entry's pull camp. */
         ok: "num",
     },
-    /** One line per pull the support's pull job started (`Ours.SupportPull`). Views `pull_attempts`, `pull_waves` and `pull_watch_cases` read it. */
+    /** One line per pull the support's pull job started (`Ours.SupportPull`). Views `pull_attempts` and `pull_waves` read it. */
     pull_job: {
         pid: "num",
         /** The attempt id: a number unique per hero within a game, allocated when a decision goes and shared by its `ev=choice kind=pull go=1` and `ev=job` lines. */
@@ -2881,8 +2882,6 @@ export const EVENTS = {
         hb: "num",
         /** The game time the hit was confirmed (label `lead` began); absent when the verb never got there. */
         ht: "num",
-        // Banked logs only (slice pull-diag; no longer written since oha-pull-diag-cut, 01/12/2026: the phase lines of
-        // ev=job job=pull say when the hit, the meet and the shed began): g4 .. nm.
         /** The first time a tagged neutral was past 400 from the camp origin (the give-up timer starts there). */
         g4: "num",
         /** The farthest any tagged neutral came from the camp origin. */
