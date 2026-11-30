@@ -174,6 +174,29 @@ interface Opp {
     cgo?: boolean;
     caid?: number;
     cwhy?: string;
+    /** The value rule's shadow (Candidate.noteValue): kept from the first read at which it would cast (`vFrom`), else the latest read. */
+    v?: ValueSnap;
+    vFrom?: number;
+}
+
+/** The value rule's read on a creep at one read (creep_row.ts `valueNote`, cast-on-marginal-gold proposal s5 step 1). */
+export interface ValueSnap {
+    /** The rule would cast; else `why`: its own `gain`, `floor`, `tower`, or the cast's gate that stopped it (cw's set). */
+    go: boolean;
+    why?: string;
+    cell: string;
+    gold: number;
+    /** `a` the API's bounty, `t` the kind's table value. */
+    gs: string;
+    p: number;
+    gain?: number;
+    bar?: number;
+    left?: number;
+    tower: boolean;
+    /** The attack could still take the creep at this read: a cast today's rule never weighs. */
+    added: boolean;
+    spell?: string;
+    mana?: number;
 }
 
 /**
@@ -192,6 +215,8 @@ export interface Candidate {
     spells(this: void): SpellSecure.Answer[];
     /** The row's cast pass on this creep: it cast (`aid`), or why not. */
     noteCast(this: void, go: boolean, why?: string, aid?: number): void;
+    /** The value rule's shadow on this creep at this read. */
+    noteValue(this: void, v: ValueSnap): void;
 }
 
 export type RowHook = (this: void, bot: Unit, cands: Candidate[]) => void;
@@ -308,7 +333,29 @@ function line(bot: Unit, o: Opp): void {
         ...spellFields(o),
         ["cg", o.cgo === true ? 1 : o.cwhy !== undefined ? 0 : undefined],
         ["cw", o.cgo === true ? undefined : o.cwhy],
+        ...valueFields(o),
     ]);
+}
+
+function valueFields(o: Opp): Telemetry.Fields<"choice"> {
+    const v = o.v;
+    if (v === undefined) return [];
+    return [
+        ["vk", v.go ? 1 : 0],
+        ["va", o.vFrom !== undefined ? r1(o.vFrom - o.first) : undefined],
+        ["vw", v.go ? undefined : v.why],
+        ["vc", v.cell],
+        ["vad", v.added ? 1 : 0],
+        ["vgd", math.floor(v.gold + 0.5)],
+        ["vgs", v.gs],
+        ["vp", r2(v.p)],
+        ["vv", v.gain !== undefined ? r1(v.gain) : undefined],
+        ["vb", v.bar !== undefined ? r1(v.bar) : undefined],
+        ["vm", v.left !== undefined ? r2(v.left) : undefined],
+        ["vt", v.tower ? 1 : 0],
+        ["vs", v.spell],
+        ["vsm", v.mana !== undefined ? math.floor(v.mana + 0.5) : undefined],
+    ];
 }
 
 function spellFields(o: Opp): Telemetry.Fields<"choice"> {
@@ -813,6 +860,11 @@ function candidate(bot: Unit, f: Frame, targets: Lib.Verbs.LaneTarget[], t: Lib.
                 o.caid = aid;
                 o.cwhy = undefined;
             } else o.cwhy = why;
+        },
+        noteValue: (v: ValueSnap) => {
+            if (o.vFrom !== undefined) return;
+            o.v = v;
+            if (v.go) o.vFrom = now;
         },
         note: (go: boolean, why?: string, aid?: number) => {
             if (o.go === true) return;

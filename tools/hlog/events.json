@@ -1002,7 +1002,20 @@
    "td": "num",
    "rh": "num",
    "nd": "num",
-   "ow": "num"
+   "ow": "num",
+   "xph": "str",
+   "xagt": "num",
+   "xagp": "str",
+   "xago": "num",
+   "xcf": "num",
+   "xci": "num",
+   "xat": "num",
+   "xor": "num",
+   "xdh": "num",
+   "xag": "num",
+   "xsd": "num",
+   "xmd": "num",
+   "xact": "num"
   },
   "stack": {
    "pid": "num",
@@ -1997,6 +2010,20 @@
    "su": "num",
    "cg": "num",
    "cw": "str",
+   "vk": "num",
+   "va": "num",
+   "vw": "str",
+   "vc": "str",
+   "vad": "num",
+   "vgd": "num",
+   "vgs": "str",
+   "vp": "num",
+   "vv": "num",
+   "vb": "num",
+   "vm": "num",
+   "vt": "num",
+   "vs": "str",
+   "vsm": "num",
    "st": "str",
    "q": "num",
    "mv": "num",
@@ -2083,6 +2110,18 @@
    "hrt": "str",
    "hmv": "num",
    "hlen": "num"
+  },
+  "harass_window": {
+   "pid": "num",
+   "src": "str",
+   "epid": "num",
+   "slot": "num",
+   "ehp0": "num",
+   "ehp1": "num",
+   "ehm": "num",
+   "edead": "num",
+   "eunseen": "num",
+   "wlen": "num"
   },
   "gank": {
    "pid": "num",
@@ -2702,7 +2741,9 @@
    "tl": "text",
    "hw": "text",
    "hm": "text",
-   "msg": "text"
+   "msg": "text",
+   "xph": "text",
+   "xagp": "text"
   },
   "ev_stack": {
    "res": "text",
@@ -3016,6 +3057,10 @@
    "sy": "text",
    "sq": "text",
    "cw": "text",
+   "vw": "text",
+   "vc": "text",
+   "vgs": "text",
+   "vs": "text",
    "st": "text",
    "rsrc": "text",
    "rule": "text",
@@ -3033,6 +3078,9 @@
    "hdl": "text",
    "hrm": "text",
    "hrt": "text"
+  },
+  "ev_harass_window": {
+   "src": "text"
   },
   "ev_gank": {
    "score": "text",

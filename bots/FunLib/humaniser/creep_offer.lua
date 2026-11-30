@@ -26,7 +26,7 @@ local function __TS__SparseArraySpread(sparseArray)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local r1, r2, dist, spellFields, rowOf, heightAt, towersOf, ownTowersOf, creepsOf, enemiesOf, race, snapshot, spellAnswers, velocityOf, movingOf, moversOf, othersOf, spellsOf, answersOf, partsOf, candidate, parts, rowLead, LANES
+local r1, r2, dist, valueFields, spellFields, rowOf, heightAt, towersOf, ownTowersOf, creepsOf, enemiesOf, race, snapshot, spellAnswers, velocityOf, movingOf, moversOf, othersOf, spellsOf, answersOf, partsOf, candidate, parts, rowLead, LANES
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Lane = ____dota.Lane
 local UnitType = ____dota.UnitType
@@ -72,6 +72,57 @@ function r2(x)
 end
 function dist(a, b)
     return math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y))
+end
+function valueFields(o)
+    local v = o.v
+    if v == nil then
+        return {}
+    end
+    local ____temp_10 = {"vk", v.go and 1 or 0}
+    local ____temp_11 = {
+        "va",
+        o.vFrom ~= nil and r1(o.vFrom - o.first) or nil
+    }
+    local ____v_go_9
+    if v.go then
+        ____v_go_9 = nil
+    else
+        ____v_go_9 = v.why
+    end
+    return {
+        ____temp_10,
+        ____temp_11,
+        {"vw", ____v_go_9},
+        {"vc", v.cell},
+        {"vad", v.added and 1 or 0},
+        {
+            "vgd",
+            math.floor(v.gold + 0.5)
+        },
+        {"vgs", v.gs},
+        {
+            "vp",
+            r2(v.p)
+        },
+        {
+            "vv",
+            v.gain ~= nil and r1(v.gain) or nil
+        },
+        {
+            "vb",
+            v.bar ~= nil and r1(v.bar) or nil
+        },
+        {
+            "vm",
+            v.left ~= nil and r2(v.left) or nil
+        },
+        {"vt", v.tower and 1 or 0},
+        {"vs", v.spell},
+        {
+            "vsm",
+            v.mana ~= nil and math.floor(v.mana + 0.5) or nil
+        }
+    }
 end
 function spellFields(o)
     local p = o.sp
@@ -140,19 +191,19 @@ function rowOf(bot, creep)
     end
     for ____, lane in ipairs(LANES) do
         do
-            local __continue30
+            local __continue32
             repeat
                 if lane == own then
-                    __continue30 = true
+                    __continue32 = true
                     break
                 end
                 local r = LaneHits.Of(team, lane, creep)
                 if r ~= nil then
                     return r
                 end
-                __continue30 = true
+                __continue32 = true
             until true
-            if not __continue30 then
+            if not __continue32 then
                 break
             end
         end
@@ -173,11 +224,11 @@ function towersOf(bot, f)
     local out = {}
     for ____, t in ipairs(bot:GetNearbyTowers(____exports.SETTINGS.TowerRadius, true)) do
         do
-            local __continue37
+            local __continue39
             repeat
                 local at = t:GetLocation()
                 if at == nil or at == nil then
-                    __continue37 = true
+                    __continue39 = true
                     break
                 end
                 out[#out + 1] = {
@@ -185,9 +236,9 @@ function towersOf(bot, f)
                     y = at.y,
                     reach = t:GetAttackRange() + t:GetBoundingRadius() + f.hull
                 }
-                __continue37 = true
+                __continue39 = true
             until true
-            if not __continue37 then
+            if not __continue39 then
                 break
             end
         end
@@ -202,11 +253,11 @@ function ownTowersOf(bot, f)
     local out = {}
     for ____, t in ipairs(bot:GetNearbyTowers(____exports.SETTINGS.TowerRadius, false)) do
         do
-            local __continue42
+            local __continue44
             repeat
                 local at = t:GetLocation()
                 if at == nil or at == nil then
-                    __continue42 = true
+                    __continue44 = true
                     break
                 end
                 out[#out + 1] = {
@@ -214,9 +265,9 @@ function ownTowersOf(bot, f)
                     y = at.y,
                     reach = t:GetAttackRange() + t:GetBoundingRadius()
                 }
-                __continue42 = true
+                __continue44 = true
             until true
-            if not __continue42 then
+            if not __continue44 then
                 break
             end
         end
@@ -231,26 +282,26 @@ function creepsOf(f)
     local out = {}
     for ____, c in ipairs(f.enemyCreeps) do
         do
-            local __continue47
+            local __continue49
             repeat
                 local at = c:GetLocation()
                 if at == nil or at == nil then
-                    __continue47 = true
+                    __continue49 = true
                     break
                 end
-                local ____this_10
-                ____this_10 = c
-                local ____opt_9 = ____this_10.GetSecondsPerAttack
-                local spa = ____opt_9 and ____opt_9(____this_10) or 1
+                local ____this_13
+                ____this_13 = c
+                local ____opt_12 = ____this_13.GetSecondsPerAttack
+                local spa = ____opt_12 and ____opt_12(____this_13) or 1
                 out[#out + 1] = {
                     x = at.x,
                     y = at.y,
                     reach = c:GetAcquisitionRange() + c:GetBoundingRadius() + f.hull,
                     dps = c:GetAttackDamage() / math.max(spa, 0.1)
                 }
-                __continue47 = true
+                __continue49 = true
             until true
-            if not __continue47 then
+            if not __continue49 then
                 break
             end
         end
@@ -268,41 +319,41 @@ function enemiesOf(f)
     f.enemyUnits = units
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue52
+            local __continue54
             repeat
                 if not e:IsAlive() or e:IsIllusion() or not e:CanBeSeen() then
-                    __continue52 = true
+                    __continue54 = true
                     break
                 end
                 local at = e:GetLocation()
                 if at == nil or at == nil then
-                    __continue52 = true
+                    __continue54 = true
                     break
                 end
                 units[#units + 1] = e
-                local ____at_x_13 = at.x
-                local ____at_y_14 = at.y
-                local ____temp_15 = e:GetPlayerID()
-                local ____temp_16 = e:GetAttackRange()
-                local ____temp_17 = e:GetBoundingRadius()
-                local ____temp_18 = e:GetAttackDamage()
-                local ____this_12
-                ____this_12 = e
-                local ____opt_11 = ____this_12.GetSecondsPerAttack
+                local ____at_x_16 = at.x
+                local ____at_y_17 = at.y
+                local ____temp_18 = e:GetPlayerID()
+                local ____temp_19 = e:GetAttackRange()
+                local ____temp_20 = e:GetBoundingRadius()
+                local ____temp_21 = e:GetAttackDamage()
+                local ____this_15
+                ____this_15 = e
+                local ____opt_14 = ____this_15.GetSecondsPerAttack
                 out[#out + 1] = {
-                    x = ____at_x_13,
-                    y = ____at_y_14,
-                    pid = ____temp_15,
-                    range = ____temp_16,
-                    hull = ____temp_17,
-                    dmg = ____temp_18,
-                    spa = ____opt_11 and ____opt_11(____this_12) or 1,
+                    x = ____at_x_16,
+                    y = ____at_y_17,
+                    pid = ____temp_18,
+                    range = ____temp_19,
+                    hull = ____temp_20,
+                    dmg = ____temp_21,
+                    spa = ____opt_14 and ____opt_14(____this_15) or 1,
                     speed = e:GetCurrentMovementSpeed()
                 }
                 hs[#hs + 1] = (tostring(e:GetPlayerID()) .. ":") .. tostring(heightAt(at.x, at.y) or "-")
-                __continue52 = true
+                __continue54 = true
             until true
-            if not __continue52 then
+            if not __continue54 then
                 break
             end
         end
@@ -360,7 +411,7 @@ function snapshot(bot, f, t, slack, others)
     local hull = creep:GetBoundingRadius()
     for ____, e in ipairs(enemiesOf(f)) do
         do
-            local __continue63
+            local __continue65
             repeat
                 local gap = dist(e, at) - (e.range + e.hull + hull)
                 local reach = math.max(0, gap) / math.max(100, e.speed or 300)
@@ -371,16 +422,16 @@ function snapshot(bot, f, t, slack, others)
                     end
                 end
                 if gap > 0 then
-                    __continue63 = true
+                    __continue65 = true
                     break
                 end
                 ein = ein + 1
                 if e.dmg > ed then
                     ed = e.dmg
                 end
-                __continue63 = true
+                __continue65 = true
             until true
-            if not __continue63 then
+            if not __continue65 then
                 break
             end
         end
@@ -520,10 +571,10 @@ function spellAnswers(bot, f, creep)
     return answers
 end
 function velocityOf(u, at)
-    local ____this_20
-    ____this_20 = u
-    local ____opt_19 = ____this_20.GetExtrapolatedLocation
-    local ex = ____opt_19 and ____opt_19(____this_20, 1)
+    local ____this_23
+    ____this_23 = u
+    local ____opt_22 = ____this_23.GetExtrapolatedLocation
+    local ex = ____opt_22 and ____opt_22(____this_23, 1)
     if ex == nil or ex == nil then
         return {0, 0}
     end
@@ -668,6 +719,15 @@ function candidate(bot, f, targets, t, creep, cid, o, a, now)
                 o.cwhy = nil
             else
                 o.cwhy = why
+            end
+        end,
+        noteValue = function(v)
+            if o.vFrom ~= nil then
+                return
+            end
+            o.v = v
+            if v.go then
+                o.vFrom = now
             end
         end,
         note = function(go, why, aid)
@@ -887,7 +947,11 @@ local function line(bot, o)
     else
         ____temp_6 = o.cwhy
     end
-    __TS__SparseArrayPush(____array_7, {"cw", ____temp_6})
+    __TS__SparseArrayPush(
+        ____array_7,
+        {"cw", ____temp_6},
+        unpack(valueFields(o))
+    )
     ____Telemetry_Event_8(
         "choice",
         {__TS__SparseArraySpread(____array_7)}
@@ -930,39 +994,39 @@ local function spellRecord(o, answers, n, now)
     if not best.kill and not closer then
         return
     end
-    local ____o_39 = o
-    local ____best_spell_name_25 = best.spell.name
-    local ____best_spell_shape_26 = best.spell.shape
-    local ____best_spell_key_27 = best.spell.key
-    local ____best_timing_gap_28 = best.timing.gap
-    local ____best_timing_land_29 = best.timing.land
-    local ____best_taken_30 = best.taken
-    local ____best_hp_31 = best.hp
-    local ____best_over_32 = best.over
-    local ____best_also_33 = best.also
-    local ____best_spell_mana_34 = best.spell.mana
-    local ____best_spell_cd_35 = best.spell.cd
-    local ____n_36 = n
-    local ____temp_37 = best.aim ~= nil and SpellSecure.GeomOf(best.spell).k or nil
-    local ____opt_21 = best.aim
-    local ____temp_38 = ____opt_21 and ____opt_21.off
-    local ____opt_23 = best.aim
-    ____o_39.sp = {
-        name = ____best_spell_name_25,
-        shape = ____best_spell_shape_26,
-        key = ____best_spell_key_27,
-        gap = ____best_timing_gap_28,
-        land = ____best_timing_land_29,
-        taken = ____best_taken_30,
-        hp = ____best_hp_31,
-        over = ____best_over_32,
-        also = ____best_also_33,
-        mana = ____best_spell_mana_34,
-        cd = ____best_spell_cd_35,
-        n = ____n_36,
-        geom = ____temp_37,
-        off = ____temp_38,
-        others = ____opt_23 and ____opt_23.others,
+    local ____o_42 = o
+    local ____best_spell_name_28 = best.spell.name
+    local ____best_spell_shape_29 = best.spell.shape
+    local ____best_spell_key_30 = best.spell.key
+    local ____best_timing_gap_31 = best.timing.gap
+    local ____best_timing_land_32 = best.timing.land
+    local ____best_taken_33 = best.taken
+    local ____best_hp_34 = best.hp
+    local ____best_over_35 = best.over
+    local ____best_also_36 = best.also
+    local ____best_spell_mana_37 = best.spell.mana
+    local ____best_spell_cd_38 = best.spell.cd
+    local ____n_39 = n
+    local ____temp_40 = best.aim ~= nil and SpellSecure.GeomOf(best.spell).k or nil
+    local ____opt_24 = best.aim
+    local ____temp_41 = ____opt_24 and ____opt_24.off
+    local ____opt_26 = best.aim
+    ____o_42.sp = {
+        name = ____best_spell_name_28,
+        shape = ____best_spell_shape_29,
+        key = ____best_spell_key_30,
+        gap = ____best_timing_gap_31,
+        land = ____best_timing_land_32,
+        taken = ____best_taken_33,
+        hp = ____best_hp_34,
+        over = ____best_over_35,
+        also = ____best_also_36,
+        mana = ____best_spell_mana_37,
+        cd = ____best_spell_cd_38,
+        n = ____n_39,
+        geom = ____temp_40,
+        off = ____temp_41,
+        others = ____opt_26 and ____opt_26.others,
         centre = best.centre
     }
     if best.kill then
@@ -999,24 +1063,24 @@ function ____exports.Shadow(bot)
     if #targets == 0 and not hasOpen(pid) then
         return
     end
-    local ____P_lists_result_40 = P.lists(bot)
-    local listed = ____P_lists_result_40.listed
-    local theirs = ____P_lists_result_40.theirs
+    local ____P_lists_result_43 = P.lists(bot)
+    local listed = ____P_lists_result_43.listed
+    local theirs = ____P_lists_result_43.theirs
     local m = opps[pid]
     if m ~= nil then
         for cid, o in pairs(m) do
             do
-                local __continue124
+                local __continue126
                 repeat
                     if listed[o.creep] == true then
-                        __continue124 = true
+                        __continue126 = true
                         break
                     end
                     line(bot, o)
                     m[cid] = nil
-                    __continue124 = true
+                    __continue126 = true
                 until true
-                if not __continue124 then
+                if not __continue126 then
                     break
                 end
             end
@@ -1048,12 +1112,12 @@ function ____exports.Shadow(bot)
     local spellTargets = {}
     for ____, t in ipairs(targets) do
         do
-            local __continue129
+            local __continue131
             repeat
                 local creep = t.creep
                 local here = creep:GetLocation()
                 if here == nil or here == nil then
-                    __continue129 = true
+                    __continue131 = true
                     break
                 end
                 local cid = Telemetry.CreepId(creep)
@@ -1118,9 +1182,9 @@ function ____exports.Shadow(bot)
                         now
                     )
                 end
-                __continue129 = true
+                __continue131 = true
             until true
-            if not __continue129 then
+            if not __continue131 then
                 break
             end
         end

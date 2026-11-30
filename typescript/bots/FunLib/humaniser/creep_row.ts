@@ -104,6 +104,22 @@ export const SETTINGS = {
     TurnStep: 100,
     /** judgement: seconds the turn may take before the attempt ends `timeout` (a hero turns half a circle in about 0.2 s). */
     TurnTimeout: 0.5,
+    /**
+     * The value rule's inputs (master docs/proposals/2026-11-30-cast-on-marginal-gold.md s4), read by its shadow only. A creep's gold by
+     * kind when the API gives no bounty (`m` melee, `f` flag, `r` ranged, `s` siege): the pro read's mean face gold.
+     */
+    CastGold: { m: 37, f: 37, r: 47, s: 65 } as Record<string, number>,
+    /**
+     * judgement: the share of such creeps our own team's attacks get when no cast goes, by `CastCell`. Pro read stand-ins (s3), to be
+     * replaced by our own measured rates (s5 step 2).
+     */
+    CastTeamShare: { iu: 0.69, ic: 0.36, ou: 0.42, oc: 0.2 } as Record<string, number>,
+    /** judgement: gold a cast must gain per point of mana (the pro read: about 3 mana per gold the attack would not have got). */
+    GoldPerMana: 0.33,
+    /** judgement: gold of creep gain a hit on an enemy hero is worth (the pro read: about 7, interval -2 to 23). */
+    HeroCredit: 7,
+    /** judgement: the least share of the hero's mana left after the cast (pros cast less below about a fifth). */
+    ManaFloor: 0.2,
 };
 
 /** The mode the decider hosts its rows in: the engine steps the attempt's task under it. */
@@ -232,6 +248,64 @@ export function AttackCannot(this: void, why: string, claim: string | undefined,
     if (claim !== undefined) return CAST_OVER[claim] ? claim : undefined;
     if (!onTime) return "notime";
     return late ? "late" : undefined;
+}
+
+/**
+ * The value rule's cell: `i` the hero in attack reach of the creep (no walk) or `o` not; `c` an enemy hero in its own range of the creep (it
+ * can deny it) or covering the hero's stand spot, or `u` neither.
+ */
+export function CastCell(this: void, walk: number, ein: number, eh: number): string {
+    return (walk <= 0 ? "i" : "o") + (ein > 0 || eh > 0 ? "c" : "u");
+}
+
+export interface ValueIn {
+    cell: string;
+    gold: number;
+    /** The spell's mana cost; the hero's mana and max mana now. */
+    cost: number;
+    mana: number;
+    maxMana: number;
+    /** Enemy heroes the cast also hits. */
+    also: number;
+    /** One of our towers is attacking the creep. */
+    tower: boolean;
+}
+
+export interface Value {
+    p: number;
+    gain: number;
+    bar: number;
+    /** Mana left after the cast, as a share of max mana. */
+    left: number;
+    /** Undefined when the rule would cast; else the first it fails of `gain`, `floor`, `tower`. */
+    why?: "gain" | "floor" | "tower";
+}
+
+/**
+ * The value rule (proposal s4): the gold the team's attacks would not get, plus `HeroCredit` when the cast also hits an enemy hero, against the
+ * mana at `GoldPerMana`; mana left at `ManaFloor` of max or more; no tower of ours on the creep.
+ */
+export function CastValue(this: void, v: ValueIn): Value {
+    const p = SETTINGS.CastTeamShare[v.cell] ?? 0;
+    const gain = v.gold * (1 - p) + (v.also > 0 ? SETTINGS.HeroCredit : 0);
+    const bar = v.cost * SETTINGS.GoldPerMana;
+    const left = v.maxMana > 0 ? (v.mana - v.cost) / v.maxMana : 0;
+    let why: Value["why"];
+    if (gain < bar) why = "gain";
+    else if (left < SETTINGS.ManaFloor) why = "floor";
+    else if (v.tower) why = "tower";
+    return { p, gain, bar, left, why };
+}
+
+type Bountied = Unit & { GetBountyGoldMin?(): number; GetBountyGoldMax?(): number };
+
+/** The creep's gold: the API's bounty range's middle when it gives one (`a`), else `CastGold` by kind (`t`). Not yet verified in a game. */
+function goldOf(creep: Unit, ck: string): [number, string] {
+    const c = creep as Bountied;
+    const lo = c.GetBountyGoldMin?.() ?? 0;
+    const hi = c.GetBountyGoldMax?.() ?? 0;
+    if (hi > 0) return [(lo + hi) / 2, "a"];
+    return [SETTINGS.CastGold[ck] ?? SETTINGS.CastGold.m, "t"];
 }
 
 export type Vd = "wait" | "prehit" | "none";
@@ -936,6 +1010,7 @@ function castPass(bot: Unit, cands: CreepOffer.Candidate[], whys: Record<number,
     const pid = bot.GetPlayerID();
     const verbs = Tasks.Verbs()!;
     let cd: number | undefined;
+    let towers: Unit[] | undefined;
     let best: CreepOffer.Candidate | undefined;
     let pick: SpellSecure.Answer | undefined;
     for (const c of cands) {
@@ -958,20 +1033,26 @@ function castPass(bot: Unit, cands: CreepOffer.Candidate[], whys: Record<number,
                 }
             }
         }
-        if (AttackCannot(why, claim, onTime, late) === undefined) continue;
+        const cannot = AttackCannot(why, claim, onTime, late) !== undefined;
+        // The value rule's shadow (proposal s5 step 1) weighs creeps the attack can still take too, so its gates are asked for those
+        // as well; the cast itself still goes only where the attack cannot.
+        if (!cannot && !killsAny(as)) continue;
         let no: string | undefined = gate ?? (lastCid[pid] === c.cid ? "tried" : undefined);
-        if (no !== undefined) {
-            c.noteCast(false, no);
-            continue;
+        if (no === undefined) {
+            if (FreeFor(bot, c.cid, now) !== undefined || mateGoing(bot, c.cid, now) || Claims.ClaimsOn(Claims.CreepTarget(c.cid)).length > 0) no = "claimed";
+            else if (c.facts().kb === "mate") no = "mate";
         }
-        if (FreeFor(bot, c.cid, now) !== undefined || mateGoing(bot, c.cid, now) || Claims.ClaimsOn(Claims.CreepTarget(c.cid)).length > 0) no = "claimed";
-        else if (c.facts().kb === "mate") no = "mate";
         let p: SpellSecure.Answer | undefined;
         if (no === undefined) {
             const r = SpellSecure.CastPick(as, { aimed: Ours.On("AimedCasts"), slack: SETTINGS.AimSlack });
             p = r.pick;
             if (p === undefined) no = r.why;
         }
+        if (killsAny(as)) {
+            towers ??= ownTowers(bot);
+            valueNote(bot, c, p, no, !cannot, towers);
+        }
+        if (!cannot) continue;
         if (p === undefined) {
             c.noteCast(false, no);
             continue;
@@ -992,6 +1073,28 @@ function castPass(bot: Unit, cands: CreepOffer.Candidate[], whys: Record<number,
     if (pending[pid] === undefined) return;
     pending[pid] = undefined;
     best.noteCast(false, Decider.Refusal(bot, ROW.name) === "fight" ? "fight" : "refused");
+}
+
+function killsAny(as: SpellSecure.Answer[]): boolean {
+    for (const a of as) if (a.kill) return true;
+    return false;
+}
+
+/**
+ * The value rule's shadow on one creep at one read (proposal s5 step 1): its cell, gain and bar for the pick, or why the cast's own gates
+ * (`no`) stopped it; `added` when the attack could still take the creep (a cast today's rule never weighs). Logged, nothing decided.
+ */
+function valueNote(bot: Unit, c: CreepOffer.Candidate, p: SpellSecure.Answer | undefined, no: string | undefined, added: boolean, towers: Unit[]): void {
+    const f = c.facts();
+    const cell = CastCell(c.t.walk, f.ein, f.path.covering);
+    const [gold, gs] = goldOf(c.creep, c.ck);
+    const tower = attackerOf(towers, c.creep) !== undefined;
+    if (p === undefined) {
+        c.noteValue({ go: false, why: no, cell, gold, gs, p: SETTINGS.CastTeamShare[cell] ?? 0, tower, added });
+        return;
+    }
+    const v = CastValue({ cell, gold, cost: p.spell.mana, mana: bot.GetMana(), maxMana: bot.GetMaxMana(), also: p.also, tower });
+    c.noteValue({ go: v.why === undefined, why: v.why, cell, gold, gs, p: v.p, gain: v.gain, bar: v.bar, left: v.left, tower, added, spell: p.spell.name, mana: p.spell.mana });
 }
 
 /**
