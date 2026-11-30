@@ -3382,7 +3382,9 @@ export const EVENTS = {
          * (NeutralGold by type), `ctpay` `ctn` times it, `ctmn` their lane creeps the forecast has dying in the hero's lane within `cthz`
          * (`ctaway` capped at 60; `ctfc` 0 when the forecast gave none, then `ctmn` is 0), `ctmg` that count times the wave's mean creep gold (3 melee and a ranged, CreepGold), `cthpg` the HP term
          * (0.25 gold a hit point lost), `ctnet` = `ctpay` - 0.6 `ctmg` - `cthpg`. `cthp` the hero's HP share, `ctq` enemy lane
-         * creeps within 1,200 of it.
+         * creeps within 1,200 of it. `ctgo1`, `ctwhy1`: the same rule with the stack bar set aside (a record of one neutral is enough, every other bar as
+         * for `go`): whether it would go, and its first failing part (`stack`, `far`, `quiet`, `hp`, `price`, `ok` when it would). A line is written when
+         * `go`, `why`, `ctgo1` or `ctwhy1` changes.
          */
         ctidx: "num",
         cttype: "str",
@@ -3407,6 +3409,8 @@ export const EVENTS = {
         ctnet: "num",
         cthp: "num",
         ctq: "num",
+        ctgo1: "num",
+        ctwhy1: "str",
     },
     /**
      * The harass opening's window (harass_offer.ts, slice oha-harass; the batch's line): one line `WINDOW` (4 s) after each opening, a

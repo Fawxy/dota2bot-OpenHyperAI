@@ -7,13 +7,14 @@
 -- change, which is gold plus items and INCLUDES the passive gold it earns away too (the bot logs carry no gold by reason: the ledger is replay only).
 -- `gap_lh` = take - lh_g and `gap_nw` = take - d_nw: above 0 the camp's pay beat what staying earned; near 0 the take is a draw (step 1). `held` is
 -- the seconds until the hero's next line for the camp (the go lasted that long).
--- Params: like (LIKE pattern on games.file) or batch (the exact run name); from, until (default 0 and 600); pid.
+-- `win=go1` takes the windows of the stack-free answer (`ctgo1`, any camp holding a neutral) instead of `go` (a camp at the bar).
+-- Params: win, like (LIKE pattern on games.file) or batch (the exact run name); from, until (default 0 and 600); pid.
 -- ensure: ev_choice(pid, kind, ctidx)
 WITH gm AS MATERIALIZED (SELECT game_id, file, coalesce(run_label_part(label, 'arm'), file) AS arm FROM games
     WHERE bots > 0 AND (file LIKE coalesce(:like, '') OR run_label_part(label, 'batch') = :batch)),
 -- include: camp_take_rows
 x AS (SELECT 1)
-SELECT gm.arm, g.game_id, g.team, g.pos, g.pid, g.t, g.ctidx AS camp, g.cttype AS type, g.ctn AS n, g.ctdist AS dist, g.ctaway AS away,
+SELECT gm.arm, g.game_id, g.team, g.pos, g.pid, g.t, g.ctidx AS camp, g.cttype AS type, g.ctn AS n, g.go, g.ctgo1 AS go1, g.ctwhy1 AS why1, g.ctdist AS dist, g.ctaway AS away,
     g.ctpay AS pay, g.cthpg AS hp_g, g.ctpay - g.cthpg AS take, g.ctmn AS missed_n, g.ctmg AS missed_g, g.ctnet AS net, g.cthp AS hp, g.held,
     g.lh1 - g.lh0 AS d_lh, (g.lh1 - g.lh0) * 39.5 AS lh_g, g.nw1 - g.nw0 AS d_nw, round(g.t1 - g.t0, 1) AS span,
     g.ctpay - g.cthpg - (g.lh1 - g.lh0) * 39.5 AS gap_lh, g.ctpay - g.cthpg - (g.nw1 - g.nw0) AS gap_nw

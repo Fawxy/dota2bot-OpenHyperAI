@@ -2,7 +2,7 @@
  * The camp take as a shadow (master docs/proposals/2026-12-01-core-takes-the-stack.md s4 and s5 step 1, slice
  * oha-camp-take-shadow, doctrine D14): for a core (trip table `camp_take`) in the laning phase (`LaneConfig.InLaningPhase`, a clock read: `LaningHeld` writes `ev=arb`), the rule "walk to a neutral camp
  * beside the lane, clear it and return" priced for every camp within `MaxDist`, and one `ev=choice kind=camptake src=shadow` line
- * per hero and camp each time the answer or its `why` changes. It starts no task, reserves nothing, is no decider row and writes
+ * per hero and camp each time the answer, its `why` or the stack-free answer (`ctgo1`, `ctwhy1`) changes. It starts no task, reserves nothing, is no decider row and writes
  * nothing: not the camp's record (`CampRead.Peek`, not `Known`) and not the clear model's sightings (`CampClear.PlanRead`, not `Plan`). The rule is `Rule`, pure, so its fixtures need no world.
  */
 import * as CampClear from "bots/FunLib/humaniser/camp_clear";
@@ -76,6 +76,9 @@ export interface Verdict {
     go: boolean;
     /** The first failing part: `stack`, `weak`, `far`, `quiet`, `hp`, `price`; `off` when it would go. */
     why: string;
+    /** The same rule with the stack bar set aside (a record of `MinN` is enough): whether it would go, and its first failing part (`ok` when it would). */
+    go1: boolean;
+    why1: string;
     walk: number;
     away: number;
     missed: Missed;
@@ -97,14 +100,14 @@ export function Rule(i: Inputs, missedIn: (away: number) => Missed, s: typeof SE
     const pay = i.n * i.gold;
     const hpGold = s.HPGold * i.planHP * i.maxHP;
     const net = pay - s.Share * missed.gold - hpGold;
-    let why = "off";
-    if (i.n < s.MinN) why = "stack";
-    else if (i.n < i.strongAt) why = "weak";
-    else if (i.dist > s.GoDist) why = "far";
-    else if (i.creeps > 0) why = "quiet";
-    else if (i.hpShare - i.planHP < s.StartHP) why = "hp";
-    else if (net < s.MinNet) why = "price";
-    return { go: why === "off", why, walk, away, missed, pay, hpGold, net };
+    let rest = "ok";
+    if (i.dist > s.GoDist) rest = "far";
+    else if (i.creeps > 0) rest = "quiet";
+    else if (i.hpShare - i.planHP < s.StartHP) rest = "hp";
+    else if (net < s.MinNet) rest = "price";
+    const why1 = i.n < s.MinN ? "stack" : rest;
+    const why = i.n < s.MinN ? "stack" : i.n < i.strongAt ? "weak" : rest === "ok" ? "off" : rest;
+    return { go: why === "off", why, go1: why1 === "ok", why1, walk, away, missed, pay, hpGold, net };
 }
 
 /** By pid then camp idx: the last `go|why` written; by pid: the next read's second. */
@@ -176,6 +179,8 @@ function line(bot: Unit, c: CampRead.CampAt, known: CampRead.CampKnown, plan: Ca
         ["ctnet", math.floor(v.net + 0.5)],
         ["cthp", r2(i.hpShare)],
         ["ctq", i.creeps],
+        ["ctgo1", v.go1 ? 1 : 0],
+        ["ctwhy1", v.why1],
     ]);
 }
 
@@ -228,7 +233,7 @@ export function Shadow(bot: Unit): void {
     const [samples] = LanePush.Forecast(team, bot.GetAssignedLane(), math.min(widest, SETTINGS.Horizon));
     for (const { c, known, plan, i } of priced) {
         const v = Rule(i, (away) => missedIn(samples, team, away));
-        const sig = `${v.go ? 1 : 0}|${v.why}`;
+        const sig = `${v.go ? 1 : 0}|${v.why}|${v.go1 ? 1 : 0}|${v.why1}`;
         if (mine[c.spawner.idx] === sig) continue;
         mine[c.spawner.idx] = sig;
         line(bot, c, known, plan, i, v, now);

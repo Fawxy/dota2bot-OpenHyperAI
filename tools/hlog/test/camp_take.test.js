@@ -15,7 +15,7 @@ const line = (t, f) => `[HEV] t=${t.toFixed(3)} ev=${f}`;
 const snap = (t, nw, lh) => line(t, `snap pid=0 x=0 y=0 alive=1 hp=90 nw=${nw} lh=${lh}`);
 const take = (t, camp, go, why, o = {}) => line(t, `choice pid=0 kind=camptake go=${go} want=${go} why=${why} src=shadow lane=3 slot=${t} ctidx=${camp} cttype=small ctteam=2 ` +
     `ctdist=${o.dist ?? 1265} ctn=${o.n ?? 6} ctsrc=rules ctage=0 ctstrong=${(o.n ?? 6) >= 6 ? 1 : 0} ctnear=1 ctsecs=10 ctphp=0.15 ctwalk=6 ctaway=${o.away ?? 20} ctgold=17.5 ` +
-    `ctpay=${o.pay ?? 105} ctmn=${o.mn ?? 0} ctmg=${o.mg ?? 0} ctfc=1 cthz=20 cthpg=26 ctnet=${o.net ?? 79} cthp=1 ctq=0`);
+    `ctpay=${o.pay ?? 105} ctmn=${o.mn ?? 0} ctmg=${o.mg ?? 0} ctfc=1 cthz=20 cthpg=26 ctnet=${o.net ?? 79} cthp=1 ctq=0${o.go1 === undefined ? '' : ` ctgo1=${o.go1} ctwhy1=${o.go1 ? 'ok' : 'price'}`}`);
 
 function load() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hlog-camp-take-'));
@@ -30,6 +30,7 @@ function load() {
         take(130, 2, 0, 'far', { dist: 2200, n: 6 }),
         take(200, 1, 0, 'quiet'),
         take(300, 1, 1, 'off', { away: 20, net: 60 }),
+        take(126, 3, 0, 'weak', { n: 3, go1: 1, net: 40, pay: 53 }),
     ];
     fs.writeFileSync(file, lines.sort((x, y) => at(x) - at(y)).join('\n') + '\n');
     const store = new Store(':memory:');
@@ -53,11 +54,18 @@ test('camp_take: per hero-game counts of camps, lines and each why, and the earn
     assert.strictEqual(rows.length, 1);
     const r = rows[0];
     assert.deepStrictEqual([r.pos, r.hero_games, r.camps, r.lines, r.stacked, r.go, r.w_weak, r.w_far, r.w_quiet, r.w_hp, r.w_price, r.earn_nw, r.earn_lh, r.earn_lhg, r.take, r.n_earn],
-        [1, 1, 2, 5, 4, 2, 1, 1, 1, 0, 0, 60, 2, 79, 79, 1]);
+        [1, 1, 3, 6, 4, 2, 2, 1, 1, 0, 0, 60, 2, 79, 79, 1]);
     assert.strictEqual(r.net, 65);
 });
 
 test('camp_take: by=game gives a row per game and team', () => {
     const rows = load().query(sqlOf('camp_take'), { like, by: 'game' }).map(r => ({ ...r }));
     assert.deepStrictEqual(rows.map(r => [r.team, r.pos]), [[2, 1]]);
+});
+
+test('camp_take: win=go1 defines the windows by the stack-free answer, so a build with no stacks has rows', () => {
+    const rows = load().query(sqlOf('camp_take_windows'), { like, win: 'go1' }).map(r => ({ ...r }));
+    assert.deepStrictEqual(rows.map(r => [r.camp, r.t, r.go, r.go1, r.d_nw]), [[3, 126, 0, 1, 60]]);
+    const sum = load().query(sqlOf('camp_take'), { like, win: 'go1' }).map(r => ({ ...r }))[0];
+    assert.deepStrictEqual([sum.go1, sum.n_earn, sum.earn_nw, sum.w1_price], [1, 1, 60, 0]);
 });

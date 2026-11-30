@@ -44,23 +44,23 @@ function ____exports.Rule(i, missedIn, s)
     local pay = i.n * i.gold
     local hpGold = s.HPGold * i.planHP * i.maxHP
     local net = pay - s.Share * missed.gold - hpGold
-    local why = "off"
-    if i.n < s.MinN then
-        why = "stack"
-    elseif i.n < i.strongAt then
-        why = "weak"
-    elseif i.dist > s.GoDist then
-        why = "far"
+    local rest = "ok"
+    if i.dist > s.GoDist then
+        rest = "far"
     elseif i.creeps > 0 then
-        why = "quiet"
+        rest = "quiet"
     elseif i.hpShare - i.planHP < s.StartHP then
-        why = "hp"
+        rest = "hp"
     elseif net < s.MinNet then
-        why = "price"
+        rest = "price"
     end
+    local why1 = i.n < s.MinN and "stack" or rest
+    local why = i.n < s.MinN and "stack" or (i.n < i.strongAt and "weak" or (rest == "ok" and "off" or rest))
     return {
         go = why == "off",
         why = why,
+        go1 = why1 == "ok",
+        why1 = why1,
         walk = walk,
         away = away,
         missed = missed,
@@ -185,7 +185,9 @@ local function line(bot, c, known, plan, i, v, now)
                 "cthp",
                 r2(i.hpShare)
             },
-            {"ctq", i.creeps}
+            {"ctq", i.creeps},
+            {"ctgo1", v.go1 and 1 or 0},
+            {"ctwhy1", v.why1}
         }
     )
 end
@@ -273,15 +275,15 @@ function ____exports.Shadow(bot)
         local plan = ____value.plan
         local i = ____value.i
         do
-            local __continue39
+            local __continue37
             repeat
                 local v = ____exports.Rule(
                     i,
                     function(away) return missedIn(samples, team, away) end
                 )
-                local sig = (tostring(v.go and 1 or 0) .. "|") .. v.why
+                local sig = (((((tostring(v.go and 1 or 0) .. "|") .. v.why) .. "|") .. tostring(v.go1 and 1 or 0)) .. "|") .. v.why1
                 if mine[c.spawner.idx] == sig then
-                    __continue39 = true
+                    __continue37 = true
                     break
                 end
                 mine[c.spawner.idx] = sig
@@ -294,9 +296,9 @@ function ____exports.Shadow(bot)
                     v,
                     now
                 )
-                __continue39 = true
+                __continue37 = true
             until true
-            if not __continue39 then
+            if not __continue37 then
                 break
             end
         end

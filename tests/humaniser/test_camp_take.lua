@@ -56,6 +56,20 @@ do -- the price reads the forecast at the hero's own away: walking farther costs
 	check("away: 1,700 away is not, and only the price says so", not v.go and v.why == "price", v.why)
 end
 
+do -- the stack-free answer sets only the record's bar aside
+	local v = CT.Rule(inputs({ n = 3, gold = 40 }), none)
+	check("go1: an unstacked camp passing every other bar would go with the bar set aside, and `go` says weak", v.go1 and v.why1 == "ok" and not v.go and v.why == "weak", v.why1 .. " " .. v.why)
+	v = CT.Rule(inputs({ n = 3, gold = 40, creeps = 1 }), none)
+	check("go1: an enemy creep in range fails it for its own reason", not v.go1 and v.why1 == "quiet" and v.why == "weak", v.why1)
+	v = CT.Rule(inputs({ n = 3, gold = 40, dist = 2000 }), none)
+	check("go1: the distance bar is kept", not v.go1 and v.why1 == "far")
+	check("go1: with the camp's gold at 17.5 three neutrals do not pay, and the price says so", CT.Rule(inputs({ n = 3 }), none).why1 == "price")
+	v = CT.Rule(inputs({ n = 0 }), none)
+	check("go1: an empty record is not a camp to take", not v.go1 and v.why1 == "stack")
+	v = CT.Rule(inputs(), none)
+	check("go1: a stacked camp passing everything agrees with go", v.go and v.go1)
+end
+
 do -- the first failing part names the verdict
 	check("order: quiet before hp and price", CT.Rule(inputs({ creeps = 2, hpShare = 0.3 }), missing(4, 158)).why == "quiet")
 	check("order: hp before price", CT.Rule(inputs({ hpShare = 0.3 }), missing(4, 158)).why == "hp")
@@ -146,6 +160,22 @@ do -- a hero that dies, leaves reach or ends its laning logs the same answer aga
 	T = T + 1.1
 	w.core.loc = Vector(0, -5000)
 	check("return: back in reach the camp is written again", n() == 1)
+end
+
+do -- a line is written when the stack-free answer changes though go and why do not
+	local w = world()
+	w.core.level = 10
+	w.C.SETTINGS.MinNet = -1000
+	local function read() T = T + 1.1 return lines(capture(function() w.C.Shadow(w.core) end), "kind=camptake") end
+	local ch = read()
+	check("go1 line: an unstacked camp passing every other bar is written ctgo1=1 with why=weak", #ch == 1 and field(ch[1], "why") == "weak" and field(ch[1], "ctgo1") == "1" and field(ch[1], "ctwhy1") == "ok", table.concat(ch, " | "))
+	check("go1 line: unchanged, nothing", #read() == 0)
+	MakeCreep({ team = 3, x = 500, y = -5000, hp = 500, name = "npc_dota_creep_badguys_melee" })
+	ch = read()
+	check("go1 line: an enemy lane creep in range changes ctwhy1 to quiet while why stays weak", #ch == 1 and field(ch[1], "why") == "weak" and field(ch[1], "ctgo1") == "0" and field(ch[1], "ctwhy1") == "quiet", table.concat(ch, " | "))
+	w.core.loc = Vector(-1000, -5000)
+	ch = read()
+	check("go1 line: ctwhy1 alone changing (quiet to far; go1 0, why weak both) writes a line", #ch == 1 and field(ch[1], "ctwhy1") == "far" and field(ch[1], "why") == "weak" and field(ch[1], "ctgo1") == "0", table.concat(ch, " | "))
 end
 
 do -- the camps in reach of a point, nearest first
