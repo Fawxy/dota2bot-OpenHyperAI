@@ -374,5 +374,22 @@ do
     T.eq("retarget prehit: then the prehit", attempts[2] and attempts[2].kind, "prehit")
 end
 
+-- One shot is counted once on the frame it fires. In game the tower's projectile is already in flight on that frame while its
+-- wind-up still reads a hair left (rig tower-wave, 01/12/2026: wind-up left 0.01 s beside a projectile launched that frame on
+-- 12 of 12 swings that counted two tower hits inside one attack cycle). The sim ends the wind-up as it launches, so the frame
+-- is set up by hand: the wind-up the reader followed is put back with 0.01 s left.
+do
+    local sim, bot, creep, tower = towerScene{ noCreep = true }
+    local start = tower.swing and tower.swing.start or 0
+    while not (sim.projectiles and #sim.projectiles > 0) do V.hpForecast(bot, creep, 1) sim:step(DT) end
+    tower.attackPoint = (sim.t - start) + 0.01
+    tower.swing = { target = creep, start = start, landAt = sim.t + 0.01 }
+    local f = V.hpForecast(bot, creep, 1)
+    local towerHits = 0
+    for _, h in ipairs(f.hits) do if h.by == "tower" then towerHits = towerHits + 1 end end
+    T.eq("fire frame: the forecast lists the shot once within one cycle", towerHits, 1)
+    T.eq("fire frame: the belief's damage counts the shot once", V.incomingDamage(bot, creep, 1), 100)
+end
+
 print("prehit [" .. T.runtime() .. "]")
 T.finish()

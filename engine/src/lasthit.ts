@@ -360,6 +360,17 @@ function flightsAt(bot: TaskUnit, creep: TaskCreep, withSelf: boolean, n: Nearby
 }
 
 /**
+ * The wind-up read is the shot already in flight: on the frame an attacker fires, its projectile is in the air while its
+ * wind-up still reads a hair left, and counting both took one tower shot twice (rig tower-wave, 01/12/2026: wind-up left
+ * 0.01 s beside a projectile launched that frame on 12 of 12 swings that counted two tower hits inside one attack cycle; 11
+ * swung early and lost the creep). Two hits of one attacker land an attack cycle apart, so a wind-up landing within half a
+ * cycle of its latest projectile's is that projectile.
+ */
+function sameShot(land: number | undefined, flight: number | undefined, period: number): boolean {
+    return land !== undefined && flight !== undefined && math.abs(land - flight) < period / 2;
+}
+
+/**
  * An attacker with a hit in flight or a wind-up seen has a known phase: its next hit comes one attack cycle after that one
  * (`raw` counts the repeats within the horizon of a tower or creep; a hero's next attack is a choice), and it is not among
  * the `between` attackers whose next hit is spread as a rate. Counting a tower both ways read a ranged core's belief 30-45 HP
@@ -377,9 +388,10 @@ function scanAttackers(bot: TaskUnit, creep: TaskCreep, horizon: number, n: Near
     for (const f of flights) if (f.t <= horizon) raw += f.damage;
     for (const a of attackersByTarget(bot, n).get(creep as TaskAttacker) ?? []) {
         if (a === (creep as TaskAttacker)) continue;
-        const land = windupLanding(a, creep, n);
         const damage = a.GetAttackDamage?.() ?? 0;
         const period = a.GetSecondsPerAttack?.() ?? 1;
+        const seen = windupLanding(a, creep, n);
+        const land = sameShot(seen, latest.get(a), period) ? undefined : seen;
         if (land !== undefined && land <= horizon) raw += damage;
         dps += damage / period;
         const last = land ?? latest.get(a);
@@ -469,7 +481,8 @@ export function hpForecast(bot: TaskUnit, creep: TaskCreep, horizon: number): Hp
         const damage = physical(creep, a.GetAttackDamage?.() ?? 0);
         const period = a.GetSecondsPerAttack?.() ?? 1;
         const speed = projectileSpeed(a);
-        const land = windupLanding(a, creep, n, speed);
+        const seen = windupLanding(a, creep, n, speed);
+        const land = sameShot(seen, latest.get(a), period) ? undefined : seen;
         const flight = speed > 0 ? math.max(0, dist(locOf(n, a)!, here) - CREEP_LAUNCH_OFFSET) / speed : 0;
         if (land !== undefined && land <= horizon) hits.push({ t: land, damage, by: kind, attacker: a, commit: math.max(0, land - flight) });
         const last = land ?? latest.get(a);
@@ -506,7 +519,7 @@ export function forecastHp(f: HpForecast, t: number, schedule: ForecastSchedule 
 /**
  * How the belief counted a tower attacking the creep within `horizon` (the swing's relied horizon), read as `scanAttackers`
  * reads it: `n` its hits counted, `q` its projectiles in flight landing inside the horizon and `f` the earliest of them (s; -1
- * none), `u` its wind-up left and `l` that wind-up's landing (s; -1 not winding up), `d` the flight time by its distance and
+ * none), `u` its wind-up left and `l` that wind-up's landing (s; -1 not winding up, `l` also when it is the shot in flight), `d` the flight time by its distance and
  * projectile speed (0: read as no projectile), `r` the repeats counted and `p` its attack cycle (s). Undefined with no tower on
  * the creep. Swing-message attribution only.
  */
@@ -525,8 +538,9 @@ function towerCount(bot: TaskUnit, creep: TaskCreep, horizon: number): string | 
             if (first < 0 || f.t < first) first = f.t;
         }
         const left = windupLeft(a);
-        const land = windupLanding(a, creep, n);
         const period = a.GetSecondsPerAttack?.() ?? 1;
+        const seen = windupLanding(a, creep, n);
+        const land = sameShot(seen, latest.get(a), period) ? undefined : seen;
         const speed = projectileSpeed(a);
         const flight = speed > 0 ? math.max(0, dist(locOf(n, a)!, locOf(n, creep)!) - CREEP_LAUNCH_OFFSET) / speed : 0;
         let hits = q;
