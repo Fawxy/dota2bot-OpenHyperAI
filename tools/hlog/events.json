@@ -1868,6 +1868,8 @@
    "shs": "num",
    "shh": "num",
    "we": "str",
+   "fn": "num",
+   "ft": "num",
    "st": "str",
    "ss": "num",
    "sdt": "num",

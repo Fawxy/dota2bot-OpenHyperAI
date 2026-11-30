@@ -190,8 +190,8 @@ local RUNE_LATE_BY = 5
 local RUNE_GRACE = 2
 local RUNE_PICKUP_FOR = 10
 local SHRINE_RADIUS = 300
-local function ok()
-    return {success = true, reason = "ok"}
+local function ok(message)
+    return {success = true, reason = "ok", message = message}
 end
 local function fail(reason, message)
     return {success = false, reason = reason, message = message}
@@ -628,14 +628,14 @@ ____exports.pull = __TS__Generator(function(bot, p, h)
         end
         local w = ____temp_42
         if now() >= math.max(least, w or 0) then
-            return ok()
+            return ok("timer")
         end
         if p.bail ~= nil and p.bail() ~= nil then
             return __TS__DelegatedYield(stepBack(bot, p, h))
         end
         local ____opt_43 = p.watchDone
         if (____opt_43 and ____opt_43()) == true then
-            return ok()
+            return ok("done")
         end
         local ____opt_45 = p.watchAt
         local at = ____opt_45 and ____opt_45()

@@ -2903,6 +2903,9 @@ export const EVENTS = {
         shh: "num",
         /** How an ok pull's watch ended (oha-pull-shed-end): `free` (the neutrals off the puller and on our creeps, PullJob FreeFor) or `timer` (the watch's backstop: 8 s past the meet or 3 s past the wave's due time). */
         we: "str",
+        /** After a `we=free` end, PullJob FreeCheckAfter (2 s) later while the trail runs: the nearest live neutral's distance to the puller (-1: none), and 1 when a neutral targets it (the release dragged one along). */
+        fn: "num",
+        ft: "num",
         // Banked logs only (the stay, Ours.SupportPullStay, deleted at oha-pull-row's close; pullchain1, pullstay6): on a pull that ended ok and stayed: st its end (`done` none of our creeps and no
         // neutral left at the camp, `left` neutrals left uncleared, `cleared`, `timeout:late` the backstop, `dead`, or the cut:
         // `preempted:<msg>:<what took it>`), ss its seconds; sdt deny tries and sdk denies got, slt neutral last-hit tries and slk got.
