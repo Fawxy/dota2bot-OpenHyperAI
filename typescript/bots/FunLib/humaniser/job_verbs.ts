@@ -358,6 +358,9 @@ export interface PullPlan extends AggroOpts {
     bailFor?: number;
     /** Read every frame of the watch: where to stand now instead of the lead's end (the pull job's shed), within 30. */
     watchAt?: (this: void) => Vec | undefined;
+    /** Read every frame of the watch: true once the host sees the watch's work done (the pull job: the neutrals off the bot and
+     *  on its creeps); the verb ends ok. `watchSec` and `watchUntil` are then only the backstop. */
+    watchDone?: (this: void) => boolean;
 }
 
 function* stepBack(bot: TaskUnit, p: PullPlan, h: JobHooks): TaskBody {
@@ -412,6 +415,7 @@ export function* pull(bot: TaskUnit, p: PullPlan, h: JobHooks = {}): TaskBody {
         const w = typeof p.watchUntil === "function" ? p.watchUntil() : p.watchUntil;
         if (now() >= math.max(least, w ?? 0)) return ok();
         if (p.bail !== undefined && p.bail() !== undefined) return yield* stepBack(bot, p, h);
+        if (p.watchDone?.() === true) return ok();
         const at = p.watchAt?.();
         const to = at ?? spot;
         if (dist(bot.GetLocation(), to) > (at !== undefined ? 30 : arrive)) bot.Action_MoveToLocation(to);

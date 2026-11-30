@@ -678,7 +678,10 @@ local function shedPull(engage)
 	local during = out
 	out = capture(function() local t = T while T < t + 30 do frame(w) end end)
 	for _, l in ipairs(out) do table.insert(during, l) end
-	return lines(out, "pull_job")[1], far, kobold, w, during
+	-- The first pull's line: a later slot's pull may write first in the 30 s after (a failed one has no trail to wait for).
+	local first
+	for _, l in ipairs(lines(during, "pull_job")) do if first == nil and field(l, "res") == "ok" then first = l end end
+	return first or lines(out, "pull_job")[1], far, kobold, w, during
 end
 do
 	local pull, far, kobold, w = shedPull(true)
@@ -688,6 +691,7 @@ do
 		and field(pull, "shs") ~= nil and field(pull, "shh") ~= nil, pull)
 	local plain, _, _, _, plainOut = shedPull(false)
 	check("shed: no creep on the neutral, no shed", plain ~= nil and field(plain, "shs") == nil, plain)
+	check("shed end: with no creep on the neutral the watch runs to its timer", plain ~= nil and field(plain, "we") == "timer", plain)
 	check("phases: no shed line without a creep on the neutral", (function()
 		for _, l in ipairs(phases(plainOut)) do if field(l, "phase") == "shed" then return false end end
 		return #phases(plainOut) > 0
@@ -697,8 +701,9 @@ end
 -- Slice oha-pull-phases: each phase the pull enters writes one line with its hold (PHASES), between the job's start and end
 -- lines and with its aid; the shed is its own phase inside the watch, and the watch follows it once ShedFor has run out.
 do
-	local _, _, _, w, out = shedPull(true)
+	local pull, _, _, w, out = shedPull(true)
 	local seq, aid, ok = {}, nil, true
+	local watchT, endT
 	local started, ended = false, false
 	for _, l in ipairs(out) do
 		if l:find("ev=job ", 1, true) and field(l, "job") == "pull" then
@@ -706,8 +711,9 @@ do
 			-- The trail runs into the next slot's pull: only the first attempt's lines are read.
 			if aid ~= nil and field(l, "aid") ~= aid then
 			elseif ph == "start" then started, aid = true, field(l, "aid")
-			elseif ph == "end" then ended = true
+			elseif ph == "end" then ended, endT = true, tonumber(l:match("t=([%d.]+)"))
 			else
+				if ph == "watch" and watchT == nil then watchT = tonumber(l:match("t=([%d.]+)")) end
 				ok = ok and started and not ended and field(l, "hold") == "hard" and field(l, "aid") == aid
 				table.insert(seq, ph)
 			end
@@ -721,9 +727,13 @@ do
 	local ld = ag and index("lead", ag)
 	local wt = ld and index("watch", ld)
 	local sh = wt and index("shed", wt)
-	local back = sh and index("watch", sh)
 	check("phases: each line inside the job, hard, with the job's aid", ok and aid ~= nil, table.concat(seq, ","))
-	check("phases: travel, aggro, lead, watch, shed, then the watch again, in order", back ~= nil, table.concat(seq, ","))
+	check("phases: travel, aggro, lead, watch, shed, in order, and the job ends in the shed", sh ~= nil and sh == #seq, table.concat(seq, ","))
+	-- Slice oha-pull-shed-end: the neutral is off the puller and on our creep, so the watch ends `free`, well before its timer (8 s past
+	-- the meet at the least).
+	check("shed end: the ok pull's watch ended free", pull ~= nil and field(pull, "res") == "ok" and field(pull, "we") == "free", pull)
+	check("shed end: the job ended within the watch's first 8 s", watchT ~= nil and endT ~= nil and endT - watchT < 8,
+		tostring(watchT) .. " " .. tostring(endT))
 	check("phases: no phase written twice in a row", (function()
 		for i = 2, #seq do if seq[i] == seq[i - 1] then return false end end
 		return true

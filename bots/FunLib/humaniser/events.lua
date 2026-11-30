@@ -1723,6 +1723,7 @@ ____exports.EVENTS = {
         nm = "num",
         shs = "num",
         shh = "num",
+        we = "str",
         st = "str",
         ss = "num",
         sdt = "num",

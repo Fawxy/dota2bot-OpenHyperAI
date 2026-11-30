@@ -221,18 +221,18 @@ function laneCreepsNear(p, radius)
     local out = {}
     for ____, c in ipairs(GetUnitList(UnitType.AlliedCreeps)) do
         do
-            local __continue80
+            local __continue89
             repeat
                 if not c:IsAlive() or not LanePush.IsLaneCreep(c:GetUnitName()) then
-                    __continue80 = true
+                    __continue89 = true
                     break
                 end
                 if GetUnitToLocationDistance(c, p.meet) <= radius or GetUnitToLocationDistance(c, p.spawner.location) <= radius then
                     out[#out + 1] = c
                 end
-                __continue80 = true
+                __continue89 = true
             until true
-            if not __continue80 then
+            if not __continue89 then
                 break
             end
         end
@@ -255,19 +255,19 @@ function sample(p)
     local radii = LaneConfig.Settings().Radii
     for ____, c in ipairs(GetUnitList(UnitType.AlliedCreeps)) do
         do
-            local __continue88
+            local __continue97
             repeat
                 if not c:IsAlive() or not LanePush.IsLaneCreep(c:GetUnitName()) then
-                    __continue88 = true
+                    __continue97 = true
                     break
                 end
                 local d = GetUnitToLocationDistance(c, p.plan.meet)
                 if p.near == nil or d < p.near then
                     p.near = d
                 end
-                __continue88 = true
+                __continue97 = true
             until true
-            if not __continue88 then
+            if not __continue97 then
                 break
             end
         end
@@ -404,6 +404,7 @@ ____exports.SETTINGS = {
     BailStep = 700,
     ShedMargin = 300,
     ShedFor = 5,
+    FreeFor = 0.5,
     RecordEvery = 0.5
 }
 --- The pull's phases and each one's hold (offers proposal s6, ARCHITECTURE rule 8), read by the row's `soft` each decider round.
@@ -645,6 +646,51 @@ local function shedPoint(bot, pull)
     pull.shedTo = Vector(cx + dx * r, cy + dy * r, at.z)
     return pull.shedTo
 end
+--- The neutrals are off the puller and on our creeps (SETTINGS FreeFor): true once that has held FreeFor s.
+local function freed(bot, pull)
+    local now = DotaTime()
+    local free = bot:IsAlive() and __TS__ArraySome(
+        laneCreepsNear(
+            pull.plan,
+            LaneConfig.Settings().Radii.MeetWatch
+        ),
+        function(____, c) return onNeutral(c) end
+    )
+    if free then
+        for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps)) do
+            do
+                local __continue50
+                repeat
+                    if not u:IsAlive() or GetUnitToUnitDistance(u, bot) > ____exports.SETTINGS.BailScan then
+                        __continue50 = true
+                        break
+                    end
+                    local t = u:GetAttackTarget()
+                    if t == bot or (t == nil or t == nil) and GetUnitToUnitDistance(u, bot) <= u:GetAttackRange() + ____exports.SETTINGS.ShedMargin then
+                        free = false
+                        break
+                    end
+                    __continue50 = true
+                until true
+                if not __continue50 then
+                    break
+                end
+            end
+        end
+    end
+    if not free then
+        pull.freeAt = nil
+        return false
+    end
+    if pull.freeAt == nil then
+        pull.freeAt = now
+    end
+    if now - pull.freeAt < ____exports.SETTINGS.FreeFor then
+        return false
+    end
+    pull.we = "free"
+    return true
+end
 --- The reading wants a pull: the clash is forecast beyond the lane's target point (`target`, from our T1) and is not coming
 -- in. Lane aggro feeds on the same target and the wave hold meets their wave at it, so all three aim at one meeting point.
 function ____exports.Wanted(g, target)
@@ -665,10 +711,10 @@ local function siteEnemy(p)
     local near
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes)) do
         do
-            local __continue56
+            local __continue65
             repeat
                 if not e:IsAlive() or e:IsIllusion() then
-                    __continue56 = true
+                    __continue65 = true
                     break
                 end
                 local d = math.min(
@@ -678,9 +724,9 @@ local function siteEnemy(p)
                 if near == nil or d < near then
                     near = d
                 end
-                __continue56 = true
+                __continue65 = true
             until true
-            if not __continue56 then
+            if not __continue65 then
                 break
             end
         end
@@ -948,7 +994,8 @@ local function finish(bot, p, ____end, label)
         {
             "shh",
             p.shh ~= nil and math.floor(p.shh * 100 + 0.5) / 100 or nil
-        }
+        },
+        {"we", p.we or (r.success and p.label == "watch" and "timer" or nil)}
     )
     local fields = {__TS__SparseArraySpread(____array_31)}
     if not r.success then
@@ -1023,6 +1070,7 @@ local function verbPlan(bot, pull, aggroAt)
         aggroAt = aggroAt,
         lead = p.lead,
         watchAt = function() return shedPoint(bot, pull) end,
+        watchDone = function() return freed(bot, pull) end,
         watchSec = s.Timing.WatchSec,
         watchUntil = function()
             local w = PullTiming.WaveAt(pull.timer)

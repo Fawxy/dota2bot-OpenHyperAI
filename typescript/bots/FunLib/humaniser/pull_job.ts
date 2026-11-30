@@ -96,6 +96,12 @@ export const SETTINGS = {
      *  were on the neutrals from 324 and the neutrals stayed on it until 327. `judgement`. */
     ShedMargin: 300,
     ShedFor: 5,
+    /** The pull ends (slice oha-pull-shed-end, user 01/12/2026: the watch's stand after the shed holds the hero for nothing) once,
+     *  for FreeFor s, our lane creeps near the meet or the camp fight a neutral and no neutral within BailScan of the puller targets
+     *  it or stands idle within its attack range plus ShedMargin (a chase out of attack range reads no target, so distance stands
+     *  in for it). The watch's timer is the backstop. 568 banked ok pulls: free 5.6 s after the hit, released 10.4 s after it.
+     *  `judgement`. */
+    FreeFor: 0.5,
     /** The record's look at the lane's camp while no pull runs, at most this often (`judgement`). */
     RecordEvery: 0.5,
 };
@@ -157,6 +163,9 @@ interface Pull {
     shs?: number;
     shh?: number;
     shedTo?: Vector;
+    /** When the free read (SETTINGS FreeFor) began to hold, and how the watch ended: `free`, or `timer` (the backstop). */
+    freeAt?: number;
+    we?: string;
 }
 
 interface Decision {
@@ -320,6 +329,30 @@ function shedPoint(bot: Unit, pull: Pull): Vector | undefined {
     const r = range + SETTINGS.ShedMargin;
     pull.shedTo = Vector(cx + dx * r, cy + dy * r, at.z);
     return pull.shedTo;
+}
+
+/** The neutrals are off the puller and on our creeps (SETTINGS FreeFor): true once that has held FreeFor s. */
+function freed(bot: Unit, pull: Pull): boolean {
+    const now = DotaTime();
+    let free = bot.IsAlive() && laneCreepsNear(pull.plan, LaneConfig.Settings().Radii.MeetWatch).some((c) => onNeutral(c));
+    if (free) {
+        for (const u of GetUnitList(UnitType.NeutralCreeps)) {
+            if (!u.IsAlive() || GetUnitToUnitDistance(u, bot) > SETTINGS.BailScan) continue;
+            const t = u.GetAttackTarget();
+            if (t === bot || ((t === undefined || t === null) && GetUnitToUnitDistance(u, bot) <= u.GetAttackRange() + SETTINGS.ShedMargin)) {
+                free = false;
+                break;
+            }
+        }
+    }
+    if (!free) {
+        pull.freeAt = undefined;
+        return false;
+    }
+    pull.freeAt ??= now;
+    if (now - pull.freeAt < SETTINGS.FreeFor) return false;
+    pull.we = "free";
+    return true;
 }
 
 /** Our first standing tower on the bot's lane, outermost first. */
@@ -500,6 +533,7 @@ function finish(bot: Unit, p: Pull, end: Lib.Result, label: string | undefined):
         ["ht", p.hat],
         ["shs", p.shs !== undefined ? math.floor(p.shs * 10 + 0.5) / 10 : undefined],
         ["shh", p.shh !== undefined ? math.floor(p.shh * 100 + 0.5) / 100 : undefined],
+        ["we", p.we ?? (r.success && p.label === "watch" ? "timer" : undefined)],
     ];
     if (!r.success) {
         Telemetry.Event("pull_job", fields);
@@ -611,6 +645,7 @@ function verbPlan(bot: Unit, pull: Pull, aggroAt: number): JobVerbs.PullPlan {
         aggroAt,
         lead: p.lead as unknown as Lib.Vec[],
         watchAt: () => shedPoint(bot, pull) as unknown as Lib.Vec | undefined,
+        watchDone: () => freed(bot, pull),
         watchSec: s.Timing.WatchSec,
         watchUntil: () => {
             const w = PullTiming.WaveAt(pull.timer);
