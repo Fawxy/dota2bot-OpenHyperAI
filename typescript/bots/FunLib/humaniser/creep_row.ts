@@ -1262,13 +1262,13 @@ function rowStep(bot: Unit): boolean {
 /**
  * Ours.FrameStep: the verb's step on every frame (index.ts, both paths of `tick`) in place of only the host mode's Think. The Think runs
  * about every 0.167 s and the last-hit window under our tower can be shorter; a verb that ends here leaves `running` empty, so the decider
- * learns it at its next `rowStep` as it does for any attempt that is not running. Only while the host mode has the hero, the decider's held row is this one (it let go otherwise) and the hero could act (the
+ * learns it at its next `rowStep` as it does for any attempt that is not running. Only while the host mode has the hero and could act (the
  * Think's own test), and never twice in one frame.
  */
 export function FrameStep(this: void, bot: Unit): void {
     const first = running[bot.GetPlayerID()];
     if (first === undefined || first.lastStep === DotaTime() || !Ours.On("FrameStep")) return;
-    if (bot.GetActiveMode() !== HOST || Decider.Held(bot)?.name !== ROW.name || Decider.CannotAct(bot)) return;
+    if (bot.GetActiveMode() !== HOST || Decider.CannotAct(bot)) return;
     resume(bot, first);
 }
 
