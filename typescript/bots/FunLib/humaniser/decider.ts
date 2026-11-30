@@ -444,8 +444,17 @@ export function Cap(bot: Unit, mode: string, v: any): any {
     return (v as number) > CAP ? CAP : v;
 }
 
+/** The host file's own "cannot act" test, kept so a verb stepped outside Think (`CannotAct`) skips the frames Think would. */
+let cannotActRule: ((this: void, bot: Unit) => boolean) | undefined;
+
+/** Whether the hero cannot act now by the host file's rule; true before any host file has installed one. */
+export function CannotAct(bot: Unit): boolean {
+    return cannotActRule === undefined || cannotActRule(bot);
+}
+
 /** Wraps the host file's Think: a held row's verb, not stepped while the bot cannot act (as Chooser.HostThink), else the inner Think. */
 export function HostThink(bot: Unit, inner: () => any, cannotAct: (this: void, bot: Unit) => boolean): () => any {
+    cannotActRule = cannotAct;
     return () => {
         const row = stateOf(bot).held;
         if (row === undefined) return inner();

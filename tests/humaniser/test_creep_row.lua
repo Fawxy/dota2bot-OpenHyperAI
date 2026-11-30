@@ -1046,6 +1046,39 @@ do -- Ours.FightFirst: the decider refuses the start while the hero is in a figh
 	check("control, flag off: the start goes in attack", starts2 == 1 and w2.starts == 1, tostring(starts2))
 end
 
+do -- Ours.FrameStep: the frame step and the decider's step in one frame resume the verb once; no frame step while another mode has the hero
+	local function run(hostMode, flag)
+		local w = world()
+		local O = package.loaded["bots/FunLib/custom_loader"].Ours
+		O.FrameStep = flag
+		package.loaded["bots/FunLib/humaniser/decider"].HostThink(w.core, function() end, function() return false end)
+		local c = ranged()
+		w.targets = { target(c, { walk = 0.3, due = 0.5, dies = 3 }) }
+		local r1, r2, r3
+		capture(function()
+			w.CO.Shadow(w.core)
+			w.core.mode = hostMode
+			w.CR.FrameStep(w.core)
+			r1 = w.steps
+			r2 = w.CR.ROW.step(w.core)
+			r3 = w.steps
+			T = T + 1 / 30
+			w.CR.FrameStep(w.core)
+			w.CR.ROW.step(w.core)
+		end)
+		O.FrameStep = nil
+		return w, r1, r2, r3
+	end
+	local farm = dota.BotMode.Farm
+	local w, r1, r2, r3 = run(farm, true)
+	check("frame step: the frame step resumes the verb, the decider's step in the same frame does not and answers not ended", r1 == 1 and r2 == false and r3 == 1, r1 .. " " .. tostring(r2) .. " " .. r3)
+	check("frame step: the next frame resumes once more", w.steps == 2, w.steps)
+	local w2, a1 = run(farm, false)
+	check("control, flag off: no frame step; the decider's step resumes it", a1 == 0 and w2.steps == 2, a1 .. " " .. w2.steps)
+	local w3, b1, _, b3 = run(farm + 1, true)
+	check("control, another mode has the hero: no frame step", b1 == 0 and b3 == 1 and w3.steps == 2, b1 .. " " .. b3 .. " " .. w3.steps)
+end
+
 -- The creep claim (claims.ts, Reads.claims): the decider takes it after the row's begin and releases it at every end of the task.
 local function claimOf(pid, cid) for _, c in ipairs(claimApi().ClaimsOn(cid)) do if c.pid == pid then return c end end end
 
