@@ -123,8 +123,7 @@ local steps = {
     aggroShadow = AggroOffer.Shadow,
     harassShadow = HarassOffer.Shadow,
     probe = ApiProbe.Tick,
-    tasks = Tasks.Tick,
-    creepFrame = CreepRow.FrameStep
+    tasks = Tasks.Tick
 }
 local frameAt
 local frameNo = 0
@@ -148,7 +147,6 @@ local function frameSteps(bot)
         Drill.Tick(bot)
     end
     steps.telemetry(bot, telemetryContext, true)
-    steps.creepFrame(bot)
 end
 local function tick(bot)
     local all = stepsDue()
@@ -192,7 +190,6 @@ local function tick(bot)
     pcall(steps.probe, bot)
     pcall(VisionMap.Tick, bot)
     steps.tasks(bot)
-    steps.creepFrame(bot)
     HDebug.SharedStateProbe(bot)
 end
 local function none()
@@ -286,7 +283,6 @@ if Telemetry.GuardsEnabled() then
     steps.creepOfferShadow = Telemetry.Guard("CreepOffer.Shadow", steps.creepOfferShadow)
     steps.aggroShadow = Telemetry.Guard("AggroOffer.Shadow", steps.aggroShadow)
     steps.harassShadow = Telemetry.Guard("HarassOffer.Shadow", steps.harassShadow)
-    steps.creepFrame = Telemetry.Guard("CreepRow.FrameStep", steps.creepFrame)
 end
 if Telemetry.GuardsEnabled() then
     for k, fn in pairs(steps) do

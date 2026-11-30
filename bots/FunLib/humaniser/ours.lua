@@ -78,7 +78,6 @@ ____exports.DEFAULTS = {
     LaneAggro = true,
     LaneHarass = true,
     FightFirst = true,
-    FrameStep = false,
     Threat = false,
     Retreat = false,
     MidWater = false,

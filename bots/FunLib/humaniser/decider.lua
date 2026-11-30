@@ -469,15 +469,8 @@ function ____exports.Cap(bot, mode, v)
     end
     return v > ____exports.CAP and ____exports.CAP or v
 end
---- The host file's own "cannot act" test, kept so a verb stepped outside Think (`CannotAct`) skips the frames Think would.
-local cannotActRule
---- Whether the hero cannot act now by the host file's rule; true before any host file has installed one.
-function ____exports.CannotAct(bot)
-    return cannotActRule == nil or cannotActRule(bot)
-end
 --- Wraps the host file's Think: a held row's verb, not stepped while the bot cannot act (as Chooser.HostThink), else the inner Think.
 function ____exports.HostThink(bot, inner, cannotAct)
-    cannotActRule = cannotAct
     return function()
         local row = stateOf(bot).held
         if row == nil then

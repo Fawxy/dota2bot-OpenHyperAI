@@ -86,10 +86,6 @@ export const DEFAULTS = {
      *  reason). Off: a row begins from any mode. On: provisional (user 27/11/2026: the check before the batch could not read its
      *  line at 6 pairs); read at the next checkpoint batch against ckpt3, and the flag deleted there either way. */
     FightFirst: true,
-    /** Slice oha-frame-step, a flag between two versions of our code: on, the creep row's verb is also stepped on every frame while Farm,
-     *  the row's host mode, has the hero (index.ts `tick`; the Think's own step skips a frame already stepped). Off: it is stepped from
-     *  the host mode's Think only, about every 0.167 s. Off by default until the tower-wave rig's arms are read. */
-    FrameStep: false,
     /** Slice threat (design docs/proposals/2026-11-09-fights-and-retreat.md s5.1-5.2): the missing-hero and visible-threat
      *  gates of the jobs' trip read (SafeGather.TripGate) read Threat.Read (the missing belief, a
      *  weight per unseen hero by game minute, in place of a count) and log ev=threat. */

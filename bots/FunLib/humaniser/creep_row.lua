@@ -149,7 +149,7 @@ do
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local mateGoing, creepsAttack, lastHits, underTower, kindOf, casts, yieldsTo, r2, enterPhase, factsOf, castPass, refuse, towerGone, yieldNow, onPhase, offerOf, resume, HOST, STILL_GOING, CAST_OVER, running, lastCid, pending, WAY
+local mateGoing, creepsAttack, lastHits, underTower, kindOf, casts, yieldsTo, r2, enterPhase, factsOf, castPass, refuse, towerGone, yieldNow, onPhase, offerOf, STILL_GOING, CAST_OVER, running, lastCid, pending, WAY
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local DamageType = ____dota.DamageType
@@ -648,35 +648,6 @@ function offerOf(bot, pd)
         secs = secs
     }
 end
-function resume(bot, first)
-    local pid = bot:GetPlayerID()
-    local now = DotaTime()
-    if first.wt == nil then
-        first.wt = now - first.t0
-    end
-    if first.lastStep ~= nil and now - first.lastStep > ____exports.SETTINGS.Round then
-        first.tk = first.tk + 1
-        first.tks = first.tks + (now - first.lastStep)
-    end
-    first.lastStep = now
-    Tasks.Step(bot, HOST)
-    local a = running[pid]
-    if a == nil then
-        return true
-    end
-    if a.tin == nil then
-        local at = a.creep:GetLocation()
-        local me = bot:GetLocation()
-        if at ~= nil and at ~= nil then
-            local dx = at.x - me.x
-            local dy = at.y - me.y
-            if math.sqrt(dx * dx + dy * dy) <= CreepOffer.Reach(bot, a.creep) then
-                a.tin = DotaTime() - a.t0
-            end
-        end
-    end
-    return false
-end
 ____exports.SETTINGS = {
     NearWalk = 1,
     WaitSlack = 1.5,
@@ -692,7 +663,8 @@ ____exports.SETTINGS = {
     TurnStep = 100,
     TurnTimeout = 0.5
 }
-HOST = BotMode.Farm
+--- The mode the decider hosts its rows in: the engine steps the attempt's task under it.
+local HOST = BotMode.Farm
 --- About to come due: due within the walk plus `lead` (`Lead`: the longer of one own attack cycle, `GetSecondsPerAttack`, and `EarlyLead`), so the hero is in range and
 -- facing with a full cycle to spare whatever its cooldown. Round 0 of oha-creep-ranged went at walk + 0.4 s and lost 48 of
 -- 122 uncut attempts with no swing on the creep (re-read 25/11/2026). The creep offer asks laneTargets for creeps due within
@@ -1870,28 +1842,37 @@ end
 WAY = {lh = "attack", dn = "deny", sp = "spell"}
 --- The row's verb: one frame of the attempt; true once it has ended.
 local function rowStep(bot)
-    local first = running[bot:GetPlayerID()]
+    local pid = bot:GetPlayerID()
+    local first = running[pid]
     if first == nil then
         return true
     end
-    if first.lastStep == DotaTime() and Ours.On("FrameStep") then
-        return false
+    local now = DotaTime()
+    if first.wt == nil then
+        first.wt = now - first.t0
     end
-    return resume(bot, first)
-end
---- Ours.FrameStep: the verb's step on every frame (index.ts, both paths of `tick`) in place of only the host mode's Think. The Think runs
--- about every 0.167 s and the last-hit window under our tower can be shorter; a verb that ends here leaves `running` empty, so the decider
--- learns it at its next `rowStep` as it does for any attempt that is not running. Only while the host mode has the hero and could act (the
--- Think's own test), and never twice in one frame.
-function ____exports.FrameStep(bot)
-    local first = running[bot:GetPlayerID()]
-    if first == nil or first.lastStep == DotaTime() or not Ours.On("FrameStep") then
-        return
+    if first.lastStep ~= nil and now - first.lastStep > ____exports.SETTINGS.Round then
+        first.tk = first.tk + 1
+        first.tks = first.tks + (now - first.lastStep)
     end
-    if bot:GetActiveMode() ~= HOST or Decider.CannotAct(bot) then
-        return
+    first.lastStep = now
+    Tasks.Step(bot, HOST)
+    local a = running[pid]
+    if a == nil then
+        return true
     end
-    resume(bot, first)
+    if a.tin == nil then
+        local at = a.creep:GetLocation()
+        local me = bot:GetLocation()
+        if at ~= nil and at ~= nil then
+            local dx = at.x - me.x
+            local dy = at.y - me.y
+            if math.sqrt(dx * dx + dy * dy) <= CreepOffer.Reach(bot, a.creep) then
+                a.tin = DotaTime() - a.t0
+            end
+        end
+    end
+    return false
 end
 --- The decider's row (registered in index.ts, so the decider imports no row). Hard (plan s3).
 ____exports.ROW = {name = "creep", wants = rowWants, begin = rowBegin, step = rowStep}

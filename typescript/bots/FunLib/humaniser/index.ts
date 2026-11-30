@@ -81,7 +81,6 @@ const steps = {
     harassShadow: HarassOffer.Shadow,
     probe: ApiProbe.Tick,
     tasks: Tasks.Tick,
-    creepFrame: CreepRow.FrameStep,
 };
 
 // One Lua VM per team, so a team's bots share this clock and run their steps on the same frames: a "first caller this
@@ -111,9 +110,6 @@ function frameSteps(this: void, bot: Unit): void {
     // A rig places and releases units to the frame; no drill, no step.
     if (Drill.Active() !== undefined) Drill.Tick(bot);
     steps.telemetry(bot, telemetryContext, true);
-    // The creep row's verb (Ours.FrameStep): the last-hit window under our tower is shorter than the 0.167 s between the host mode's
-    // thinks, so a step at 10 Hz or from Think alone would swing late or not at all.
-    steps.creepFrame(bot);
 }
 
 function tick(this: void, bot: Unit): void {
@@ -170,8 +166,6 @@ function tick(this: void, bot: Unit): void {
     // Overrides.VisionMap only: the map dump for the sight model (reads and logs).
     pcall(VisionMap.Tick, bot);
     steps.tasks(bot);
-    // As in frameSteps, after the tasks tick that cancels an attempt whose hero died or left the host mode.
-    steps.creepFrame(bot);
     HDebug.SharedStateProbe(bot);
 }
 
@@ -200,7 +194,6 @@ if (Telemetry.GuardsEnabled()) {
     steps.creepOfferShadow = Telemetry.Guard("CreepOffer.Shadow", steps.creepOfferShadow);
     steps.aggroShadow = Telemetry.Guard("AggroOffer.Shadow", steps.aggroShadow);
     steps.harassShadow = Telemetry.Guard("HarassOffer.Shadow", steps.harassShadow);
-    steps.creepFrame = Telemetry.Guard("CreepRow.FrameStep", steps.creepFrame);
 }
 if (Telemetry.GuardsEnabled()) {
     for (const [k, fn] of pairs(steps as Record<string, (this: void, ...args: any[]) => any>)) (steps as any)[k] = Telemetry.PerfStep(`Tick:${k}`, fn);
