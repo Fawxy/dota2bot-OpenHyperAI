@@ -1360,18 +1360,6 @@ export const EVENTS = {
         aq: "num",
         /** `job=creep k=sp` end, a cast that turns the hero first: the facing's error (radians) when the cast was ordered. */
         ae: "num",
-        /** `job=creep k=sp` start, a cast with a walk (Ours.CastWalk): the walk's seconds to the stand at the go, and `ay` 1 when the stand was chosen so the cast also hits an enemy hero. */
-        as: "num",
-        ay: "num",
-        /**
-         * `job=creep k=sp` end, a cast with a walk: seconds from the go to the cast order (-1 none ordered: `msg` is `walk=late` the creep
-         * dead before the spell would land, `walk=dead`, `walk=mate`, or at the planned landing plus CastWalkSlack `walk=time` out of reach,
-         * `walk=nokill` in reach with no kill, `walk=key` a key spell with no enemy hero in it, `walk=aim` no slack to turn to; or the walk
-         * rule asked again mid-walk refused the stand, `walk=wtower`, `walk=wcov`, `walk=wfar`), and `av`
-         * the enemy heroes the cast was to hit when ordered.
-         */
-        ax: "num",
-        av: "num",
         /** `job=creep` start: the number of other heroes already holding a claim on the creep when this attempt began (claims.ts; the decider then takes its own). */
         oc: "num",
         /** `job=creep` end: 1 when the hero's claim on the creep was held and released by this end. Every start has an end with `cl=1`. */
@@ -3271,30 +3259,6 @@ export const EVENTS = {
         /** `kind=creep`, with `vk`: the spell the cast's pick would cast (`SpellSecure.CastPick`) and its mana cost; absent when a gate stopped it. */
         vs: "str",
         vsm: "num",
-        /**
-         * `kind=creep`, their creep (slice oha-cast-walk, Ours.CastWalk): the cast with a walk, where the row's cast pass weighed a creep the
-         * attack could not take. 1 when, with walks allowed, the pick was a cast that needs a walk (on: it was offered, `cg` says whether it
-         * went; off: its shadow, nothing walks); 0 when no cast from where the hero stood passed and none with a walk did either. Kept from
-         * the first read with 1, else the latest.
-         */
-        wk: "num",
-        /** `kind=creep`, `wk=1`: 1 when a cast from where the hero stood passed too, so the walk was picked for its hit on an enemy hero; else 0. */
-        wp: "num",
-        /** `kind=creep`, `wk=1`: seconds from `slot` to the first such read. */
-        wf: "num",
-        /**
-         * `kind=creep`, `wk=0`: the furthest gate any answer reached with walks allowed (`cw`'s set, and the walk's own: `wtower` the stand
-         * inside their tower's reach, `wcov` a walk past NearWalk to a stand an enemy hero's range covers, `wgiven` another target due where
-         * the hero stands before it is back, `wfar` a walk past CastWalkMax; `walk` an answer with no stand).
-         */
-        ww: "str",
-        /** `kind=creep`, `wk=1`: the pick's walk (s), the enemy heroes it also hits, 1 when its stand was chosen to hit one (`SpellSecure.Both`), and its spell. */
-        wg: "num",
-        wz: "num",
-        wb: "num",
-        wn: "str",
-        /** `kind=creep`, `wk=1`: enemy heroes whose range covers the pick's stand (`Offer.PathCost`'s `covering`). */
-        wc: "num",
         /** Lane push state: `OUT`, `HOLD` or `IN`. */
         st: "str",
         /** The clash point between the T1s: 0 ours, 1 theirs. */

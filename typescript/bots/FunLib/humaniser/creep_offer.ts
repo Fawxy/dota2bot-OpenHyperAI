@@ -177,28 +177,6 @@ interface Opp {
     /** The value rule's shadow (Candidate.noteValue): kept from the first read at which it would cast (`vFrom`), else the latest read. */
     v?: ValueSnap;
     vFrom?: number;
-    /** The cast with a walk (Candidate.noteWalk): kept from the first read at which one passed (`wFrom`), else the latest read. */
-    w?: WalkSnap;
-    wFrom?: number;
-}
-
-/** The cast with a walk on a creep at one read (creep_row.ts castPass, slice oha-cast-walk): a pick that walks, or why none passed. */
-export interface WalkSnap {
-    go: boolean;
-    why?: string;
-    secs?: number;
-    also?: number;
-    both?: boolean;
-    spell?: string;
-    cover?: number;
-    /** A cast from where the hero stood passed too: the walk was taken for the hero hit. */
-    over?: boolean;
-}
-
-/** What the row's walk rule reads about a stand (`Candidate.standFacts`): the walk's path cost and what the hero gives up where it stands. */
-export interface StandFacts {
-    path: Offer.PathCostAnswer;
-    given: Offer.Given;
 }
 
 /** The value rule's read on a creep at one read (creep_row.ts `valueNote`, cast-on-marginal-gold proposal s5 step 1). */
@@ -240,10 +218,6 @@ export interface Candidate {
     /** The value rule's shadow on this creep at this read; `valued` true once a read said it would cast (later reads are not kept). */
     noteValue(this: void, v: ValueSnap): void;
     valued(this: void): boolean;
-    /** The walk to `stand` taking `walk` seconds: its path cost (as the attack's stand spot's) and the targets given up over the walk there and back. */
-    standFacts(this: void, stand: SpellSecure.Place, walk: number): StandFacts;
-    /** The cast with a walk on this creep at this read (kept as `Opp.w` says). */
-    noteWalk(this: void, w: WalkSnap): void;
 }
 
 export type RowHook = (this: void, bot: Unit, cands: Candidate[]) => void;
@@ -361,24 +335,7 @@ function line(bot: Unit, o: Opp): void {
         ["cg", o.cgo === true ? 1 : o.cwhy !== undefined ? 0 : undefined],
         ["cw", o.cgo === true ? undefined : o.cwhy],
         ...valueFields(o),
-        ...walkFields(o),
     ]);
-}
-
-function walkFields(o: Opp): Telemetry.Fields<"choice"> {
-    const w = o.w;
-    if (w === undefined) return [];
-    return [
-        ["wk", w.go ? 1 : 0],
-        ["wf", o.wFrom !== undefined ? r1(o.wFrom - o.first) : undefined],
-        ["ww", w.go ? undefined : w.why],
-        ["wg", w.secs !== undefined ? r2(w.secs) : undefined],
-        ["wz", w.also],
-        ["wb", w.both === undefined ? undefined : w.both ? 1 : 0],
-        ["wn", w.spell],
-        ["wc", w.cover],
-        ["wp", w.over === undefined ? undefined : w.over ? 1 : 0],
-    ];
 }
 
 function valueFields(o: Opp): Telemetry.Fields<"choice"> {
@@ -644,8 +601,6 @@ function spellAnswers(bot: Unit, f: Frame, creep: Unit): SpellSecure.Answer[] {
     const takens: number[] = [];
     // Keyed by the spell's index: a Lua array cannot hold the gap a unit-target spell leaves (push(undefined) adds nothing, and every later aim shifts onto the wrong spell).
     const aims = new LuaTable<number, { aim: SpellAim.Aim; centre: number }>();
-    // Slice oha-cast-walk: for a spell in band whose cast at the creep hits no enemy hero, the stand from which it hits both.
-    const boths = new LuaTable<number, SpellSecure.Cast & { stand: SpellSecure.Place }>();
     let band = false;
     let horizon = 0;
     let moving: SpellSecure.Moving | undefined;
@@ -665,15 +620,6 @@ function spellAnswers(bot: Unit, f: Frame, creep: Unit): SpellSecure.Answer[] {
         if (hpNow <= taken * SETTINGS.SpellBand) {
             band = true;
             horizon = math.max(horizon, timing.land);
-            const also = s.shape === "u" ? SpellSecure.AlsoHit(s, f.hero, at, f.foes!) : aims.get(i).aim.also;
-            if (also <= 0 && f.foes!.length > 0) {
-                moving ??= movingOf(creep, at);
-                const b = SpellSecure.Both(s, f.hero, f.speed, turn, moving, moversOf(f), othersOf(f, creep), timing.land);
-                if (b !== undefined && b.timing.gap > 0) {
-                    boths.set(i, b);
-                    horizon = math.max(horizon, b.timing.land);
-                }
-            }
         }
     }
     // One forecast to the latest landing among the spells in band (the engine caps its horizon at 10 s).
@@ -686,37 +632,10 @@ function spellAnswers(bot: Unit, f: Frame, creep: Unit): SpellSecure.Answer[] {
         const kill = SpellSecure.Kills(hp, taken);
         const over = SpellSecure.OverReserve(mana, s, cs.keys);
         const aimed = aims.get(i);
-        const walks = timing.gap > 0;
-        if (aimed === undefined) {
-            // A unit-target line is from where the hero casts: after a walk, from the stand.
-            const stand = walks ? SpellSecure.StandTowards(f.hero, at, timing.gap) : undefined;
-            answers.push({ spell: s, timing, taken, hp, kill, over, also: SpellSecure.AlsoHit(s, stand ?? f.hero, at, f.foes), stand });
-        }
-        else answers.push({ spell: s, timing, taken, hp, kill, over, also: aimed.aim.also, aim: aimed.aim, centre: aimed.centre, stand: walks ? aimed.aim.from : undefined });
-        const b = boths.get(i);
-        if (b === undefined) continue;
-        const bhp = forecast !== undefined ? verbs.forecastHp(forecast, b.timing.land) : hpNow;
-        answers.push({ spell: s, timing: b.timing, taken, hp: bhp, kill: SpellSecure.Kills(bhp, taken), over, also: b.also, aim: b.aim, stand: b.stand, both: true });
+        if (aimed === undefined) answers.push({ spell: s, timing, taken, hp, kill, over, also: SpellSecure.AlsoHit(s, f.hero, at, f.foes) });
+        else answers.push({ spell: s, timing, taken, hp, kill, over, also: aimed.aim.also, aim: aimed.aim, centre: aimed.centre });
     }
     return answers;
-}
-
-/**
- * The spell read on one creep from where the hero stands now, outside the offer's own call (the creep row's walk to a cast asks it
- * every step, slice oha-cast-walk). The same answers as the read's, on a frame of its own, and `pathTo`: the path cost of the walk from
- * here to a stand, as `Candidate.standFacts` reads it (nothing given up is counted: the hero is already on its way).
- */
-export function SpellAnswersNow(bot: Unit, creep: Unit): { answers: SpellSecure.Answer[]; speed: number; pathTo: (this: void, stand: SpellSecure.Place) => StandFacts } {
-    const loc = bot.GetLocation();
-    const f: Frame = { hero: { x: loc.x, y: loc.y }, speed: math.max(100, bot.GetCurrentMovementSpeed()), hull: bot.GetBoundingRadius(), enemyCreeps: bot.GetNearbyLaneCreeps(LaneHits.READER_RADIUS, true) };
-    return {
-        answers: answersOf(bot, f, creep),
-        speed: f.speed,
-        pathTo: (stand: SpellSecure.Place) => ({
-            path: Offer.PathCost({ from: f.hero, spot: stand, speed: f.speed, hull: f.hull, creeps: creepsOf(f), towers: towersOf(bot, f), enemies: enemiesOf(f) }),
-            given: { due: 0, ranged: 0 },
-        }),
-    };
 }
 
 /** A unit's velocity from the API's extrapolation one second on (0 where the API gives none, as in the unit tests' mocks). */
@@ -949,19 +868,6 @@ function candidate(bot: Unit, f: Frame, targets: Lib.Verbs.LaneTarget[], t: Lib.
             if (v.go) o.vFrom = now;
         },
         valued: () => o.vFrom !== undefined,
-        standFacts: (stand: SpellSecure.Place, walk: number) => {
-            const others: Offer.Other[] = [];
-            for (const x of targets) if (x !== t && x.walk <= 0) others.push({ due: x.due, ranged: x.ranged });
-            return {
-                path: Offer.PathCost({ from: f.hero, spot: stand, speed: f.speed, hull: f.hull, creeps: creepsOf(f), towers: towersOf(bot, f), enemies: enemiesOf(f) }),
-                given: Offer.GivenUp(others, 2 * walk + LaneOffers.ARRIVE_SLACK),
-            };
-        },
-        noteWalk: (w: WalkSnap) => {
-            if (o.wFrom !== undefined) return;
-            o.w = w;
-            if (w.go) o.wFrom = now;
-        },
         note: (go: boolean, why?: string, aid?: number) => {
             if (o.go === true) return;
             if (go) {

@@ -52,7 +52,6 @@ local function world(o)
 	package.loaded["bots/FunLib/custom_loader"].Ours.TowerStay = o.stay == true
 	package.loaded["bots/FunLib/custom_loader"].Ours.FightFirst = o.fight == true
 	package.loaded["bots/FunLib/custom_loader"].Ours.AimedCasts = o.aimed == true
-	package.loaded["bots/FunLib/custom_loader"].Ours.CastWalk = o.cwalk == true
 	CURRENT_TEAM = 2
 	T = 100
 	TOWERS_W = { [2] = {}, [3] = {} }
@@ -1259,7 +1258,7 @@ end
 -- the attack ready in `cd` s and landing 0.3 s after its swing, the creep dying to the others' hits at `dies` s.
 local function castWorld(o)
 	o = o or {}
-	local w = world({ spells = o.spells ~= false, aimed = o.aimed, cwalk = o.cwalk })
+	local w = world({ spells = o.spells ~= false, aimed = o.aimed })
 	w.cd = o.cd or 0.4
 	w.core.mana = o.mana or 300
 	w.core.abilities = o.abilities or { [0] = spell() }
@@ -1405,128 +1404,6 @@ do -- controls: the cast waits while the attack can still take the creep, and ke
 	w, c = castWorld({ x = 1000 })
 	out = castRead(w, c)
 	check("control: the creep 1,000 away, range 800: no walk-in, cw=walk", w.starts == 0 and field(lines(out, "kind=creep")[1], "cw") == "walk", table.concat(out, " | "))
-
-	-- The cast with a walk (Ours.CastWalk, slice oha-cast-walk): the same creep, 200 past the spell's range.
-	check("switch off: the line says a cast with a walk would go, with its seconds and spell, and nothing starts",
-		field(lines(out, "kind=creep")[1], "wk") == "1" and field(lines(out, "kind=creep")[1], "wn") == "test_nuke"
-		and (tonumber(field(lines(out, "kind=creep")[1], "wg")) or 0) > 0 and field(lines(out, "kind=creep")[1], "wb") == "0", table.concat(out, " | "))
-
-	local function walkRead(o)
-		o.cwalk = true
-		local ww, cc = castWorld(o)
-		if o.setup then o.setup(ww, cc) end
-		local got = capture(function() ww.CO.Shadow(ww.core) end)
-		return ww, cc, got
-	end
-	local function closed(ww, cc)
-		return lines(capture(function()
-			T = T + 0.1
-			kill(cc)
-			ww.targets = {}
-			ww.CO.Shadow(ww.core)
-		end), "kind=creep")[1]
-	end
-
-	w, c, out = walkRead({ x = 1000 })
-	local start = lines(out, "job=creep")[1]
-	check("walk: the row starts, and the start line carries the walk's seconds to the stand (not a stand for a hero hit)",
-		w.starts == 1 and start ~= nil and (tonumber(field(start, "as")) or 0) > 0 and field(start, "ay") == "0", table.concat(out, " | "))
-	local moved
-	w.core.Action_MoveToLocation = function(_, v) moved = v end
-	local r, got = driveCast(w, function(i) if i == 3 then w.core.loc = Vector(250, -5000) end end)
-	check("walk: the hero is ordered towards the stand, and once the spell reaches the creep the cast is ordered on it",
-		moved ~= nil and moved.x > 0 and r ~= nil and r.success and got.a ~= nil and got.opts.target == c, tostring(moved and moved.x))
-
-	w, c, out = walkRead({ x = 1000 })
-	w.core.Action_MoveToLocation = function() end
-	r, got = driveCast(w, function(i) if i == 2 then kill(c) end end)
-	check("walk: the creep dies on the way: no cast, the walk ends", r ~= nil and not r.success and r.message == "walk=dead" and got.a == nil, r and r.message)
-
-	w, c, out = walkRead({ x = 1000 })
-	w.core.Action_MoveToLocation = function() end
-	r, got = driveCast(w)
-	check("walk: never in reach by the walk's time plus its slack: ends walk=time with no cast", r ~= nil and r.reason == "timeout" and r.message == "walk=time" and got.a == nil, r and r.message)
-
-	w, c, out = walkRead({ x = 1000 })
-	w.core.Action_MoveToLocation = function() end
-	r, got = driveCast(w, function(i) if i == 2 then w.hits[c] = { { t = 0.1, damage = 100 } } end end)
-	check("walk: the creep will be dead before the spell lands: ends walk=late at once with no cast", r ~= nil and r.message == "walk=late" and got.a == nil and T < 100.3, r and r.message)
-
-	w, c, out = walkRead({ x = 1000 })
-	w.core.Action_MoveToLocation = function() end
-	local t0 = T
-	r, got = driveCast(w, function(i)
-		if i == 1 then c.hp = 90 end
-		if i == 3 then w.core.loc = Vector(250, -5000) end
-		if i == 10 then c.hp = 60 end
-	end)
-	check("walk: in reach with the creep's HP still over the damage it waits, and casts once the read says the cast kills",
-		r ~= nil and r.success and got.opts.target == c and T - t0 >= 0.3, r and r.message)
-
-	w, c, out = walkRead({ x = 1000 })
-	w.core.Action_MoveToLocation = function() end
-	r, got = driveCast(w, function(i)
-		if i == 1 then c.hp = 90 end
-		if i == 3 then w.core.loc = Vector(250, -5000) end
-	end)
-	check("walk: in reach and the kill never comes by the planned landing plus its slack: ends walk=nokill with no cast",
-		r ~= nil and r.reason == "timeout" and r.message == "walk=nokill" and got.a == nil, r and r.message)
-
-	-- Round 1: a walk that ended with no cast is not the creep's one attempt: the cast from where the hero stands may still take it,
-	-- but it is not walked for again.
-	w, c, out = walkRead({ x = 1000 })
-	w.core.Action_MoveToLocation = function() end
-	r = driveCast(w)
-	w.onEnd(r)
-	T = T + 0.2
-	capture(function() w.CO.Shadow(w.core) end)
-	check("after a walk that ended with no cast: the same creep is not walked for again", w.starts == 1, tostring(w.starts))
-	w.core.loc = Vector(250, -5000)
-	T = T + 0.2
-	out = capture(function() w.CO.Shadow(w.core) end)
-	local again = lines(out, "job=creep")
-	check("after a walk that ended with no cast: in reach, the cast from where the hero stands still goes on that creep",
-		w.starts == 2 and #again >= 1 and field(again[#again], "ab") == "test_nuke" and field(again[#again], "as") == nil, table.concat(out, " | "))
-
-	w, c, out = walkRead({ x = 1300 })
-	local orders = 0
-	w.core.Action_MoveToLocation = function() orders = orders + 1 end
-	r, got = driveCast(w, function(i)
-		if i == 2 then
-			local tw = MakeLaneTowers()[3][dota.Tower.Bot1]
-			tw.loc = Vector(500, -5000)
-			TOWERS_W[3] = { [dota.Tower.Bot1] = tw }
-		end
-	end)
-	check("walk: the walk rule is asked again every step: their tower's reach on the stand ends the walk with no cast",
-		r ~= nil and not r.success and r.message == "walk=wtower" and got.a == nil, r and r.message)
-	check("walk: the move order is given once for a stand that does not move, and cancelled at the end", orders == 2, tostring(orders))
-
-	w, c, out = walkRead({ x = 1000, setup = function()
-		local tw = MakeLaneTowers()[3][dota.Tower.Bot1]
-		tw.loc = Vector(200, -5000)
-		TOWERS_W[3] = { [dota.Tower.Bot1] = tw }
-	end })
-	check("control: the stand is inside their tower's reach: no walk, cw=wtower", w.starts == 0 and field(closed(w, c), "cw") == "wtower")
-
-	local function foe()
-		local f = MakeUnit({ pid = 7, team = 3, bot = true, loc = Vector(900, -5000) })
-		f.dmg, f.range, f.spa = 20, 550, 1.7
-	end
-	w, c, out = walkRead({ x = 1300, setup = foe })
-	check("control: a walk past the near cell to a stand an enemy hero's range covers: cw=wcov", w.starts == 0 and field(closed(w, c), "cw") == "wcov")
-	w, c, out = walkRead({ x = 1300 })
-	check("the same long walk with no enemy hero goes", w.starts == 1)
-	w, c, out = walkRead({ x = 1000, setup = foe })
-	check("a near walk goes though an enemy hero's range covers the stand, as the last hit's near cell does", w.starts == 1)
-	w, c, out = walkRead({ x = 1700 })
-	check("control: a walk past CastWalkMax: cw=wfar", w.starts == 0 and field(closed(w, c), "cw") == "wfar")
-	w, c, out = walkRead({ x = 1000, setup = function(ww)
-		-- A melee creep in reach (not the row's kind, and with more HP than the spell takes), due in 0.4 s.
-		local other = MakeCreep({ team = 3, x = 300, y = -5000, hp = 200 })
-		ww.targets[#ww.targets + 1] = target(other, { walk = 0, due = 0.4, dies = 3 })
-	end })
-	check("control: another creep comes due where the hero stands before it is back: cw=wgiven", field(closed(w, c), "cw") == "wgiven", table.concat(out, " | "))
 
 	w, c = castWorld({ mana = 180, abilities = { [0] = spell(), [1] = spell({ name = "sven_storm_bolt", mana = 110, special = { AbilityDamage = 100 } }) } })
 	w.core.abilities[1].IsFullyCastable = function() return false end
