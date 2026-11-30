@@ -553,6 +553,21 @@ function towerCount(bot: TaskUnit, creep: TaskCreep, horizon: number): string | 
     return undefined;
 }
 
+/** The tower attacking the creep, if any. Swing-message attribution only. */
+function towerOn(bot: TaskUnit, creep: TaskCreep): TaskAttacker | undefined {
+    const n = nearby(bot);
+    others(bot, n);
+    for (const a of attackersByTarget(bot, n).get(creep as TaskAttacker) ?? []) if (n.towers!.get(a) === true) return a;
+    return undefined;
+}
+
+/** Seconds until the earliest attack projectile of `a` in flight at the creep lands, or undefined with none. Attribution only. */
+function shotOf(bot: TaskUnit, creep: TaskCreep, a: TaskAttacker): number | undefined {
+    let first: number | undefined;
+    for (const f of flightsAt(bot, creep, false, nearby(bot)).flights) if (f.caster === a && (first === undefined || f.t < first)) first = f.t;
+    return first;
+}
+
 /**
  * Enemy heroes in the attacker index on the creep whose wind-up lands within `horizon` (the hits `believe` credited
  * as certain): their count, raw damage, and the latest of their commit points (seconds until their attack point).
@@ -1136,6 +1151,8 @@ function* strike(bot: TaskUnit, mode: Mode, opts: LastHitOpts): TaskBody {
         return r;
     };
     let lastFrame: number | undefined;
+    // The tower on the creep at the swing with no shot of its in flight then: its next shot is checked against the wind-up read.
+    let tower: TaskAttacker | undefined;
     let margin = MIN_MARGIN;
     // In-game calibration: the mean gap between the frames this verb saw (how often the host steps the body).
     let gapSum = 0;
@@ -1215,6 +1232,8 @@ function* strike(bot: TaskUnit, mode: Mode, opts: LastHitOpts): TaskBody {
                     }
                     const tc = towerCount(bot, creep, b.relied);
                     if (tc !== undefined) diag = diag + " " + tc;
+                    tower = towerOn(bot, creep);
+                    if (tower !== undefined && shotOf(bot, creep, tower) !== undefined) tower = undefined;
                     bot.Action_AttackUnit(creep, true);
                     enter("swing");
                     break;
@@ -1238,9 +1257,13 @@ function* strike(bot: TaskUnit, mode: Mode, opts: LastHitOpts): TaskBody {
     const atk0 = bot.GetLastAttackTime?.();
     let fireAt: number | undefined;
     let landHp: number | undefined;
+    let shotAt: number | undefined;
+    let shotLands = -1;
+    let towerOnIt = 1;
     const out = (r: Result): Result => {
         const hp = gone(creep) ? 0 : math.floor(creep.GetHealth());
-        r.message = string.format("%s end=%d dt=%.2f fa=%.2f lhp=%d fg=%.3f", diag, hp, now() - swingAt, fireAt ?? -1, landHp ?? -1, gapN > 0 ? gapSum / gapN : 0) + windowText(win) + heroWatchText(heroes) + creepWatchText(creeps);
+        const shot = tower !== undefined ? string.format(" tk=%.2f tz=%.2f tg=%d", shotAt ?? -1, shotLands, towerOnIt) : "";
+        r.message = string.format("%s%s end=%d dt=%.2f fa=%.2f lhp=%d fg=%.3f", diag, shot, hp, now() - swingAt, fireAt ?? -1, landHp ?? -1, gapN > 0 ? gapSum / gapN : 0) + windowText(win) + heroWatchText(heroes) + creepWatchText(creeps);
         return r;
     };
     while (true) {
@@ -1250,6 +1273,13 @@ function* strike(bot: TaskUnit, mode: Mode, opts: LastHitOpts): TaskBody {
         lastFrame = t;
         if (fireAt === undefined && atk0 !== undefined && bot.GetLastAttackTime!() > atk0) fireAt = now() - swingAt;
         if (landHp === undefined && landBy()) landHp = gone(creep) ? 0 : math.floor(creep.GetHealth());
+        if (tower !== undefined && shotAt === undefined && !gone(creep)) {
+            const lands = shotOf(bot, creep, tower);
+            if (lands !== undefined) {
+                shotAt = t - swingAt;
+                shotLands = lands;
+            } else towerOnIt = tower.GetAttackTarget?.() === (creep as unknown) ? 1 : 0;
+        }
         if (counter() > baseline) return out(ok());
         // Gone with no credit: a late swing (someone else's hit took it) unless ours had fired by the predicted
         // landing. A creep that dies during our wind-up cancels the attack, so "gone past the landing time" alone
