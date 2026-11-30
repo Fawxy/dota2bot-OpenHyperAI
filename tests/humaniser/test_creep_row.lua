@@ -1047,7 +1047,7 @@ do -- Ours.FightFirst: the decider refuses the start while the hero is in a figh
 end
 
 do -- Ours.FrameStep: the frame step and the decider's step in one frame resume the verb once; no frame step while another mode has the hero
-	local function run(hostMode, flag)
+	local function run(hostMode, flag, held)
 		local w = world()
 		local O = package.loaded["bots/FunLib/custom_loader"].Ours
 		O.FrameStep = flag
@@ -1055,9 +1055,12 @@ do -- Ours.FrameStep: the frame step and the decider's step in one frame resume 
 		local c = ranged()
 		w.targets = { target(c, { walk = 0.3, due = 0.5, dies = 3 }) }
 		local r1, r2, r3
+		local D = package.loaded["bots/FunLib/humaniser/decider"]
 		capture(function()
 			w.CO.Shadow(w.core)
 			w.core.mode = hostMode
+			-- The decider's desire round: it holds the creep row, or (held) lets go.
+			if held ~= false then D.Host(w.core, function() return 0 end)() end
 			w.CR.FrameStep(w.core)
 			r1 = w.steps
 			r2 = w.CR.ROW.step(w.core)
@@ -1075,6 +1078,8 @@ do -- Ours.FrameStep: the frame step and the decider's step in one frame resume 
 	check("frame step: the next frame resumes once more", w.steps == 2, w.steps)
 	local w2, a1 = run(farm, false)
 	check("control, flag off: no frame step; the decider's step resumes it", a1 == 0 and w2.steps == 2, a1 .. " " .. w2.steps)
+	local w4, d1 = run(farm, true, false)
+	check("control, the decider holds no row (it let go): no frame step", d1 == 0, tostring(d1))
 	local w3, b1, _, b3 = run(farm + 1, true)
 	check("control, another mode has the hero: no frame step", b1 == 0 and b3 == 1 and w3.steps == 2, b1 .. " " .. b3 .. " " .. w3.steps)
 end
