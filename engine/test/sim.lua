@@ -288,7 +288,7 @@ function Unit:GetIncomingTrackingProjectiles()
     local out = {}
     for _, p in ipairs(self.sim.projectiles or {}) do
         if p.target == self then
-            out[#out + 1] = { location = { x = p.loc.x, y = p.loc.y, z = 0 }, caster = p.caster, is_attack = true }
+            out[#out + 1] = { location = { x = p.loc.x, y = p.loc.y, z = self.sim.projectileZ or 0 }, caster = p.caster, is_attack = true }
         end
     end
     return out

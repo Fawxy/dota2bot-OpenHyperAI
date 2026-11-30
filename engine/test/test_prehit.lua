@@ -16,7 +16,7 @@ local function towerScene(o)
         secondsPerAttack = 1.5, cooldown = true }
     local creep = sim:addCreep{ x = 0, y = 0, hp = o.hp or 550, maxHp = 550, team = 3, passive = true,
         name = "npc_dota_creep_badguys_melee" }
-    local tower = sim:addTower{ x = -700, y = 0, team = 2, damage = 100, range = 700, attackPoint = 0.3, projectileSpeed = 750,
+    local tower = sim:addTower{ x = o.towerX or -700, y = 0, team = 2, damage = 100, range = 700, attackPoint = 0.3, projectileSpeed = 750,
         autoAttack = true, secondsPerAttack = 1, firstSwingAt = o.towerFirst or 0, attackTarget = creep, passive = true }
     local ally
     if not o.noCreep then
@@ -372,6 +372,51 @@ do
     T.check("retarget prehit: the last-hit wait ended for it", attempts[1] ~= nil and attempts[1].kind == "lasthit"
         and attempts[1].reason == "interrupted" and string.find(attempts[1].msg or "", "sw=1", 1, true) ~= nil)
     T.eq("retarget prehit: then the prehit", attempts[2] and attempts[2].kind, "prehit")
+end
+
+-- One shot is counted once on the frame it fires. In game the tower's projectile is already in flight on that frame while its
+-- wind-up still reads a hair left (rig tower-wave, 01/12/2026: wind-up left 0.01 s beside a projectile launched that frame on
+-- 12 of 12 swings that counted two tower hits inside one attack cycle). The sim ends the wind-up as it launches, so the frame
+-- is set up by hand: the wind-up the reader followed is put back with 0.01 s left.
+do
+    local sim, bot, creep, tower = towerScene{ noCreep = true }
+    local start = tower.swing and tower.swing.start or 0
+    while not (sim.projectiles and #sim.projectiles > 0) do V.hpForecast(bot, creep, 1) sim:step(DT) end
+    tower.attackPoint = (sim.t - start) + 0.01
+    tower.swing = { target = creep, start = start, landAt = sim.t + 0.01 }
+    local f = V.hpForecast(bot, creep, 1)
+    local towerHits = 0
+    for _, h in ipairs(f.hits) do if h.by == "tower" then towerHits = towerHits + 1 end end
+    T.eq("fire frame: the forecast lists the shot once within one cycle", towerHits, 1)
+    T.eq("fire frame: the belief's damage counts the shot once", V.incomingDamage(bot, creep, 1), 100)
+end
+
+-- A tower's shot drops as it flies (TOWER_DROP 150), so on a creep close to the tower it lands well after the ground
+-- distance says: 200 away, 0.31 s of flight and not 0.24. A swing timed to land just after the shot depends on it.
+do
+    local sim, bot, creep, tower = towerScene({ noCreep = true, towerX = -200 })
+    while tower:GetAnimActivity() ~= 1503 do sim:step(DT) end
+    sim:step(DT)
+    local left
+    for _, h in ipairs(V.hpForecast(bot, creep, 1).hits) do if h.by == "tower" then left = left or (h.t - h.commit) end end
+    local want = math.sqrt(178 * 178 + 150 * 150) / 750
+    T.check("tower drop: a close tower's shot flies " .. string.format("%.3f", left or -1) .. " s", left ~= nil and math.abs(left - want) < 0.005)
+end
+
+-- A shot in flight high above the creep has further to go than its ground distance: at 260 up it flies to a point 110 over
+-- the creep's origin, 150 down.
+do
+    local sim, bot, creep = towerScene({ noCreep = true })
+    while not (sim.projectiles and #sim.projectiles > 0) do sim:step(DT) end
+    local function landing()
+        for _, h in ipairs(V.hpForecast(bot, creep, 1).hits) do if h.by == "tower" and h.commit == 0 then return h.t end end
+    end
+    local flat = landing()
+    sim.projectileZ = 260
+    local high = landing()
+    local d = flat and flat * 750 or 0
+    T.check("in-flight height: a shot 260 up lands " .. string.format("%.4f", (high or 0) - (flat or 0)) .. " s later",
+        flat ~= nil and high ~= nil and math.abs((high - flat) - (math.sqrt(d * d + 150 * 150) - d) / 750) < 0.001)
 end
 
 print("prehit [" .. T.runtime() .. "]")

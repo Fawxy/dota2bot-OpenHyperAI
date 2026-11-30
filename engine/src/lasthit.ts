@@ -193,6 +193,32 @@ function physical(creep: TaskCreep, raw: number): number {
     return creep.GetActualIncomingDamage(raw, DAMAGE_TYPE_PHYSICAL ?? 1);
 }
 
+/**
+ * A tower's projectile leaves high above the ground and meets the creep above its feet, so it flies further than the ground
+ * distance: on its first frame it read 260 above the creep's origin on 32 of 32 shots, and the shots landed a median 0.08 s
+ * after the ground-distance flight time (rig tower-wave, 01/12/2026, 31 shots timed to the creep's HP drop). A drop of 150
+ * fits them (median error 0.00 s, median absolute 0.03 s; 0.08 s with none), which puts the meeting point 110 above the
+ * creep's origin (inferred from the fit, not read). Swings relying on a tower shot still winding up, with their own hit due
+ * just after it, landed before the shot instead: 63% took the creep against 84-93% relying on a shot in flight (batch fstep2
+ * and its game probe2; with the drop, 83%, batch fstep3). `flightsAt` takes the height off every attack projectile.
+ * UNVERIFIED in-game: heroes' and lane creeps' projectiles; HIT_HEIGHT was fitted on tower shots only.
+ */
+const TOWER_DROP = 150;
+const HIT_HEIGHT = 110;
+
+/** Seconds a projectile flies over `ground` units along the ground and `drop` units down, at `speed`. */
+function flightTime(ground: number, drop: number, speed: number): number {
+    return Math.sqrt(ground * ground + drop * drop) / speed;
+}
+
+/** Seconds `a`'s projectile takes from its launch to the creep, 0 when it attacks without one. */
+function launchFlight(a: TaskAttacker, creep: TaskCreep, n: Nearby, bot: TaskUnit, speed: number): number {
+    if (speed <= 0) return 0;
+    others(bot, n);
+    const ground = math.max(0, dist(locOf(n, a)!, locOf(n, creep)!) - CREEP_LAUNCH_OFFSET);
+    return flightTime(ground, n.towers!.get(a) === true ? TOWER_DROP : 0, speed);
+}
+
 /** The attacker's projectile speed if it attacks with a projectile, else 0. */
 function projectileSpeed(u: TaskAttacker): number {
     if ((u.GetAttackRange?.() ?? 0) <= RANGED_ABOVE) return 0;
@@ -262,14 +288,12 @@ function windupLeft(a: TaskAttacker): number | undefined {
 
 /**
  * Seconds until `a`'s current attack on `creep` lands, or undefined when it is not winding one up: `windupLeft`, plus
- * a ranged attacker's projectile flight (distance less the launch offset, over projectile speed).
+ * a ranged attacker's projectile flight (`launchFlight`: distance less the launch offset, and a tower's drop, over projectile speed).
  */
-function windupLanding(a: TaskAttacker, creep: TaskCreep, n: Nearby, known?: number): number | undefined {
-    let t = windupLeft(a);
+function windupLanding(bot: TaskUnit, a: TaskAttacker, creep: TaskCreep, n: Nearby, known?: number): number | undefined {
+    const t = windupLeft(a);
     if (t === undefined) return undefined;
-    const speed = known !== undefined ? known : projectileSpeed(a);
-    if (speed > 0) t += math.max(0, dist(locOf(n, a)!, locOf(n, creep)!) - CREEP_LAUNCH_OFFSET) / speed;
-    return t;
+    return t + launchFlight(a, creep, n, bot, known !== undefined ? known : projectileSpeed(a));
 }
 
 /**
@@ -352,11 +376,33 @@ function flightsAt(bot: TaskUnit, creep: TaskCreep, withSelf: boolean, n: Nearby
         if (!withSelf && c === (bot as unknown)) continue;
         const speed = c.GetAttackProjectileSpeed?.() ?? 0;
         if (speed <= 0) continue;
-        const t = dist(p.location, here) / speed;
+        const t = flightTime(dist(p.location, here), math.max(0, (p.location.z ?? 0) - (here.z ?? 0) - HIT_HEIGHT), speed);
         flights.push({ caster: c, t, damage: c.GetAttackDamage?.() ?? 0 });
         latest.set(c, math.max(latest.get(c) ?? -math.huge, t));
     }
     return { flights, latest };
+}
+
+/**
+ * The wind-up read is the shot already in flight: on the frame an attacker fires, its projectile is in the air while its
+ * wind-up still reads a hair left, and counting both took one tower shot twice (rig tower-wave, 01/12/2026: wind-up left
+ * 0.01 s beside a projectile launched that frame on 12 of 12 swings that counted two tower hits inside one attack cycle; 11
+ * swung early and lost the creep). Two hits of one attacker land an attack cycle apart, so a wind-up landing within half a
+ * cycle of its latest projectile's is that projectile.
+ */
+function sameShot(land: number | undefined, flight: number | undefined, period: number): boolean {
+    return land !== undefined && flight !== undefined && math.abs(land - flight) < period / 2;
+}
+
+/**
+ * `a`'s phase on the creep: `land` its wind-up's landing unless that is its shot already in flight (`sameShot`), `last` the
+ * hit its repeats count from (that landing, else its latest projectile's). The one rule for the belief, `hpForecast` and
+ * `towerCount`.
+ */
+function phaseOf(bot: TaskUnit, a: TaskAttacker, creep: TaskCreep, n: Nearby, latest: LuaTable<TaskAttacker, number>, period: number, known?: number): { land?: number; last?: number } {
+    const seen = windupLanding(bot, a, creep, n, known);
+    const land = sameShot(seen, latest.get(a), period) ? undefined : seen;
+    return { land, last: land ?? latest.get(a) };
 }
 
 /**
@@ -377,12 +423,11 @@ function scanAttackers(bot: TaskUnit, creep: TaskCreep, horizon: number, n: Near
     for (const f of flights) if (f.t <= horizon) raw += f.damage;
     for (const a of attackersByTarget(bot, n).get(creep as TaskAttacker) ?? []) {
         if (a === (creep as TaskAttacker)) continue;
-        const land = windupLanding(a, creep, n);
         const damage = a.GetAttackDamage?.() ?? 0;
         const period = a.GetSecondsPerAttack?.() ?? 1;
+        const { land, last } = phaseOf(bot, a, creep, n, latest, period);
         if (land !== undefined && land <= horizon) raw += damage;
         dps += damage / period;
-        const last = land ?? latest.get(a);
         if (last === undefined) between += damage / period;
         else if (period > 0 && n.heroes?.get(a) !== true) for (let t = last + period; t <= horizon; t += period) raw += damage;
     }
@@ -453,7 +498,6 @@ export function hpForecast(bot: TaskUnit, creep: TaskCreep, horizon: number): Hp
     const kindOf = (a: TaskAttacker): ForecastHit["by"] =>
         a === (bot as unknown) ? "self" : towers.get(a) === true ? "tower" : heroes.get(a) === true ? "hero" : "creep";
     const hits: ForecastHit[] = [];
-    const here = locOf(n, creep)!;
     // The phase comes from every projectile in flight, one landing past the horizon included (it still says when the next
     // hit comes); only the hits themselves are cut to the horizon.
     const { flights, latest } = flightsAt(bot, creep, true, n);
@@ -469,10 +513,9 @@ export function hpForecast(bot: TaskUnit, creep: TaskCreep, horizon: number): Hp
         const damage = physical(creep, a.GetAttackDamage?.() ?? 0);
         const period = a.GetSecondsPerAttack?.() ?? 1;
         const speed = projectileSpeed(a);
-        const land = windupLanding(a, creep, n, speed);
-        const flight = speed > 0 ? math.max(0, dist(locOf(n, a)!, here) - CREEP_LAUNCH_OFFSET) / speed : 0;
+        const { land, last } = phaseOf(bot, a, creep, n, latest, period, speed);
+        const flight = launchFlight(a, creep, n, bot, speed);
         if (land !== undefined && land <= horizon) hits.push({ t: land, damage, by: kind, attacker: a, commit: math.max(0, land - flight) });
-        const last = land ?? latest.get(a);
         if (last === undefined) {
             unphased += damage / period;
             if (kind === "tower") unphasedTower = true;
@@ -504,6 +547,57 @@ export function forecastHp(f: HpForecast, t: number, schedule: ForecastSchedule 
 }
 
 /**
+ * How the belief counted a tower attacking the creep within `horizon` (the swing's relied horizon), read as `scanAttackers`
+ * reads it: `n` its hits counted, `q` its projectiles in flight landing inside the horizon and `f` the earliest of them (s; -1
+ * none), `u` its wind-up left and `l` that wind-up's landing (s; -1 not winding up, `l` also when it is the shot in flight), `d` the flight time by its distance and
+ * projectile speed (0: read as no projectile), `r` the repeats counted and `p` its attack cycle (s). Undefined with no tower on
+ * the creep. Swing-message attribution only.
+ */
+function towerCount(bot: TaskUnit, creep: TaskCreep, horizon: number): string | undefined {
+    horizon = math.min(horizon, FORECAST_MAX);
+    const n = nearby(bot);
+    others(bot, n);
+    const towers = n.towers!;
+    for (const a of attackersByTarget(bot, n).get(creep as TaskAttacker) ?? []) {
+        if (towers.get(a) !== true) continue;
+        let q = 0;
+        let first = -1;
+        const { flights, latest } = flightsAt(bot, creep, false, n);
+        for (const f of flights) {
+            if (f.caster !== a || f.t > horizon) continue;
+            q++;
+            if (first < 0 || f.t < first) first = f.t;
+        }
+        const left = windupLeft(a);
+        const period = a.GetSecondsPerAttack?.() ?? 1;
+        const { land, last } = phaseOf(bot, a, creep, n, latest, period);
+        const speed = projectileSpeed(a);
+        const flight = launchFlight(a, creep, n, bot, speed);
+        let hits = q;
+        if (land !== undefined && land <= horizon) hits++;
+        let repeats = 0;
+        if (last !== undefined && period > 0) for (let t = last + period; t <= horizon; t += period) repeats++;
+        return string.format("tn=%d tq=%d tf=%.2f tu=%.2f tl=%.2f td=%.2f tr=%d tp=%.2f", hits + repeats, q, first, left ?? -1, land ?? -1, flight, repeats, period);
+    }
+    return undefined;
+}
+
+/** The tower attacking the creep, if any. Swing-message attribution only. */
+function towerOn(bot: TaskUnit, creep: TaskCreep): TaskAttacker | undefined {
+    const n = nearby(bot);
+    others(bot, n);
+    for (const a of attackersByTarget(bot, n).get(creep as TaskAttacker) ?? []) if (n.towers!.get(a) === true) return a;
+    return undefined;
+}
+
+/** Seconds until the earliest attack projectile of `a` in flight at the creep lands, or undefined with none. Attribution only. */
+function shotOf(bot: TaskUnit, creep: TaskCreep, a: TaskAttacker): number | undefined {
+    let first: number | undefined;
+    for (const f of flightsAt(bot, creep, false, nearby(bot)).flights) if (f.caster === a && (first === undefined || f.t < first)) first = f.t;
+    return first;
+}
+
+/**
  * Enemy heroes in the attacker index on the creep whose wind-up lands within `horizon` (the hits `believe` credited
  * as certain): their count, raw damage, and the latest of their commit points (seconds until their attack point).
  * Swing-message attribution only.
@@ -517,7 +611,7 @@ function enemyHeroWindups(bot: TaskUnit, creep: TaskCreep, horizon: number): { n
     const frame = nearby(bot);
     for (const a of attackersByTarget(bot, frame).get(creep as TaskAttacker) ?? []) {
         if (heroes.get(a) !== true) continue;
-        const land = windupLanding(a, creep, frame);
+        const land = windupLanding(bot, a, creep, frame);
         if (land === undefined || land > horizon) continue;
         n++;
         raw += a.GetAttackDamage?.() ?? 0;
@@ -1086,6 +1180,8 @@ function* strike(bot: TaskUnit, mode: Mode, opts: LastHitOpts): TaskBody {
         return r;
     };
     let lastFrame: number | undefined;
+    // The tower on the creep at the swing with no shot of its in flight then: its next shot is checked against the wind-up read.
+    let tower: TaskAttacker | undefined;
     let margin = MIN_MARGIN;
     // In-game calibration: the mean gap between the frames this verb saw (how often the host steps the body).
     let gapSum = 0;
@@ -1163,6 +1259,10 @@ function* strike(bot: TaskUnit, mode: Mode, opts: LastHitOpts): TaskBody {
                     if (ew.n > 0) {
                         diag = string.format("%s ew=%d er=%d ec=%.2f oc=%.2f", diag, ew.n, b.hpAtHit + physical(creep, ew.raw) > b.mine ? 1 : 0, ew.commit, ownCommitTime(bot, creep, nearby(bot)));
                     }
+                    const tc = towerCount(bot, creep, b.relied);
+                    if (tc !== undefined) diag = diag + " " + tc;
+                    tower = towerOn(bot, creep);
+                    if (tower !== undefined && shotOf(bot, creep, tower) !== undefined) tower = undefined;
                     bot.Action_AttackUnit(creep, true);
                     enter("swing");
                     break;
@@ -1186,9 +1286,18 @@ function* strike(bot: TaskUnit, mode: Mode, opts: LastHitOpts): TaskBody {
     const atk0 = bot.GetLastAttackTime?.();
     let fireAt: number | undefined;
     let landHp: number | undefined;
+    let shotAt: number | undefined;
+    let shotLands = -1;
+    let shotHeight = -1;
+    let towerOnIt = 1;
+    let towerHitAt: number | undefined;
+    let towerGone = false;
+    let hpBefore = gone(creep) ? 0 : creep.GetHealth();
+    const towerHit = tower !== undefined ? physical(creep, tower.GetAttackDamage?.() ?? 0) : 0;
     const out = (r: Result): Result => {
         const hp = gone(creep) ? 0 : math.floor(creep.GetHealth());
-        r.message = string.format("%s end=%d dt=%.2f fa=%.2f lhp=%d fg=%.3f", diag, hp, now() - swingAt, fireAt ?? -1, landHp ?? -1, gapN > 0 ? gapSum / gapN : 0) + windowText(win) + heroWatchText(heroes) + creepWatchText(creeps);
+        const shot = tower !== undefined ? string.format(" tk=%.2f tz=%.2f tg=%d ty=%d th=%.2f", shotAt ?? -1, shotLands, towerOnIt, shotHeight, towerHitAt ?? -1) : "";
+        r.message = string.format("%s%s end=%d dt=%.2f fa=%.2f lhp=%d fg=%.3f", diag, shot, hp, now() - swingAt, fireAt ?? -1, landHp ?? -1, gapN > 0 ? gapSum / gapN : 0) + windowText(win) + heroWatchText(heroes) + creepWatchText(creeps);
         return r;
     };
     while (true) {
@@ -1198,6 +1307,23 @@ function* strike(bot: TaskUnit, mode: Mode, opts: LastHitOpts): TaskBody {
         lastFrame = t;
         if (fireAt === undefined && atk0 !== undefined && bot.GetLastAttackTime!() > atk0) fireAt = now() - swingAt;
         if (landHp === undefined && landBy()) landHp = gone(creep) ? 0 : math.floor(creep.GetHealth());
+        if (tower !== undefined && !towerGone && gone(tower)) towerGone = true;
+        if (tower !== undefined && towerHitAt === undefined) {
+            const hp = gone(creep) ? 0 : creep.GetHealth();
+            // Only once its shot was seen in flight: before that a drop this size is someone else's hit.
+            if (shotAt !== undefined && hpBefore - hp >= 0.6 * towerHit) towerHitAt = t - swingAt;
+            hpBefore = hp;
+        }
+        if (tower !== undefined && !towerGone && shotAt === undefined && !gone(creep)) {
+            const lands = shotOf(bot, creep, tower);
+            if (lands !== undefined) {
+                shotAt = t - swingAt;
+                shotLands = lands;
+                for (const p of creep.GetIncomingTrackingProjectiles?.() ?? []) {
+                    if (p.caster === tower) shotHeight = math.floor(((p.location as { z?: number }).z ?? 0) - ((creep.GetLocation() as { z?: number }).z ?? 0));
+                }
+            } else towerOnIt = tower.GetAttackTarget?.() === (creep as unknown) ? 1 : 0;
+        }
         if (counter() > baseline) return out(ok());
         // Gone with no credit: a late swing (someone else's hit took it) unless ours had fired by the predicted
         // landing. A creep that dies during our wind-up cancels the attack, so "gone past the landing time" alone

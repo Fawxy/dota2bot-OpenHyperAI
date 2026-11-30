@@ -1,7 +1,7 @@
 # Contract: `lastHit` and `deny` (atomic actions)
 
 ```
-name / version / owner:  lastHit, deny / 9 (v9, slice oha-creep-swing: opts.onPhase reports the verb's phase (`walk`, `wait`, `swing`) on each change, no change to its orders or timing; v8, slice oha-creep-reach: ok also when the creep is gone before this verb's swing and the bot's last-hit count rose above its value at the start (a swing ordered earlier by the host took it), message `hit=other ...`; v7, slice oha-creep-reach: the range test is attackReach (attack range and both hulls, centre to centre), not the bare attack range, so a hero between the two swings without a move order; v6, slice engine-neutrals, 24/11/2026: neutral creeps join the attacker index, so
+name / version / owner:  lastHit, deny / 10 (v10, slice oha-frame-step, 01/12/2026: the belief counts one shot once on the frame it fires, flight time counts height, and the swing message says how a tower on the creep was counted; v9, slice oha-creep-swing: opts.onPhase reports the verb's phase (`walk`, `wait`, `swing`) on each change, no change to its orders or timing; v8, slice oha-creep-reach: ok also when the creep is gone before this verb's swing and the bot's last-hit count rose above its value at the start (a swing ordered earlier by the host took it), message `hit=other ...`; v7, slice oha-creep-reach: the range test is attackReach (attack range and both hulls, centre to centre), not the bare attack range, so a hero between the two swings without a move order; v6, slice engine-neutrals, 24/11/2026: neutral creeps join the attacker index, so
                 a camp's neutrals on the creep count as incoming damage; v5, slice oha-engine-windup, 24/11/2026: the incoming wind-ups the belief counts
                 are timed as attack point / attack speed from the first read, measured in game; v4 slice lh-unphased, 20/11/2026: the creep-attacker watch fields `cf cwf ca cc cpt
                 cs` on every message; v3 slice pre-hit, 05/11/2026: an attacker with a wind-up seen or a projectile in flight is phased: its repeats
@@ -24,7 +24,8 @@ inputs:         target (creep handle); opts.maxWait (s, default 1.5, taste: lane
                 Kill belief (game facts, each frame): own hit time = attack point / attack speed + cooldown left (with the
                 adapter's attackClock) + projectile flight for a ranged bot (dist - 39, over projectile speed); incoming
                 damage = attack projectiles in flight at the creep plus every visible attacker of either team winding up
-                on it (lane creeps, neutral creeps, heroes, towers) whose hit lands at least one server tick (0.034 s) before ours, after armour
+                on it (lane creeps, neutral creeps, heroes, towers; a wind-up landing within half an attack cycle of the same
+                attacker's latest projectile in flight is that projectile and is not counted again; flight time is the distance over the projectile speed, the distance counting height: a projectile in flight by its height above a point 110 over the creep's origin, a tower's shot not yet fired as dropping 150 on its way, as hpForecast's contract sources it) whose hit lands at least one server tick (0.034 s) before ours, after armour
                 (GetActualIncomingDamage); a tower's or creep's hit in flight or winding up repeats one attack cycle
                 later within the horizon (its phase is known; the repeat assumes it stays on the creep, UNVERIFIED in-game
                 as for hpForecast; slice pre-hit, 05/11/2026); past 0.45 s of horizon the
@@ -62,7 +63,12 @@ telemetry:      none of its own besides opts.onPhase; the Result message carries
                 frame margin, observed and indexed damage rate, HP at the end, order-to-end time, order-to-fire time or
                 -1, HP on the first frame at or past the landing or -1, mean frame gap), and before `end`, only when the swing
                 counted enemy hero wind-ups, `ew er ec oc` (how many, due only because of them, their latest commit
-                point and ours, seconds). Every message, swung or not, ends with the enemy-hero watch over the frames the verb
+                point and ours, seconds); when a tower is attacking the creep, `tn tq tf tu tl td tr tp` (its hits counted,
+                its projectiles in flight landing inside the horizon and the earliest, its wind-up left and that
+                wind-up's landing, its flight time, the repeats counted, its attack cycle); and, when none of its shots
+                was in flight at the swing, `tk tz tg ty th` (when its next shot was first seen in flight, that shot's time
+                to land and height above the creep, whether the tower stayed on the creep, and the first frame after it
+                on which the creep's HP fell by at least 0.6 of the tower's hit). Every message, swung or not, ends with the enemy-hero watch over the frames the verb
                 watched the creep: `hf hwf` (frames an enemy hero's attack target was the creep, and of those the frames
                 the wind-up reader read it winding up) and, when hf > 0, `ha hc hpt` (that hero's GetAnimActivity,
                 GetAnimCycle, GetAttackPoint, from the last wind-up frame once one was seen): the in-game check of the
@@ -71,7 +77,7 @@ telemetry:      none of its own besides opts.onPhase; the Result message carries
                 cf > 0, `ca cc cpt cs` (the last one's GetAnimActivity, GetAnimCycle, GetAttackPoint, GetSecondsPerAttack):
                 the same check on lane creeps, neutral creeps (slice engine-neutrals) and towers (slice lh-unphased). Read by hlog `@lh_swings`.
 fixtures:       engine test_lasthit ("in reach beyond the range", "outside the reach", "laneTargets: the walk to reach"; predict melee, hidden allies, fogged target, variance, turn, long horizon, think
-                gap, observed rate, killed in our wind-up, wind-up once, projectile in flight, calibration fields,
+                gap, observed rate, killed in our wind-up, (test_prehit: the fire frame's one shot, the tower drop, the in-flight height), wind-up once, projectile in flight, calibration fields,
                 phases reported (walk, wait, swing in order; in reach never walks; a cut walk reports only walk; pushed out of reach while waiting reports walk again; deny of a creep above half hp reports wait, swing), enemy hero wind-ups relied on, not relied on, a neutral on the creep (DPS, forecast, deny, fogged), and under a lapse, hero watch (relied on, idle hero aimed at
                 the creep, two heroes with one wind-up frame),
                 deny 50% rule, etiquette); bot test_states_laning_body.
