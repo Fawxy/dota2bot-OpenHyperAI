@@ -1314,6 +1314,78 @@ do -- the attack's hit lands after the creep dies (on cooldown): the cast goes o
 	check("cast: the claim is held as committed (phase swing, so no lower-cell start makes it yield)", #claims == 1 and claims[1].phase == "swing", #claims)
 end
 
+do -- the value rule's shadow (slice oha-cast-value-shadow): logged on the creep's line, nothing cast or started that today's rule would not
+	local function vline(out) return lines(out, "kind=creep")[1] end
+
+	-- The attack is ready and the creep lives 3 s: today's cast never weighs it. A melee creep in reach, uncontested, gains 37 x 0.31 = 11.5
+	-- against 100 mana's bar of 33.
+	local w, c = castWorld({ cd = 0, dies = 3 })
+	w.core.maxMana = 600
+	local out = castRead(w, c)
+	local l = vline(out)
+	check("value: a creep the attack can take is weighed (vad=1) in cell iu, under the bar: vk=0 vw=gain, and no cast", w.starts == 0 and field(l, "cg") == nil
+		and field(l, "vk") == "0" and field(l, "vw") == "gain" and field(l, "vad") == "1" and field(l, "vc") == "iu" and field(l, "vgd") == "37"
+		and field(l, "vgs") == "t" and tonumber(field(l, "vv")) == 11.5 and tonumber(field(l, "vb")) == 33 and field(l, "vs") == "test_nuke", l)
+
+	-- The same creep with a 30-mana spell: the bar is 9.9, so the rule would cast; the shadow decides nothing.
+	w, c = castWorld({ cd = 0, dies = 3, abilities = { [0] = spell({ mana = 30 }) } })
+	w.core.maxMana = 600
+	out = castRead(w, c)
+	l = vline(out)
+	check("value: the rule would cast (vk=1, va set) and still nothing starts, the cast never weighed", w.starts == 0 and field(l, "cg") == nil
+		and field(l, "vk") == "1" and field(l, "vw") == nil and field(l, "va") ~= nil, l)
+
+	-- Today's cast still goes where the attack cannot take the creep, whatever the rule says of it.
+	w, c = castWorld()
+	w.core.maxMana = 600
+	out = castRead(w, c)
+	l = vline(out)
+	check("value: today's cast goes (cg=1) where the rule would not (vk=0 vw=gain, vad=0)", w.starts == 1 and field(l, "cg") == "1"
+		and field(l, "vk") == "0" and field(l, "vw") == "gain" and field(l, "vad") == "0", l)
+
+	-- 120 of 600 mana less 30 leaves 15%, under the floor of a fifth.
+	w, c = castWorld({ cd = 0, dies = 3, mana = 120, abilities = { [0] = spell({ mana = 30 }) } })
+	w.core.maxMana = 600
+	out = castRead(w, c)
+	l = vline(out)
+	check("value: mana left under ManaFloor: vk=0 vw=floor", field(l, "vk") == "0" and field(l, "vw") == "floor" and tonumber(field(l, "vm")) == 0.15, l)
+
+	-- A gate of the cast's stops the rule too, and the line names it with no pick.
+	w, c = castWorld({ cd = 0, dies = 3, abilities = { [0] = spell({ mana = 30 }) } })
+	w.core.mode = 4
+	out = castRead(w, c)
+	l = vline(out)
+	check("value: stock's retreat holds the hero: vk=0 vw=held, no spell", field(l, "vk") == "0" and field(l, "vw") == "held" and field(l, "vs") == nil, l)
+
+	-- The first read that would cast is kept: a later read with the mana under the floor does not overwrite it.
+	w, c = castWorld({ cd = 0, dies = 3, abilities = { [0] = spell({ mana = 30 }) } })
+	w.core.maxMana = 600
+	out = capture(function()
+		w.CO.Shadow(w.core)
+		T = T + 0.2
+		w.core.mana = 120
+		w.CO.Shadow(w.core)
+		T = T + 0.2
+		kill(c)
+		w.targets = {}
+		w.CO.Shadow(w.core)
+	end)
+	l = vline(out)
+	check("value: the first would-cast read is kept (vk=1, va=0) over a later floor refusal", field(l, "vk") == "1" and tonumber(field(l, "va")) == 0
+		and field(l, "vw") == nil, l)
+
+	-- A spell that cannot kill the creep: the rule does not weigh it.
+	w, c = castWorld({ cd = 0, dies = 3, hp = 90 })
+	out = castRead(w, c)
+	check("value: no killing answer: no value fields", field(vline(out), "vk") == nil, vline(out))
+
+	-- Ours.CreepSpells off: the cast pass runs as its shadow, and so does the rule's.
+	w, c = castWorld({ cd = 0, dies = 3, spells = false, abilities = { [0] = spell({ mana = 30 }) } })
+	w.core.maxMana = 600
+	out = castRead(w, c)
+	check("value: the cast switched off, the rule's shadow still writes", w.starts == 0 and field(vline(out), "vk") == "1", vline(out))
+end
+
 do -- controls: the cast waits while the attack can still take the creep, and keeps to its own rules
 	local w, c = castWorld({ cd = 0, dies = 3 })
 	local out = castRead(w, c)
@@ -1518,6 +1590,19 @@ do -- the go rule's parts, pure
 	check("AttackCannot: a creep the row does not hit, the cell rule refusing it as unsafe", CR.AttackCannot("kind", "race", true, false) == "race")
 	check("AttackCannot: a creep the row does not hit, refused for another target (given): not the cast's", CR.AttackCannot("kind", "given", true, true) == nil)
 	check("AttackCannot: not yet due and the hero cannot be in range in time", CR.AttackCannot("early", nil, false, false) == "notime")
+	check("CastCell: out of reach with the stand spot covered is contested; in reach with nobody near is not",
+		CR.CastCell(0.5, 0, 1) == "oc" and CR.CastCell(0, 0, 0) == "iu" and CR.CastCell(0, 1, 0) == "ic")
+	-- The proposal's s4 examples, at 100 mana (bar 33), 400 of 1,000 mana, no tower.
+	local function cv(cell, gold, also, o)
+		o = o or {}
+		return CR.CastValue({ cell = cell, gold = gold, cost = o.cost or 100, mana = o.mana or 400, maxMana = 1000, also = also, tower = o.tower == true })
+	end
+	check("CastValue: a ranged creep out of reach and contested gains 37.6, over 100 mana's 33: cast", cv("oc", 47, 0).why == nil)
+	check("CastValue: a melee creep in reach and uncontested gains 11.5: not worth 100 mana", cv("iu", 37, 0).why == "gain")
+	check("CastValue: the same creep contested gains 23.7, with a hero also hit 30.7: still under 33, over 90 mana's 29.7",
+		cv("ic", 37, 1).why == "gain" and cv("ic", 37, 1, { cost = 90 }).why == nil)
+	check("CastValue: a cast leaving 15% of max mana is refused under the floor", cv("oc", 47, 0, { mana = 250 }).why == "floor")
+	check("CastValue: our tower on the creep refuses a cast that pays", cv("oc", 47, 0, { tower = true }).why == "tower")
 	check("AttackCannot: not yet due, the attack can still take it", CR.AttackCannot("early", nil, true, false) == nil)
 end
 

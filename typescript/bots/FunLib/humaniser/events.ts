@@ -3225,6 +3225,38 @@ export const EVENTS = {
          * `off` (the switch off: the row would have cast on it, the cast's shadow).
          */
         cw: "str",
+        /**
+         * `kind=creep`, their creep (slice oha-cast-value-shadow; master docs/proposals/2026-11-30-cast-on-marginal-gold.md s4): the value
+         * rule's shadow, where the row's cast pass ran (the creep row on for the hero) and a spell answer killed the creep. Kept from the first
+         * read at which the rule would cast, else the latest read weighed. Decides nothing. 1 when the rule would cast, else 0. Absent: never weighed.
+         */
+        vk: "num",
+        /** `kind=creep`, `vk=1`: seconds from `slot` to the first read at which the rule would cast. */
+        va: "num",
+        /**
+         * `kind=creep`, `vk=0`: why the rule would not cast. Its own: `gain` (the gain under the bar), `floor` (mana left under ManaFloor of max),
+         * `tower` (one of our towers attacking the creep). Else the cast's gate that stopped it, as `cw`'s set (`acting`, `row`, `held`, `tried`,
+         * `claimed`, `mate`, `shape`, `nokill`, `walk`, `reserve`, `key`, `aim`, `aimoff`).
+         */
+        vw: "str",
+        /** `kind=creep`, with `vk`: the rule's cell, `i` in attack reach (`walk` 0) or `o` not, then `c` an enemy hero in range of the creep (`ein`) or covering the stand spot (`eh`), or `u` neither. */
+        vc: "str",
+        /** `kind=creep`, with `vk`: 1 when the attack could still take the creep at that read (today's cast never weighs it), else 0. */
+        vad: "num",
+        /** `kind=creep`, with `vk`: the creep's gold the rule used, and its source `vgs`: `a` the API's bounty (its range's middle), `t` CreepRow CastGold by kind. */
+        vgd: "num",
+        vgs: "str",
+        /** `kind=creep`, with `vk`: pTeam, CreepRow CastTeamShare of the cell. */
+        vp: "num",
+        /** `kind=creep`, with `vk` and a castable pick (`vs`): the gain (gold x (1 - pTeam), plus HeroCredit when the cast also hits an enemy hero), the bar (mana x GoldPerMana), and the mana left after the cast as a share of max. */
+        vv: "num",
+        vb: "num",
+        vm: "num",
+        /** `kind=creep`, with `vk`: 1 when one of our towers was attacking the creep. */
+        vt: "num",
+        /** `kind=creep`, with `vk`: the spell the cast's pick would cast (`SpellSecure.CastPick`) and its mana cost; absent when a gate stopped it. */
+        vs: "str",
+        vsm: "num",
         /** Lane push state: `OUT`, `HOLD` or `IN`. */
         st: "str",
         /** The clash point between the T1s: 0 ours, 1 theirs. */
