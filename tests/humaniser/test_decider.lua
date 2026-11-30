@@ -567,6 +567,60 @@ for _, m in ipairs({ { BotMode.Laning, "laning" }, { BotMode.Farm, "farm" } }) d
 end
 package.loaded["bots/FunLib/custom_loader"].Ours.FightFirst = nil
 
+-- Ours.BusyFirst (slice oha-busy-first): no row begins while stock's retreat has the hero or its own action is under way.
+local function busyWorld(flag, how)
+	local H, bot, F, hi, lo, asked = fightWorld(false)
+	package.loaded["bots/FunLib/custom_loader"].Ours.BusyFirst = flag
+	if how == "retreat" then bot.mode = BotMode.Retreat
+	else
+		bot.mode = BotMode.Laning
+		bot.NumQueuedActions = function() return 1 end
+	end
+	return H, bot, F, hi, lo, asked
+end
+for _, how in ipairs({ "retreat", "acting" }) do
+	do -- the round: neither row begins, the refusal is kept for each row and logged once
+		local H, bot, F, hi, lo, asked = busyWorld(true, how)
+		local desire = H.Decider.Host(bot, function() return 0.4 end)
+		local v
+		local lines = capture(function() v = desire() end)
+		check("busy " .. how .. ": the round begins no row and yields", hi.begun == 0 and lo.begun == 0 and F.Running(bot) == nil and v == 0.4,
+			hi.begun .. " " .. lo.begun .. " " .. tostring(v))
+		check("busy " .. how .. ": the refused row passes the turn to the next", asked() == 1, tostring(asked()))
+		check("busy " .. how .. ": each row's refusal is kept with its reason", H.Decider.Refusal(bot, "hi") == how and H.Decider.Refusal(bot, "lo") == how, "")
+		local refs = 0
+		for _, l in ipairs(lines) do if l:find("ref=", 1, true) and l:find("why=" .. how, 1, true) then refs = refs + 1 end end
+		check("busy " .. how .. ": one refusal line per row", refs == 2, table.concat(lines, " | "))
+		local again = capture(function()
+			T = T + 0.3
+			desire()
+		end)
+		local more = 0
+		for _, l in ipairs(again) do if l:find("ref=", 1, true) then more = more + 1 end end
+		check("busy " .. how .. ": a repeated refusal writes no second line", more == 0, table.concat(again, " | "))
+	end
+	do -- a read's offer is refused the same way
+		local H, bot, F, hi = busyWorld(true, how)
+		local offered
+		capture(function() offered = H.Decider.Offer(bot, hi) end)
+		check("busy " .. how .. ": an offer is not begun", offered == false and hi.begun == 0 and H.Decider.Refusal(bot, "hi") == how, tostring(offered))
+	end
+	do -- the flag off: the begin goes
+		local H, bot, F, hi = busyWorld(false, how)
+		local desire = H.Decider.Host(bot, function() return 0.4 end)
+		capture(function() desire() end)
+		check("busy " .. how .. ", flag off: the round begins the row", hi.begun == 1 and H.Decider.Refusal(bot, "hi") == nil, tostring(hi.begun))
+	end
+end
+do -- with the flag on and the hero free, the row begins
+	local H, bot, F, hi = busyWorld(true, "acting")
+	bot.NumQueuedActions = function() return 0 end
+	local desire = H.Decider.Host(bot, function() return 0.4 end)
+	capture(function() desire() end)
+	check("busy: a free hero's row begins with the flag on", hi.begun == 1, tostring(hi.begun))
+end
+package.loaded["bots/FunLib/custom_loader"].Ours.BusyFirst = nil
+
 do -- a lower row that wants the hero while a higher row holds it is not begun, in the round or at a read's offer
 	local H, bot, F = runnerWorld()
 	local hiOn, loOn = { want = true }, { want = false }

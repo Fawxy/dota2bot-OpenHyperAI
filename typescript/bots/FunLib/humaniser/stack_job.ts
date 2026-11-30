@@ -1532,10 +1532,13 @@ function rowLine(bot: Unit, slot: RowSlot, go: boolean, want: boolean, why: stri
 /** Why the row may not start now: the shared danger read, a hero Valve's attack or a retreat holds, low HP, a cast, channel or queued action. */
 function rowBlock(bot: Unit): string | undefined {
     if (SafeGather.At(bot, bot.GetLocation(), { who: "stack_start" }).level === "deadly") return "enemy-near";
+    // Ours.BusyFirst: the decider refuses a start in retreat or over the hero's own action, and the fight is FightFirst's; off, the
+    // row's own check as before (deleted with the flag once judged).
+    const own = !Ours.On("BusyFirst");
     const mode = bot.GetActiveMode();
-    if (mode === BotMode.Attack || mode === BotMode.Retreat) return "busy";
+    if (own && (mode === BotMode.Attack || mode === BotMode.Retreat)) return "busy";
     if (bot.GetHealth() < bot.GetMaxHealth() * SETTINGS.RowMinHp) return "low-hp";
-    if (bot.NumQueuedActions() > 0 || bot.IsChanneling() || bot.IsUsingAbility() || bot.IsCastingAbility()) return "acting";
+    if (own && Decider.Acting(bot)) return "acting";
     return undefined;
 }
 
@@ -1558,9 +1561,10 @@ export function Shadow(bot: Unit): void {
 function rowOffer(bot: Unit, reads: Reads): Decider.Offer | undefined {
     const pid = bot.GetPlayerID();
     rowPending[pid] = undefined;
-    // Last round's offer refused by the decider over a fight (Ours.FightFirst): the minute's reason until another holds it back, so a
-    // minute that runs out ends `late` with why `fight`.
-    if (Decider.Refusal(bot, "stack") === "fight") rowGate[pid] = "fight";
+    // Last round's offer refused by the decider (`fight`, Ours.FightFirst; `retreat`, `acting`, Ours.BusyFirst): the minute's reason
+    // until another holds it back, so a minute that runs out ends `late` with that why.
+    const refused = Decider.Refusal(bot, "stack");
+    if (refused !== undefined) rowGate[pid] = refused;
     const camp = reads.camp;
     if (!rowOn(bot, camp)) return undefined;
     readOutcome(bot);

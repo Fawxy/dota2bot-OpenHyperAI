@@ -199,6 +199,24 @@ function runningTask(bot: Unit): string | undefined {
  */
 const FIGHT: Record<number, boolean> = { [BotMode.Attack]: true, [BotMode.Roam]: true, [BotMode.TeamRoam]: true };
 
+/** The hero's own action is under way: a queued order (a TP), a channel or a cast (OHA's). The one home of this test (rule 1). */
+export function Acting(bot: Unit): boolean {
+    return bot.NumQueuedActions() > 0 || bot.IsChanneling() || bot.IsUsingAbility() || bot.IsCastingAbility();
+}
+
+/**
+ * Why acceptance refuses any start for this hero now, before the offer is read: `fight` (Ours.FightFirst), `retreat` (stock's
+ * retreat mode has the hero) or `acting` (Ours.BusyFirst, offers proposal s9 3d: a start would cut the hero's own action or be let
+ * go at once). Undefined when nothing does.
+ */
+function busyWhy(bot: Unit, mode: number): string | undefined {
+    if (FIGHT[mode] === true && OursOn("FightFirst")) return "fight";
+    if (!OursOn("BusyFirst")) return undefined;
+    if (mode === BotMode.Retreat) return "retreat";
+    if (Acting(bot)) return "acting";
+    return undefined;
+}
+
 /**
  * Acceptance's answer for one offer: `no`, the check that refuses it; `would`, the first check asked but not yet allowed to refuse
  * (logged as `bacc`); `others`, how many other heroes of ours hold a claim on its target.
@@ -217,14 +235,15 @@ function holds(c: Claims.Claim, mine: Offer["claim"]): boolean {
 /**
  * Acceptance (offers-and-the-decider s4), the same for a polled row and an offered one, its checks in s4's order. Step 1 (a row
  * above holds the hero) is `Offer`'s, before the row's `wants` is asked; a polled row is asked only when no row above wanted the
- * hero. 1a, the fight (Ours.FightFirst), refuses. 2, the claim (another hero holds the target, `holds`), and 3, the go-by (the
+ * hero. 1a, the fight (Ours.FightFirst), stock's retreat and the hero's own action (Ours.BusyFirst) refuse. 2, the claim (another hero holds the target, `holds`), and 3, the go-by (the
  * time to go by has passed), are asked and logged and refuse nothing: each still lives in its row (the creep row's `FreeFor`,
  * each row's own `by`) and refuses here once the conversion that removes the row's own check (route step 3) shows its shadow at 0.
  * 4, danger at the place, is `begin`'s once the begin went (`Danger.At`, logged only, until its shadow is graded); 5, the order,
  * is `pick`'s.
  */
 function accept(bot: Unit, offer: Offer, mode: number): Verdict {
-    if (FIGHT[mode] === true && OursOn("FightFirst")) return { no: "fight", others: 0 };
+    const busy = busyWhy(bot, mode);
+    if (busy !== undefined) return { no: busy, others: 0 };
     const pid = bot.GetPlayerID();
     let others = 0;
     let would: string | undefined;
@@ -306,7 +325,7 @@ function refuse(bot: Unit, s: HeroState, r: Refused): void {
 
 /**
  * Why the decider last refused to begin `row` for this hero, once (it is forgotten on reading): `fight` (the hero was in attack,
- * roam or team roam, Ours.FightFirst). A row reads it after a begin it asked for did not happen. Undefined when none is kept.
+ * roam or team roam, Ours.FightFirst), `retreat` or `acting` (Ours.BusyFirst). A row reads it after a begin it asked for did not happen. Undefined when none is kept.
  */
 export function Refusal(bot: Unit, row: string): string | undefined {
     const s = heroes[bot.GetPlayerID()];
@@ -411,7 +430,7 @@ function note(bot: Unit, s: HeroState, heldRow = s.held, softNow = s.soft): void
 export function Host(bot: Unit, inner: () => any): () => any {
     return () => {
         const s = stateOf(bot);
-        if (FIGHT[bot.GetActiveMode()] !== true) s.refLines = undefined;
+        if (busyWhy(bot, bot.GetActiveMode()) === undefined) s.refLines = undefined;
         const row = pick(bot, s);
         s.letAt = row !== undefined ? retreatLeads(s) : undefined;
         s.held = s.letAt === undefined ? row : undefined;

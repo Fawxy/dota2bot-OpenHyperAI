@@ -234,6 +234,39 @@ do
 		and field(choice[1], "go") == "0" and field(choice[1], "why") == "enemy-near", choice[1])
 end
 
+-- Ours.BusyFirst (slice oha-busy-first): a puller in stock's retreat the whole slot is never begun; on, the decider refuses it and the
+-- slot ends with why `retreat`; off, the row's own check holds it back as before (`busy`).
+do
+	local function slot(flag)
+		local w = world({ reading = OUT })
+		package.loaded["bots/FunLib/custom_loader"].Ours.BusyFirst = flag
+		local started = false
+		local out = stubAlongs(waveBehind(function() return 0 end), function()
+			return capture(function()
+				while T < 90 do
+					w.sup.mode = RETREAT
+					frame(w)
+					if w.H.PullJob.Running(w.sup) then started = true end
+				end
+			end)
+		end)
+		package.loaded["bots/FunLib/custom_loader"].Ours.BusyFirst = nil
+		local pull, ref = {}, {}
+		for _, l in ipairs(out) do
+			if l:find("ev=choice ", 1, true) and l:find("kind=pull", 1, true) then pull[#pull + 1] = l end
+			if l:find("ev=choice ", 1, true) and l:find("ref=pull", 1, true) then ref[#ref + 1] = l end
+		end
+		return started, pull, ref
+	end
+	local started, choice, ref = slot(true)
+	check("busy first: the pull in retreat is not begun and its slot ends with why=retreat", not started and #choice == 1
+		and field(choice[1], "go") == "0" and field(choice[1], "why") == "retreat", table.concat(choice, " | "))
+	check("busy first: one refusal line for the camp", #ref == 1 and field(ref[1], "why") == "retreat", table.concat(ref, " | "))
+	started, choice, ref = slot(false)
+	check("busy first off: the row's own check, why=busy, no refusal line", not started and #choice == 1 and field(choice[1], "why") == "busy"
+		and #ref == 0, table.concat(choice, " | "))
+end
+
 -- Ours.FightFirst (slice oha-no-start-over-fight): a puller in team roam the whole slot is never begun; the slot ends late with why
 -- `fight`. Control: the flag off, the same mode, the pull starts. (In attack the pull's own start check already says `busy`.)
 do

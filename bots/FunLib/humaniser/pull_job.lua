@@ -221,18 +221,18 @@ function laneCreepsNear(p, radius)
     local out = {}
     for ____, c in ipairs(GetUnitList(UnitType.AlliedCreeps)) do
         do
-            local __continue81
+            local __continue80
             repeat
                 if not c:IsAlive() or not LanePush.IsLaneCreep(c:GetUnitName()) then
-                    __continue81 = true
+                    __continue80 = true
                     break
                 end
                 if GetUnitToLocationDistance(c, p.meet) <= radius or GetUnitToLocationDistance(c, p.spawner.location) <= radius then
                     out[#out + 1] = c
                 end
-                __continue81 = true
+                __continue80 = true
             until true
-            if not __continue81 then
+            if not __continue80 then
                 break
             end
         end
@@ -255,19 +255,19 @@ function sample(p)
     local radii = LaneConfig.Settings().Radii
     for ____, c in ipairs(GetUnitList(UnitType.AlliedCreeps)) do
         do
-            local __continue89
+            local __continue88
             repeat
                 if not c:IsAlive() or not LanePush.IsLaneCreep(c:GetUnitName()) then
-                    __continue89 = true
+                    __continue88 = true
                     break
                 end
                 local d = GetUnitToLocationDistance(c, p.plan.meet)
                 if p.near == nil or d < p.near then
                     p.near = d
                 end
-                __continue89 = true
+                __continue88 = true
             until true
-            if not __continue89 then
+            if not __continue88 then
                 break
             end
         end
@@ -686,10 +686,6 @@ local function siteEnemy(p)
         end
     end
     return near
-end
---- OHA's own action holds the hero (rune_job's check: a queued TP, a cast or channel).
-local function acting(bot)
-    return bot:NumQueuedActions() > 0 or bot:IsChanneling() or bot:IsUsingAbility() or bot:IsCastingAbility()
 end
 local function campFields(s)
     local function r0(x)
@@ -1178,11 +1174,12 @@ local function startBlock(bot, camp, now, hitAt, read)
     ).level == "deadly" then
         return "enemy-near"
     end
+    local own = not Ours.On("BusyFirst")
     local mode = bot:GetActiveMode()
-    if mode == BotMode.Attack or mode == BotMode.Retreat then
+    if own and (mode == BotMode.Attack or mode == BotMode.Retreat) then
         return "busy"
     end
-    return campDmgGate(bot, camp.dmg) or (acting(bot) and "acting" or nil)
+    return campDmgGate(bot, camp.dmg) or (own and Decider.Acting(bot) and "acting" or nil)
 end
 seedsLogged = false
 --- The decision line of a slot, which marks it handled.
@@ -1209,8 +1206,9 @@ local function rowWants(bot, reads)
     logSeeds()
     local pid = bot:GetPlayerID()
     pending[pid] = nil
-    if Decider.Refusal(bot, "pull") == "fight" then
-        gateWhy[pid] = "fight"
+    local refused = Decider.Refusal(bot, "pull")
+    if refused ~= nil then
+        gateWhy[pid] = refused
     end
     local read = reads.camp
     if not rowOn(bot, read) then
