@@ -3191,7 +3191,7 @@ export const EVENTS = {
         vc: "str",
         /** `kind=creep`, with `vk`: 1 when the attack could still take the creep at that read (today's cast never weighs it), else 0. */
         vad: "num",
-        /** `kind=creep`, with `vk`: the creep's gold the rule used, and its source `vgs`: `a` the API's bounty (its range's middle), `t` CreepRow CastGold by kind. */
+        /** `kind=creep`, with `vk`: the creep's gold the rule used, and its source `vgs`: `a` the API's bounty (its range's middle), `t` `CreepGold` by kind. */
         vgd: "num",
         vgs: "str",
         /** `kind=creep`, with `vk`: pTeam, CreepRow CastTeamShare of the cell. */
@@ -3370,6 +3370,43 @@ export const EVENTS = {
         hrt: "str",
         hmv: "num",
         hlen: "num",
+        /**
+         * kind=camptake (camp_take.ts, slice oha-camp-take-shadow): the core's camp take priced, one line per hero and camp within 2,400
+         * each time `go` or `why` changes; always `src=shadow`, `want` = `go`, `slot` the second. `why` is the first failing part: `stack`
+         * (no neutral on the record), `weak` (under the record's bar of 6), `far` (over 1,800), `quiet` (an enemy lane creep within 1,200),
+         * `hp` (HP share less the clear's share lost under 0.4), `price` (net under 30), `off` when it would go. `ctidx` the camp,
+         * `cttype` its type, `ctteam` its spawner's team (the other side's camps are priced too); `ctdist` the straight line to its box
+         * centre; `ctn`, `ctsrc` (`seen` | `rules`), `ctage` the record's neutrals, source and seconds since its sighting; `ctstrong` 1 when
+         * `ctn` meets the bar; `ctnear` 1 within 1,800. The clear: `ctsecs` and `ctphp` (CampClear.Plan's seconds and share of max HP);
+         * `ctwalk` one way (distance over move speed times 1.5), `ctaway` twice that plus `ctsecs`. The price: `ctgold` a neutral's gold
+         * (NeutralGold by type), `ctpay` `ctn` times it, `ctmn` their lane creeps the forecast has dying in the hero's lane within `cthz`
+         * (`ctaway` capped at 60; `ctfc` 0 when the forecast gave none, then `ctmn` is 0), `ctmg` their gold, `cthpg` the HP term
+         * (0.25 gold a hit point lost), `ctnet` = `ctpay` - 0.6 `ctmg` - `cthpg`. `cthp` the hero's HP share, `ctq` enemy lane
+         * creeps within 1,200 of it.
+         */
+        ctidx: "num",
+        cttype: "str",
+        ctteam: "num",
+        ctdist: "num",
+        ctn: "num",
+        ctsrc: "str",
+        ctage: "num",
+        ctstrong: "num",
+        ctnear: "num",
+        ctsecs: "num",
+        ctphp: "num",
+        ctwalk: "num",
+        ctaway: "num",
+        ctgold: "num",
+        ctpay: "num",
+        ctmn: "num",
+        ctmg: "num",
+        ctfc: "num",
+        cthz: "num",
+        cthpg: "num",
+        ctnet: "num",
+        cthp: "num",
+        ctq: "num",
     },
     /**
      * The harass opening's window (harass_offer.ts, slice oha-harass; the batch's line): one line `WINDOW` (4 s) after each opening, a

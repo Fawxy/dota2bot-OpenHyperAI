@@ -2085,7 +2085,30 @@
    "hrm": "str",
    "hrt": "str",
    "hmv": "num",
-   "hlen": "num"
+   "hlen": "num",
+   "ctidx": "num",
+   "cttype": "str",
+   "ctteam": "num",
+   "ctdist": "num",
+   "ctn": "num",
+   "ctsrc": "str",
+   "ctage": "num",
+   "ctstrong": "num",
+   "ctnear": "num",
+   "ctsecs": "num",
+   "ctphp": "num",
+   "ctwalk": "num",
+   "ctaway": "num",
+   "ctgold": "num",
+   "ctpay": "num",
+   "ctmn": "num",
+   "ctmg": "num",
+   "ctfc": "num",
+   "cthz": "num",
+   "cthpg": "num",
+   "ctnet": "num",
+   "cthp": "num",
+   "ctq": "num"
   },
   "harass_window": {
    "pid": "num",
@@ -3050,7 +3073,9 @@
    "hft": "text",
    "hdl": "text",
    "hrm": "text",
-   "hrt": "text"
+   "hrt": "text",
+   "cttype": "text",
+   "ctsrc": "text"
   },
   "ev_harass_window": {
    "src": "text"

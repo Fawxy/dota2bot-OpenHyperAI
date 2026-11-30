@@ -10,6 +10,18 @@ local function __TS__ArrayFind(self, predicate, thisArg)
     return nil
 end
 
+local function __TS__ArraySort(self, compareFn)
+    if compareFn ~= nil then
+        table.sort(
+            self,
+            function(a, b) return compareFn(nil, a, b) < 0 end
+        )
+    else
+        table.sort(self)
+    end
+    return self
+end
+
 local function __TS__ObjectAssign(target, ...)
     local sources = {...}
     for i = 1, #sources do
@@ -151,6 +163,23 @@ function ____exports.SpawnerFor(bot)
     end
     return ____temp_0
 end
+--- The camps whose box centre lies within `maxDist` of `at`, nearest first, of either team's side: asked by a row, computed from the
+-- spawner list that is fixed for the game (nothing is stored or scanned for the frame).
+function ____exports.InReach(at, maxDist)
+    local out = {}
+    for ____, spawner in ipairs(Camps.Spawners()) do
+        local c = Camps.BoxCenter(spawner)
+        local d = math.sqrt((c.x - at.x) ^ 2 + (c.y - at.y) ^ 2)
+        if d <= maxDist then
+            out[#out + 1] = {spawner = spawner, dist = d}
+        end
+    end
+    __TS__ArraySort(
+        out,
+        function(____, a, b) return a.dist - b.dist end
+    )
+    return out
+end
 local function scan(spawner)
     local m = LaneConfig.Settings().Radii.BoxMargin
     local lo = spawner.min
@@ -168,19 +197,19 @@ local function scan(spawner)
     }
     for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps)) do
         do
-            local __continue19
+            local __continue24
             repeat
                 if not u:IsAlive() then
-                    __continue19 = true
+                    __continue24 = true
                     break
                 end
                 local p = u:GetLocation()
                 if p == nil or p == nil then
-                    __continue19 = true
+                    __continue24 = true
                     break
                 end
                 if p.x < lo.x - m or p.x > hi.x + m or p.y < lo.y - m or p.y > hi.y + m then
-                    __continue19 = true
+                    __continue24 = true
                     break
                 end
                 s.n = s.n + 1
@@ -190,9 +219,9 @@ local function scan(spawner)
                 s.hp = s.hp + u:GetHealth()
                 local ____s_units_1 = s.units
                 ____s_units_1[#____s_units_1 + 1] = u
-                __continue19 = true
+                __continue24 = true
             until true
-            if not __continue19 then
+            if not __continue24 then
                 break
             end
         end
@@ -283,16 +312,16 @@ function ____exports.NoteSighting(spawner, s, close)
     local units = {unpack(s.units)}
     for ____, u in ipairs(r.units) do
         do
-            local __continue42
+            local __continue47
             repeat
                 if not alive(u) or not u:CanBeSeen() or __TS__ArrayIncludes(units, u) or GetUnitToLocationDistance(u, spawner.location) > RECORD_LEASH then
-                    __continue42 = true
+                    __continue47 = true
                     break
                 end
                 units[#units + 1] = u
-                __continue42 = true
+                __continue47 = true
             until true
-            if not __continue42 then
+            if not __continue47 then
                 break
             end
         end

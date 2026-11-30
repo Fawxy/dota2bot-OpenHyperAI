@@ -71,4 +71,21 @@ do
 	check("seen in fog: two stacks on it refuse", CC.CanClear(core, 1, 2) == false)
 end
 
+-- Plan is the one model: seconds as well as HP, from the live neutral, from the last sighting scaled by the stacks, and from the table.
+do
+	local CC, core = world()
+	local spawner = require("bots/FunLib/humaniser/camps").Spawners()[1]
+	core.level = 3
+	local n = neutral(0)
+	local p = CC.Plan(core, spawner, 0)
+	check("plan live: one 1,200 HP neutral at 40 damage a second takes 30 s and a 0.6 s switch, and 153 of 600 HP", math.abs(p.secs - 30.6) < 1e-6 and math.abs(p.hp - 0.255) < 1e-6, p.secs .. " " .. p.hp)
+	n.loc = Vector(99999, 99999)
+	local q = CC.Plan(core, spawner, 2)
+	check("plan in fog: seconds and HP both scale by 1 + 0.8 a stack", math.abs(q.secs - 30.6 * 2.6) < 1e-6 and math.abs(q.hp - 0.255 * 2.6) < 1e-6, q.secs .. " " .. q.hp)
+	local CC2, core2 = world()
+	core2.level = 6
+	local t = CC2.Plan(core2, require("bots/FunLib/humaniser/camps").Spawners()[1], 1)
+	check("plan from the table: a large camp's 14 s and 0.35 of HP at level 6, times 1.8 for a stack", math.abs(t.secs - 25.2) < 1e-6 and math.abs(t.hp - 0.35 * 1.8) < 1e-6, t.secs .. " " .. t.hp)
+end
+
 finish()

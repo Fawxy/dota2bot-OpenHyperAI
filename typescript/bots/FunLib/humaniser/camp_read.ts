@@ -6,7 +6,7 @@
  * look at the game is kept for the frame it was asked in.
  */
 import * as GameRules from "bots/FunLib/humaniser/game_rules";
-import { Lane, Unit, UnitType } from "bots/ts_libs/dota";
+import { Lane, Unit, UnitType, Vector } from "bots/ts_libs/dota";
 import * as Camps from "bots/FunLib/humaniser/camps";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import * as Overrides from "bots/FunLib/humaniser/overrides";
@@ -117,6 +117,27 @@ export function IsPuller(bot: Unit): boolean {
 export function SpawnerFor(bot: Unit): Camps.Spawner | undefined {
     const camp = CampFor(bot);
     return camp !== undefined ? Camps.SpawnerByIdx(camp.campIdx) : undefined;
+}
+
+/** A camp and its straight-line distance from a point, to its box's centre. */
+export interface CampAt {
+    spawner: Camps.Spawner;
+    dist: number;
+}
+
+/**
+ * The camps whose box centre lies within `maxDist` of `at`, nearest first, of either team's side: asked by a row, computed from the
+ * spawner list that is fixed for the game (nothing is stored or scanned for the frame).
+ */
+export function InReach(at: Vector, maxDist: number): CampAt[] {
+    const out: CampAt[] = [];
+    for (const spawner of Camps.Spawners()) {
+        const c = Camps.BoxCenter(spawner);
+        const d = math.sqrt((c.x - at.x) ** 2 + (c.y - at.y) ** 2);
+        if (d <= maxDist) out.push({ spawner, dist: d });
+    }
+    out.sort((a, b) => a.dist - b.dist);
+    return out;
 }
 
 function scan(spawner: Camps.Spawner): CampState {

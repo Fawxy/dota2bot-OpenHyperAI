@@ -189,6 +189,7 @@ ____exports.SETTINGS = {
     HPLevelStep = 0.8,
     HPLevelScale = {0.6, 3.2},
     StackedClearMul = 0.8,
+    ClearSecs = {small = 7, medium = 10, large = 14, ancient = 20},
     ArriveHP = 0.4,
     SwitchSec = 0.6,
     DefaultSPA = 1.7
@@ -221,10 +222,10 @@ local function priorClearHP(____type, level, stacks)
     local scale = clamp(s.HPLevelStep ^ (level - s.HPRefLevel), s.HPLevelScale)
     return (s.ClearHP[____type] or s.ClearHP.medium) * scale * (1 + s.StackedClearMul * stacks)
 end
---- The fraction of its max HP `bot` loses clearing `camp`. The neutrals die one at a time in the order that loses the least HP
+--- What `bot` spends clearing `camp`. The neutrals die one at a time in the order that loses the least HP
 -- (most damage a second per second of kill time first); each hits until it dies; SwitchSec between kills; the core's regen
 -- offsets the loss. Spells and cleave are not in it.
-local function clearHP(bot, camp)
+local function clearOf(bot, camp)
     local hit = bot:GetAttackDamage() / spaOf(bot)
     local foes = {}
     for ____, n in ipairs(camp) do
@@ -243,13 +244,16 @@ local function clearHP(bot, camp)
         t = t + f.kill
         taken = taken + f.dps * t
     end
-    return math.max(
-        0,
-        taken - bot:GetHealthRegen() * t
-    ) / math.max(
-        bot:GetMaxHealth(),
-        1
-    )
+    return {
+        secs = t,
+        hp = math.max(
+            0,
+            taken - bot:GetHealthRegen() * t
+        ) / math.max(
+            bot:GetMaxHealth(),
+            1
+        )
+    }
 end
 --- The camp's live neutrals (the API returns none in fog). Kept as its make-up only when untouched (every one at full HP),
 -- and never replaced by fewer: a read of a half-cleared or half-seen camp would price it at what is left.
@@ -295,8 +299,9 @@ local function liveNeutrals(team, idx, center)
     end
     return live
 end
---- The clear's HP fraction: from the live neutrals, else the last untouched sighting scaled by `stacks`, else the type's table.
-local function clearPrice(bot, spawner, stacks)
+--- The clear's plan: from the live neutrals, else the last untouched sighting scaled by `stacks`, else the type's table.
+-- What a clear costs: seconds from the first hit to the last kill, and the share of max HP lost.
+function ____exports.Plan(bot, spawner, stacks)
     local live = liveNeutrals(
         bot:GetTeam(),
         spawner.idx,
@@ -309,16 +314,21 @@ local function clearPrice(bot, spawner, stacks)
         function(____, n) return n.full end
     )
     if #live > 0 and not partial then
-        return clearHP(bot, live)
+        return clearOf(bot, live)
     end
+    local mul = 1 + ____exports.SETTINGS.StackedClearMul * stacks
     if seen ~= nil then
-        return clearHP(bot, seen) * (1 + ____exports.SETTINGS.StackedClearMul * stacks)
+        local p = clearOf(bot, seen)
+        return {secs = p.secs * mul, hp = p.hp * mul}
     end
-    return priorClearHP(
-        spawner.type,
-        bot:GetLevel(),
-        stacks
-    )
+    return {
+        secs = (____exports.SETTINGS.ClearSecs[spawner.type] or ____exports.SETTINGS.ClearSecs.medium) * mul,
+        hp = priorClearHP(
+            spawner.type,
+            bot:GetLevel(),
+            stacks
+        )
+    }
 end
 --- Whether `core` could clear camp `idx` holding `stacks` stacks and keep ArriveHP of its max HP from full.
 function ____exports.CanClear(core, idx, stacks)
@@ -326,6 +336,6 @@ function ____exports.CanClear(core, idx, stacks)
     if spawner == nil then
         return false
     end
-    return 1 - clearPrice(core, spawner, stacks) >= ____exports.SETTINGS.ArriveHP
+    return 1 - ____exports.Plan(core, spawner, stacks).hp >= ____exports.SETTINGS.ArriveHP
 end
 return ____exports

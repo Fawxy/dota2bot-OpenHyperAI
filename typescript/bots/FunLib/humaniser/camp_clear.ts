@@ -17,6 +17,8 @@ export const SETTINGS = {
     HPLevelStep: 0.8,
     HPLevelScale: [0.6, 3.2] as [number, number],
     StackedClearMul: 0.8,
+    /** Seconds a camp never seen takes to clear by type, before the stacks' multiplier (`judgement`: the pro clear's median 6.5 to 12.4 s by the stack's summed HP, pro-replays s12). */
+    ClearSecs: { small: 7, medium: 10, large: 14, ancient: 20 } as Record<string, number>,
     ArriveHP: 0.4,
     /** Seconds between kills (retarget and walk), and the seconds per attack assumed when the API gives none (`judgement`). */
     SwitchSec: 0.6,
@@ -61,12 +63,18 @@ function priorClearHP(type: Camps.CampType, level: number, stacks: number): numb
     return (s.ClearHP[type] ?? s.ClearHP.medium) * scale * (1 + s.StackedClearMul * stacks);
 }
 
+/** What a clear costs: seconds from the first hit to the last kill, and the share of max HP lost. */
+export interface Plan {
+    secs: number;
+    hp: number;
+}
+
 /**
- * The fraction of its max HP `bot` loses clearing `camp`. The neutrals die one at a time in the order that loses the least HP
+ * What `bot` spends clearing `camp`. The neutrals die one at a time in the order that loses the least HP
  * (most damage a second per second of kill time first); each hits until it dies; SwitchSec between kills; the core's regen
  * offsets the loss. Spells and cleave are not in it.
  */
-function clearHP(bot: Unit, camp: Neutral[]): number {
+function clearOf(bot: Unit, camp: Neutral[]): Plan {
     const hit = bot.GetAttackDamage() / spaOf(bot);
     const foes: { kill: number; dps: number }[] = [];
     for (const n of camp) {
@@ -82,7 +90,7 @@ function clearHP(bot: Unit, camp: Neutral[]): number {
         t += f.kill;
         taken += f.dps * t;
     }
-    return math.max(0, taken - bot.GetHealthRegen() * t) / math.max(bot.GetMaxHealth(), 1);
+    return { secs: t, hp: math.max(0, taken - bot.GetHealthRegen() * t) / math.max(bot.GetMaxHealth(), 1) };
 }
 
 /**
@@ -108,20 +116,24 @@ function liveNeutrals(team: number, idx: number, center: Vector): Neutral[] {
     return live;
 }
 
-/** The clear's HP fraction: from the live neutrals, else the last untouched sighting scaled by `stacks`, else the type's table. */
-function clearPrice(bot: Unit, spawner: Camps.Spawner, stacks: number): number {
+/** The clear's plan: from the live neutrals, else the last untouched sighting scaled by `stacks`, else the type's table. */
+export function Plan(bot: Unit, spawner: Camps.Spawner, stacks: number): Plan {
     const live = liveNeutrals(bot.GetTeam(), spawner.idx, Camps.BoxCenter(spawner));
     const seen = lastSeen[bot.GetTeam()]?.[spawner.idx];
     // Fewer neutrals than its untouched make-up, all at full HP, is a half-seen camp, not a smaller one.
     const partial = seen !== undefined && live.length < seen.length && live.every((n) => n.full);
-    if (live.length > 0 && !partial) return clearHP(bot, live);
-    if (seen !== undefined) return clearHP(bot, seen) * (1 + SETTINGS.StackedClearMul * stacks);
-    return priorClearHP(spawner.type, bot.GetLevel(), stacks);
+    if (live.length > 0 && !partial) return clearOf(bot, live);
+    const mul = 1 + SETTINGS.StackedClearMul * stacks;
+    if (seen !== undefined) {
+        const p = clearOf(bot, seen);
+        return { secs: p.secs * mul, hp: p.hp * mul };
+    }
+    return { secs: (SETTINGS.ClearSecs[spawner.type] ?? SETTINGS.ClearSecs.medium) * mul, hp: priorClearHP(spawner.type, bot.GetLevel(), stacks) };
 }
 
 /** Whether `core` could clear camp `idx` holding `stacks` stacks and keep ArriveHP of its max HP from full. */
 export function CanClear(core: Unit, idx: number, stacks: number): boolean {
     const spawner = Camps.SpawnerByIdx(idx);
     if (spawner === undefined) return false;
-    return 1 - clearPrice(core, spawner, stacks) >= SETTINGS.ArriveHP;
+    return 1 - Plan(core, spawner, stacks).hp >= SETTINGS.ArriveHP;
 }
