@@ -367,11 +367,6 @@ function siteEnemy(p: Plan): number | undefined {
     return near;
 }
 
-/** OHA's own action holds the hero (rune_job's check: a queued TP, a cast or channel). */
-function acting(bot: Unit): boolean {
-    return bot.NumQueuedActions() > 0 || bot.IsChanneling() || bot.IsUsingAbility() || bot.IsCastingAbility();
-}
-
 function campFields(s: CampState): Telemetry.Fields<"choice" | "pull_job"> {
     const r0 = (x: number | undefined) => (x !== undefined ? math.floor(x + 0.5) : undefined);
     return [
@@ -737,9 +732,13 @@ function startBlock(bot: Unit, camp: CampState, now: number, hitAt: number, read
     const gate = read.CampGate(camp, now, hitAt);
     if (gate !== undefined) return gate;
     if (SafeGather.At(bot, bot.GetLocation(), { who: "pull_start" }).level === "deadly") return "enemy-near";
+    // Ours.BusyFirst: the decider refuses a start in retreat or over the hero's own action; off, the row's own check as before (deleted
+    // with the flag once judged). Attack stays the row's while Ours.FightFirst, which refuses it in the decider, is off.
+    const own = !Ours.On("BusyFirst");
     const mode = bot.GetActiveMode();
-    if (mode === BotMode.Attack || mode === BotMode.Retreat) return "busy";
-    return campDmgGate(bot, camp.dmg!) ?? (acting(bot) ? "acting" : undefined);
+    if ((own || !Ours.On("FightFirst")) && mode === BotMode.Attack) return "busy";
+    if (own && mode === BotMode.Retreat) return "busy";
+    return campDmgGate(bot, camp.dmg!) ?? (own && Decider.Acting(bot) ? "acting" : undefined);
 }
 
 let seedsLogged = false;
@@ -771,9 +770,10 @@ function rowWants(bot: Unit, reads: Reads): Decider.Offer | undefined {
     logSeeds();
     const pid = bot.GetPlayerID();
     pending[pid] = undefined;
-    // Last round's offer refused by the decider over a fight (Ours.FightFirst): the slot's reason until another holds it back, so a
-    // slot that runs out ends `late` with why `fight` (a new slot forgets it, dueSlot).
-    if (Decider.Refusal(bot, "pull") === "fight") gateWhy[pid] = "fight";
+    // Last round's offer refused by the decider (`fight`, Ours.FightFirst; `retreat`, `acting`, Ours.BusyFirst): the slot's reason
+    // until another holds it back, so a slot that runs out ends `late` with that why (a new slot forgets it, dueSlot).
+    const refused = Decider.Refusal(bot, "pull");
+    if (refused !== undefined) gateWhy[pid] = refused;
     const read = reads.camp;
     if (!rowOn(bot, read)) return undefined;
     Tasks.Tick(bot);

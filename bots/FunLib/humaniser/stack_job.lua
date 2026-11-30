@@ -2790,14 +2790,18 @@ local function rowBlock(bot)
     ).level == "deadly" then
         return "enemy-near"
     end
+    local own = not Ours.On("BusyFirst")
     local mode = bot:GetActiveMode()
-    if mode == BotMode.Attack or mode == BotMode.Retreat then
+    if (own or not Ours.On("FightFirst")) and mode == BotMode.Attack then
+        return "busy"
+    end
+    if own and mode == BotMode.Retreat then
         return "busy"
     end
     if bot:GetHealth() < bot:GetMaxHealth() * ____exports.SETTINGS.RowMinHp then
         return "low-hp"
     end
-    if bot:NumQueuedActions() > 0 or bot:IsChanneling() or bot:IsUsingAbility() or bot:IsCastingAbility() then
+    if own and Decider.Acting(bot) then
         return "acting"
     end
     return nil
@@ -2837,8 +2841,9 @@ end
 local function rowOffer(bot, reads)
     local pid = bot:GetPlayerID()
     rowPending[pid] = nil
-    if Decider.Refusal(bot, "stack") == "fight" then
-        rowGate[pid] = "fight"
+    local refused = Decider.Refusal(bot, "stack")
+    if refused ~= nil then
+        rowGate[pid] = refused
     end
     local camp = reads.camp
     if not rowOn(bot, camp) then

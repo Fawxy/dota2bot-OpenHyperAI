@@ -50,7 +50,7 @@ local Tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 function refuse(bot, s, r)
     s.refused[r.row] = r
-    local key = (r.row .. "|") .. (r.tgt or "")
+    local key = (((r.row .. "|") .. (r.tgt or "")) .. "|") .. r.why
     local ____s_14, ____refLines_15 = s, "refLines"
     if ____s_14[____refLines_15] == nil then
         ____s_14[____refLines_15] = {}
@@ -140,20 +140,44 @@ end
 --- The modes a row's start is refused from (offers-and-the-decider s4 1a, user 27/11/2026: a row never starts over a fight;
 -- fights stay Valve's). A row already holding the hero when a fight starts is not cut by this.
 local FIGHT = {[BotMode.Attack] = true, [BotMode.Roam] = true, [BotMode.TeamRoam] = true}
+--- The hero's own action is under way: a queued order (a TP), a channel or a cast (OHA's). The decider's copy of this test; the rows'
+-- copies (creep_row, rune_job, the draw's and harass's mid-run cancels, chooser's `busy`) move here as each row converts (rule 1).
+function ____exports.Acting(bot)
+    return bot:NumQueuedActions() > 0 or bot:IsChanneling() or bot:IsUsingAbility() or bot:IsCastingAbility()
+end
+--- Why acceptance refuses any start for this hero now, before the offer is read: `fight` (Ours.FightFirst), `retreat` (stock's
+-- retreat mode has the hero) or `acting` (Ours.BusyFirst, offers proposal s9 3d: a start would cut the hero's own action or be let
+-- go at once). Undefined when nothing does.
+local function busyWhy(bot, mode)
+    if FIGHT[mode] == true and OursOn("FightFirst") then
+        return "fight"
+    end
+    if not OursOn("BusyFirst") then
+        return nil
+    end
+    if mode == BotMode.Retreat then
+        return "retreat"
+    end
+    if ____exports.Acting(bot) then
+        return "acting"
+    end
+    return nil
+end
 --- Another hero's claim the offer may not take (s4 step 2): lower goes first, so one with no rank on either side, or a rank at or under this one's, holds.
 local function holds(c, mine)
     return c.rank == nil or (mine and mine.rank) == nil or c.rank <= mine.rank
 end
 --- Acceptance (offers-and-the-decider s4), the same for a polled row and an offered one, its checks in s4's order. Step 1 (a row
 -- above holds the hero) is `Offer`'s, before the row's `wants` is asked; a polled row is asked only when no row above wanted the
--- hero. 1a, the fight (Ours.FightFirst), refuses. 2, the claim (another hero holds the target, `holds`), and 3, the go-by (the
+-- hero. 1a, the fight (Ours.FightFirst), stock's retreat and the hero's own action (Ours.BusyFirst) refuse. 2, the claim (another hero holds the target, `holds`), and 3, the go-by (the
 -- time to go by has passed), are asked and logged and refuse nothing: each still lives in its row (the creep row's `FreeFor`,
 -- each row's own `by`) and refuses here once the conversion that removes the row's own check (route step 3) shows its shadow at 0.
 -- 4, danger at the place, is `begin`'s once the begin went (`Danger.At`, logged only, until its shadow is graded); 5, the order,
 -- is `pick`'s.
 local function accept(bot, offer, mode)
-    if FIGHT[mode] == true and OursOn("FightFirst") then
-        return {no = "fight", others = 0}
+    local busy = busyWhy(bot, mode)
+    if busy ~= nil then
+        return {no = busy, others = 0}
     end
     local pid = bot:GetPlayerID()
     local others = 0
@@ -161,19 +185,19 @@ local function accept(bot, offer, mode)
     if offer.tgt ~= nil then
         for ____, c in ipairs(Claims.ClaimsOn(offer.tgt)) do
             do
-                local __continue12
+                local __continue18
                 repeat
                     if c.pid == pid then
-                        __continue12 = true
+                        __continue18 = true
                         break
                     end
                     others = others + 1
                     if holds(c, offer.claim) then
                         would = "claim"
                     end
-                    __continue12 = true
+                    __continue18 = true
                 until true
-                if not __continue12 then
+                if not __continue18 then
                     break
                 end
             end
@@ -254,7 +278,7 @@ local function rowEnded(bot, name)
 end
 Tasks.OnRowEnd(rowEnded)
 --- Why the decider last refused to begin `row` for this hero, once (it is forgotten on reading): `fight` (the hero was in attack,
--- roam or team roam, Ours.FightFirst). A row reads it after a begin it asked for did not happen. Undefined when none is kept.
+-- roam or team roam, Ours.FightFirst), `retreat` or `acting` (Ours.BusyFirst). A row reads it after a begin it asked for did not happen. Undefined when none is kept.
 function ____exports.Refusal(bot, row)
     local s = heroes[bot:GetPlayerID()]
     local r = s and s.refused[row]
@@ -322,18 +346,18 @@ local function retreatLeads(s)
     end
     for mode, n in pairs(s.seen) do
         do
-            local __continue49
+            local __continue55
             repeat
                 if mode == "retreat" or mode == HOST or now - n.t > FRESH then
-                    __continue49 = true
+                    __continue55 = true
                     break
                 end
                 if n.v > r.v then
                     return nil
                 end
-                __continue49 = true
+                __continue55 = true
             until true
-            if not __continue49 then
+            if not __continue55 then
                 break
             end
         end
@@ -423,7 +447,10 @@ end
 function ____exports.Host(bot, inner)
     return function()
         local s = stateOf(bot)
-        if FIGHT[bot:GetActiveMode()] ~= true then
+        if busyWhy(
+            bot,
+            bot:GetActiveMode()
+        ) == nil then
             s.refLines = nil
         end
         local row = pick(bot, s)
