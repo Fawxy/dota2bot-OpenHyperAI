@@ -117,4 +117,67 @@ do -- slice oha-aimed-cast: a point or no-target answer through the same gates, 
 	check("FacingOf: the aim's facing, none without an aim", near(S.FacingOf(ans({ geom = "r" })), 0) and S.FacingOf(ans({ noaim = true })) == nil)
 end
 
+do -- slice oha-cast-walk: a stand from which the cast hits the creep and an enemy hero
+	local function sp(o)
+		local s = spell(o)
+		s.geom, s.length, s.offset = o.geom, o.length or 0, o.offset or 0
+		return s
+	end
+	local function d(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+	local function unit(x, y) return { x = x, y = y, hull = 24, vx = 0, vy = 0 } end
+	local hero = { x = 0, y = 0 }
+
+	local pulse = sp({ shape = "n", geom = "s", range = 500, radius = 500, cp = 0 })
+	local creep, foe = unit(700, 0), unit(1100, 0)
+	local b = S.Both(pulse, hero, 300, 0, creep, { foe }, {}, 0)
+	check("a circle around the hero: the stand has the creep and the hero inside, and is a longer walk than to the creep alone",
+		b ~= nil and b.also == 1 and d(b.stand, creep) <= 500 and d(b.stand, foe) <= 524 and b.timing.gap > 200, b and b.timing.gap)
+	check("its walk is the distance to the stand at the hero's speed", b ~= nil and near(b.timing.walk, b.timing.gap / 300))
+	check("the hero too far behind the creep for one circle to hold both: no stand", S.Both(pulse, hero, 300, 0, creep, { unit(1900, 0) }, {}, 0) == nil)
+	check("no enemy hero seen: no stand", S.Both(pulse, hero, 300, 0, creep, {}, {}, 0) == nil)
+
+	local line = sp({ shape = "p", geom = "l", range = 600, length = 600, half = 60 })
+	creep, foe = unit(500, 0), unit(500, 300)
+	check("a line from where the hero stands hits the creep and misses the hero beside it", S.AlsoHit(line, hero, creep, { foe }) == 0)
+	b = S.Both(line, hero, 300, 0, creep, { foe }, {}, 0)
+	check("a line: the stand is on the line through the two, behind the creep, with the hero within its length",
+		b ~= nil and b.also == 1 and math.abs(b.stand.x - 500) < 1 and b.stand.y < 0 and d(b.stand, foe) <= 600, b and b.stand.y)
+
+	local raze = sp({ shape = "n", geom = "r", range = 450, radius = 250, offset = 450 })
+	creep, foe = unit(450, 0), unit(450, 400)
+	b = S.Both(raze, hero, 300, 0, creep, { foe }, {}, 0)
+	check("a circle in front of the hero: a stand its offset from a centre that holds both", b ~= nil and b.also == 1 and b.aim ~= nil and b.timing.gap > 0)
+
+	check("a unit-target spell with no line: where the hero stands changes nothing, so no stand", #S.Stands(sp({ radius = 300 }), hero, creep, { foe }) == 0)
+
+	-- the units are placed where they will be: a hero walking away at 300 is out of the circle by the landing
+	local away = unit(1100, 0)
+	away.vx = 300
+	b = S.Both(pulse, hero, 300, 0, unit(700, 0), { away }, {}, 3)
+	check("a hero walking out of reach by the landing: no stand", b == nil)
+end
+
+do -- slice oha-cast-walk: the pick with walks allowed
+	local function ans(o)
+		return { spell = spell({ name = o.name, mana = o.mana, key = o.key }), timing = { gap = o.gap or 0, walk = (o.gap or 0) / 300, land = 0.6 }, taken = 75, hp = 50, kill = true,
+			over = 10, also = o.also or 0, stand = (o.gap or 0) > 0 and { x = 1, y = 1 } or nil, both = o.both }
+	end
+	local function pick(as, walk) local r = S.CastPick(as, { aimed = true, slack = 0.1, walk = walk }) return r.pick and r.pick.spell.name, r.why end
+	local free = function() return nil end
+	local _, why = pick({ ans({ name = "far", gap = 200 }) })
+	check("no walk rule passed: an answer that needs a walk is refused walk, as before", why == "walk")
+	check("the walk rule lets it go", pick({ ans({ name = "far", gap = 200 }) }, free) == "far")
+	_, why = pick({ ans({ name = "far", gap = 200 }) }, function() return "wcov" end)
+	check("the walk rule's refusal is the reason", why == "wcov")
+	check("a cast that also hits an enemy hero goes before one from the spot that does not",
+		pick({ ans({ name = "here" }), ans({ name = "lined", gap = 300, also = 1, both = true }) }, free) == "lined")
+	check("the lined-up walk refused: the cast from the spot still goes",
+		pick({ ans({ name = "here" }), ans({ name = "lined", gap = 300, also = 1, both = true }) }, function() return "wtower" end) == "here")
+	check("with no walk rule the order is unchanged: the cheaper", pick({ ans({ name = "dear", mana = 120, also = 1 }), ans({ name = "cheap", mana = 60 }) }) == "cheap")
+	check("of two walks hitting the same, the shorter", pick({ ans({ name = "long", gap = 400 }), ans({ name = "short", gap = 100 }) }, free) == "short")
+	check("a key spell walks only to a stand that hits an enemy hero",
+		pick({ ans({ name = "stun", key = true, gap = 200, also = 1, both = true }) }, free) == "stun" and select(2, pick({ ans({ name = "stun", key = true, gap = 200 }) }, free)) == "key")
+	check("a damage spell from the spot still goes before a key spell that lines up", pick({ ans({ name = "stun", key = true, gap = 200, also = 1 }), ans({ name = "nuke" }) }, free) == "nuke")
+end
+
 finish()

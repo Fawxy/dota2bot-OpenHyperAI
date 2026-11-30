@@ -59,6 +59,11 @@ export const DEFAULTS = {
      *  On: provisional (plan s5's widening, merged after its firing audit aimaudit1); deleted at the next checkpoint batch if the line or
      *  guards fall. */
     AimedCasts: true,
+    /** The cast's widening to a walk (creep_row.ts, slice oha-cast-walk): with CreepSpells, a cast that needs a walk goes when the walk
+     *  passes the last hit's walk rule at the cast's stand (`CastWalkWhy`), and a stand from which the cast also hits an enemy hero is
+     *  taken before one that hits the creep alone; the verb walks, asks the spell read again every step and casts once in reach. Off: such
+     *  a cast is logged (`wk` on the creep's line) and nothing walks. */
+    CastWalk: false,
     /** Slice oha-tower-fallthrough, a flag between two versions of our code: on, the leftover rule decides only whether to pre-hit, and
      *  a `none` verdict, a refused pre-hit or the tower leaving the creep falls through to the plain last hit. Off: the rule ends the
      *  attempt there. Both log the rule's first refusal mid-attempt (`tl`, `tlt`, `tlc`). On: provisional (plan s5's small row); read at

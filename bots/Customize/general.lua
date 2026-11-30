@@ -184,6 +184,8 @@ Customize.Humaniser = {
 -- AimedCasts (the cast's widening, slice oha-aimed-cast): with CreepSpells, point and no-target spells are cast on the same gates, aimed;
 -- a spell landing in front of the hero (a raze) turns the hero to the aim's facing first. Off: unit-target casts only (`cw=aimoff`).
 -- On by default: provisional (plan s5's widening, after its firing audit aimaudit1), deleted at the next checkpoint batch if the line or its guards fall.
+-- CastWalk (the cast's widening, slice oha-cast-walk): with CreepSpells, a cast that needs a walk goes when the walk passes the last hit's
+-- walk rule at the cast's stand, a stand that also hits an enemy hero first. Off: logged on the creep's line (`wk`), nothing walks.
 -- TowerStay (slice oha-tower-fallthrough): the leftover rule only decides whether to pre-hit; its refusal mid-attempt falls through to the
 -- plain last hit. Off: the rule ends the attempt. On by default: provisional (plan s5's small row), read at the next checkpoint batch against
 -- an arm with it off and every other switch on; the flag is deleted there either way.
@@ -214,7 +216,7 @@ Customize.Humaniser = {
 -- Team (head-to-head scope, unset by default): "radiant" or "dire" (any case, or 2/3) turns every switch above off on the other
 -- team, whose contexts then run OHA's path. Set it per run with
 -- `--set Ours.Team=radiant`; unset or any other value: both teams.
-Customize.Ours = { StackExecute = false, DoubleStack = false, JobChooser = false, RuneRotation = false, RuneSpawn = false, SupportPull = false, LaneCreeps = true, CreepDeny = true, TowerCreeps = true, SupportCreeps = true, CreepSpells = true, AimedCasts = true, TowerStay = true, FightFirst = true, LaneAggro = true, LaneHarass = true, Threat = false, Retreat = false, MidWater = false, BurstReady = false, Sustain = false, ExitWindow = false, IdleBar = false, TowerRead = false, TripRead = false, ChoiceShadow = false }
+Customize.Ours = { StackExecute = false, DoubleStack = false, JobChooser = false, RuneRotation = false, RuneSpawn = false, SupportPull = false, LaneCreeps = true, CreepDeny = true, TowerCreeps = true, SupportCreeps = true, CreepSpells = true, AimedCasts = true, CastWalk = false, TowerStay = true, FightFirst = true, LaneAggro = true, LaneHarass = true, Threat = false, Retreat = false, MidWater = false, BurstReady = false, Sustain = false, ExitWindow = false, IdleBar = false, TowerRead = false, TripRead = false, ChoiceShadow = false }
 
 -- Test-harness knobs. ClockOffset (s): added to DotaTime() by the humaniser's game-phase clock (Config.Now) only,
 -- so a scenario can make "is it the mid game" logic think it is later; world-timed code (camps, runes) keeps DotaTime().

@@ -105,6 +105,13 @@ export const SETTINGS = {
     /** judgement: seconds the turn may take before the attempt ends `timeout` (a hero turns half a circle in about 0.2 s). */
     TurnTimeout: 0.5,
     /**
+     * judgement (slice oha-cast-walk): the longest walk (s) a cast is started for. The kill is forecast at the landing, and the forecast
+     * past two seconds of creeps trading hits is not graded.
+     */
+    CastWalkMax: 2.0,
+    /** judgement: seconds past the walk read at the go before a cast still out of reach ends (`walk=time`). */
+    CastWalkSlack: 0.5,
+    /**
      * The value rule's inputs (master docs/proposals/2026-11-30-cast-on-marginal-gold.md s4), read by its shadow only. A creep's gold by
      * kind when the API gives no bounty (`m` melee, `f` flag, `r` ranged, `s` siege): the pro read's mean face gold.
      */
@@ -481,13 +488,18 @@ interface Attempt {
     /** Seconds from the go to that refusal (the end line's `tlt`), and whether our creeps were attacking the creep then (`tlc`). */
     tlt?: number;
     tlc?: boolean;
-    /** A cast that turns the hero first (`castOn` writes it): once it faced the aim, the seconds that took (`aq`) and the facing's error then (`ae`). */
+    /** A cast that turns the hero first (`castOn` writes it): once it faced the aim, the seconds that took (`aq`) and the facing's error then (`ae`). A cast with a walk: its `ax`, `av`. */
     turn?: Turn;
+    /** The attempt is a cast with a walk (the end line's `ax` reads -1 when no cast was ordered). */
+    walks?: boolean;
 }
 
 interface Turn {
     aq?: number;
     ae?: number;
+    /** A cast with a walk (`walkCast` writes them): seconds from the go to the cast order and the enemy heroes the cast was then to hit. */
+    ax?: number;
+    av?: number;
 }
 
 const running: Record<number, Attempt | undefined> = {};
@@ -750,6 +762,8 @@ function startLine(bot: Unit, cid: number, aid: number, t: { walk: number; due: 
         ["rv", g.rv === undefined ? undefined : r2(g.rv)],
         ["ag", g.cast === undefined || g.cast.aim === undefined ? undefined : SpellSecure.GeomOf(g.cast.spell).k],
         ["aw", g.cast !== undefined && SpellSecure.Turns(g.cast.spell) ? r2(g.cast.aim!.slack ?? 0) : undefined],
+        ["as", g.cast?.stand === undefined ? undefined : r2(g.cast.timing.walk)],
+        ["ay", g.cast?.stand === undefined ? undefined : g.cast.both === true ? 1 : 0],
     ]);
 }
 
@@ -792,6 +806,8 @@ function endLine(bot: Unit, a: Attempt | undefined, r: Lib.Result, cut: string |
         ["sw", sw],
         ["aq", a?.turn === undefined ? undefined : a.turn.aq !== undefined ? r2(a.turn.aq) : -1],
         ["ae", a?.turn?.ae === undefined ? undefined : r2(a.turn.ae)],
+        ["ax", a?.walks !== true ? undefined : a.turn?.ax !== undefined ? r2(a.turn.ax) : -1],
+        ["av", a?.walks !== true ? undefined : a.turn?.av],
         ["hp0", a?.hp0],
         ["hp1", math.floor(bot.GetHealth())],
         ["msg", msg],
@@ -1044,16 +1060,36 @@ function castPass(bot: Unit, cands: CreepOffer.Candidate[], whys: Record<number,
             else if (c.facts().kb === "mate") no = "mate";
         }
         let p: SpellSecure.Answer | undefined;
+        let wp: SpellSecure.Answer | undefined;
+        let wno: string | undefined;
         if (no === undefined) {
-            const r = SpellSecure.CastPick(as, { aimed: Ours.On("AimedCasts"), slack: SETTINGS.AimSlack });
+            const opts = { aimed: Ours.On("AimedCasts"), slack: SETTINGS.AimSlack };
+            const r = SpellSecure.CastPick(as, opts);
             p = r.pick;
             if (p === undefined) no = r.why;
+            if (cannot) {
+                const rw = SpellSecure.CastPick(as, { ...opts, walk: (a) => CastWalkWhy(a.timing.walk, c.standFacts(a.stand!, a.timing.walk)) });
+                wp = rw.pick;
+                wno = rw.why;
+            }
         }
         if (weigh) {
             towers ??= ownTowers(bot);
             valueNote(bot, c, p, no, !cannot, towers);
         }
         if (!cannot) continue;
+        // The cast with a walk (slice oha-cast-walk): with walks allowed the pick may be one that walks, to reach the creep or to a stand
+        // that also hits an enemy hero. Off, it is noted and nothing walks.
+        if (wp !== undefined && wp.stand !== undefined) {
+            c.noteWalk({ go: true, secs: wp.timing.walk, also: wp.also, both: wp.both === true, spell: wp.spell.name, cover: c.standFacts(wp.stand, wp.timing.walk).path.covering });
+            if (Ours.On("CastWalk")) {
+                p = wp;
+                no = undefined;
+            }
+        } else if (wp === undefined && wno !== undefined && no === "walk") {
+            c.noteWalk({ go: false, why: wno });
+            if (Ours.On("CastWalk")) no = wno;
+        }
         if (p === undefined) {
             c.noteCast(false, no);
             continue;
@@ -1074,6 +1110,19 @@ function castPass(bot: Unit, cands: CreepOffer.Candidate[], whys: Record<number,
     if (pending[pid] === undefined) return;
     pending[pid] = undefined;
     best.noteCast(false, Decider.Refusal(bot, ROW.name) === "fight" ? "fight" : "refused");
+}
+
+/**
+ * The walk rule of a cast (slice oha-cast-walk), the last hit's (`Refuse`) asked of the cast's stand: `wfar` a walk past CastWalkMax,
+ * `wtower` the stand inside their tower's reach, `wcov` a walk past NearWalk to a stand an enemy hero's range covers, `wgiven` another
+ * target comes due where the hero stands before it is back. Undefined: it may walk.
+ */
+export function CastWalkWhy(this: void, walk: number, s: CreepOffer.StandFacts): SpellSecure.WalkWhy | undefined {
+    if (walk > SETTINGS.CastWalkMax) return "wfar";
+    if (s.path.tower) return "wtower";
+    if (walk > SETTINGS.NearWalk && s.path.covering > 0) return "wcov";
+    if (s.given.due > 0) return "wgiven";
+    return undefined;
 }
 
 function killsAny(as: SpellSecure.Answer[]): boolean {
@@ -1219,6 +1268,52 @@ function* castOn(ctx: Lib.Ctx, bot: Unit, ability: Lib.TaskAbility, cast: SpellS
     return yield* ctx.cast(ability, { timeout });
 }
 
+/**
+ * The verb of a cast with a walk (slice oha-cast-walk): a move order to the stand, and the spell read asked again from where the hero
+ * stands every step (`CreepOffer.SpellAnswersNow`), so the cast is ordered by what is true then and not by the plan. It casts (`castOn`)
+ * once the spell reaches the creep and kills it, unless the plan was a stand that also hits an enemy hero, such a stand still exists and
+ * the cast from here hits none: then it walks on to that stand as read now. When the two no longer line up a damage spell is cast on the
+ * creep alone and a key spell walks on to the planned stand. It ends with no cast when the creep is dead (`walk=dead`), a teammate's hit
+ * takes it (`walk=mate`), no answer of the spell kills (`walk=nokill`), or the walk read at the go plus CastWalkSlack is spent
+ * (`walk=time`; a key spell in reach with no hero in it `walk=key`, a cast with no slack to turn to `walk=aim`).
+ */
+function* walkCast(ctx: Lib.Ctx, bot: Unit, ability: Lib.TaskAbility, cast: SpellSecure.Answer, creep: Unit, turn: Turn): Lib.TaskBody {
+    const t0 = ctx.now();
+    const by = t0 + cast.timing.walk + SETTINGS.CastWalkSlack;
+    const stop = (r: Lib.Result): Lib.Result => {
+        bot.Action_MoveToLocation(bot.GetLocation());
+        return r;
+    };
+    while (true) {
+        if (creep.IsNull() || !creep.IsAlive()) return stop(ctx.fail("no_target", "walk=dead"));
+        if (mateTakes(bot, creep)) return stop(ctx.fail("interrupted", "walk=mate"));
+        let plain: SpellSecure.Answer | undefined;
+        let both: SpellSecure.Answer | undefined;
+        for (const a of CreepOffer.SpellAnswersNow(bot, creep)) {
+            if (a.spell.name !== cast.spell.name) continue;
+            if (a.both === true) both = a;
+            else plain = a;
+        }
+        const late = ctx.now() >= by;
+        const lined = cast.both === true && both !== undefined && both.kill && !late;
+        if (plain === undefined || (!plain.kill && !lined)) return stop(ctx.fail("missed", "walk=nokill"));
+        let held: string | undefined;
+        if (!lined && plain.kill && plain.timing.gap <= 0) {
+            if (plain.spell.key && plain.also <= 0) held = "walk=key";
+            else if (SpellSecure.Turns(plain.spell) && (plain.aim!.slack ?? 0) < SETTINGS.AimSlack) held = "walk=aim";
+            else {
+                turn.ax = ctx.now() - t0;
+                turn.av = plain.also;
+                return yield* castOn(ctx, bot, ability, plain, creep, turn);
+            }
+        }
+        if (late) return stop(ctx.fail("timeout", held ?? "walk=time"));
+        const to = (lined ? both!.stand : held !== undefined ? cast.stand : plain.stand) ?? cast.stand!;
+        bot.Action_MoveToLocation(Vector(to.x, to.y, bot.GetLocation().z));
+        yield;
+    }
+}
+
 /** The row's `begin`: starts the attempt on the creep Consider chose, at the read's moment. */
 function rowBegin(bot: Unit): boolean {
     const pid = bot.GetPlayerID();
@@ -1236,8 +1331,10 @@ function rowBegin(bot: Unit): boolean {
         best.noteCast(false, "refused");
         return false;
     }
-    const turn: Turn | undefined = k === "sp" && SpellSecure.Turns(cast!.spell) ? {} : undefined;
+    const walks = k === "sp" && cast!.stand !== undefined;
+    const turn: Turn | undefined = k === "sp" && (walks || SpellSecure.Turns(cast!.spell)) ? {} : undefined;
     const ok = Tasks.Start(bot, { name: "creep", host: HOST, preemptAfter: 1, stallAfter: 4, onEnd: (r) => finish(bot, r) }, (ctx: Lib.Ctx) => {
+        if (walks) return walkCast(ctx, bot, ability as unknown as Lib.TaskAbility, cast!, creep as unknown as Unit, turn ?? {});
         if (k === "sp") return castOn(ctx, bot, ability as unknown as Lib.TaskAbility, cast!, creep as unknown as Unit, turn ?? {});
         const opts = { target: creep, maxWait: math.max(0, t.eta - age) + SETTINGS.WaitSlack, interruptIf: () => mateTakes(bot, creep) || yieldNow(pid, best.cid) || towerLost(bot, pid), onPhase: (p: Lib.Verbs.LastHitPhase, at: number) => onPhase(pid, p, at) };
         if (k === "dn") return ctx.deny(opts);
@@ -1272,6 +1369,7 @@ function rowBegin(bot: Unit): boolean {
         tower: tr?.tower,
         ph: 0,
         turn,
+        walks: walks ? true : undefined,
     };
     running[pid] = a;
     lastCid[pid] = best.cid;
@@ -1330,13 +1428,15 @@ function offerOf(bot: Unit, pd: Pending): Decider.Offer {
     const { best, k } = pd;
     const rank = TripTable.RankOf(k === "dn" ? "deny" : "creep", LaneConfig.PositionOf(bot));
     const due = pd.now + (k === "sp" ? pd.cast!.timing.land : best.t.due);
-    // Where the hero acts and for how long (the danger at the place, Decider.Offer): a cast from where it stands until it lands; an
+    // Where the hero acts and for how long (the danger at the place, Decider.Offer): a cast from where it stands, or from its stand, until it lands; an
     // attack from the stand spot at the verb's reach (the offer read's), until the swing is due or the walk is done, whichever is later.
     const me = bot.GetLocation();
     let at = me;
     // Aged from the read: a reserved start is offered rounds after it.
     const age = math.max(0, DotaTime() - pd.now);
     const secs = k === "sp" ? pd.cast!.timing.land : math.max(pd.need, best.t.due - age);
+    const stand = pd.cast?.stand;
+    if (stand !== undefined) at = Vector(stand.x, stand.y, 0);
     if (k !== "sp") {
         const c = best.creep.GetLocation();
         if (c !== null && c !== undefined) {
