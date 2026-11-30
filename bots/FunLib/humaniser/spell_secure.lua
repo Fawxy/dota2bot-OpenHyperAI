@@ -540,7 +540,7 @@ local function castWhyOf(a, o)
 end
 --- Whether `a` is the better of two casts that both pass: a damage spell before a key spell, a unit-target one before an aimed one, then
 -- the cheaper. With `walks` (Ours.CastWalk), after the first: one that also hits an enemy hero before one that does not (user
--- 01/12/2026), then the shorter walk.
+-- 01/12/2026), then the shorter walk. The row takes a pick that walks only when no cast passes from where the hero stands.
 local function castBefore(a, b, walks)
     if a.spell.key ~= b.spell.key then
         return not a.spell.key

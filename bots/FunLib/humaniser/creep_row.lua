@@ -149,7 +149,7 @@ do
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local mateGoing, goldOf, ownTowers, attackerOf, creepsAttack, lastHits, underTower, kindOf, casts, yieldsTo, r2, enterPhase, factsOf, castPass, killsAny, valueNote, refuse, towerGone, yieldNow, onPhase, offerOf, STILL_GOING, CAST_OVER, running, lastCid, pending, WAY
+local mateGoing, goldOf, ownTowers, attackerOf, creepsAttack, lastHits, underTower, kindOf, casts, yieldsTo, r2, enterPhase, factsOf, castPass, killsAny, valueNote, refuse, towerGone, yieldNow, onPhase, offerOf, STILL_GOING, CAST_OVER, running, lastCid, walked, pending, WAY
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local DamageType = ____dota.DamageType
@@ -521,16 +521,16 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
     local pick
     for ____, c in ipairs(cands) do
         do
-            local __continue176
+            local __continue178
             repeat
                 local why = whys[c.cid]
                 if c.t.kind ~= "lasthit" or why == nil then
-                    __continue176 = true
+                    __continue178 = true
                     break
                 end
                 local as = c.spells()
                 if #as == 0 then
-                    __continue176 = true
+                    __continue178 = true
                     break
                 end
                 local claim
@@ -562,7 +562,7 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
                 local cannot = ____exports.AttackCannot(why, claim, onTime, late) ~= nil
                 local weigh = killsAny(as) and not c.valued()
                 if not cannot and not weigh then
-                    __continue176 = true
+                    __continue178 = true
                     break
                 end
                 local no = gate or (lastCid[pid] == c.cid and "tried" or nil)
@@ -616,7 +616,7 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
                     )
                 end
                 if not cannot then
-                    __continue176 = true
+                    __continue178 = true
                     break
                 end
                 if wp ~= nil and wp.stand ~= nil then
@@ -629,7 +629,7 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
                         cover = c.standFacts(wp.stand, wp.timing.walk).path.covering,
                         over = p ~= nil
                     })
-                    if Ours.On("CastWalk") then
+                    if Ours.On("CastWalk") and p == nil and walked[pid] ~= c.cid then
                         p = wp
                         no = nil
                     end
@@ -641,7 +641,7 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
                 end
                 if p == nil then
                     c.noteCast(false, no)
-                    __continue176 = true
+                    __continue178 = true
                     break
                 end
                 if best == nil or c.t.dies < best.t.dies then
@@ -653,9 +653,9 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
                 else
                     c.noteCast(false, "other")
                 end
-                __continue176 = true
+                __continue178 = true
             until true
-            if not __continue176 then
+            if not __continue178 then
                 break
             end
         end
@@ -784,9 +784,9 @@ function onPhase(pid, p, t)
     Claims.Phase(pid, p)
 end
 function offerOf(bot, pd)
-    local ____pd_130 = pd
-    local best = ____pd_130.best
-    local k = ____pd_130.k
+    local ____pd_133 = pd
+    local best = ____pd_133.best
+    local k = ____pd_133.k
     local rank = TripTable.RankOf(
         k == "dn" and "deny" or "creep",
         LaneConfig.PositionOf(bot)
@@ -799,8 +799,8 @@ function offerOf(bot, pd)
         DotaTime() - pd.now
     )
     local secs = k == "sp" and pd.cast.timing.land or math.max(pd.need, best.t.due - age)
-    local ____opt_131 = pd.cast
-    local stand = ____opt_131 and ____opt_131.stand
+    local ____opt_134 = pd.cast
+    local stand = ____opt_134 and ____opt_134.stand
     if stand ~= nil then
         at = Vector(stand.x, stand.y, 0)
     end
@@ -960,6 +960,7 @@ local function dueNow(bot, c, r, lead, now)
 end
 running = {}
 lastCid = {}
+walked = {}
 pending = {}
 local reserved = {}
 --- A reservation's refusals that wait: the start is not offered while one stands, and it drops only once late.
@@ -1093,7 +1094,13 @@ local function startDue(bot, pid, rv)
     return offerOf(bot, pd)
 end
 function ____exports.ResetCache()
-    for ____, t in ipairs({running, lastCid, pending, reserved}) do
+    for ____, t in ipairs({
+        running,
+        lastCid,
+        walked,
+        pending,
+        reserved
+    }) do
         for k in pairs(t) do
             t[k] = nil
         end
@@ -1437,6 +1444,17 @@ local function finish(bot, r)
             a.tk = a.tk + 1
             a.tks = a.tks + (now - a.lastStep)
         end
+        local ____temp_95 = a.walks == true
+        if ____temp_95 then
+            local ____opt_93 = a.turn
+            ____temp_95 = (____opt_93 and ____opt_93.ax) == nil
+        end
+        if ____temp_95 then
+            walked[pid] = a.cid
+            if lastCid[pid] == a.cid then
+                lastCid[pid] = nil
+            end
+        end
     end
     endLine(
         bot,
@@ -1503,8 +1521,8 @@ function ____exports.Consider(bot, cands)
         return
     end
     local busy = acting(bot)
-    local ____opt_93 = Tasks.Running(bot)
-    local cur = ____opt_93 and ____opt_93.name
+    local ____opt_96 = Tasks.Running(bot)
+    local cur = ____opt_96 and ____opt_96.name
     local other = cur ~= nil and not Decider.Below(____exports.ROW, cur)
     local mode = bot:GetActiveMode()
     local held = Decider.LetGo(bot) or mode == BotMode.Retreat
@@ -1525,13 +1543,13 @@ function ____exports.Consider(bot, cands)
                 towers = ownTowers(bot)
             end
             local tw = attackerOf(towers, c.creep)
-            local ____temp_95
+            local ____temp_98
             if tw == nil then
-                ____temp_95 = nil
+                ____temp_98 = nil
             else
-                ____temp_95 = towerRead(bot, c.creep, tw, 0)
+                ____temp_98 = towerRead(bot, c.creep, tw, 0)
             end
-            tr = ____temp_95
+            tr = ____temp_98
             reads[c.cid] = tr
             notarget = tr == nil and c.ck ~= "r"
         end
@@ -1554,14 +1572,14 @@ function ____exports.Consider(bot, cands)
         ) then
             why = "early"
         else
-            local ____temp_104 = not pre
-            if ____temp_104 then
-                local ____exports_OnTime_103 = ____exports.OnTime
-                local ____exports_Need_result_102 = ____exports.Need(bot, c.creep)
-                local ____opt_100 = reserved[pid]
-                ____temp_104 = not ____exports_OnTime_103(____exports_Need_result_102, (____opt_100 and ____opt_100.cid) == c.cid and c.t.dies or c.t.due)
+            local ____temp_107 = not pre
+            if ____temp_107 then
+                local ____exports_OnTime_106 = ____exports.OnTime
+                local ____exports_Need_result_105 = ____exports.Need(bot, c.creep)
+                local ____opt_103 = reserved[pid]
+                ____temp_107 = not ____exports_OnTime_106(____exports_Need_result_105, (____opt_103 and ____opt_103.cid) == c.cid and c.t.dies or c.t.due)
             end
-            if ____temp_104 then
+            if ____temp_107 then
                 why = noTime(r, first)
             elseif busy then
                 why = "acting"
@@ -1572,13 +1590,13 @@ function ____exports.Consider(bot, cands)
             elseif lastCid[pid] == c.cid then
                 why = "tried"
             else
-                local ____temp_105
+                local ____temp_108
                 if k == "lh" then
-                    ____temp_105 = ____exports.FreeFor(bot, c.cid, now)
+                    ____temp_108 = ____exports.FreeFor(bot, c.cid, now)
                 else
-                    ____temp_105 = nil
+                    ____temp_108 = nil
                 end
-                why = ____temp_105
+                why = ____temp_108
                 if why == nil then
                     why = ____exports.Claim(factsOf(bot, c))
                 end
@@ -1612,17 +1630,17 @@ function ____exports.Consider(bot, cands)
     ) then
         for ____, c in ipairs(cands) do
             do
-                local __continue162
+                local __continue164
                 repeat
                     if c.cid == rv.cid or whys[c.cid] ~= nil or kindOf(bot, c) == nil then
-                        __continue162 = true
+                        __continue164 = true
                         break
                     end
                     c.note(false, "busy")
                     recs[c.cid].why = "busy"
-                    __continue162 = true
+                    __continue164 = true
                 until true
-                if not __continue162 then
+                if not __continue164 then
                     break
                 end
             end
@@ -1643,18 +1661,18 @@ function ____exports.Consider(bot, cands)
     end
     for ____, c in ipairs(cands) do
         do
-            local __continue166
+            local __continue168
             repeat
                 if c == best or kindOf(bot, c) == nil then
-                    __continue166 = true
+                    __continue168 = true
                     break
                 end
                 c.note(false, "other")
                 recs[c.cid].why = "other"
                 recs[c.cid].ok = "other"
-                __continue166 = true
+                __continue168 = true
             until true
-            if not __continue166 then
+            if not __continue168 then
                 break
             end
         end
@@ -1677,8 +1695,8 @@ function ____exports.Consider(bot, cands)
             reserved[pid] = {cid = best.cid, pd = pd, at = now}
             best.note(false, "reserved")
             if Telemetry.IsEnabled() then
-                local ____Telemetry_Event_109 = Telemetry.Event
-                local ____array_108 = __TS__SparseArrayNew(
+                local ____Telemetry_Event_112 = Telemetry.Event
+                local ____array_111 = __TS__SparseArrayNew(
                     {"pid", pid},
                     {"job", "creep"},
                     {"k", pd.k},
@@ -1694,11 +1712,11 @@ function ____exports.Consider(bot, cands)
                         r2(pd.need)
                     }
                 )
-                local ____opt_106 = pd.tr
-                __TS__SparseArrayPush(____array_108, {"vd", ____opt_106 and ____opt_106.v.vd})
-                ____Telemetry_Event_109(
+                local ____opt_109 = pd.tr
+                __TS__SparseArrayPush(____array_111, {"vd", ____opt_109 and ____opt_109.v.vd})
+                ____Telemetry_Event_112(
                     "job",
-                    {__TS__SparseArraySpread(____array_108)}
+                    {__TS__SparseArraySpread(____array_111)}
                 )
             end
             return
@@ -1893,7 +1911,7 @@ local walkCast = __TS__Generator(function(ctx, bot, ability, cast, creep, turn)
     end
     while true do
         do
-            local __continue252
+            local __continue254
             repeat
                 if creep:IsNull() or not creep:IsAlive() then
                     return stop(ctx.fail("no_target", "walk=dead"))
@@ -1906,10 +1924,10 @@ local walkCast = __TS__Generator(function(ctx, bot, ability, cast, creep, turn)
                 local read = CreepOffer.SpellAnswersNow(bot, creep)
                 for ____, a in ipairs(read.answers) do
                     do
-                        local __continue255
+                        local __continue257
                         repeat
                             if a.spell.name ~= cast.spell.name then
-                                __continue255 = true
+                                __continue257 = true
                                 break
                             end
                             if a.both == true then
@@ -1917,9 +1935,9 @@ local walkCast = __TS__Generator(function(ctx, bot, ability, cast, creep, turn)
                             else
                                 plain = a
                             end
-                            __continue255 = true
+                            __continue257 = true
                         until true
-                        if not __continue255 then
+                        if not __continue257 then
                             break
                         end
                     end
@@ -1955,29 +1973,29 @@ local walkCast = __TS__Generator(function(ctx, bot, ability, cast, creep, turn)
                 if late then
                     return stop(ctx.fail("timeout", held or (plain.timing.gap <= 0 and "walk=nokill" or "walk=time")))
                 end
-                local ____lined_112
+                local ____lined_115
                 if lined then
-                    ____lined_112 = both.stand
+                    ____lined_115 = both.stand
                 else
-                    local ____temp_111
+                    local ____temp_114
                     if plain.timing.gap > 0 then
-                        ____temp_111 = plain.stand or cast.stand
+                        ____temp_114 = plain.stand or cast.stand
                     else
-                        local ____temp_110
+                        local ____temp_113
                         if held == "walk=key" then
-                            ____temp_110 = cast.stand
+                            ____temp_113 = cast.stand
                         else
-                            ____temp_110 = nil
+                            ____temp_113 = nil
                         end
-                        ____temp_111 = ____temp_110
+                        ____temp_114 = ____temp_113
                     end
-                    ____lined_112 = ____temp_111
+                    ____lined_115 = ____temp_114
                 end
-                local to = ____lined_112
+                local to = ____lined_115
                 if to == nil then
                     halt()
                     coroutine.yield()
-                    __continue252 = true
+                    __continue254 = true
                     break
                 end
                 local me = bot:GetLocation()
@@ -1994,9 +2012,9 @@ local walkCast = __TS__Generator(function(ctx, bot, ability, cast, creep, turn)
                     ordered = to
                 end
                 coroutine.yield()
-                __continue252 = true
+                __continue254 = true
             until true
-            if not __continue252 then
+            if not __continue254 then
                 break
             end
         end
@@ -2017,23 +2035,23 @@ local function rowBegin(bot)
     local now = pd.now
     local tr = pd.tr
     local cast = pd.cast
-    local ____temp_113
+    local ____temp_116
     if pd.rvAt ~= nil then
-        ____temp_113 = reserved[pid]
+        ____temp_116 = reserved[pid]
     else
-        ____temp_113 = nil
+        ____temp_116 = nil
     end
-    local rv = ____temp_113
+    local rv = ____temp_116
     local t = best.t
     local creep = t.creep
     local age = DotaTime() - now
-    local ____temp_114
+    local ____temp_117
     if cast == nil then
-        ____temp_114 = nil
+        ____temp_117 = nil
     else
-        ____temp_114 = bot:GetAbilityByName(cast.spell.name)
+        ____temp_117 = bot:GetAbilityByName(cast.spell.name)
     end
-    local ability = ____temp_114
+    local ability = ____temp_117
     if k == "sp" and (ability == nil or ability == nil) then
         best.noteCast(false, "refused")
         return false
@@ -2113,36 +2131,36 @@ local function rowBegin(bot)
         best.note(true, nil, aid)
     end
     local t0 = DotaTime()
-    local ____best_cid_118 = best.cid
-    local ____best_creep_119 = best.creep
-    local ____t0_120 = t0
-    local ____math_floor_result_121 = math.floor(bot:GetHealth())
-    local ____aid_122 = aid
-    local ____temp_123 = {walk = 0, wait = 0, swing = 0}
-    local ____k_124 = k
-    local ____temp_125 = tr and tr.tower
-    local ____turn_126 = turn
-    local ____walks_117
+    local ____best_cid_121 = best.cid
+    local ____best_creep_122 = best.creep
+    local ____t0_123 = t0
+    local ____math_floor_result_124 = math.floor(bot:GetHealth())
+    local ____aid_125 = aid
+    local ____temp_126 = {walk = 0, wait = 0, swing = 0}
+    local ____k_127 = k
+    local ____temp_128 = tr and tr.tower
+    local ____turn_129 = turn
+    local ____walks_120
     if walks then
-        ____walks_117 = true
+        ____walks_120 = true
     else
-        ____walks_117 = nil
+        ____walks_120 = nil
     end
     local a = {
-        cid = ____best_cid_118,
-        creep = ____best_creep_119,
-        t0 = ____t0_120,
-        hp0 = ____math_floor_result_121,
-        aid = ____aid_122,
+        cid = ____best_cid_121,
+        creep = ____best_creep_122,
+        t0 = ____t0_123,
+        hp0 = ____math_floor_result_124,
+        aid = ____aid_125,
         phaseAt = t0,
-        spent = ____temp_123,
+        spent = ____temp_126,
         tk = 0,
         tks = 0,
-        k = ____k_124,
-        tower = ____temp_125,
+        k = ____k_127,
+        tower = ____temp_128,
         ph = 0,
-        turn = ____turn_126,
-        walks = ____walks_117
+        turn = ____turn_129,
+        walks = ____walks_120
     }
     running[pid] = a
     lastCid[pid] = best.cid
@@ -2153,18 +2171,18 @@ local function rowBegin(bot)
         end
     end
     local sa = bot:GetAttackTarget()
-    local ____startLine_129 = startLine
-    local ____array_128 = __TS__SparseArrayNew(bot, best.cid, aid, {walk = t.walk, due = t.due - age})
-    local ____temp_127
+    local ____startLine_132 = startLine
+    local ____array_131 = __TS__SparseArrayNew(bot, best.cid, aid, {walk = t.walk, due = t.due - age})
+    local ____temp_130
     if pd.rvAt == nil then
-        ____temp_127 = nil
+        ____temp_130 = nil
     else
-        ____temp_127 = t0 - pd.rvAt
+        ____temp_130 = t0 - pd.rvAt
     end
     __TS__SparseArrayPush(
-        ____array_128,
+        ____array_131,
         {
-            rv = ____temp_127,
+            rv = ____temp_130,
             need = need,
             reach = CreepOffer.Reach(bot, best.creep),
             seen = pd.seen,
@@ -2177,7 +2195,7 @@ local function rowBegin(bot)
             cast = cast
         }
     )
-    ____startLine_129(__TS__SparseArraySpread(____array_128))
+    ____startLine_132(__TS__SparseArraySpread(____array_131))
     return true
 end
 --- The row's `wants`: an offer while an attempt runs (the latch), and while Consider offers its chosen creep to the decider. The

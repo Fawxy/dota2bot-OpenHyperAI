@@ -507,6 +507,11 @@ interface Turn {
 const running: Record<number, Attempt | undefined> = {};
 /** pid -> the creep of the hero's last attempt: one attempt a creep. */
 const lastCid: Record<number, number | undefined> = {};
+/**
+ * pid -> the creep of the hero's last walk to a cast that ended with no cast ordered (slice oha-cast-walk): such an end does not count as
+ * the creep's one attempt (`lastCid` is cleared), so a cast from where the hero stands may still take it, but it is not walked for again.
+ */
+const walked: Record<number, number | undefined> = {};
 
 /** The candidate Consider chose, while it asks the decider to begin the row (`Decider.Offer`): what `begin` starts. */
 interface Pending {
@@ -634,7 +639,7 @@ function startDue(bot: Unit, pid: number, rv: Reservation): Decider.Offer | unde
 }
 
 export function ResetCache(): void {
-    for (const t of [running, lastCid, pending, reserved] as Record<number, unknown>[]) for (const [k] of pairs(t)) t[k as number] = undefined;
+    for (const t of [running, lastCid, walked, pending, reserved] as Record<number, unknown>[]) for (const [k] of pairs(t)) t[k as number] = undefined;
     CreepClaim.ResetCache();
     Claims.ResetCache();
 }
@@ -836,6 +841,10 @@ function finish(bot: Unit, r: Lib.Result): void {
         if (a.lastStep !== undefined && now - a.lastStep > SETTINGS.Round) {
             a.tk++;
             a.tks += now - a.lastStep;
+        }
+        if (a.walks === true && a.turn?.ax === undefined) {
+            walked[pid] = a.cid;
+            if (lastCid[pid] === a.cid) lastCid[pid] = undefined;
         }
     }
     endLine(bot, a, r, cutBy(bot, r), claimed);
@@ -1084,7 +1093,9 @@ function castPass(bot: Unit, cands: CreepOffer.Candidate[], whys: Record<number,
         // that also hits an enemy hero. Off, it is noted and nothing walks.
         if (wp !== undefined && wp.stand !== undefined) {
             c.noteWalk({ go: true, secs: wp.timing.walk, also: wp.also, both: wp.both === true, spell: wp.spell.name, cover: c.standFacts(wp.stand, wp.timing.walk).path.covering, over: p !== undefined });
-            if (Ours.On("CastWalk")) {
+            // Round 1: a cast that passes from where the hero stands goes now (the last hit is the floor: audit cwaudit2, 1 of 5 creeps
+            // ours when the walk was taken for the hero hit, 6 of 6 with it off), and a creep walked for once is not walked for again.
+            if (Ours.On("CastWalk") && p === undefined && walked[pid] !== c.cid) {
                 p = wp;
                 no = undefined;
             }

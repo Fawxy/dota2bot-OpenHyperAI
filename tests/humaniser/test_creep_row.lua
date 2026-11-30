@@ -1472,6 +1472,22 @@ do -- controls: the cast waits while the attack can still take the creep, and ke
 	check("walk: in reach and the kill never comes by the planned landing plus its slack: ends walk=nokill with no cast",
 		r ~= nil and r.reason == "timeout" and r.message == "walk=nokill" and got.a == nil, r and r.message)
 
+	-- Round 1: a walk that ended with no cast is not the creep's one attempt: the cast from where the hero stands may still take it,
+	-- but it is not walked for again.
+	w, c, out = walkRead({ x = 1000 })
+	w.core.Action_MoveToLocation = function() end
+	r = driveCast(w)
+	w.onEnd(r)
+	T = T + 0.2
+	capture(function() w.CO.Shadow(w.core) end)
+	check("after a walk that ended with no cast: the same creep is not walked for again", w.starts == 1, tostring(w.starts))
+	w.core.loc = Vector(250, -5000)
+	T = T + 0.2
+	out = capture(function() w.CO.Shadow(w.core) end)
+	local again = lines(out, "job=creep")
+	check("after a walk that ended with no cast: in reach, the cast from where the hero stands still goes on that creep",
+		w.starts == 2 and #again >= 1 and field(again[#again], "ab") == "test_nuke" and field(again[#again], "as") == nil, table.concat(out, " | "))
+
 	w, c, out = walkRead({ x = 1300 })
 	local orders = 0
 	w.core.Action_MoveToLocation = function() orders = orders + 1 end
