@@ -3122,10 +3122,35 @@ local strike = __TS__Generator(function(bot, mode, opts)
     local landHp
     local shotAt
     local shotLands = -1
+    local shotHeight = -1
     local towerOnIt = 1
+    local towerHitAt
+    local hpBefore = gone(creep) and 0 or creep:GetHealth()
+    local ____temp_141
+    if tower ~= nil then
+        local ____physical_140 = physical
+        local ____creep_139 = creep
+        local ____this_138
+        ____this_138 = tower
+        local ____opt_137 = ____this_138.GetAttackDamage
+        ____temp_141 = ____physical_140(
+            ____creep_139,
+            ____opt_137 and ____opt_137(____this_138) or 0
+        )
+    else
+        ____temp_141 = 0
+    end
+    local towerHit = ____temp_141
     local function out(r)
         local hp = gone(creep) and 0 or math.floor(creep:GetHealth())
-        local shot = tower ~= nil and string.format(" tk=%.2f tz=%.2f tg=%d", shotAt or -1, shotLands, towerOnIt) or ""
+        local shot = tower ~= nil and string.format(
+            " tk=%.2f tz=%.2f tg=%d ty=%d th=%.2f",
+            shotAt or -1,
+            shotLands,
+            towerOnIt,
+            shotHeight,
+            towerHitAt or -1
+        ) or ""
         r.message = ((string.format(
             "%s%s end=%d dt=%.2f fa=%.2f lhp=%d fg=%.3f",
             diag,
@@ -3151,16 +3176,31 @@ local strike = __TS__Generator(function(bot, mode, opts)
         if landHp == nil and landBy() then
             landHp = gone(creep) and 0 or math.floor(creep:GetHealth())
         end
+        if tower ~= nil and towerHitAt == nil then
+            local hp = gone(creep) and 0 or creep:GetHealth()
+            if hpBefore - hp >= 0.6 * towerHit then
+                towerHitAt = t - swingAt
+            end
+            hpBefore = hp
+        end
         if tower ~= nil and shotAt == nil and not gone(creep) then
             local lands = shotOf(bot, creep, tower)
             if lands ~= nil then
                 shotAt = t - swingAt
                 shotLands = lands
+                local ____this_143
+                ____this_143 = creep
+                local ____opt_142 = ____this_143.GetIncomingTrackingProjectiles
+                for ____, p in ipairs(____opt_142 and ____opt_142(____this_143) or ({})) do
+                    if p.caster == tower then
+                        shotHeight = math.floor((p.location.z or 0) - (creep:GetLocation().z or 0))
+                    end
+                end
             else
-                local ____this_138
-                ____this_138 = tower
-                local ____opt_137 = ____this_138.GetAttackTarget
-                towerOnIt = (____opt_137 and ____opt_137(____this_138)) == creep and 1 or 0
+                local ____this_145
+                ____this_145 = tower
+                local ____opt_144 = ____this_145.GetAttackTarget
+                towerOnIt = (____opt_144 and ____opt_144(____this_145)) == creep and 1 or 0
             end
         end
         if counter() > baseline then

@@ -1259,10 +1259,14 @@ function* strike(bot: TaskUnit, mode: Mode, opts: LastHitOpts): TaskBody {
     let landHp: number | undefined;
     let shotAt: number | undefined;
     let shotLands = -1;
+    let shotHeight = -1;
     let towerOnIt = 1;
+    let towerHitAt: number | undefined;
+    let hpBefore = gone(creep) ? 0 : creep.GetHealth();
+    const towerHit = tower !== undefined ? physical(creep, tower.GetAttackDamage?.() ?? 0) : 0;
     const out = (r: Result): Result => {
         const hp = gone(creep) ? 0 : math.floor(creep.GetHealth());
-        const shot = tower !== undefined ? string.format(" tk=%.2f tz=%.2f tg=%d", shotAt ?? -1, shotLands, towerOnIt) : "";
+        const shot = tower !== undefined ? string.format(" tk=%.2f tz=%.2f tg=%d ty=%d th=%.2f", shotAt ?? -1, shotLands, towerOnIt, shotHeight, towerHitAt ?? -1) : "";
         r.message = string.format("%s%s end=%d dt=%.2f fa=%.2f lhp=%d fg=%.3f", diag, shot, hp, now() - swingAt, fireAt ?? -1, landHp ?? -1, gapN > 0 ? gapSum / gapN : 0) + windowText(win) + heroWatchText(heroes) + creepWatchText(creeps);
         return r;
     };
@@ -1273,11 +1277,19 @@ function* strike(bot: TaskUnit, mode: Mode, opts: LastHitOpts): TaskBody {
         lastFrame = t;
         if (fireAt === undefined && atk0 !== undefined && bot.GetLastAttackTime!() > atk0) fireAt = now() - swingAt;
         if (landHp === undefined && landBy()) landHp = gone(creep) ? 0 : math.floor(creep.GetHealth());
+        if (tower !== undefined && towerHitAt === undefined) {
+            const hp = gone(creep) ? 0 : creep.GetHealth();
+            if (hpBefore - hp >= 0.6 * towerHit) towerHitAt = t - swingAt;
+            hpBefore = hp;
+        }
         if (tower !== undefined && shotAt === undefined && !gone(creep)) {
             const lands = shotOf(bot, creep, tower);
             if (lands !== undefined) {
                 shotAt = t - swingAt;
                 shotLands = lands;
+                for (const p of creep.GetIncomingTrackingProjectiles?.() ?? []) {
+                    if (p.caster === tower) shotHeight = math.floor(((p.location as { z?: number }).z ?? 0) - ((creep.GetLocation() as { z?: number }).z ?? 0));
+                }
             } else towerOnIt = tower.GetAttackTarget?.() === (creep as unknown) ? 1 : 0;
         }
         if (counter() > baseline) return out(ok());
