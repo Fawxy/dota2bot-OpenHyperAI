@@ -106,14 +106,18 @@ export function Ready(bot: Unit, n: number): string | undefined {
     return undefined;
 }
 
-/** Where the cast stands for the rep: StandOff from the camp's box centre on the side of its own fountain. */
+/**
+ * The side of the box the cast stands on, east for Radiant's camp and west for Dire's: the open side by `tools/map/map.js seen` (a tree
+ * line hides the camp from the fountain side: the first run saw none from there, cn 0 in every rep).
+ */
+const OPEN_SIDE: Record<number, number> = { 2: 1, 3: -1 };
+
+/** Where the cast stands for the rep: StandOff from the camp's box centre on its open side. */
 export function Stand(bot: Unit): Vector | undefined {
     const sp = CampRead.SpawnerFor(bot);
     if (sp === undefined) return undefined;
     const c = Camps.BoxCenter(sp);
-    const [fx, fy] = FOUNTAIN[bot.GetTeam()];
-    const d = math.max(1, math.sqrt((fx - c.x) ** 2 + (fy - c.y) ** 2));
-    return Drill.PassableNear(Vector(c.x + ((fx - c.x) * SETTINGS.StandOff) / d, c.y + ((fy - c.y) * SETTINGS.StandOff) / d, c.z));
+    return Drill.PassableNear(Vector(c.x + (OPEN_SIDE[bot.GetTeam()] ?? 1) * SETTINGS.StandOff, c.y, c.z));
 }
 
 function endOf(r: Lib.Result): string {

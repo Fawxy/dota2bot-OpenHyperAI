@@ -213,19 +213,21 @@ function ____exports.Ready(bot, n)
     end
     return nil
 end
---- Where the cast stands for the rep: StandOff from the camp's box centre on the side of its own fountain.
+--- The side of the box the cast stands on, east for Radiant's camp and west for Dire's: the open side by `tools/map/map.js seen` (a tree
+-- line hides the camp from the fountain side: the first run saw none from there, cn 0 in every rep).
+local OPEN_SIDE = {[2] = 1, [3] = -1}
+--- Where the cast stands for the rep: StandOff from the camp's box centre on its open side.
 function ____exports.Stand(bot)
     local sp = CampRead.SpawnerFor(bot)
     if sp == nil then
         return nil
     end
     local c = Camps.BoxCenter(sp)
-    local fx, fy = unpack(FOUNTAIN[bot:GetTeam()])
-    local d = math.max(
-        1,
-        math.sqrt((fx - c.x) ^ 2 + (fy - c.y) ^ 2)
-    )
-    return Drill.PassableNear(Vector(c.x + (fx - c.x) * ____exports.SETTINGS.StandOff / d, c.y + (fy - c.y) * ____exports.SETTINGS.StandOff / d, c.z))
+    return Drill.PassableNear(Vector(
+        c.x + (OPEN_SIDE[bot:GetTeam()] or 1) * ____exports.SETTINGS.StandOff,
+        c.y,
+        c.z
+    ))
 end
 local function endOf(r)
     if r.success then
