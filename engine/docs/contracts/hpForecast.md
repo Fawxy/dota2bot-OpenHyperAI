@@ -1,7 +1,7 @@
 # Contract: `hpForecast` / `forecastHp` (fact)
 
 ```
-name / version / owner:  hpForecast / 7 (v7, slice oha-lane-swings, 24/11/2026: each hit names its `attacker` and its
+name / version / owner:  hpForecast / 8 (v8, slice oha-frame-step, 01/12/2026: one shot is counted once on the frame it fires, and flight time counts height; v7, slice oha-lane-swings, 24/11/2026: each hit names its `attacker` and its
                 `commit`; v6, slice engine-neutrals, 24/11/2026: neutral creeps are in the attacker index,
                 kind `creep`; v5, slice oha-engine-windup, 24/11/2026: the wind-up is attack point / attack
                 speed seconds, timed from the engine's first read, measured in game; slice pre-hit, 04/11/2026: first contract; v2 same day: `unphasedHits` and forecastHp's `schedule`; v3: `late` at
@@ -28,7 +28,10 @@ result:         { hp, regen, horizon, hits[{ t, damage, by: tower|creep|hero|sel
                 hits: `attacker` the unit whose hit it is; `commit` seconds until that attack is committed (its attack
                 point; 0 for a projectile in flight, the wind-up left for one winding up, a tower's or creep's repeat its
                 landing less its flight). Every attack projectile in flight (the bot's own included), every wind-up seen landing within the
-                horizon, and for a tower, lane creep or neutral creep its latest known hit repeated every attack cycle while it attacks
+                horizon (but one shot once: a wind-up landing within half an attack cycle of the same attacker's latest
+                projectile in flight is that projectile, both read at once on the frame it fires; rig tower-wave, 01/12/2026,
+                12 of 12 swings that counted two tower hits in one cycle). Flight: flight time is the distance over the projectile speed, the distance counting height: a projectile in flight by its height above a point 110 over the creep's origin, a tower's shot not yet fired as dropping 150 on its way
+                (tower shots measured on rig tower-wave, 01/12/2026, batch fstep2 and its game probe2: 260 above the creep's origin on their first frame on 32 of 32, landing a median 0.08 s after the ground-distance time; with the drop 0.02 s, batch fstep3. UNVERIFIED in-game: heroes' and lane creeps' projectiles, the 110 was fitted on tower shots only). Then, and for a tower, lane creep or neutral creep its latest known hit repeated every attack cycle while it attacks
                 the creep now. unphased: DPS after armour of the attackers on it with no hit in flight or wind-up, spread
                 from 0.45 s on. unphasedTower: a tower is among those. unphasedHits: the same attackers one by one, `first`
                 the earliest their next hit can land (one wind-up, attack point / attack speed, plus flight), `last` the
@@ -48,6 +51,6 @@ consumers:      bot `states/pre_hit` (a core's pre-hit under its tower, in game 
                 (docs/proposals/2026-11-04-prehit-and-feints.md "Pre-hit: potential" item 2); bot `humaniser/lane_hits`
                 (per creep, each hero's hit by player id with its commit, slice oha-lane-swings), and through it, named,
                 the support's deny around its core's swing (slice oha-deny-free).
-status:         offline-verified (engine test_prehit: forecast within 1 HP of the sim between hits; the sim's HP within
+status:         offline-verified (engine test_prehit: "fire frame", "tower drop", "in-flight height"; forecast within 1 HP of the sim between hits; the sim's HP within
                 [early, late] for an attacker of unknown phase); in game: slice pre-hit check runs.
 ```

@@ -403,5 +403,21 @@ do
     T.check("tower drop: a close tower's shot flies " .. string.format("%.3f", left or -1) .. " s", left ~= nil and math.abs(left - want) < 0.005)
 end
 
+-- A shot in flight high above the creep has further to go than its ground distance: at 260 up it flies to a point 110 over
+-- the creep's origin, 150 down.
+do
+    local sim, bot, creep = towerScene({ noCreep = true })
+    while not (sim.projectiles and #sim.projectiles > 0) do sim:step(DT) end
+    local function landing()
+        for _, h in ipairs(V.hpForecast(bot, creep, 1).hits) do if h.by == "tower" and h.commit == 0 then return h.t end end
+    end
+    local flat = landing()
+    sim.projectileZ = 260
+    local high = landing()
+    local d = flat and flat * 750 or 0
+    T.check("in-flight height: a shot 260 up lands " .. string.format("%.4f", (high or 0) - (flat or 0)) .. " s later",
+        flat ~= nil and high ~= nil and math.abs((high - flat) - (math.sqrt(d * d + 150 * 150) - d) / 750) < 0.001)
+end
+
 print("prehit [" .. T.runtime() .. "]")
 T.finish()
