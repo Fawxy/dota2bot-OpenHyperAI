@@ -1874,31 +1874,6 @@
    "slt": "num",
    "slk": "num"
   },
-  "pull_watch": {
-   "pid": "num",
-   "slot": "num",
-   "ph": "str",
-   "wc": "num",
-   "won": "num",
-   "whe": "num",
-   "wcr": "num",
-   "wid": "num",
-   "wd": "num",
-   "nn": "num",
-   "ntp": "num",
-   "ntc": "num",
-   "ntx": "num",
-   "nd": "num",
-   "nh": "num",
-   "nt": "str",
-   "pd": "num",
-   "tn": "num",
-   "tp": "num",
-   "tc": "num",
-   "td": "num",
-   "th": "num",
-   "shd": "num"
-  },
   "choice": {
    "pid": "num",
    "aid": "num",
@@ -3024,10 +2999,6 @@
    "hr": "text",
    "st": "text"
   },
-  "ev_pull_watch": {
-   "ph": "text",
-   "nt": "text"
-  },
   "ev_choice": {
    "kind": "text",
    "held": "text",
@@ -3218,6 +3189,10 @@
   },
   "ev_neutral_death": {
    "kind": "text"
+  },
+  "ev_pull_watch": {
+   "ph": "text",
+   "nt": "text"
   }
  },
  "legacy": {
@@ -3252,6 +3227,31 @@
    "camp": "num",
    "np": "num",
    "nd": "num"
+  },
+  "pull_watch": {
+   "pid": "num",
+   "slot": "num",
+   "ph": "str",
+   "wc": "num",
+   "won": "num",
+   "whe": "num",
+   "wcr": "num",
+   "wid": "num",
+   "wd": "num",
+   "nn": "num",
+   "ntp": "num",
+   "ntc": "num",
+   "ntx": "num",
+   "nd": "num",
+   "nh": "num",
+   "nt": "str",
+   "pd": "num",
+   "tn": "num",
+   "tp": "num",
+   "tc": "num",
+   "td": "num",
+   "th": "num",
+   "shd": "num"
   }
  }
 }

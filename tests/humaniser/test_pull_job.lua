@@ -141,23 +141,18 @@ do
 			if #wave > 0 and not w.H.PullJob.Running(w.sup) then ended = T end
 		end
 	end)
-	local watch
-	for _, l in ipairs(lines(out, "pull_watch")) do if field(l, "ph") == "watch" and field(l, "won") == "1" then watch = l end end
-	check("ok pull: a watch sample names one creep of four on the neutral, and the neutral left at its camp (out of nn) on the puller", watch ~= nil
-		and field(watch, "wc") == "4" and field(watch, "nn") == "0" and field(watch, "nt") == "p" and tonumber(field(watch, "nh")) == 0
-		and tonumber(field(watch, "nd")) > 0, watch)
+	check("ok pull: no pull_watch line (oha-pull-diag-cut)", #lines(out, "pull_watch") == 0)
 	local atEnd = ended ~= nil and #lines(out, "pull_job") or -1
 	check("ok pull: the job ended with the wave there", ended ~= nil and #wave == 4, ended)
 	for i = 2, 4 do wave[i].target = kobold end
 	out = run(w, (ended or 0) + 1)
 	check("ok pull: no line while the trail runs", atEnd == 0 and #lines(out, "pull_job") == 0, out[1])
-	local trailed = lines(out, "pull_watch")
-	check("ok pull: the trail goes on sampling, now with all four creeps on the neutral", #trailed >= 1
-		and field(trailed[#trailed], "ph") == "trail" and field(trailed[#trailed], "won") == "4", trailed[#trailed])
 	out = run(w, (ended or 0) + 30)
 	local pulls = lines(out, "pull_job")
 	check("ok pull: one line after the trail, div from the job, dt with the creeps that came later", #pulls == 1
 		and field(pulls[1], "res") == "ok" and tonumber(field(pulls[1], "div")) == 0.25 and tonumber(field(pulls[1], "dt")) == 1, pulls[1])
+	check("ok pull: the line keeps the hit's time (ht) and writes none of slice pull-diag's camp fields", pulls[1] ~= nil and field(pulls[1], "ht") ~= nil
+		and field(pulls[1], "g4") == nil and field(pulls[1], "gu") == nil and field(pulls[1], "wa") == nil and field(pulls[1], "nm") == nil, pulls[1])
 end
 
 -- The neutrals walk back and the wave follows them into the camp, out of the meet point's watch radius: it still counts
@@ -184,62 +179,6 @@ do
 	local pulls = lines(out, "pull_job")
 	check("camp fight: the camp lies outside the meet point's watch, and the wave fighting there is diverted", far and #pulls == 1
 		and tonumber(field(pulls[1], "div")) == 1 and tonumber(field(pulls[1], "n")) == 4, pulls[1])
-end
-
--- Slice pull-diag: the camp's neutral follows the puller reading no attack target (a chase out of attack range does, review
--- 2026-11-04-pull-diag H1), then walks home 3 s after the hit, while a box member stays home (M1) and another camp's neutral
--- stands by the meet point (lhrchk1 pid 3 slot 80.353: the watch named a neutral 3350 from the camp once the camp's own had
--- gone home). The line says when the hit landed, when the camp gave up and how far it came; the watch counts the camp only.
-do
-	local w = world({ reading = OUT })
-	for k in pairs(NEUTRALS) do NEUTRALS[k] = nil end
-	local kobold = MakeNeutral({ x = SMALL.x, y = SMALL.y })
-	kobold.target = w.sup
-	local stays = MakeNeutral({ x = SMALL.x + 50, y = SMALL.y })
-	local meet = require("bots/FunLib/humaniser/camps").ByIdx(1).pull.meetPoint
-	MakeNeutral({ x = meet.x + 200, y = meet.y + 200 })
-	local hitAt, ended = nil, nil
-	local out = capture(function()
-		while T < 140 and ended == nil do
-			frame(w)
-			local p = w.H.PullJob.Running(w.sup)
-			if p and hitAt == nil and w.H.PullJob.Running(w.sup) and w.sup.loc.y > SMALL.y + 300 then hitAt = T end
-			-- A tagged neutral dies and is freed while the watch runs (pdg1/pdg2: Invalid object in taggedState).
-			if hitAt ~= nil and T >= hitAt + 0.5 then stays.unseen = true end -- out of vision first: alive, GetLocation nil (phhar8)
-				if hitAt ~= nil and T >= hitAt + 1 and not stays.removed then
-				stays.removed = true
-				for i = #NEUTRALS, 1, -1 do if NEUTRALS[i] == stays then table.remove(NEUTRALS, i) end end
-			end
-			if hitAt ~= nil then
-				kobold.target = nil
-				if T < hitAt + 3 then
-					kobold.loc = Vector(w.sup.loc.x, w.sup.loc.y - 150)
-				else
-					local dx, dy = SMALL.x - kobold.loc.x, SMALL.y - kobold.loc.y
-					local d = math.sqrt(dx * dx + dy * dy)
-					if d > 40 then kobold.loc = Vector(kobold.loc.x + dx / d * 30, kobold.loc.y + dy / d * 30) end
-				end
-			end
-			if hitAt ~= nil and not p then ended = T end
-		end
-	end)
-	local diagErr
-	for _, l in ipairs(out) do if l:find("pull diag error", 1, true) then diagErr = l end end
-	check("diag: a tagged neutral freed mid-watch raises no diagnostics error", diagErr == nil, diagErr)
-	local tagged
-	for _, l in ipairs(lines(out, "pull_watch")) do
-		if field(l, "tn") ~= nil and (tagged == nil or tonumber(field(l, "tn")) > tonumber(field(tagged, "tn"))) then tagged = l end
-	end
-	check("diag: watch samples count the camp's two neutrals (tn=2 at most), not the other camp's by the meet point", tagged ~= nil
-		and field(tagged, "tn") == "2", tagged)
-	out = run(w, (ended or 0) + 30)
-	local pull = lines(out, "pull_job")[1]
-	local ht, gu, gh, g4 = tonumber(field(pull, "ht")), tonumber(field(pull, "gu")), tonumber(field(pull, "gh")), tonumber(field(pull, "g4"))
-	-- The world's neutral walks home 3 s after the puller leaves the camp.
-	check("diag: a chase with no attack target is not giving up; gu comes once it walks home (3-4.5 s after ht), the box member staying home neither holds nor sets it",
-		ht ~= nil and gu ~= nil and gu - ht >= 3 and gu - ht <= 4.5, pull)
-	check("diag: g4 when it passed 400 from its camp, gh how far it followed, no shift", g4 ~= nil and g4 >= ht and g4 < gu
-		and gh ~= nil and gh > 400 and field(pull, "sh") == "0" and field(pull, "lv") == "0", pull)
 end
 
 -- A wave of four creeps 150 apart on the lane path, `shift(now)` seconds behind the one whose front creep FullPast (100)
