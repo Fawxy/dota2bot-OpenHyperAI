@@ -348,7 +348,7 @@ do
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local campDmgGate, ourTower, share, laneCreepsNear, onNeutral, sample, sampleWave, diag, stale, taggedState, trackTagged, countDiverted, targetKind, watchLine, taggedFields, watch, logSeeds, Step, End, running, watchedAt, HOST, seedsLogged
+local holdOf, campDmgGate, ourTower, phaseNow, notePhase, share, laneCreepsNear, onNeutral, sample, sampleWave, diag, stale, taggedState, trackTagged, countDiverted, targetKind, watchLine, taggedFields, watch, logSeeds, Step, End, running, watchedAt, HOST, seedsLogged
 local GameRules = require(GetScriptDirectory().."/FunLib/humaniser/game_rules")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
@@ -370,6 +370,9 @@ local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Tasks = ____tasks.ForOurs
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local SafeGather = require(GetScriptDirectory().."/FunLib/humaniser/safe_gather")
+function holdOf(phase)
+    return phase ~= nil and ____exports.PHASES[phase] == "soft" and "soft" or "hard"
+end
 --- The camp's expected damage on `bot` over `seconds` of its hits (the pull's HitSeconds by default; DefaultDps unseen).
 function ____exports.CampDamage(bot, s, ____type, seconds)
     local exposure = seconds or ____exports.SETTINGS.HitSeconds
@@ -402,6 +405,35 @@ end
 function ____exports.PulledSpawn(slot)
     return math.floor((slot - 1) / GameRules.WAVE_EVERY) * GameRules.WAVE_EVERY
 end
+function phaseNow(p)
+    if p.label == "watch" and p.shs ~= nil and DotaTime() - p.shs <= ____exports.SETTINGS.ShedFor then
+        return "shed"
+    end
+    return p.label
+end
+function notePhase(bot, p)
+    local ph = phaseNow(p)
+    if ph == nil or ph == p.phase then
+        return
+    end
+    p.phase = ph
+    Telemetry.Event(
+        "job",
+        {
+            {
+                "pid",
+                bot:GetPlayerID()
+            },
+            {"job", "pull"},
+            {"aid", p.aid},
+            {"phase", ph},
+            {
+                "hold",
+                holdOf(ph)
+            }
+        }
+    )
+end
 function share(p)
     return p.wave > 0 and math.floor(p.peak / p.wave * 100 + 0.5) / 100 or 0
 end
@@ -409,18 +441,18 @@ function laneCreepsNear(p, radius)
     local out = {}
     for ____, c in ipairs(GetUnitList(UnitType.AlliedCreeps)) do
         do
-            local __continue76
+            local __continue81
             repeat
                 if not c:IsAlive() or not LanePush.IsLaneCreep(c:GetUnitName()) then
-                    __continue76 = true
+                    __continue81 = true
                     break
                 end
                 if GetUnitToLocationDistance(c, p.meet) <= radius or GetUnitToLocationDistance(c, p.spawner.location) <= radius then
                     out[#out + 1] = c
                 end
-                __continue76 = true
+                __continue81 = true
             until true
-            if not __continue76 then
+            if not __continue81 then
                 break
             end
         end
@@ -444,19 +476,19 @@ function sample(bot, p)
     local radii = LaneConfig.Settings().Radii
     for ____, c in ipairs(GetUnitList(UnitType.AlliedCreeps)) do
         do
-            local __continue84
+            local __continue89
             repeat
                 if not c:IsAlive() or not LanePush.IsLaneCreep(c:GetUnitName()) then
-                    __continue84 = true
+                    __continue89 = true
                     break
                 end
                 local d = GetUnitToLocationDistance(c, p.plan.meet)
                 if p.near == nil or d < p.near then
                     p.near = d
                 end
-                __continue84 = true
+                __continue89 = true
             until true
-            if not __continue84 then
+            if not __continue89 then
                 break
             end
         end
@@ -495,10 +527,10 @@ function taggedState(bot, p, ours)
     local s = {alive = 0, onPuller = 0, onCreep = 0}
     for ____, u in ipairs(p.tagged or ({})) do
         do
-            local __continue108
+            local __continue113
             repeat
                 if stale(u) then
-                    __continue108 = true
+                    __continue113 = true
                     break
                 end
                 s.alive = s.alive + 1
@@ -525,9 +557,9 @@ function taggedState(bot, p, ours)
                 if s.farthest == nil or h > s.farthest then
                     s.farthest = h
                 end
-                __continue108 = true
+                __continue113 = true
             until true
-            if not __continue108 then
+            if not __continue113 then
                 break
             end
         end
@@ -539,19 +571,19 @@ function trackTagged(bot, p)
     if p.wa == nil and p.early ~= nil then
         for ____, c in ipairs(GetUnitList(UnitType.AlliedCreeps)) do
             do
-                local __continue119
+                local __continue124
                 repeat
                     if not c:IsAlive() or not LanePush.IsLaneCreep(c:GetUnitName()) or __TS__ArrayIndexOf(p.early, c) >= 0 then
-                        __continue119 = true
+                        __continue124 = true
                         break
                     end
                     if GetUnitToLocationDistance(c, p.plan.meet) <= ____exports.SETTINGS.ArriveR then
                         p.wa = now
                         break
                     end
-                    __continue119 = true
+                    __continue124 = true
                 until true
-                if not __continue119 then
+                if not __continue124 then
                     break
                 end
             end
@@ -578,10 +610,10 @@ function trackTagged(bot, p)
     local home = 0
     for ____, u in ipairs(p.tagged) do
         do
-            local __continue126
+            local __continue131
             repeat
                 if stale(u) then
-                    __continue126 = true
+                    __continue131 = true
                     break
                 end
                 local ____opt_35 = p.starts
@@ -596,7 +628,7 @@ function trackTagged(bot, p)
                 )
                 p.peaks:set(u, peak)
                 if peak <= ____exports.SETTINGS.Left then
-                    __continue126 = true
+                    __continue131 = true
                     break
                 end
                 if p.g4 == nil then
@@ -607,9 +639,9 @@ function trackTagged(bot, p)
                 if h < peak - ____exports.SETTINGS.HomeMargin and (t == nil or t == nil) then
                     home = home + 1
                 end
-                __continue126 = true
+                __continue131 = true
             until true
-            if not __continue126 then
+            if not __continue131 then
                 break
             end
         end
@@ -672,19 +704,19 @@ function watchLine(bot, p, ph)
     local wd
     for ____, c in ipairs(GetUnitList(UnitType.AlliedCreeps)) do
         do
-            local __continue147
+            local __continue152
             repeat
                 if not c:IsAlive() or not LanePush.IsLaneCreep(c:GetUnitName()) then
-                    __continue147 = true
+                    __continue152 = true
                     break
                 end
                 local d = GetUnitToLocationDistance(c, meet)
                 if wd == nil or d < wd then
                     wd = d
                 end
-                __continue147 = true
+                __continue152 = true
             until true
-            if not __continue147 then
+            if not __continue152 then
                 break
             end
         end
@@ -709,15 +741,15 @@ function watchLine(bot, p, ph)
     local nd = math.huge
     for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps)) do
         do
-            local __continue157
+            local __continue162
             repeat
                 if not u:IsAlive() then
-                    __continue157 = true
+                    __continue162 = true
                     break
                 end
                 local d = GetUnitToLocationDistance(u, meet)
                 if d > ____exports.SETTINGS.WatchNeutralSearch then
-                    __continue157 = true
+                    __continue162 = true
                     break
                 end
                 if d <= radii.WaveSize then
@@ -744,9 +776,9 @@ function watchLine(bot, p, ph)
                     nd = d
                     best = u
                 end
-                __continue157 = true
+                __continue162 = true
             until true
-            if not __continue157 then
+            if not __continue162 then
                 break
             end
         end
@@ -901,6 +933,7 @@ function Step(bot)
             return false
         end
     end
+    notePhase(bot, p)
     sample(bot, p)
     return Tasks.Step(bot, HOST)
 end
@@ -940,6 +973,21 @@ ____exports.SETTINGS = {
     ShedMargin = 300,
     ShedFor = 5,
     RecordEvery = 0.5
+}
+--- The pull's phases and each one's hold (offers proposal s6, ARCHITECTURE rule 8), read by the row's `soft` each decider round.
+-- `travel`, `wait` and `aggro` are the verb's camp steps (the walk out, the wait at the stand, the hit to its confirmation);
+-- `lead` walks the neutrals to the meet; `shed` is the watch's walk off the neutrals once our creeps are on them (SETTINGS
+-- ShedMargin, at most ShedFor s); `watch` the stand before and after it; `bail` the step back. All hard as built (slice
+-- oha-pull-phases: the same answers); softening a phase is a behaviour merge (rule 10 then names the commit point). A label not
+-- listed holds hard.
+____exports.PHASES = {
+    travel = "hard",
+    wait = "hard",
+    aggro = "hard",
+    lead = "hard",
+    shed = "hard",
+    watch = "hard",
+    bail = "hard"
 }
 running = {}
 local trailing = {}
@@ -1040,24 +1088,24 @@ local function bailPoint(bot)
     local k = 0
     for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps)) do
         do
-            local __continue25
+            local __continue26
             repeat
                 if not u:IsAlive() or u:GetAttackTarget() ~= bot or GetUnitToUnitDistance(u, bot) > ____exports.SETTINGS.BailScan then
-                    __continue25 = true
+                    __continue26 = true
                     break
                 end
                 local l = u:GetLocation()
                 if l == nil or l == nil then
-                    __continue25 = true
+                    __continue26 = true
                     break
                 end
                 dps = dps + u:GetEstimatedDamageToTarget(true, bot, 1, DamageType.All)
                 cx = cx + l.x
                 cy = cy + l.y
                 k = k + 1
-                __continue25 = true
+                __continue26 = true
             until true
-            if not __continue25 then
+            if not __continue26 then
                 break
             end
         end
@@ -1099,15 +1147,15 @@ local function shedPoint(bot, pull)
     local range = 0
     for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps)) do
         do
-            local __continue35
+            local __continue36
             repeat
                 if not u:IsAlive() or u:GetAttackTarget() ~= bot or GetUnitToUnitDistance(u, bot) > ____exports.SETTINGS.BailScan then
-                    __continue35 = true
+                    __continue36 = true
                     break
                 end
                 local l = u:GetLocation()
                 if l == nil or l == nil then
-                    __continue35 = true
+                    __continue36 = true
                     break
                 end
                 cx = cx + l.x
@@ -1117,9 +1165,9 @@ local function shedPoint(bot, pull)
                     range,
                     u:GetAttackRange()
                 )
-                __continue35 = true
+                __continue36 = true
             until true
-            if not __continue35 then
+            if not __continue36 then
                 break
             end
         end
@@ -1183,10 +1231,10 @@ local function siteEnemy(p)
     local near
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes)) do
         do
-            local __continue55
+            local __continue56
             repeat
                 if not e:IsAlive() or e:IsIllusion() then
-                    __continue55 = true
+                    __continue56 = true
                     break
                 end
                 local d = math.min(
@@ -1196,9 +1244,9 @@ local function siteEnemy(p)
                 if near == nil or d < near then
                     near = d
                 end
-                __continue55 = true
+                __continue56 = true
             until true
-            if not __continue55 then
+            if not __continue56 then
                 break
             end
         end
@@ -1533,18 +1581,18 @@ local function tagCamp(bot, p)
     local tagged = CampRead.CampStateOf(p.plan.spawner).units
     for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps)) do
         do
-            local __continue96
+            local __continue101
             repeat
                 if not u:IsAlive() or __TS__ArrayIndexOf(tagged, u) >= 0 or GetUnitToUnitDistance(u, bot) > ____exports.SETTINGS.TagRadius then
-                    __continue96 = true
+                    __continue101 = true
                     break
                 end
                 if u:GetAttackTarget() == bot then
                     tagged[#tagged + 1] = u
                 end
-                __continue96 = true
+                __continue101 = true
             until true
-            if not __continue96 then
+            if not __continue101 then
                 break
             end
         end
@@ -1616,6 +1664,7 @@ local body = __TS__Generator(function(bot, p, aggroAt, ctx)
         label = function(l)
             ctx.label(l)
             p.label = l
+            notePhase(bot, p)
             if l == "lead" and p.hat == nil then
                 diag(bot, p, tagCamp)
             end
@@ -1921,8 +1970,18 @@ local function rowStep(bot)
     Step(bot)
     return running[bot:GetPlayerID()] == nil
 end
---- The decider's row (registered in index.ts, so the decider imports no row).
-____exports.ROW = {name = "pull", wants = rowWants, begin = rowBegin, step = rowStep}
+--- The hold of the phase the running pull is in (`PHASES`), asked each decider round; hard with no pull running.
+local function rowSoft(bot)
+    local p = running[bot:GetPlayerID()]
+    return p ~= nil and holdOf(p.phase) == "soft"
+end
+____exports.ROW = {
+    name = "pull",
+    wants = rowWants,
+    begin = rowBegin,
+    step = rowStep,
+    soft = rowSoft
+}
 function ____exports.Running(bot)
     return running[bot:GetPlayerID()] ~= nil
 end

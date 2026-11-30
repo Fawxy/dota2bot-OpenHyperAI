@@ -116,6 +116,22 @@ export const SETTINGS = {
     RecordEvery: 0.5,
 };
 
+type Hold = "hard" | "soft";
+
+/**
+ * The pull's phases and each one's hold (offers proposal s6, ARCHITECTURE rule 8), read by the row's `soft` each decider round.
+ * `travel`, `wait` and `aggro` are the verb's camp steps (the walk out, the wait at the stand, the hit to its confirmation);
+ * `lead` walks the neutrals to the meet; `shed` is the watch's walk off the neutrals once our creeps are on them (SETTINGS
+ * ShedMargin, at most ShedFor s); `watch` the stand before and after it; `bail` the step back. All hard as built (slice
+ * oha-pull-phases: the same answers); softening a phase is a behaviour merge (rule 10 then names the commit point). A label not
+ * listed holds hard.
+ */
+export const PHASES: Record<string, Hold> = { travel: "hard", wait: "hard", aggro: "hard", lead: "hard", shed: "hard", watch: "hard", bail: "hard" };
+
+function holdOf(phase: string | undefined): Hold {
+    return phase !== undefined && PHASES[phase] === "soft" ? "soft" : "hard";
+}
+
 interface Plan {
     camp: Camps.CampJobData;
     spawner: Camps.Spawner;
@@ -136,6 +152,8 @@ interface Pull {
     /** The attempt id (Telemetry.NextAid), shared by the go choice line, the job lines and the `pull_job` line. */
     aid?: number;
     label?: string;
+    /** The phase last logged (`PHASES`): the verb's label, or `shed` inside the watch. */
+    phase?: string;
     hit?: boolean;
     idle?: number;
     sampledAt?: number;
@@ -456,6 +474,26 @@ function cutBy(bot: Unit, r: Lib.Result): string | undefined {
     if (r.success || r.reason !== "preempted") return undefined;
     if (Decider.LetGo(bot) || bot.GetActiveMode() === BotMode.Retreat) return "retreat";
     return HDebug.ModeName(bot.GetActiveMode());
+}
+
+/** The phase the pull is in (`PHASES`): the verb's label, except the watch's shed while it walks off the neutrals (shedPoint). */
+function phaseNow(p: Pull): string | undefined {
+    if (p.label === "watch" && p.shs !== undefined && DotaTime() - p.shs <= SETTINGS.ShedFor) return "shed";
+    return p.label;
+}
+
+/** Writes the phase line when the pull enters a phase (`ev=job job=pull phase=<name> hold=<hard|soft>`). */
+function notePhase(bot: Unit, p: Pull): void {
+    const ph = phaseNow(p);
+    if (ph === undefined || ph === p.phase) return;
+    p.phase = ph;
+    Telemetry.Event("job", [
+        ["pid", bot.GetPlayerID()],
+        ["job", "pull"],
+        ["aid", p.aid],
+        ["phase", ph],
+        ["hold", holdOf(ph)],
+    ]);
 }
 
 function finish(bot: Unit, p: Pull, end: Lib.Result, label: string | undefined): void {
@@ -832,6 +870,7 @@ function* body(bot: Unit, p: Pull, aggroAt: number, ctx: Lib.Ctx): Lib.TaskBody 
         label: (l) => {
             ctx.label(l);
             p.label = l;
+            notePhase(bot, p);
             // Diagnostics only: an error here must not end the pull (review 2026-11-04-pull-diag L3).
             if (l === "lead" && p.hat === undefined) diag(bot, p, tagCamp);
         },
@@ -1046,7 +1085,13 @@ function rowStep(bot: Unit): boolean {
 }
 
 /** The decider's row (registered in index.ts, so the decider imports no row). */
-export const ROW: Decider.Row = { name: "pull", wants: rowWants, begin: rowBegin, step: rowStep };
+/** The hold of the phase the running pull is in (`PHASES`), asked each decider round; hard with no pull running. */
+function rowSoft(bot: Unit): boolean {
+    const p = running[bot.GetPlayerID()];
+    return p !== undefined && holdOf(p.phase) === "soft";
+}
+
+export const ROW: Decider.Row = { name: "pull", wants: rowWants, begin: rowBegin, step: rowStep, soft: rowSoft };
 
 function Step(bot: Unit): boolean {
     const p = running[bot.GetPlayerID()];
@@ -1076,6 +1121,8 @@ function Step(bot: Unit): boolean {
             return false;
         }
     }
+    // The shed begins and ends inside the watch's frames (shedPoint), so its line is written here, a frame after.
+    notePhase(bot, p);
     sample(bot, p);
     return Tasks.Step(bot, HOST);
 }

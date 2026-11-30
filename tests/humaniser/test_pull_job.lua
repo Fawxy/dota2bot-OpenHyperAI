@@ -23,8 +23,16 @@ local function capture(fn)
 end
 local function lines(all, ev)
 	local r = {}
-	-- `choice`: the pull's lines; the decider's own (kind=decider) are read where a test names them.
-	for _, l in ipairs(all) do if l:find("ev=" .. ev .. " ", 1, true) and not (ev == "choice" and l:find("kind=decider", 1, true)) then table.insert(r, l) end end
+	-- `choice`: the pull's lines; the decider's own (kind=decider) are read where a test names them. `job`: the start and end
+	-- lines; the phase lines (they carry `hold`) are `phases`.
+	for _, l in ipairs(all) do
+		if l:find("ev=" .. ev .. " ", 1, true) and not (ev == "choice" and l:find("kind=decider", 1, true)) and not (ev == "job" and l:find(" hold=", 1, true)) then table.insert(r, l) end
+	end
+	return r
+end
+local function phases(all)
+	local r = {}
+	for _, l in ipairs(all) do if l:find("ev=job ", 1, true) and l:find(" hold=", 1, true) then table.insert(r, l) end end
 	return r
 end
 local function field(line, k) return line and line:match(" " .. k .. "=(%S+)") end
@@ -677,8 +685,10 @@ local function shedPull(engage)
 			if (creep ~= nil or T > 100) and not running then ended = T end
 		end
 	end)
+	local during = out
 	out = capture(function() local t = T while T < t + 30 do frame(w) end end)
-	return lines(out, "pull_job")[1], far, kobold, w
+	for _, l in ipairs(out) do table.insert(during, l) end
+	return lines(out, "pull_job")[1], far, kobold, w, during
 end
 do
 	local pull, far, kobold, w = shedPull(true)
@@ -686,8 +696,72 @@ do
 		and far >= kobold:GetAttackRange() + 300 - 1 and kobold.target ~= nil and kobold.target ~= w.sup, far)
 	check("shed: the job ended ok (not a bail) with the shed's start and HP logged", pull ~= nil and field(pull, "res") == "ok"
 		and field(pull, "shs") ~= nil and field(pull, "shh") ~= nil, pull)
-	local plain = shedPull(false)
+	local plain, _, _, _, plainOut = shedPull(false)
 	check("shed: no creep on the neutral, no shed", plain ~= nil and field(plain, "shs") == nil, plain)
+	check("phases: no shed line without a creep on the neutral", (function()
+		for _, l in ipairs(phases(plainOut)) do if field(l, "phase") == "shed" then return false end end
+		return #phases(plainOut) > 0
+	end)())
+end
+
+-- Slice oha-pull-phases: each phase the pull enters writes one line with its hold (PHASES), between the job's start and end
+-- lines and with its aid; the shed is its own phase inside the watch, and the watch follows it once ShedFor has run out.
+do
+	local _, _, _, w, out = shedPull(true)
+	local seq, aid, ok = {}, nil, true
+	local started, ended = false, false
+	for _, l in ipairs(out) do
+		if l:find("ev=job ", 1, true) and field(l, "job") == "pull" then
+			local ph = field(l, "phase")
+			-- The trail runs into the next slot's pull: only the first attempt's lines are read.
+			if aid ~= nil and field(l, "aid") ~= aid then
+			elseif ph == "start" then started, aid = true, field(l, "aid")
+			elseif ph == "end" then ended = true
+			else
+				ok = ok and started and not ended and field(l, "hold") == "hard" and field(l, "aid") == aid
+				table.insert(seq, ph)
+			end
+		end
+	end
+	local function index(name, from)
+		for i = from or 1, #seq do if seq[i] == name then return i end end
+	end
+	local tr = index("travel")
+	local ag = tr and index("aggro", tr)
+	local ld = ag and index("lead", ag)
+	local wt = ld and index("watch", ld)
+	local sh = wt and index("shed", wt)
+	local back = sh and index("watch", sh)
+	check("phases: each line inside the job, hard, with the job's aid", ok and aid ~= nil, table.concat(seq, ","))
+	check("phases: travel, aggro, lead, watch, shed, then the watch again, in order", back ~= nil, table.concat(seq, ","))
+	check("phases: no phase written twice in a row", (function()
+		for i = 2, #seq do if seq[i] == seq[i - 1] then return false end end
+		return true
+	end)(), table.concat(seq, ","))
+end
+
+-- The table is the hold: a phase made soft in PHASES holds soft while the pull is in it, and the line says so (the cell a later
+-- behaviour merge changes).
+do
+	local w = world({ reading = OUT })
+	local P = w.H.PullJob
+	P.PHASES.travel = "soft"
+	local out = capture(function()
+		local t = T
+		while T < t + 20 and not P.Running(w.sup) do frame(w) end
+		-- The verb's first step (this frame) labels travel; the next round asks the hold in it (this world moves the hero to
+		-- its order in one frame, so the round after is the wait).
+		frame(w)
+	end)
+	local travel
+	for _, l in ipairs(phases(out)) do if field(l, "phase") == "travel" then travel = l end end
+	local softNow = w.desire
+	P.PHASES.travel = "hard"
+	frame(w)
+	local hardAgain = w.desire
+	check("soft cell: the travel line says soft", travel ~= nil and field(travel, "hold") == "soft", travel)
+	check("soft cell: the decider holds soft in travel", P.Running(w.sup) and softNow < w.H.Decider.HARD and softNow > 0, softNow)
+	check("soft cell: back to hard, the hold is HARD at the next round", hardAgain == w.H.Decider.HARD, hardAgain)
 end
 
 -- Only the supports pull (the trip table): a pos3 is no puller.
