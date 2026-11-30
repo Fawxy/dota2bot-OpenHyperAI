@@ -42,9 +42,9 @@ const like = '%ct_A_off_1%';
 
 test('camp_take_windows: a go earns what its own snapshots show over its away, and none where the log ends', () => {
     const rows = load().query(sqlOf('camp_take_windows'), { like }).map(r => ({ ...r }));
-    assert.deepStrictEqual(rows.map(r => [r.pid, r.team, r.pos, r.t, r.camp, r.away, r.net, r.held, r.d_nw, r.d_lh, r.span, r.gap]), [
-        [0, 2, 1, 130, 1, 20, 70, 70, 60, 2, 27, 10],
-        [0, 2, 1, 300, 1, 20, 60, null, null, null, null, null],
+    assert.deepStrictEqual(rows.map(r => [r.pid, r.team, r.pos, r.t, r.camp, r.away, r.take, r.held, r.d_nw, r.d_lh, r.lh_g, r.span, r.gap_lh, r.gap_nw]), [
+        [0, 2, 1, 130, 1, 20, 79, 70, 60, 2, 79, 27, 0, 19],
+        [0, 2, 1, 300, 1, 20, 79, null, null, null, null, null, null, null],
     ]);
 });
 
@@ -52,8 +52,8 @@ test('camp_take: per hero-game counts of camps, lines and each why, and the earn
     const rows = load().query(sqlOf('camp_take'), { like }).map(r => ({ ...r }));
     assert.strictEqual(rows.length, 1);
     const r = rows[0];
-    assert.deepStrictEqual([r.pos, r.hero_games, r.camps, r.lines, r.stacked, r.go, r.w_weak, r.w_far, r.w_quiet, r.w_hp, r.w_price, r.earn_nw, r.earn_lh, r.n_earn],
-        [1, 1, 2, 5, 4, 2, 1, 1, 1, 0, 0, 60, 2, 1]);
+    assert.deepStrictEqual([r.pos, r.hero_games, r.camps, r.lines, r.stacked, r.go, r.w_weak, r.w_far, r.w_quiet, r.w_hp, r.w_price, r.earn_nw, r.earn_lh, r.earn_lhg, r.take, r.n_earn],
+        [1, 1, 2, 5, 4, 2, 1, 1, 1, 0, 0, 60, 2, 79, 79, 1]);
     assert.strictEqual(r.net, 65);
 });
 

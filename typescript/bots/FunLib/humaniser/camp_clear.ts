@@ -93,11 +93,8 @@ function clearOf(bot: Unit, camp: Neutral[]): Plan {
     return { secs: t, hp: math.max(0, taken - bot.GetHealthRegen() * t) / math.max(bot.GetMaxHealth(), 1) };
 }
 
-/**
- * The camp's live neutrals (the API returns none in fog). Kept as its make-up only when untouched (every one at full HP),
- * and never replaced by fewer: a read of a half-cleared or half-seen camp would price it at what is left.
- */
-function liveNeutrals(team: number, idx: number, center: Vector): Neutral[] {
+/** The camp's live neutrals (the API returns none in fog), and whether every one is at full HP. Reads only. */
+function scanNeutrals(center: Vector): { live: Neutral[]; untouched: boolean } {
     const live: Neutral[] = [];
     let untouched = true;
     for (const u of GetUnitList(UnitType.NeutralCreeps) ?? []) {
@@ -108,6 +105,15 @@ function liveNeutrals(team: number, idx: number, center: Vector): Neutral[] {
         live.push({ hp: u.GetHealth(), take: u.GetActualIncomingDamage(100, DamageType.Physical) / 100, dmg: u.GetAttackDamage(), spa: spaOf(u), full });
         if (!full) untouched = false;
     }
+    return { live, untouched };
+}
+
+/**
+ * The camp's live neutrals. Kept as its make-up only when untouched (every one at full HP), and never replaced by fewer: a read of a
+ * half-cleared or half-seen camp would price it at what is left.
+ */
+function liveNeutrals(team: number, idx: number, center: Vector): Neutral[] {
+    const { live, untouched } = scanNeutrals(center);
     const old = lastSeen[team]?.[idx];
     if (live.length > 0 && untouched && (old === undefined || live.length >= old.length)) {
         lastSeen[team] = lastSeen[team] ?? {};
@@ -129,6 +135,24 @@ export function Plan(bot: Unit, spawner: Camps.Spawner, stacks: number): Plan {
         return { secs: p.secs * mul, hp: p.hp * mul };
     }
     return { secs: (SETTINGS.ClearSecs[spawner.type] ?? SETTINGS.ClearSecs.medium) * mul, hp: priorClearHP(spawner.type, bot.GetLevel(), stacks) };
+}
+
+/**
+ * The plan for a camp holding `n` neutrals on the record, writing nothing (the shadow's read: `Plan` stores the sighting `CanClear` later
+ * reads in fog). A stored sighting is scaled by `n` over its neutral count, so a stacked camp seen stacked is not scaled again; the table
+ * path takes `stacks` as `Plan` does.
+ */
+export function PlanRead(bot: Unit, spawner: Camps.Spawner, n: number, stacks: number): Plan {
+    const { live } = scanNeutrals(Camps.BoxCenter(spawner));
+    const seen = lastSeen[bot.GetTeam()]?.[spawner.idx];
+    const partial = seen !== undefined && live.length < seen.length && live.every((u) => u.full);
+    if (live.length > 0 && !partial) return clearOf(bot, live);
+    if (seen !== undefined) {
+        const p = clearOf(bot, seen);
+        const k = n / math.max(seen.length, 1);
+        return { secs: p.secs * k, hp: p.hp * k };
+    }
+    return { secs: (SETTINGS.ClearSecs[spawner.type] ?? SETTINGS.ClearSecs.medium) * (1 + SETTINGS.StackedClearMul * stacks), hp: priorClearHP(spawner.type, bot.GetLevel(), stacks) };
 }
 
 /** Whether `core` could clear camp `idx` holding `stacks` stacks and keep ArriveHP of its max HP from full. */

@@ -3,10 +3,10 @@
 -- core's lines only: pos 1 to 3), per hero-game: `camps` priced (distinct camps), `lines`, `stacked` (lines at the record's bar), `go` windows
 -- (lines that say go), and the lines by `why`: `w_stack`, `w_weak`, `w_far`, `w_quiet`, `w_hp`, `w_price` (a camp's reasons change as the hero
 -- moves, so one camp can add to several). Over the go windows: `away` the mean seconds away, `net` the shadow's mean net, `pay` the camp's mean
--- gold, `missed` the mean gold of their creeps dying meanwhile (the forecast's, before the 0.6), `earn_nw` and `earn_lh` what the hero earned by
--- staying (net worth and last hits over the window, from its own snapshots, as @camp_take_windows) and `n_earn` the windows that has them for.
--- `by=game` gives a row per game and team instead of pooling the games of an arm. The step's answer: if `earn_nw` reads near `pay` less the HP
--- term (the `net`), the take is a draw.
+-- gold, `take` the camp's gold less the HP term, `missed` the mean gold of their creeps dying meanwhile (the forecast's, before the 0.6), and what the
+-- hero earned by staying over each window, from its own snapshots as @camp_take_windows: `earn_lh` its last hits, `earn_lhg` those at 39.5 gold each
+-- (compare with `take`), `earn_nw` its net worth change (includes passive gold) and `n_earn` the windows that has them for.
+-- `by=game` gives a row per game and team instead of pooling the games of an arm. The step's answer: if `earn_lhg` reads near `take`, the take is a draw.
 -- Params: like (LIKE pattern on games.file) or batch (the exact run name); from, until (default 0 and 600); by=game.
 -- ensure: ev_choice(pid, kind)
 WITH gm AS MATERIALIZED (SELECT game_id, file, coalesce(run_label_part(label, 'arm'), file) AS arm FROM games
@@ -31,9 +31,11 @@ SELECT arm, CASE WHEN :by = 'game' THEN game_id END AS game_id, CASE WHEN :by = 
     round(avg(CASE WHEN go = 1 THEN ctaway END), 1) AS away,
     round(avg(CASE WHEN go = 1 THEN ctnet END), 1) AS net,
     round(avg(CASE WHEN go = 1 THEN ctpay END), 1) AS pay,
+    round(avg(CASE WHEN go = 1 THEN ctpay - cthpg END), 1) AS take,
     round(avg(CASE WHEN go = 1 THEN ctmg END), 1) AS missed,
-    round(avg(CASE WHEN go = 1 THEN d_nw END), 1) AS earn_nw,
     round(avg(CASE WHEN go = 1 THEN d_lh END), 2) AS earn_lh,
+    round(avg(CASE WHEN go = 1 THEN d_lh * 39.5 END), 1) AS earn_lhg,
+    round(avg(CASE WHEN go = 1 THEN d_nw END), 1) AS earn_nw,
     coalesce(sum(go = 1 AND d_nw IS NOT NULL), 0) AS n_earn
 FROM cr
 GROUP BY arm, CASE WHEN :by = 'game' THEN game_id END, CASE WHEN :by = 'game' THEN team END, pos

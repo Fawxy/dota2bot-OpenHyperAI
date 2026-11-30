@@ -207,12 +207,17 @@ function advance(r: CampRecord, type: Camps.CampType, now: number): void {
     }
 }
 
+function freshRecord(spawner: Camps.Spawner, now: number): CampRecord {
+    // Before the first spawn the camp is empty, and the rule fills it at the first mark.
+    const r: CampRecord = { units: [], added: 0, seenAt: now, src: "rules", minute: math.floor(now / GameRules.NEUTRAL_EVERY) };
+    if (now >= GameRules.NEUTRAL_FIRST) r.added = SETTINGS.SetSize[spawner.type];
+    return r;
+}
+
 function recordOf(spawner: Camps.Spawner, now: number): CampRecord {
     let r = records[spawner.idx];
     if (r === undefined) {
-        // Before the first spawn the camp is empty, and the rule fills it at the first mark.
-        r = { units: [], added: 0, seenAt: now, src: "rules", minute: math.floor(now / GameRules.NEUTRAL_EVERY) };
-        if (now >= GameRules.NEUTRAL_FIRST) r.added = SETTINGS.SetSize[spawner.type];
+        r = freshRecord(spawner, now);
         records[spawner.idx] = r;
     }
     advance(r, spawner.type, now);
@@ -262,12 +267,27 @@ export function Hold(spawner: Camps.Spawner, until: number): void {
     recordOf(spawner, DotaTime()).heldUntil = until;
 }
 
+function knownOf(r: CampRecord, now: number): CampKnown {
+    const n = recordCount(r);
+    return { n, src: r.src, age: math.floor((now - r.seenAt) * 10) / 10, held: n - r.added };
+}
+
 /** The camp's strength as this hero knows it now (CampRecord). */
 export function Known(spawner: Camps.Spawner): CampKnown {
     const now = DotaTime();
-    const r = recordOf(spawner, now);
-    const n = recordCount(r);
-    return { n, src: r.src, age: math.floor((now - r.seenAt) * 10) / 10, held: n - r.added };
+    return knownOf(recordOf(spawner, now), now);
+}
+
+/**
+ * What `Known` would answer now, writing nothing: the stored record is neither created nor advanced (a copy is, by the same rule), so a
+ * reader that only prices a camp leaves the record, its `age` and its first sighting as the rows' own asks would find them.
+ */
+export function Peek(spawner: Camps.Spawner): CampKnown {
+    const now = DotaTime();
+    const stored = records[spawner.idx];
+    const r: CampRecord = stored !== undefined ? { ...stored } : freshRecord(spawner, now);
+    advance(r, spawner.type, now);
+    return knownOf(r, now);
 }
 
 /** The camp holds at least the bar's neutrals (SETTINGS.StrongAt) on this hero's record. */

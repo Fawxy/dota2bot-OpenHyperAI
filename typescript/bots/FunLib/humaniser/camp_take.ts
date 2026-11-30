@@ -3,7 +3,7 @@
  * oha-camp-take-shadow, doctrine D14): for a core (trip table `camp_take`) in its laning stage, the rule "walk to a neutral camp
  * beside the lane, clear it and return" priced for every camp within `MaxDist`, and one `ev=choice kind=camptake src=shadow` line
  * per hero and camp each time the answer or its `why` changes. It starts no task, reserves nothing, is no decider row and writes
- * nothing to the camp's record (`Known` only reads it). The rule is `Rule`, pure, so its fixtures need no world.
+ * nothing: not the camp's record (`CampRead.Peek`, not `Known`) and not the clear model's sightings (`CampClear.PlanRead`, not `Plan`). The rule is `Rule`, pure, so its fixtures need no world.
  */
 import * as CampClear from "bots/FunLib/humaniser/camp_clear";
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
@@ -85,10 +85,15 @@ export interface Verdict {
     net: number;
 }
 
+/** Seconds away: the walk there and back and the clear. */
+export function Away(dist: number, moveSpeed: number, planSecs: number, s: typeof SETTINGS = SETTINGS): number {
+    return (2 * dist * s.WalkFactor) / math.max(moveSpeed, 1) + planSecs;
+}
+
 /** The rule. `missedIn(away)` is the forecast's creeps dying in the hero's lane within `away` seconds. */
 export function Rule(i: Inputs, missedIn: (away: number) => Missed, s: typeof SETTINGS = SETTINGS): Verdict {
     const walk = (i.dist / math.max(i.moveSpeed, 1)) * s.WalkFactor;
-    const away = 2 * walk + i.planSecs;
+    const away = Away(i.dist, i.moveSpeed, i.planSecs, s);
     const missed = missedIn(away);
     const pay = i.n * i.gold;
     const hpGold = s.HPGold * i.planHP * i.maxHP;
@@ -103,8 +108,8 @@ export function Rule(i: Inputs, missedIn: (away: number) => Missed, s: typeof SE
     return { go: why === "off", why, walk, away, missed, pay, hpGold, net };
 }
 
-/** By pid * 100 + camp idx: the last `go|why` written; by pid: the next read's second. */
-const last: Record<number, string | undefined> = {};
+/** By pid then camp idx: the last `go|why` written; by pid: the next read's second. */
+const last: Record<number, Record<number, string | undefined> | undefined> = {};
 const readAt: Record<number, number | undefined> = {};
 
 export function ResetCache(): void {
@@ -126,15 +131,17 @@ function r2(x: number): number {
     return math.floor(x * 100 + 0.5) / 100;
 }
 
-function missedBy(bot: Unit): (away: number) => Missed {
-    return (away) => {
-        const hz = math.min(away, SETTINGS.Horizon);
-        const team = bot.GetTeam();
-        const [samples] = LanePush.Forecast(team, bot.GetAssignedLane(), hz);
-        if (samples === undefined || samples.length === 0) return { n: 0, gold: 0, fc: false, hz };
-        const n = samples[samples.length - 1].dead[team === 2 ? 3 : 2] ?? 0;
-        return { n, gold: n * WAVE_GOLD, fc: true, hz };
-    };
+/** The creeps `samples` (one run of the lane's forecast) has dying within `away`, read at the last second it holds that fits. */
+function missedIn(samples: LanePush.Sample[] | undefined, team: number, away: number): Missed {
+    const hz = math.min(away, SETTINGS.Horizon);
+    if (samples === undefined || samples.length === 0) return { n: 0, gold: 0, fc: false, hz };
+    let pick = samples[0];
+    for (const smp of samples) {
+        if (smp.t - samples[0].t > hz) break;
+        pick = smp;
+    }
+    const n = pick.dead[team === 2 ? 3 : 2] ?? 0;
+    return { n, gold: n * WAVE_GOLD, fc: true, hz };
 }
 
 function line(bot: Unit, c: CampRead.CampAt, known: CampRead.CampKnown, plan: CampClear.Plan, i: Inputs, v: Verdict, now: number): void {
@@ -173,21 +180,29 @@ function line(bot: Unit, c: CampRead.CampAt, known: CampRead.CampKnown, plan: Ca
     ]);
 }
 
+/** Forgets what a hero last logged, so the next read in reach writes a line again. */
+function forget(pid: number): void {
+    last[pid] = undefined;
+}
+
 /** One read for a core: every camp within `MaxDist` priced, a line for each whose answer or `why` changed. Reads and logs; nothing is ordered. */
 export function Shadow(bot: Unit): void {
     if (!Telemetry.IsEnabled() || !bot.IsBot() || !TripTable.Does("camp_take", LaneConfig.PositionOf(bot))) return;
     const pid = bot.GetPlayerID();
     const now = DotaTime();
-    if (!due(pid, now) || !bot.IsAlive() || Drill.Held(bot) || !LaningHeld(bot)) return;
+    if (!due(pid, now)) return;
+    if (!bot.IsAlive() || Drill.Held(bot) || !LaningHeld(bot)) return forget(pid);
     const at = bot.GetLocation();
     const maxHP = bot.GetMaxHealth();
     let creeps = 0;
     for (const c of bot.GetNearbyLaneCreeps(SETTINGS.QuietRange, true) ?? []) if (c.IsAlive()) creeps++;
-    const missed = missedBy(bot);
     const sets = CampRead.SETTINGS.SetSize;
+    const speed = bot.GetCurrentMovementSpeed();
+    const priced: { c: CampRead.CampAt; known: CampRead.CampKnown; plan: CampClear.Plan; i: Inputs }[] = [];
+    let widest = 0;
     for (const c of CampRead.InReach(at, SETTINGS.MaxDist)) {
-        const known = CampRead.Known(c.spawner);
-        const plan = CampClear.Plan(bot, c.spawner, math.max(0, known.n / sets[c.spawner.type] - 1));
+        const known = CampRead.Peek(c.spawner);
+        const plan = CampClear.PlanRead(bot, c.spawner, known.n, math.max(0, known.n / sets[c.spawner.type] - 1));
         const i: Inputs = {
             n: known.n,
             strongAt: CampRead.SETTINGS.StrongAt,
@@ -195,16 +210,28 @@ export function Shadow(bot: Unit): void {
             creeps,
             hpShare: bot.GetHealth() / math.max(maxHP, 1),
             maxHP,
-            moveSpeed: bot.GetCurrentMovementSpeed(),
+            moveSpeed: speed,
             planSecs: plan.secs,
             planHP: plan.hp,
             gold: NeutralGold[c.spawner.type],
         };
-        const v = Rule(i, missed);
-        const key = pid * 100 + c.spawner.idx;
+        widest = math.max(widest, Away(c.dist, speed, plan.secs));
+        priced.push({ c, known, plan, i });
+    }
+    const mine = last[pid] ?? {};
+    last[pid] = mine;
+    const inReach: Record<number, boolean> = {};
+    for (const p of priced) inReach[p.c.spawner.idx] = true;
+    for (const [idx] of pairs(mine)) if (!inReach[idx as number]) mine[idx as number] = undefined;
+    if (priced.length === 0) return;
+    const team = bot.GetTeam();
+    // One run at the widest away; each camp reads its own second of it.
+    const [samples] = LanePush.Forecast(team, bot.GetAssignedLane(), math.min(widest, SETTINGS.Horizon));
+    for (const { c, known, plan, i } of priced) {
+        const v = Rule(i, (away) => missedIn(samples, team, away));
         const sig = `${v.go ? 1 : 0}|${v.why}`;
-        if (last[key] === sig) continue;
-        last[key] = sig;
+        if (mine[c.spawner.idx] === sig) continue;
+        mine[c.spawner.idx] = sig;
         line(bot, c, known, plan, i, v, now);
     }
 }

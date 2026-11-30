@@ -255,9 +255,8 @@ local function clearOf(bot, camp)
         )
     }
 end
---- The camp's live neutrals (the API returns none in fog). Kept as its make-up only when untouched (every one at full HP),
--- and never replaced by fewer: a read of a half-cleared or half-seen camp would price it at what is left.
-local function liveNeutrals(team, idx, center)
+--- The camp's live neutrals (the API returns none in fog), and whether every one is at full HP. Reads only.
+local function scanNeutrals(center)
     local live = {}
     local untouched = true
     for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps) or ({})) do
@@ -291,8 +290,16 @@ local function liveNeutrals(team, idx, center)
             end
         end
     end
-    local ____opt_2 = lastSeen[team]
-    local old = ____opt_2 and ____opt_2[idx]
+    return {live = live, untouched = untouched}
+end
+--- The camp's live neutrals. Kept as its make-up only when untouched (every one at full HP), and never replaced by fewer: a read of a
+-- half-cleared or half-seen camp would price it at what is left.
+local function liveNeutrals(team, idx, center)
+    local ____scanNeutrals_result_2 = scanNeutrals(center)
+    local live = ____scanNeutrals_result_2.live
+    local untouched = ____scanNeutrals_result_2.untouched
+    local ____opt_3 = lastSeen[team]
+    local old = ____opt_3 and ____opt_3[idx]
     if #live > 0 and untouched and (old == nil or #live >= #old) then
         lastSeen[team] = lastSeen[team] or ({})
         lastSeen[team][idx] = live
@@ -307,8 +314,8 @@ function ____exports.Plan(bot, spawner, stacks)
         spawner.idx,
         Camps.BoxCenter(spawner)
     )
-    local ____opt_4 = lastSeen[bot:GetTeam()]
-    local seen = ____opt_4 and ____opt_4[spawner.idx]
+    local ____opt_5 = lastSeen[bot:GetTeam()]
+    local seen = ____opt_5 and ____opt_5[spawner.idx]
     local partial = seen ~= nil and #live < #seen and __TS__ArrayEvery(
         live,
         function(____, n) return n.full end
@@ -323,6 +330,35 @@ function ____exports.Plan(bot, spawner, stacks)
     end
     return {
         secs = (____exports.SETTINGS.ClearSecs[spawner.type] or ____exports.SETTINGS.ClearSecs.medium) * mul,
+        hp = priorClearHP(
+            spawner.type,
+            bot:GetLevel(),
+            stacks
+        )
+    }
+end
+--- The plan for a camp holding `n` neutrals on the record, writing nothing (the shadow's read: `Plan` stores the sighting `CanClear` later
+-- reads in fog). A stored sighting is scaled by `n` over its neutral count, so a stacked camp seen stacked is not scaled again; the table
+-- path takes `stacks` as `Plan` does.
+function ____exports.PlanRead(bot, spawner, n, stacks)
+    local ____scanNeutrals_result_7 = scanNeutrals(Camps.BoxCenter(spawner))
+    local live = ____scanNeutrals_result_7.live
+    local ____opt_8 = lastSeen[bot:GetTeam()]
+    local seen = ____opt_8 and ____opt_8[spawner.idx]
+    local partial = seen ~= nil and #live < #seen and __TS__ArrayEvery(
+        live,
+        function(____, u) return u.full end
+    )
+    if #live > 0 and not partial then
+        return clearOf(bot, live)
+    end
+    if seen ~= nil then
+        local p = clearOf(bot, seen)
+        local k = n / math.max(#seen, 1)
+        return {secs = p.secs * k, hp = p.hp * k}
+    end
+    return {
+        secs = (____exports.SETTINGS.ClearSecs[spawner.type] or ____exports.SETTINGS.ClearSecs.medium) * (1 + ____exports.SETTINGS.StackedClearMul * stacks),
         hp = priorClearHP(
             spawner.type,
             bot:GetLevel(),

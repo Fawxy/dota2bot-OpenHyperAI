@@ -275,19 +275,23 @@ local function advance(r, ____type, now)
         end
     end
 end
+local function freshRecord(spawner, now)
+    local r = {
+        units = {},
+        added = 0,
+        seenAt = now,
+        src = "rules",
+        minute = math.floor(now / GameRules.NEUTRAL_EVERY)
+    }
+    if now >= GameRules.NEUTRAL_FIRST then
+        r.added = ____exports.SETTINGS.SetSize[spawner.type]
+    end
+    return r
+end
 local function recordOf(spawner, now)
     local r = records[spawner.idx]
     if r == nil then
-        r = {
-            units = {},
-            added = 0,
-            seenAt = now,
-            src = "rules",
-            minute = math.floor(now / GameRules.NEUTRAL_EVERY)
-        }
-        if now >= GameRules.NEUTRAL_FIRST then
-            r.added = ____exports.SETTINGS.SetSize[spawner.type]
-        end
+        r = freshRecord(spawner, now)
         records[spawner.idx] = r
     end
     advance(r, spawner.type, now)
@@ -312,16 +316,16 @@ function ____exports.NoteSighting(spawner, s, close)
     local units = {unpack(s.units)}
     for ____, u in ipairs(r.units) do
         do
-            local __continue47
+            local __continue48
             repeat
                 if not alive(u) or not u:CanBeSeen() or __TS__ArrayIncludes(units, u) or GetUnitToLocationDistance(u, spawner.location) > RECORD_LEASH then
-                    __continue47 = true
+                    __continue48 = true
                     break
                 end
                 units[#units + 1] = u
-                __continue47 = true
+                __continue48 = true
             until true
-            if not __continue47 then
+            if not __continue48 then
                 break
             end
         end
@@ -355,10 +359,7 @@ function ____exports.Hold(spawner, ____until)
         DotaTime()
     ).heldUntil = ____until
 end
---- The camp's strength as this hero knows it now (CampRecord).
-function ____exports.Known(spawner)
-    local now = DotaTime()
-    local r = recordOf(spawner, now)
+local function knownOf(r, now)
     local n = recordCount(r)
     return {
         n = n,
@@ -366,6 +367,23 @@ function ____exports.Known(spawner)
         age = math.floor((now - r.seenAt) * 10) / 10,
         held = n - r.added
     }
+end
+--- The camp's strength as this hero knows it now (CampRecord).
+function ____exports.Known(spawner)
+    local now = DotaTime()
+    return knownOf(
+        recordOf(spawner, now),
+        now
+    )
+end
+--- What `Known` would answer now, writing nothing: the stored record is neither created nor advanced (a copy is, by the same rule), so a
+-- reader that only prices a camp leaves the record, its `age` and its first sighting as the rows' own asks would find them.
+function ____exports.Peek(spawner)
+    local now = DotaTime()
+    local stored = records[spawner.idx]
+    local r = stored ~= nil and __TS__ObjectAssign({}, stored) or freshRecord(spawner, now)
+    advance(r, spawner.type, now)
+    return knownOf(r, now)
 end
 --- The camp holds at least the bar's neutrals (SETTINGS.StrongAt) on this hero's record.
 function ____exports.Strong(spawner)

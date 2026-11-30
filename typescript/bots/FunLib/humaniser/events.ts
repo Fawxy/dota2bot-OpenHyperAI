@@ -3380,7 +3380,7 @@ export const EVENTS = {
          * `ctn` meets the bar; `ctnear` 1 within 1,800. The clear: `ctsecs` and `ctphp` (CampClear.Plan's seconds and share of max HP);
          * `ctwalk` one way (distance over move speed times 1.5), `ctaway` twice that plus `ctsecs`. The price: `ctgold` a neutral's gold
          * (NeutralGold by type), `ctpay` `ctn` times it, `ctmn` their lane creeps the forecast has dying in the hero's lane within `cthz`
-         * (`ctaway` capped at 60; `ctfc` 0 when the forecast gave none, then `ctmn` is 0), `ctmg` their gold, `cthpg` the HP term
+         * (`ctaway` capped at 60; `ctfc` 0 when the forecast gave none, then `ctmn` is 0), `ctmg` that count times the wave's mean creep gold (3 melee and a ranged, CreepGold), `cthpg` the HP term
          * (0.25 gold a hit point lost), `ctnet` = `ctpay` - 0.6 `ctmg` - `cthpg`. `cthp` the hero's HP share, `ctq` enemy lane
          * creeps within 1,200 of it.
          */

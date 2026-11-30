@@ -28,13 +28,20 @@ ____exports.SETTINGS = {
 }
 --- One lane wave is 3 melee and a ranged creep (lane_push WaveAt): the gold of a creep the forecast has dying, whose kind it does not give.
 local WAVE_GOLD = (3 * CreepGold.m + CreepGold.r) / 4
+--- Seconds away: the walk there and back and the clear.
+function ____exports.Away(dist, moveSpeed, planSecs, s)
+    if s == nil then
+        s = ____exports.SETTINGS
+    end
+    return 2 * dist * s.WalkFactor / math.max(moveSpeed, 1) + planSecs
+end
 --- The rule. `missedIn(away)` is the forecast's creeps dying in the hero's lane within `away` seconds.
 function ____exports.Rule(i, missedIn, s)
     if s == nil then
         s = ____exports.SETTINGS
     end
     local walk = i.dist / math.max(i.moveSpeed, 1) * s.WalkFactor
-    local away = 2 * walk + i.planSecs
+    local away = ____exports.Away(i.dist, i.moveSpeed, i.planSecs, s)
     local missed = missedIn(away)
     local pay = i.n * i.gold
     local hpGold = s.HPGold * i.planHP * i.maxHP
@@ -64,7 +71,7 @@ function ____exports.Rule(i, missedIn, s)
         net = net
     }
 end
---- By pid * 100 + camp idx: the last `go|why` written; by pid: the next read's second.
+--- By pid then camp idx: the last `go|why` written; by pid: the next read's second.
 local last = {}
 local readAt = {}
 function ____exports.ResetCache()
@@ -88,21 +95,21 @@ end
 local function r2(x)
     return math.floor(x * 100 + 0.5) / 100
 end
-local function missedBy(bot)
-    return function(away)
-        local hz = math.min(away, ____exports.SETTINGS.Horizon)
-        local team = bot:GetTeam()
-        local samples = LanePush.Forecast(
-            team,
-            bot:GetAssignedLane(),
-            hz
-        )
-        if samples == nil or #samples == 0 then
-            return {n = 0, gold = 0, fc = false, hz = hz}
-        end
-        local n = samples[#samples].dead[team == 2 and 3 or 2] or 0
-        return {n = n, gold = n * WAVE_GOLD, fc = true, hz = hz}
+--- The creeps `samples` (one run of the lane's forecast) has dying within `away`, read at the last second it holds that fits.
+local function missedIn(samples, team, away)
+    local hz = math.min(away, ____exports.SETTINGS.Horizon)
+    if samples == nil or #samples == 0 then
+        return {n = 0, gold = 0, fc = false, hz = hz}
     end
+    local pick = samples[1]
+    for ____, smp in ipairs(samples) do
+        if smp.t - samples[1].t > hz then
+            break
+        end
+        pick = smp
+    end
+    local n = pick.dead[team == 2 and 3 or 2] or 0
+    return {n = n, gold = n * WAVE_GOLD, fc = true, hz = hz}
 end
 local function line(bot, c, known, plan, i, v, now)
     Telemetry.Event(
@@ -184,6 +191,10 @@ local function line(bot, c, known, plan, i, v, now)
         }
     )
 end
+--- Forgets what a hero last logged, so the next read in reach writes a line again.
+local function forget(pid)
+    last[pid] = nil
+end
 --- One read for a core: every camp within `MaxDist` priced, a line for each whose answer or `why` changed. Reads and logs; nothing is ordered.
 function ____exports.Shadow(bot)
     if not Telemetry.IsEnabled() or not bot:IsBot() or not TripTable.Does(
@@ -194,8 +205,11 @@ function ____exports.Shadow(bot)
     end
     local pid = bot:GetPlayerID()
     local now = DotaTime()
-    if not due(pid, now) or not bot:IsAlive() or Drill.Held(bot) or not LaningHeld(bot) then
+    if not due(pid, now) then
         return
+    end
+    if not bot:IsAlive() or Drill.Held(bot) or not LaningHeld(bot) then
+        return forget(pid)
     end
     local at = bot:GetLocation()
     local maxHP = bot:GetMaxHealth()
@@ -205,38 +219,74 @@ function ____exports.Shadow(bot)
             creeps = creeps + 1
         end
     end
-    local missed = missedBy(bot)
     local sets = CampRead.SETTINGS.SetSize
+    local speed = bot:GetCurrentMovementSpeed()
+    local priced = {}
+    local widest = 0
     for ____, c in ipairs(CampRead.InReach(at, ____exports.SETTINGS.MaxDist)) do
+        local known = CampRead.Peek(c.spawner)
+        local plan = CampClear.PlanRead(
+            bot,
+            c.spawner,
+            known.n,
+            math.max(0, known.n / sets[c.spawner.type] - 1)
+        )
+        local i = {
+            n = known.n,
+            strongAt = CampRead.SETTINGS.StrongAt,
+            dist = c.dist,
+            creeps = creeps,
+            hpShare = bot:GetHealth() / math.max(maxHP, 1),
+            maxHP = maxHP,
+            moveSpeed = speed,
+            planSecs = plan.secs,
+            planHP = plan.hp,
+            gold = NeutralGold[c.spawner.type]
+        }
+        widest = math.max(
+            widest,
+            ____exports.Away(c.dist, speed, plan.secs)
+        )
+        priced[#priced + 1] = {c = c, known = known, plan = plan, i = i}
+    end
+    local mine = last[pid] or ({})
+    last[pid] = mine
+    local inReach = {}
+    for ____, p in ipairs(priced) do
+        inReach[p.c.spawner.idx] = true
+    end
+    for idx in pairs(mine) do
+        if not inReach[idx] then
+            mine[idx] = nil
+        end
+    end
+    if #priced == 0 then
+        return
+    end
+    local team = bot:GetTeam()
+    local samples = LanePush.Forecast(
+        team,
+        bot:GetAssignedLane(),
+        math.min(widest, ____exports.SETTINGS.Horizon)
+    )
+    for ____, ____value in ipairs(priced) do
+        local c = ____value.c
+        local known = ____value.known
+        local plan = ____value.plan
+        local i = ____value.i
         do
-            local __continue27
+            local __continue39
             repeat
-                local known = CampRead.Known(c.spawner)
-                local plan = CampClear.Plan(
-                    bot,
-                    c.spawner,
-                    math.max(0, known.n / sets[c.spawner.type] - 1)
+                local v = ____exports.Rule(
+                    i,
+                    function(away) return missedIn(samples, team, away) end
                 )
-                local i = {
-                    n = known.n,
-                    strongAt = CampRead.SETTINGS.StrongAt,
-                    dist = c.dist,
-                    creeps = creeps,
-                    hpShare = bot:GetHealth() / math.max(maxHP, 1),
-                    maxHP = maxHP,
-                    moveSpeed = bot:GetCurrentMovementSpeed(),
-                    planSecs = plan.secs,
-                    planHP = plan.hp,
-                    gold = NeutralGold[c.spawner.type]
-                }
-                local v = ____exports.Rule(i, missed)
-                local key = pid * 100 + c.spawner.idx
                 local sig = (tostring(v.go and 1 or 0) .. "|") .. v.why
-                if last[key] == sig then
-                    __continue27 = true
+                if mine[c.spawner.idx] == sig then
+                    __continue39 = true
                     break
                 end
-                last[key] = sig
+                mine[c.spawner.idx] = sig
                 line(
                     bot,
                     c,
@@ -246,9 +296,9 @@ function ____exports.Shadow(bot)
                     v,
                     now
                 )
-                __continue27 = true
+                __continue39 = true
             until true
-            if not __continue27 then
+            if not __continue39 then
                 break
             end
         end

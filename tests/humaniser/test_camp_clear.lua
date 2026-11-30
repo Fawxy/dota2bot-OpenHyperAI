@@ -88,4 +88,35 @@ do
 	check("plan from the table: a large camp's 14 s and 0.35 of HP at level 6, times 1.8 for a stack", math.abs(t.secs - 25.2) < 1e-6 and math.abs(t.hp - 0.35 * 1.8) < 1e-6, t.secs .. " " .. t.hp)
 end
 
+-- The shadow's PlanRead stores nothing: a camp it priced in sight and then in fog is priced by the table, as in a world where it never ran.
+do
+	local CC, core = world()
+	local spawner = require("bots/FunLib/humaniser/camps").Spawners()[1]
+	core.level = 3
+	local n = neutral(0)
+	CC.PlanRead(core, spawner, 3, 0)
+	n.loc = Vector(99999, 99999)
+	check("planread: the sighting is not stored, the level 3 core's table refuses the large camp (as with no shadow)", CC.CanClear(core, 1, 0) == false)
+	local CCs, coreS = world()
+	coreS.level = 3
+	local m = neutral(0)
+	CCs.Plan(coreS, spawner, 0)
+	m.loc = Vector(99999, 99999)
+	check("control: Plan does store it, and the same fog read clears", CCs.CanClear(coreS, 1, 0) == true)
+end
+
+-- A stored sighting is scaled by the record's count over its neutrals, so a stacked camp seen stacked is not scaled twice.
+do
+	local CC, core = world()
+	local spawner = require("bots/FunLib/humaniser/camps").Spawners()[1]
+	core.level = 3
+	local ns = { neutral(0), neutral(50), neutral(100) }
+	local seen = CC.Plan(core, spawner, 0)
+	for _, u in ipairs(ns) do u.loc = Vector(99999, 99999) end
+	local same = CC.PlanRead(core, spawner, 3, 1)
+	local twice = CC.PlanRead(core, spawner, 6, 1)
+	check("planread in fog: n equal to the sighting's count is the sighting, whatever the stacks say", math.abs(same.secs - seen.secs) < 1e-6 and math.abs(same.hp - seen.hp) < 1e-6, same.secs .. " " .. seen.secs)
+	check("planread in fog: twice the neutrals is twice the seconds and HP", math.abs(twice.secs - 2 * seen.secs) < 1e-6 and math.abs(twice.hp - 2 * seen.hp) < 1e-6, twice.secs)
+end
+
 finish()

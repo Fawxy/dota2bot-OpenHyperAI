@@ -111,6 +111,43 @@ do
 	check("shadow: an enemy lane creep within 1,200 is the new `why`", #ch == 1 and field(ch[1], "why") == "quiet" and field(ch[1], "ctq") == "1", table.concat(ch, " | "))
 end
 
+do -- Peek writes nothing: a first Known after minutes of Peeks is what a world with no Peek answers, age included
+	local function known(peek)
+		local w = world()
+		local sp = require("bots/FunLib/humaniser/camps").Spawners()[1]
+		if peek == "peek" then for t = 130, 400, 30 do T = t w.CR.Peek(sp) end end
+		if peek == "known" then for t = 130, 400, 30 do T = t w.CR.Known(sp) end end
+		T = 420
+		local k = w.CR.Known(sp)
+		return k.n .. "/" .. k.src .. "/" .. k.age .. "/" .. k.held
+	end
+	check("peek: Known after Peeks equals Known in a world with none", known("peek") == known("none"), known("peek") .. " vs " .. known("none"))
+	check("control: Known itself creates the record, so its age differs", known("known") ~= known("none"), known("known"))
+	local w = world()
+	local sp = require("bots/FunLib/humaniser/camps").Spawners()[1]
+	T = 300
+	local p = w.CR.Peek(sp)
+	check("peek: a camp with no record answers the spawn rule's set", p.n == 3 and p.src == "rules", p.n .. p.src)
+end
+
+do -- a hero that dies, leaves reach or ends its laning logs the same answer again on its return
+	local w = world()
+	local function n() return #lines(capture(function() w.C.Shadow(w.core) end), "kind=camptake") end
+	check("return: the first read writes", n() == 1)
+	T = T + 1.1
+	w.core.alive = false
+	n()
+	w.core.alive = true
+	T = T + 1.1
+	check("return: after a death the same answer is written again", n() == 1)
+	T = T + 1.1
+	w.core.loc = Vector(0, 5000)
+	check("return: out of reach nothing is written", n() == 0)
+	T = T + 1.1
+	w.core.loc = Vector(0, -5000)
+	check("return: back in reach the camp is written again", n() == 1)
+end
+
 do -- the camps in reach of a point, nearest first
 	local w = world()
 	local near = w.CR.InReach(Vector(0, -5000), 2400)
