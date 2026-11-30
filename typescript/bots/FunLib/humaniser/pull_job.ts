@@ -60,22 +60,6 @@ export const SETTINGS = {
      *  the job ends 3 s after the wave is due, while its later creeps are still reaching the neutrals (sp2: pulls logged at
      *  div 0.25 moved the lane back the most, `eq` -1.65 in 30 s, about 0.8 of the T1-T1 stretch). */
     TrailSec: 10,
-    /** `ev=pull_watch` cadence: one line per pull per this many seconds from the lead to the end of the trail. */
-    WatchLogEvery: 1,
-    /** The neutral `nd`/`nh`/`nt` describe is the nearest within this of the meet point, so a camp that never followed still shows. */
-    WatchNeutralSearch: 3000,
-    /** Diagnosis (slice pull-diag): at the hit the camp's own neutrals are tagged, those in its box or attacking the puller
-     *  within TagRadius; Acquire is the creep acquisition range (EC-053) for `na`; ArriveR the wave's arrival for `wa`. */
-    TagRadius: 1200,
-    Acquire: 500,
-    ArriveR: 300,
-    /** A tagged neutral counts once it is Left from its camp origin (EC-084: the 5 s give-up timer starts past 400); it is
-     *  walking home once it is HomeMargin back from its own farthest point. A chasing neutral out of attack range reports
-     *  no attack target (review 2026-11-04-pull-diag H1), so giving up is read from movement. */
-    Left: 400,
-    HomeMargin: 150,
-    /** A tagged neutral has started (`nm`) once it is this far from where it stood at the hit. */
-    Moved: 50,
     /** The start check (`why=camp-dmg`, also run on the walk): the camp's damage on the puller for HitSeconds must leave it
      *  StartReserve of its max HP. The window is a constant, not a share of the lead (user 06/11/2026: "when we're pulling
      *  the damage checks need to loosen. it's our creeps tanking that damage, not us, and we don't take much damage
@@ -168,23 +152,8 @@ interface Pull {
     hitAt: number;
     timer: PullTiming.CreepTimer;
     start: CampState;
-    /** Slice pull-diag: hit confirmed at, the camp's neutrals tagged then, and what they did (pull_job sh..wa). */
+    /** When the hit was confirmed (the lead began): `ht`. */
     hat?: number;
-    tagged?: Unit[];
-    /** Per tagged neutral: its farthest distance from the camp origin so far. */
-    peaks?: Map<Unit, number>;
-    /** Lane creeps already within ArriveR of the meet point at the hit (they do not set `wa`). */
-    early?: Unit[];
-    g4?: number;
-    diagErr?: boolean;
-    gh?: number;
-    na?: number;
-    gu?: number;
-    gd?: number;
-    wa?: number;
-    /** Where each tagged neutral stood at the hit, and when the first was 50 from it (nm). */
-    starts?: Map<Unit, Vector>;
-    nm?: number;
     /** The shed (SETTINGS ShedMargin): when it began, the puller's HP share then, and the point it last walked to. */
     shs?: number;
     shh?: number;
@@ -535,13 +504,6 @@ function finish(bot: Unit, p: Pull, end: Lib.Result, label: string | undefined):
         ["hn", p.timer.next],
         ["hb", p.timer.back],
         ["ht", p.hat],
-        ["g4", p.g4],
-        ["gh", p.gh !== undefined ? math.floor(p.gh + 0.5) : undefined],
-        ["na", p.na],
-        ["gu", p.gu],
-        ["gd", p.gd !== undefined ? math.floor(p.gd + 0.5) : undefined],
-        ["wa", p.wa],
-        ["nm", p.nm],
         ["shs", p.shs !== undefined ? math.floor(p.shs * 10 + 0.5) / 10 : undefined],
         ["shh", p.shh !== undefined ? math.floor(p.shh * 100 + 0.5) / 100 : undefined],
     ];
@@ -563,8 +525,7 @@ function trail(bot: Unit, flush: boolean): void {
     const tr = trailing[pid];
     if (tr === undefined) return;
     if (!flush && DotaTime() < tr.until) {
-        sampleWave(bot, tr.pull);
-        watchLine(bot, tr.pull, "trail");
+        sampleWave(tr.pull);
         return;
     }
     trailing[pid] = undefined;
@@ -590,9 +551,8 @@ function onNeutral(c: Unit): boolean {
 
 /** During lead and watch: our wave's largest diverted share (camp_jobs' sample: the wave is counted once the first of it
  *  is seen on a neutral). */
-function sample(bot: Unit, p: Pull): void {
+function sample(p: Pull): void {
     if (p.label !== "lead" && p.label !== "watch") return;
-    watchLine(bot, p, p.label);
     const now = DotaTime();
     if (p.sampledAt !== undefined && now - p.sampledAt < SETTINGS.WatchEvery) return;
     p.sampledAt = now;
@@ -606,112 +566,13 @@ function sample(bot: Unit, p: Pull): void {
     for (const u of GetUnitList(UnitType.NeutralCreeps)) if (u.IsAlive() && GetUnitToLocationDistance(u, p.plan.meet) <= radii.MeetWatch) nn++;
     p.neutrals = math.max(p.neutrals, nn);
     countDiverted(p);
-    diag(bot, p, trackTagged);
 }
 
-function sampleWave(bot: Unit, p: Pull): void {
+function sampleWave(p: Pull): void {
     const now = DotaTime();
     if (p.sampledAt !== undefined && now - p.sampledAt < SETTINGS.WatchEvery) return;
     p.sampledAt = now;
     countDiverted(p);
-    diag(bot, p, trackTagged);
-}
-
-/** A diagnostics error is printed once per pull, so a missing field is not read as "never happened" (review L5). */
-function diag(bot: Unit, p: Pull, fn: (this: void, bot: Unit, p: Pull) => void): void {
-    const [ok, err] = pcall(fn, bot, p);
-    if (ok || p.diagErr === true) return;
-    p.diagErr = true;
-    print(`[Humaniser] pull diag error slot=${p.plan.slot}: ${tostring(err)}`);
-}
-
-/** At the hit: the camp's neutrals (in its box, or on the puller within TagRadius), so the watch follows that camp only. */
-function tagCamp(bot: Unit, p: Pull): void {
-    p.hat = DotaTime();
-    const tagged = CampRead.CampStateOf(p.plan.spawner).units;
-    for (const u of GetUnitList(UnitType.NeutralCreeps)) {
-        if (!u.IsAlive() || tagged.indexOf(u) >= 0 || GetUnitToUnitDistance(u, bot) > SETTINGS.TagRadius) continue;
-        if (u.GetAttackTarget() === bot) tagged.push(u);
-    }
-    p.tagged = tagged;
-    p.peaks = new Map();
-    p.starts = new Map();
-    for (const u of tagged) {
-        const l = u.GetLocation();
-        if (l !== undefined && l !== null) p.starts.set(u, l);
-    }
-    p.early = [];
-    for (const c of GetUnitList(UnitType.AlliedCreeps)) {
-        if (c.IsAlive() && LanePush.IsLaneCreep(c.GetUnitName()) && GetUnitToLocationDistance(c, p.plan.meet) <= SETTINGS.ArriveR) p.early.push(c);
-    }
-}
-
-interface TaggedState {
-    alive: number;
-    onPuller: number;
-    onCreep: number;
-    nearest?: number;
-    farthest?: number;
-}
-
-/** CANDIDATE(stale): same as ally_last_hit's. A tagged neutral that died is freed, and IsAlive on its handle throws. */
-function stale(u: Unit): boolean {
-    return ((u as any).IsNull !== undefined && u.IsNull()) || !u.IsAlive();
-}
-
-function taggedState(bot: Unit, p: Pull, ours: Unit[]): TaggedState {
-    const s: TaggedState = { alive: 0, onPuller: 0, onCreep: 0 };
-    for (const u of p.tagged ?? []) {
-        if (stale(u)) continue;
-        s.alive++;
-        const k = targetKind(bot, u.GetAttackTarget());
-        if (k === "p") s.onPuller++;
-        else if (k === "c") s.onCreep++;
-        let d = ours.length > 0 ? math.huge : GetUnitToLocationDistance(u, p.plan.meet);
-        for (const c of ours) d = math.min(d, GetUnitToUnitDistance(u, c));
-        if (s.nearest === undefined || d < s.nearest) s.nearest = d;
-        const h = GetUnitToLocationDistance(u, p.plan.spawner.location);
-        if (s.farthest === undefined || h > s.farthest) s.farthest = h;
-    }
-    return s;
-}
-
-function trackTagged(bot: Unit, p: Pull): void {
-    const now = DotaTime();
-    if (p.wa === undefined && p.early !== undefined) {
-        for (const c of GetUnitList(UnitType.AlliedCreeps)) {
-            if (!c.IsAlive() || !LanePush.IsLaneCreep(c.GetUnitName()) || p.early.indexOf(c) >= 0) continue;
-            if (GetUnitToLocationDistance(c, p.plan.meet) <= SETTINGS.ArriveR) {
-                p.wa = now;
-                break;
-            }
-        }
-    }
-    if (p.tagged === undefined || p.peaks === undefined) return;
-    const s = taggedState(bot, p, laneCreepsNear(p.plan, LaneConfig.Settings().Radii.MeetWatch));
-    if (s.farthest !== undefined && (p.gh === undefined || s.farthest > p.gh)) p.gh = s.farthest;
-    if (p.na === undefined && s.nearest !== undefined && s.nearest <= SETTINGS.Acquire && s.alive > 0) p.na = now;
-    // Only neutrals that left their camp count (box members that never followed stay out); give-up is every one of them
-    // back HomeMargin from its own peak with no attack target at all.
-    let left = 0;
-    let home = 0;
-    for (const u of p.tagged) {
-        if (stale(u)) continue;
-        const s0 = p.starts?.get(u);
-        if (p.nm === undefined && s0 !== undefined && GetUnitToLocationDistance(u, s0) >= SETTINGS.Moved) p.nm = now;
-        const h = GetUnitToLocationDistance(u, p.plan.spawner.location);
-        const peak = math.max(p.peaks.get(u) ?? 0, h);
-        p.peaks.set(u, peak);
-        if (peak <= SETTINGS.Left) continue;
-        if (p.g4 === undefined) p.g4 = now;
-        left++;
-        const t = u.GetAttackTarget();
-        if (h < peak - SETTINGS.HomeMargin && (t === undefined || t === null)) home++;
-    }
-    if (p.gu === undefined && left > 0 && home === left) {
-        p.gu = now;
-        p.gd = s.nearest;
-    }
 }
 
 function countDiverted(p: Pull): void {
@@ -721,103 +582,6 @@ function countDiverted(p: Pull): void {
     if (n === 0) return;
     if (p.wave === 0) p.wave = math.max(1, laneCreepsNear(p.plan, radii.WaveSize).length);
     p.peak = math.max(p.peak, math.min(n, p.wave));
-}
-
-function targetKind(bot: Unit, t: Unit | null | undefined): string {
-    if (t === undefined || t === null) return "x";
-    if (t === bot) return "p";
-    if (t.IsHero()) return "h";
-    if (t.IsCreep()) return "c";
-    return "o";
-}
-
-/**
- * One `ev=pull_watch` sample: what our creeps near the meet point or the camp origin attack, and where the neutrals are and what they attack
- * (slice support-lane open item: waves at the meet point with neutrals near that never hit one). `nd`, `nh`, `nt` describe
- * the neutral closest to any of our creeps near the meet point (or to the meet point when none is), counted or not in `nn`.
- */
-function watchLine(bot: Unit, p: Pull, ph: string): void {
-    const now = DotaTime();
-    if (p.watchedAt !== undefined && now - p.watchedAt < SETTINGS.WatchLogEvery) return;
-    p.watchedAt = now;
-    const radii = LaneConfig.Settings().Radii;
-    const meet = p.plan.meet;
-    const ours = laneCreepsNear(p.plan, radii.MeetWatch);
-    let won = 0;
-    let whe = 0;
-    let wcr = 0;
-    let wid = 0;
-    let wd: number | undefined;
-    for (const c of GetUnitList(UnitType.AlliedCreeps)) {
-        if (!c.IsAlive() || !LanePush.IsLaneCreep(c.GetUnitName())) continue;
-        const d = GetUnitToLocationDistance(c, meet);
-        if (wd === undefined || d < wd) wd = d;
-    }
-    for (const c of ours) {
-        const t = c.GetAttackTarget();
-        if (t === undefined || t === null) wid++;
-        else if (t.GetTeam() === Team.Neutral) won++;
-        else if (t.IsHero()) whe++;
-        else wcr++;
-    }
-    let nn = 0;
-    let ntp = 0;
-    let ntc = 0;
-    let ntx = 0;
-    let best: Unit | undefined;
-    let nd = math.huge;
-    for (const u of GetUnitList(UnitType.NeutralCreeps)) {
-        if (!u.IsAlive()) continue;
-        let d = GetUnitToLocationDistance(u, meet);
-        if (d > SETTINGS.WatchNeutralSearch) continue;
-        if (d <= radii.WaveSize) {
-            nn++;
-            const k = targetKind(bot, u.GetAttackTarget());
-            if (k === "p") ntp++;
-            else if (k === "c") ntc++;
-            else if (k === "x") ntx++;
-        }
-        for (const c of ours) d = math.min(d, GetUnitToUnitDistance(u, c));
-        if (d < nd) {
-            nd = d;
-            best = u;
-        }
-    }
-    const r0 = (x: number | undefined) => (x !== undefined ? math.floor(x + 0.5) : undefined);
-    Telemetry.Event("pull_watch", [
-        ["pid", bot.GetPlayerID()],
-        ["slot", p.plan.slot],
-        ["ph", ph],
-        ["wc", ours.length],
-        ["won", won],
-        ["whe", whe],
-        ["wcr", wcr],
-        ["wid", wid],
-        ["wd", r0(wd)],
-        ["nn", nn],
-        ["ntp", ntp],
-        ["ntc", ntc],
-        ["ntx", ntx],
-        ["nd", best !== undefined ? r0(nd) : undefined],
-        ["nh", best !== undefined ? r0(GetUnitToLocationDistance(best, p.plan.spawner.location)) : undefined],
-        ["nt", best !== undefined ? targetKind(bot, best.GetAttackTarget()) : undefined],
-        ["pd", bot.IsAlive() ? r0(GetUnitToLocationDistance(bot, meet)) : undefined],
-        ["shd", p.shs !== undefined ? 1 : undefined],
-        ...taggedFields(bot, p, ours),
-    ]);
-}
-
-function taggedFields(bot: Unit, p: Pull, ours: Unit[]): Telemetry.Fields<"pull_watch"> {
-    if (p.tagged === undefined) return [];
-    const s = taggedState(bot, p, ours);
-    const r0 = (x: number | undefined) => (x !== undefined ? math.floor(x + 0.5) : undefined);
-    return [
-        ["tn", s.alive],
-        ["tp", s.onPuller],
-        ["tc", s.onCreep],
-        ["td", r0(s.nearest)],
-        ["th", r0(s.farthest)],
-    ];
 }
 
 function verbCamp(p: Plan): JobVerbs.Camp {
@@ -872,10 +636,9 @@ function* body(bot: Unit, p: Pull, aggroAt: number, ctx: Lib.Ctx): Lib.TaskBody 
         label: (l) => {
             ctx.label(l);
             p.label = l;
-            // A telemetry error here must not end the pull (as diag below).
+            // A telemetry error here must not end the pull.
             pcall(notePhase, bot, p);
-            // Diagnostics only: an error here must not end the pull (review 2026-11-04-pull-diag L3).
-            if (l === "lead" && p.hat === undefined) diag(bot, p, tagCamp);
+            if (l === "lead" && p.hat === undefined) p.hat = DotaTime();
         },
         urgent: ctx.urgent,
     };
@@ -1126,7 +889,7 @@ function Step(bot: Unit): boolean {
     }
     // The shed begins and ends inside the watch's frames (shedPoint), so its line is written here, a frame after.
     notePhase(bot, p);
-    sample(bot, p);
+    sample(p);
     return Tasks.Step(bot, HOST);
 }
 

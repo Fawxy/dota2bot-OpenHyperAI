@@ -5,7 +5,7 @@
 -- and 30 and 60 s later; d30, d60 its move (negative: towards our tower, what a pull is for). st, q, mv, cf: the choice's
 -- push reading (cf: the model's move with our walking wave removed, on logs before slice pull-trigger only; since it the
 -- trigger's own and tgt are in ev_choice, not in this view).
--- sh, ht, gh, na, gu, gd, wa: slice pull-diag's hit and camp fields (EVENTS.md pull_job; null on logs before it).
+-- sh, ht: the hit (EVENTS.md pull_job); g4, gh, na, gu, gd, wa: slice pull-diag's camp fields, null on logs before it and from oha-pull-diag-cut (01/12/2026).
 -- split: some of the wave on a neutral but not all of it (0 < dt < 1; 3 of 4 counts as diverted); whole: all of it
 -- (dt >= 1).
 -- needs: ev_pull_job(pid, pos, lane, camp, slot, res, why, label, div, n, left, away, died, hit, idle, wd, nn, dt, sh, ht, g4, gh, na, gu, gd, wa)

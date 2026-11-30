@@ -2881,6 +2881,8 @@ export const EVENTS = {
         hb: "num",
         /** The game time the hit was confirmed (label `lead` began); absent when the verb never got there. */
         ht: "num",
+        // Banked logs only (slice pull-diag; no longer written since oha-pull-diag-cut, 01/12/2026: the phase lines of
+        // ev=job job=pull say when the hit, the meet and the shed began): g4 .. nm.
         /** The first time a tagged neutral was past 400 from the camp origin (the give-up timer starts there). */
         g4: "num",
         /** The farthest any tagged neutral came from the camp origin. */
@@ -2909,61 +2911,6 @@ export const EVENTS = {
         sdk: "num",
         slt: "num",
         slk: "num",
-    },
-    // Slice support-lane: one sample per started pull per PullJob WatchLogEvery during its lead, watch and trail (ph lead|watch|
-    // trail). Ours near the meet point or the camp origin (within MeetWatch of either): wc creeps, of them won on a neutral, whe on a hero, wcr on anything
-    // else, wid idle; wd the nearest of our lane creeps to the meet point. Neutrals within WaveSize of it: nn, of them ntp on the
-    // puller, ntc on a creep, ntx idle; the neutral within WatchNeutralSearch nearest our creeps there (the meet point when none): nd its distance, nh its
-    // distance from its camp origin, nt its target (p puller, h other hero, c creep, o other, x none). pd: the puller to the meet point.
-    // Slice pull-diag: the camp's own neutrals tagged at the hit (see pull_job): tn alive, tp of them attacking the puller
-    // (in attack range; a chase out of range reads no target, as for ntp/nt), tc on a creep, td the nearest of them to our lane creeps near the watch (to the meet point when none), th the farthest of them
-    // from the camp origin. nd/nh/nt above may name another camp's neutral (nh over 3000 in banked logs).
-    pull_watch: {
-        pid: "num",
-        /** The pull's planned hit second; joins `ev=pull_job`. */
-        slot: "num",
-        /** `lead`, `watch` or `trail`. */
-        ph: "str",
-        /** Our lane creeps near the meet point or camp origin. */
-        wc: "num",
-        /** Of them, those on a neutral. */
-        won: "num",
-        /** Of them, those on a hero. */
-        whe: "num",
-        /** Of them, those on anything else. */
-        wcr: "num",
-        /** Of them, those idle. */
-        wid: "num",
-        /** The nearest of our lane creeps to the meet point. */
-        wd: "num",
-        /** Neutrals within 1,200 of the meet point. */
-        nn: "num",
-        /** Of them, those on the puller (attacking in range; a chase out of range reads no target). */
-        ntp: "num",
-        /** Of them, those on a creep. */
-        ntc: "num",
-        /** Of them, those idle. */
-        ntx: "num",
-        /** The neutral within 3,000 of the meet point nearest our creeps there (the meet point when none): its distance. May name another camp's neutral. */
-        nd: "num",
-        /** That neutral's distance from its camp origin. */
-        nh: "num",
-        /** That neutral's target: `p` puller, `h` other hero, `c` creep, `o` other, `x` none. */
-        nt: "str",
-        /** The puller's distance to the meet point. */
-        pd: "num",
-        /** Tagged neutrals alive (the camp's own, tagged at the confirmed hit). */
-        tn: "num",
-        /** Tagged neutrals attacking the puller. */
-        tp: "num",
-        /** Tagged neutrals on a creep. */
-        tc: "num",
-        /** The nearest tagged neutral to our creeps near the watch. */
-        td: "num",
-        /** The farthest tagged neutral from the camp origin. */
-        th: "num",
-        // shd 1 once the puller has begun its shed (pull_job shs), unset before.
-        shd: "num",
     },
     // Slice support-lane: one line per judgement decision (bot-structure s2). kind: the decision (pull); go 1|0; want: the
     // reading asked for it; why: what held it back (a start check, partner, late) or `lane` when the reading did not want it;
