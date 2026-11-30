@@ -2,9 +2,9 @@
 --   rig_tower_wave <team 2|3>   arm the rig for that team's three tier-1 towers ("our" side; the other team's waves are natural)
 -- Waves stay natural. Each of our lane creeps is gated once, 150 units past its T1 on the lane axis (T2 -> T1, outwards):
 -- a wave of kind keep = {0,1,2,4}[(w + lane) % 4 + 1] (w = wave number, lane 0 top, 1 mid, 2 bot) keeps that many creeps,
--- rooted where they stand for 600 s (a rooted creep still attacks), and the rest die. The enemy wave then walks into the
+-- rooted where they stand for 600 s (a rooted creep still attacks), and the rest die, as do the last wave's survivors. The enemy wave then walks into the
 -- T1's reach with that many of our creeps beside the tower. Every 30 s (:00, :30) our towers and heroes are healed.
--- Log lines, all `[RIG] tw ...`: `armed` per lane (T1, axis, reach); `wave` when a wave's gating settles (arrived, kept,
+-- Log lines, all `[RIG] tw ...`: `armed` per lane (T1, axis, reach); `wave` 4 s after a wave's first creep is gated (arrived, kept,
 -- killed); `meet` the first time an enemy lane creep is inside reach after a wave line (our creeps within 1000, enemy
 -- creeps in reach and within 1500); `st` once a second while one is inside reach (what the tower attacks, our nearest hero);
 -- `lane_end` when a T1 dies; `error`. The think runs on a hero: a plain `map dota` game has no game-mode entity.
@@ -69,7 +69,7 @@ local function arm(team)
 			ax, ay = ax / n, ay / n
 			local reach = t1:Script_GetAttackRange() + t1:GetHullRadius() + 16
 			table.insert(lanes, { name = name, idx = i - 1, t1 = t1, pos = Vector(p1.x, p1.y, 0), ax = ax, ay = ay, reach = reach,
-				seen = {}, waves = {}, awaitMeet = nil, lastSt = -1, ended = false })
+				seen = {}, waves = {}, keptUnits = {}, awaitMeet = nil, lastSt = -1, ended = false })
 			say(string.format("tw armed team=%d lane=%s t1=%d,%d axis=%.3f,%.3f reach=%d", team, name, p1.x, p1.y, ax, ay, reach))
 		end
 	end
@@ -109,19 +109,25 @@ local function arm(team)
 				w = { n = wn, keep = KEEPS[((wn + L.idx) % 4) + 1], arrived = 0, kept = 0, killed = 0, byKind = { melee = 0, ranged = 0, siege = 0 },
 					firstHandled = t, logged = false }
 				L.waves[wn] = w
+				-- Earlier waves' survivors would add to this wave's count: the kind is how many of ours stand there, so they go.
+				for _, old in ipairs(L.keptUnits) do
+					if not old:IsNull() and old:IsAlive() then old:ForceKill(false) end
+				end
+				L.keptUnits = {}
 			end
 			w.arrived = w.arrived + 1
 			if decide(w, c.u) then
 				w.kept = w.kept + 1
 				w.byKind[kindOf(c.u)] = w.byKind[kindOf(c.u)] + 1
 				c.u:AddNewModifier(c.u, nil, "modifier_rooted", { duration = 600 })
+				table.insert(L.keptUnits, c.u)
 			else
 				w.killed = w.killed + 1
 				c.u:ForceKill(false)
 			end
 		end
 		for _, w in pairs(L.waves) do
-			if not w.logged and t >= w.firstHandled + 2 then
+			if not w.logged and t >= w.firstHandled + 4 then
 				w.logged = true
 				L.awaitMeet = w.n
 				say(string.format("tw wave t=%.1f lane=%s w=%d keep=%d arrived=%d kept=%d killed=%d", t, L.name, w.n, w.keep, w.arrived, w.kept, w.killed))
