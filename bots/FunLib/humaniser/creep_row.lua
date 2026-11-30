@@ -783,9 +783,9 @@ function onPhase(pid, p, t)
     Claims.Phase(pid, p)
 end
 function offerOf(bot, pd)
-    local ____pd_129 = pd
-    local best = ____pd_129.best
-    local k = ____pd_129.k
+    local ____pd_130 = pd
+    local best = ____pd_130.best
+    local k = ____pd_130.k
     local rank = TripTable.RankOf(
         k == "dn" and "deny" or "creep",
         LaneConfig.PositionOf(bot)
@@ -798,8 +798,8 @@ function offerOf(bot, pd)
         DotaTime() - pd.now
     )
     local secs = k == "sp" and pd.cast.timing.land or math.max(pd.need, best.t.due - age)
-    local ____opt_130 = pd.cast
-    local stand = ____opt_130 and ____opt_130.stand
+    local ____opt_131 = pd.cast
+    local stand = ____opt_131 and ____opt_131.stand
     if stand ~= nil then
         at = Vector(stand.x, stand.y, 0)
     end
@@ -1870,12 +1870,13 @@ end)
 -- stands every step (`CreepOffer.SpellAnswersNow`), so the cast is ordered by what is true then and not by the plan. It casts (`castOn`)
 -- once the spell reaches the creep and kills it, unless the plan was a stand that also hits an enemy hero, such a stand still exists and
 -- the cast from here hits none: then it walks on to that stand as read now. When the two no longer line up a damage spell is cast on the
--- creep alone and a key spell walks on to the planned stand. It ends with no cast when the creep is dead (`walk=dead`), a teammate's hit
--- takes it (`walk=mate`), no answer of the spell kills (`walk=nokill`), or the walk read at the go plus CastWalkSlack is spent
--- (`walk=time`; a key spell in reach with no hero in it `walk=key`, a cast with no slack to turn to `walk=aim`).
+-- creep alone and a key spell walks on to the planned stand. In reach with the creep's HP still over the damage it waits: the plan's kill
+-- is at its landing. It ends with no cast when the creep is dead (`walk=dead`), a teammate's hit takes it (`walk=mate`), the creep will be
+-- dead before the spell lands (`walk=late`), or the landing read at the go plus CastWalkSlack has passed: out of reach `walk=time`, in
+-- reach with no kill `walk=nokill`, a key spell with no hero in it `walk=key`, a cast with no slack to turn to `walk=aim`.
 local walkCast = __TS__Generator(function(ctx, bot, ability, cast, creep, turn)
     local t0 = ctx.now()
-    local by = t0 + cast.timing.walk + ____exports.SETTINGS.CastWalkSlack
+    local by = t0 + cast.timing.land + ____exports.SETTINGS.CastWalkSlack
     local function stop(r)
         bot:Action_MoveToLocation(bot:GetLocation())
         return r
@@ -1912,13 +1913,10 @@ local walkCast = __TS__Generator(function(ctx, bot, ability, cast, creep, turn)
         local late = ctx.now() >= by
         local lined = cast.both == true and both ~= nil and both.kill and not late
         if plain == nil then
-            return stop(ctx.fail("missed", "walk=nokill none"))
+            return stop(ctx.fail("missed", "walk=nokill"))
         end
-        if not plain.kill and not lined then
-            return stop(ctx.fail(
-                "missed",
-                (((((((((((("walk=nokill hp=" .. tostring(math.floor(plain.hp))) .. " dmg=") .. tostring(math.floor(plain.taken))) .. " land=") .. tostring(r2(plain.timing.land))) .. " gap=") .. tostring(math.floor(plain.timing.gap))) .. " at=") .. tostring(r2(ctx.now() - t0))) .. " plan=") .. tostring(r2(cast.timing.land))) .. "/") .. tostring(math.floor(cast.hp))
-            ))
+        if plain.hp <= 0 and not lined then
+            return stop(ctx.fail("missed", "walk=late"))
         end
         local held
         if not lined and plain.kill and plain.timing.gap <= 0 then
@@ -1940,26 +1938,34 @@ local walkCast = __TS__Generator(function(ctx, bot, ability, cast, creep, turn)
             end
         end
         if late then
-            return stop(ctx.fail("timeout", held or "walk=time"))
+            return stop(ctx.fail("timeout", held or (plain.timing.gap <= 0 and "walk=nokill" or "walk=time")))
         end
-        local ____lined_111
+        local ____lined_112
         if lined then
-            ____lined_111 = both.stand
+            ____lined_112 = both.stand
         else
-            local ____temp_110
-            if held ~= nil then
-                ____temp_110 = cast.stand
+            local ____temp_111
+            if plain.timing.gap > 0 then
+                ____temp_111 = plain.stand or cast.stand
             else
-                ____temp_110 = plain.stand
+                local ____temp_110
+                if held == "walk=key" then
+                    ____temp_110 = cast.stand
+                else
+                    ____temp_110 = nil
+                end
+                ____temp_111 = ____temp_110
             end
-            ____lined_111 = ____temp_110
+            ____lined_112 = ____temp_111
         end
-        local to = ____lined_111 or cast.stand
-        bot:Action_MoveToLocation(Vector(
-            to.x,
-            to.y,
-            bot:GetLocation().z
-        ))
+        local to = ____lined_112
+        if to ~= nil then
+            bot:Action_MoveToLocation(Vector(
+                to.x,
+                to.y,
+                bot:GetLocation().z
+            ))
+        end
         coroutine.yield()
     end
 end)
@@ -1978,23 +1984,23 @@ local function rowBegin(bot)
     local now = pd.now
     local tr = pd.tr
     local cast = pd.cast
-    local ____temp_112
+    local ____temp_113
     if pd.rvAt ~= nil then
-        ____temp_112 = reserved[pid]
+        ____temp_113 = reserved[pid]
     else
-        ____temp_112 = nil
+        ____temp_113 = nil
     end
-    local rv = ____temp_112
+    local rv = ____temp_113
     local t = best.t
     local creep = t.creep
     local age = DotaTime() - now
-    local ____temp_113
+    local ____temp_114
     if cast == nil then
-        ____temp_113 = nil
+        ____temp_114 = nil
     else
-        ____temp_113 = bot:GetAbilityByName(cast.spell.name)
+        ____temp_114 = bot:GetAbilityByName(cast.spell.name)
     end
-    local ability = ____temp_113
+    local ability = ____temp_114
     if k == "sp" and (ability == nil or ability == nil) then
         best.noteCast(false, "refused")
         return false
@@ -2074,36 +2080,36 @@ local function rowBegin(bot)
         best.note(true, nil, aid)
     end
     local t0 = DotaTime()
-    local ____best_cid_117 = best.cid
-    local ____best_creep_118 = best.creep
-    local ____t0_119 = t0
-    local ____math_floor_result_120 = math.floor(bot:GetHealth())
-    local ____aid_121 = aid
-    local ____temp_122 = {walk = 0, wait = 0, swing = 0}
-    local ____k_123 = k
-    local ____temp_124 = tr and tr.tower
-    local ____turn_125 = turn
-    local ____walks_116
+    local ____best_cid_118 = best.cid
+    local ____best_creep_119 = best.creep
+    local ____t0_120 = t0
+    local ____math_floor_result_121 = math.floor(bot:GetHealth())
+    local ____aid_122 = aid
+    local ____temp_123 = {walk = 0, wait = 0, swing = 0}
+    local ____k_124 = k
+    local ____temp_125 = tr and tr.tower
+    local ____turn_126 = turn
+    local ____walks_117
     if walks then
-        ____walks_116 = true
+        ____walks_117 = true
     else
-        ____walks_116 = nil
+        ____walks_117 = nil
     end
     local a = {
-        cid = ____best_cid_117,
-        creep = ____best_creep_118,
-        t0 = ____t0_119,
-        hp0 = ____math_floor_result_120,
-        aid = ____aid_121,
+        cid = ____best_cid_118,
+        creep = ____best_creep_119,
+        t0 = ____t0_120,
+        hp0 = ____math_floor_result_121,
+        aid = ____aid_122,
         phaseAt = t0,
-        spent = ____temp_122,
+        spent = ____temp_123,
         tk = 0,
         tks = 0,
-        k = ____k_123,
-        tower = ____temp_124,
+        k = ____k_124,
+        tower = ____temp_125,
         ph = 0,
-        turn = ____turn_125,
-        walks = ____walks_116
+        turn = ____turn_126,
+        walks = ____walks_117
     }
     running[pid] = a
     lastCid[pid] = best.cid
@@ -2114,18 +2120,18 @@ local function rowBegin(bot)
         end
     end
     local sa = bot:GetAttackTarget()
-    local ____startLine_128 = startLine
-    local ____array_127 = __TS__SparseArrayNew(bot, best.cid, aid, {walk = t.walk, due = t.due - age})
-    local ____temp_126
+    local ____startLine_129 = startLine
+    local ____array_128 = __TS__SparseArrayNew(bot, best.cid, aid, {walk = t.walk, due = t.due - age})
+    local ____temp_127
     if pd.rvAt == nil then
-        ____temp_126 = nil
+        ____temp_127 = nil
     else
-        ____temp_126 = t0 - pd.rvAt
+        ____temp_127 = t0 - pd.rvAt
     end
     __TS__SparseArrayPush(
-        ____array_127,
+        ____array_128,
         {
-            rv = ____temp_126,
+            rv = ____temp_127,
             need = need,
             reach = CreepOffer.Reach(bot, best.creep),
             seen = pd.seen,
@@ -2138,7 +2144,7 @@ local function rowBegin(bot)
             cast = cast
         }
     )
-    ____startLine_128(__TS__SparseArraySpread(____array_127))
+    ____startLine_129(__TS__SparseArraySpread(____array_128))
     return true
 end
 --- The row's `wants`: an offer while an attempt runs (the latch), and while Consider offers its chosen creep to the decider. The

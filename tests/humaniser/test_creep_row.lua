@@ -1449,8 +1449,28 @@ do -- controls: the cast waits while the attack can still take the creep, and ke
 
 	w, c, out = walkRead({ x = 1000 })
 	w.core.Action_MoveToLocation = function() end
-	r, got = driveCast(w, function(i) if i == 2 then c.hp = 200 end end)
-	check("walk: the creep no longer dies to the spell: ends walk=nokill with no cast", r ~= nil and r.message == "walk=nokill" and got.a == nil, r and r.message)
+	r, got = driveCast(w, function(i) if i == 2 then w.hits[c] = { { t = 0.1, damage = 100 } } end end)
+	check("walk: the creep will be dead before the spell lands: ends walk=late at once with no cast", r ~= nil and r.message == "walk=late" and got.a == nil and T < 100.3, r and r.message)
+
+	w, c, out = walkRead({ x = 1000 })
+	w.core.Action_MoveToLocation = function() end
+	local t0 = T
+	r, got = driveCast(w, function(i)
+		if i == 1 then c.hp = 90 end
+		if i == 3 then w.core.loc = Vector(250, -5000) end
+		if i == 10 then c.hp = 60 end
+	end)
+	check("walk: in reach with the creep's HP still over the damage it waits, and casts once the read says the cast kills",
+		r ~= nil and r.success and got.opts.target == c and T - t0 >= 0.3, r and r.message)
+
+	w, c, out = walkRead({ x = 1000 })
+	w.core.Action_MoveToLocation = function() end
+	r, got = driveCast(w, function(i)
+		if i == 1 then c.hp = 90 end
+		if i == 3 then w.core.loc = Vector(250, -5000) end
+	end)
+	check("walk: in reach and the kill never comes by the planned landing plus its slack: ends walk=nokill with no cast",
+		r ~= nil and r.reason == "timeout" and r.message == "walk=nokill" and got.a == nil, r and r.message)
 
 	w, c, out = walkRead({ x = 1000, setup = function()
 		local tw = MakeLaneTowers()[3][dota.Tower.Bot1]

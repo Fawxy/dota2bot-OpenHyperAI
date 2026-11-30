@@ -109,7 +109,7 @@ export const SETTINGS = {
      * past two seconds of creeps trading hits is not graded.
      */
     CastWalkMax: 2.0,
-    /** judgement: seconds past the walk read at the go before a cast still out of reach ends (`walk=time`). */
+    /** judgement: seconds past the landing read at the go before a walk that has not cast ends. */
     CastWalkSlack: 0.5,
     /**
      * The value rule's inputs (master docs/proposals/2026-11-30-cast-on-marginal-gold.md s4), read by its shadow only. A creep's gold by
@@ -1273,13 +1273,14 @@ function* castOn(ctx: Lib.Ctx, bot: Unit, ability: Lib.TaskAbility, cast: SpellS
  * stands every step (`CreepOffer.SpellAnswersNow`), so the cast is ordered by what is true then and not by the plan. It casts (`castOn`)
  * once the spell reaches the creep and kills it, unless the plan was a stand that also hits an enemy hero, such a stand still exists and
  * the cast from here hits none: then it walks on to that stand as read now. When the two no longer line up a damage spell is cast on the
- * creep alone and a key spell walks on to the planned stand. It ends with no cast when the creep is dead (`walk=dead`), a teammate's hit
- * takes it (`walk=mate`), no answer of the spell kills (`walk=nokill`), or the walk read at the go plus CastWalkSlack is spent
- * (`walk=time`; a key spell in reach with no hero in it `walk=key`, a cast with no slack to turn to `walk=aim`).
+ * creep alone and a key spell walks on to the planned stand. In reach with the creep's HP still over the damage it waits: the plan's kill
+ * is at its landing. It ends with no cast when the creep is dead (`walk=dead`), a teammate's hit takes it (`walk=mate`), the creep will be
+ * dead before the spell lands (`walk=late`), or the landing read at the go plus CastWalkSlack has passed: out of reach `walk=time`, in
+ * reach with no kill `walk=nokill`, a key spell with no hero in it `walk=key`, a cast with no slack to turn to `walk=aim`.
  */
 function* walkCast(ctx: Lib.Ctx, bot: Unit, ability: Lib.TaskAbility, cast: SpellSecure.Answer, creep: Unit, turn: Turn): Lib.TaskBody {
     const t0 = ctx.now();
-    const by = t0 + cast.timing.walk + SETTINGS.CastWalkSlack;
+    const by = t0 + cast.timing.land + SETTINGS.CastWalkSlack;
     const stop = (r: Lib.Result): Lib.Result => {
         bot.Action_MoveToLocation(bot.GetLocation());
         return r;
@@ -1296,8 +1297,10 @@ function* walkCast(ctx: Lib.Ctx, bot: Unit, ability: Lib.TaskAbility, cast: Spel
         }
         const late = ctx.now() >= by;
         const lined = cast.both === true && both !== undefined && both.kill && !late;
-        if (plain === undefined) return stop(ctx.fail("missed", "walk=nokill none"));
-        if (!plain.kill && !lined) return stop(ctx.fail("missed", `walk=nokill hp=${math.floor(plain.hp)} dmg=${math.floor(plain.taken)} land=${r2(plain.timing.land)} gap=${math.floor(plain.timing.gap)} at=${r2(ctx.now() - t0)} plan=${r2(cast.timing.land)}/${math.floor(cast.hp)}`));
+        if (plain === undefined) return stop(ctx.fail("missed", "walk=nokill"));
+        // Dead before the spell lands, and no lined-up cast to wait for: too late. HP still over the damage is not: the plan's kill is at
+        // its landing, so the walk goes on (or the hero waits in reach) until the read says the cast kills.
+        if (plain.hp <= 0 && !lined) return stop(ctx.fail("missed", "walk=late"));
         let held: string | undefined;
         if (!lined && plain.kill && plain.timing.gap <= 0) {
             if (plain.spell.key && plain.also <= 0) held = "walk=key";
@@ -1308,9 +1311,11 @@ function* walkCast(ctx: Lib.Ctx, bot: Unit, ability: Lib.TaskAbility, cast: Spel
                 return yield* castOn(ctx, bot, ability, plain, creep, turn);
             }
         }
-        if (late) return stop(ctx.fail("timeout", held ?? "walk=time"));
-        const to = (lined ? both!.stand : held !== undefined ? cast.stand : plain.stand) ?? cast.stand!;
-        bot.Action_MoveToLocation(Vector(to.x, to.y, bot.GetLocation().z));
+        if (late) return stop(ctx.fail("timeout", held ?? (plain.timing.gap <= 0 ? "walk=nokill" : "walk=time")));
+        // Where to: the lined-up stand as read now; else into the spell's reach; in reach, a key spell with no hero in it goes on to the
+        // planned stand and any other cast waits where the hero stands.
+        const to = lined ? both!.stand : plain.timing.gap > 0 ? (plain.stand ?? cast.stand) : held === "walk=key" ? cast.stand : undefined;
+        if (to !== undefined) bot.Action_MoveToLocation(Vector(to.x, to.y, bot.GetLocation().z));
         yield;
     }
 }

@@ -1364,9 +1364,10 @@ export const EVENTS = {
         as: "num",
         ay: "num",
         /**
-         * `job=creep k=sp` end, a cast with a walk: seconds from the go to the cast order (-1 none ordered: `msg` is `walk=nokill` the kill
-         * no longer forecast, `walk=key` a key spell with no enemy hero in it once in reach, `walk=aim` no slack to turn to, `walk=time` the
-         * walk's time spent out of reach, `walk=dead`, `walk=mate`), and `av` the enemy heroes the cast was to hit when ordered.
+         * `job=creep k=sp` end, a cast with a walk: seconds from the go to the cast order (-1 none ordered: `msg` is `walk=late` the creep
+         * dead before the spell would land, `walk=dead`, `walk=mate`, or at the planned landing plus CastWalkSlack `walk=time` out of reach,
+         * `walk=nokill` in reach with no kill, `walk=key` a key spell with no enemy hero in it, `walk=aim` no slack to turn to), and `av`
+         * the enemy heroes the cast was to hit when ordered.
          */
         ax: "num",
         av: "num",
