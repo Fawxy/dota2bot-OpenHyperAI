@@ -977,7 +977,9 @@ ____exports.SETTINGS = {
 --- The pull's phases and each one's hold (offers proposal s6, ARCHITECTURE rule 8), read by the row's `soft` each decider round.
 -- `travel`, `wait` and `aggro` are the verb's camp steps (the walk out, the wait at the stand, the hit to its confirmation);
 -- `lead` walks the neutrals to the meet; `shed` is the watch's walk off the neutrals once our creeps are on them (SETTINGS
--- ShedMargin, at most ShedFor s); `watch` the stand before and after it; `bail` the step back. All hard as built (slice
+-- ShedMargin, at most ShedFor s); `watch` the stand at the meet before it, and after it the stand where the shed left the hero
+-- (shedPoint returns that point once ShedFor has run); `bail` the step back. The shed's phase is read a frame after shedPoint starts
+-- it (the verb sets `shs` inside its step), so a soft shed would hold soft a round late: name that when its cell changes. All hard as built (slice
 -- oha-pull-phases: the same answers); softening a phase is a behaviour merge (rule 10 then names the commit point). A label not
 -- listed holds hard.
 ____exports.PHASES = {
@@ -1664,7 +1666,7 @@ local body = __TS__Generator(function(bot, p, aggroAt, ctx)
         label = function(l)
             ctx.label(l)
             p.label = l
-            notePhase(bot, p)
+            pcall(notePhase, bot, p)
             if l == "lead" and p.hat == nil then
                 diag(bot, p, tagCamp)
             end
