@@ -1296,7 +1296,8 @@ function* walkCast(ctx: Lib.Ctx, bot: Unit, ability: Lib.TaskAbility, cast: Spel
         }
         const late = ctx.now() >= by;
         const lined = cast.both === true && both !== undefined && both.kill && !late;
-        if (plain === undefined || (!plain.kill && !lined)) return stop(ctx.fail("missed", "walk=nokill"));
+        if (plain === undefined) return stop(ctx.fail("missed", "walk=nokill none"));
+        if (!plain.kill && !lined) return stop(ctx.fail("missed", `walk=nokill hp=${math.floor(plain.hp)} dmg=${math.floor(plain.taken)} land=${r2(plain.timing.land)} gap=${math.floor(plain.timing.gap)} at=${r2(ctx.now() - t0)} plan=${r2(cast.timing.land)}/${math.floor(cast.hp)}`));
         let held: string | undefined;
         if (!lined && plain.kill && plain.timing.gap <= 0) {
             if (plain.spell.key && plain.also <= 0) held = "walk=key";

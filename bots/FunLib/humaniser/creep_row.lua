@@ -1911,8 +1911,14 @@ local walkCast = __TS__Generator(function(ctx, bot, ability, cast, creep, turn)
         end
         local late = ctx.now() >= by
         local lined = cast.both == true and both ~= nil and both.kill and not late
-        if plain == nil or not plain.kill and not lined then
-            return stop(ctx.fail("missed", "walk=nokill"))
+        if plain == nil then
+            return stop(ctx.fail("missed", "walk=nokill none"))
+        end
+        if not plain.kill and not lined then
+            return stop(ctx.fail(
+                "missed",
+                (((((((((((("walk=nokill hp=" .. tostring(math.floor(plain.hp))) .. " dmg=") .. tostring(math.floor(plain.taken))) .. " land=") .. tostring(r2(plain.timing.land))) .. " gap=") .. tostring(math.floor(plain.timing.gap))) .. " at=") .. tostring(r2(ctx.now() - t0))) .. " plan=") .. tostring(r2(cast.timing.land))) .. "/") .. tostring(math.floor(cast.hp))
+            ))
         end
         local held
         if not lined and plain.kill and plain.timing.gap <= 0 then
