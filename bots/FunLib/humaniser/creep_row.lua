@@ -560,7 +560,8 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
                     end
                 end
                 local cannot = ____exports.AttackCannot(why, claim, onTime, late) ~= nil
-                if not cannot and not killsAny(as) then
+                local weigh = killsAny(as) and not c.valued()
+                if not cannot and not weigh then
                     __continue176 = true
                     break
                 end
@@ -586,7 +587,7 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
                         no = r.why
                     end
                 end
-                if killsAny(as) then
+                if weigh then
                     if towers == nil then
                         towers = ownTowers(bot)
                     end

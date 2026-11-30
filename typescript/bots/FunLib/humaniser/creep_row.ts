@@ -1036,7 +1036,8 @@ function castPass(bot: Unit, cands: CreepOffer.Candidate[], whys: Record<number,
         const cannot = AttackCannot(why, claim, onTime, late) !== undefined;
         // The value rule's shadow (proposal s5 step 1) weighs creeps the attack can still take too, so its gates are asked for those
         // as well; the cast itself still goes only where the attack cannot.
-        if (!cannot && !killsAny(as)) continue;
+        const weigh = killsAny(as) && !c.valued();
+        if (!cannot && !weigh) continue;
         let no: string | undefined = gate ?? (lastCid[pid] === c.cid ? "tried" : undefined);
         if (no === undefined) {
             if (FreeFor(bot, c.cid, now) !== undefined || mateGoing(bot, c.cid, now) || Claims.ClaimsOn(Claims.CreepTarget(c.cid)).length > 0) no = "claimed";
@@ -1048,7 +1049,7 @@ function castPass(bot: Unit, cands: CreepOffer.Candidate[], whys: Record<number,
             p = r.pick;
             if (p === undefined) no = r.why;
         }
-        if (killsAny(as)) {
+        if (weigh) {
             towers ??= ownTowers(bot);
             valueNote(bot, c, p, no, !cannot, towers);
         }

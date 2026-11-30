@@ -215,8 +215,9 @@ export interface Candidate {
     spells(this: void): SpellSecure.Answer[];
     /** The row's cast pass on this creep: it cast (`aid`), or why not. */
     noteCast(this: void, go: boolean, why?: string, aid?: number): void;
-    /** The value rule's shadow on this creep at this read. */
+    /** The value rule's shadow on this creep at this read; `valued` true once a read said it would cast (later reads are not kept). */
     noteValue(this: void, v: ValueSnap): void;
+    valued(this: void): boolean;
 }
 
 export type RowHook = (this: void, bot: Unit, cands: Candidate[]) => void;
@@ -866,6 +867,7 @@ function candidate(bot: Unit, f: Frame, targets: Lib.Verbs.LaneTarget[], t: Lib.
             o.v = v;
             if (v.go) o.vFrom = now;
         },
+        valued: () => o.vFrom !== undefined,
         note: (go: boolean, why?: string, aid?: number) => {
             if (o.go === true) return;
             if (go) {

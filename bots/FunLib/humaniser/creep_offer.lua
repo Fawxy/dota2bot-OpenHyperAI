@@ -730,6 +730,7 @@ function candidate(bot, f, targets, t, creep, cid, o, a, now)
                 o.vFrom = now
             end
         end,
+        valued = function() return o.vFrom ~= nil end,
         note = function(go, why, aid)
             if o.go == true then
                 return

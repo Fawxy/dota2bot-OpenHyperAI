@@ -1357,6 +1357,23 @@ do -- the value rule's shadow (slice oha-cast-value-shadow): logged on the creep
 	l = vline(out)
 	check("value: stock's retreat holds the hero: vk=0 vw=held, no spell", field(l, "vk") == "0" and field(l, "vw") == "held" and field(l, "vs") == nil, l)
 
+	-- The first read that would cast is kept: a later read with the mana under the floor does not overwrite it.
+	w, c = castWorld({ cd = 0, dies = 3, abilities = { [0] = spell({ mana = 30 }) } })
+	w.core.maxMana = 600
+	out = capture(function()
+		w.CO.Shadow(w.core)
+		T = T + 0.2
+		w.core.mana = 120
+		w.CO.Shadow(w.core)
+		T = T + 0.2
+		kill(c)
+		w.targets = {}
+		w.CO.Shadow(w.core)
+	end)
+	l = vline(out)
+	check("value: the first would-cast read is kept (vk=1, va=0) over a later floor refusal", field(l, "vk") == "1" and tonumber(field(l, "va")) == 0
+		and field(l, "vw") == nil, l)
+
 	-- A spell that cannot kill the creep: the rule does not weigh it.
 	w, c = castWorld({ cd = 0, dies = 3, hp = 90 })
 	out = castRead(w, c)
