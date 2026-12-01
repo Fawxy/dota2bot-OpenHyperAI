@@ -17,7 +17,7 @@ local function world(o)
 	package.loaded["bots/FunLib/engine/tasks"] = nil
 	local H = LaneFresh({ Enable = true }, { enable = false, skill = 1, telemetry = { Enable = true } })
 	local C = package.loaded["bots/FunLib/custom_loader"]
-	C.Ours = { StackExecute = o.stack == true, DoubleStack = o.stack == true, RuneRotation = o.rune ~= false, RuneSpawn = o.spawn == true }
+	C.Ours = { RuneRotation = o.rune ~= false, RuneSpawn = o.spawn == true }
 	T = o.t or 290
 	CURRENT_TEAM = RAD
 	H.StackJob.ResetCache()
@@ -49,7 +49,7 @@ end
 local function field(line, k) return line and line:match(" " .. k .. "=(%S+)") end
 
 local function farmDesire(H, bot)
-	return H.Chooser.Gate(bot, "farm", function() return H.Chooser.FarmDesire(bot) end)()
+	return H.Chooser.Gate(bot, "farm", function() return 0 end)()
 end
 
 -- One frame per bot: farm's GetDesire, then its Think when farm wins. Moves arrive at once.
@@ -58,7 +58,7 @@ local function frame(H, bots, dt)
 		local n0 = #ACTIONS
 		if farmDesire(H, bot) > 0 then
 			bot.mode = FARM
-			H.Chooser.HostThink(bot, "farm", function() return H.Chooser.FarmThink(bot) end, function() return false end)()
+			H.Chooser.HostThink(bot, "farm", function() return false end, function() return false end)()
 		else
 			bot.mode = LANING
 		end
@@ -153,37 +153,11 @@ do
 	check("skipped 6:00 power spawn (window past): no longer owned at 8:00", (function() T = 480 return not H.RuneJob.Owns(bot, "power") end)())
 end
 
--- Ranking: pos4's pending rune claim holds its stack back; pos5's stack holds its rune back.
+-- A trigger that passes while the decider's stack runs is skipped naming it (rr1: two bare `late` skips).
 do
-	local H = world({ stack = true, t = 316 })
-	local p4 = hero(4, 4)
-	local seen
-	H.StackJob.Applies = function() return true end
-	H.StackJob.Pending = function() return true end
-	H.StackJob.Wants = function(bot, blocked) seen = blocked(bot) return false end
-	capture(function() frame(H, { p4 }) end)
-	check("pos4 at 5:16, before its leave time: the stack sees the rune's claim", seen == "rune", seen)
-
-	H = world({ stack = true, t = 300 })
+	local H = world({ t = 300 })
 	local p5 = hero(5, 5)
-	H.StackJob.Applies = function() return true end
-	H.StackJob.Pending = function() return T < 366 end
-	H.StackJob.Wants = function() return false end
-	local out = run(H, { p5 }, 370)
-	local skip = lines(out, "rune_job")[1]
-	check("pos5: no rune trip while its stack claims the minute", not H.RuneJob.Running(p5) and #lines(out, "job") == 0)
-	check("pos5: one skip line naming the stack", skip ~= nil and field(skip, "res") == "skip" and field(skip, "why") == "stack", skip)
-end
-
--- A trigger that passes while another job runs is skipped naming that job (rr1: two bare `late` skips).
-do
-	local H = world({ stack = true, t = 300 })
-	local p5 = hero(5, 5)
-	H.StackJob.Applies = function() return true end
-	H.StackJob.Pending = function() return T < 375 end
 	H.StackJob.Running = function() return T < 375 end
-	H.StackJob.Wants = function() return T < 375 end
-	H.StackJob.Step = function() return T < 375 end
 	local out = run(H, { p5 }, 380)
 	local skip = lines(out, "rune_job")[1]
 	check("pos5: its 6:00 trigger passed during its stack: skip why=stack", skip ~= nil and field(skip, "why") == "stack" and #lines(out, "rune_job") == 1, skip)

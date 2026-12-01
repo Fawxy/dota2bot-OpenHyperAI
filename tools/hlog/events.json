@@ -340,17 +340,6 @@
    "held": "num",
    "d": "num"
   },
-  "camp": {
-   "idx": "num",
-   "team": "num",
-   "type": "str",
-   "x": "num",
-   "y": "num",
-   "x0": "num",
-   "y0": "num",
-   "x1": "num",
-   "y1": "num"
-  },
   "vmap": {
    "kind": "str",
    "bx0": "num",
@@ -512,17 +501,6 @@
    "x": "num",
    "y": "num",
    "rem": "num"
-  },
-  "visprobe": {
-   "pid": "num",
-   "camp": "num",
-   "k": "num",
-   "x": "num",
-   "y": "num",
-   "reach": "num",
-   "seen": "num",
-   "vis": "num",
-   "night": "num"
   },
   "stuck": {
    "pid": "num",
@@ -2622,9 +2600,6 @@
    "kind": "text",
    "where": "text"
   },
-  "ev_camp": {
-   "type": "text"
-  },
   "ev_vmap": {
    "kind": "text",
    "src": "text",
@@ -3312,6 +3287,9 @@
   "ev_pull_watch": {
    "ph": "text",
    "nt": "text"
+  },
+  "ev_camp": {
+   "type": "text"
   }
  },
  "legacy": {
@@ -3371,6 +3349,28 @@
    "td": "num",
    "th": "num",
    "shd": "num"
+  },
+  "camp": {
+   "idx": "num",
+   "team": "num",
+   "type": "str",
+   "x": "num",
+   "y": "num",
+   "x0": "num",
+   "y0": "num",
+   "x1": "num",
+   "y1": "num"
+  },
+  "visprobe": {
+   "pid": "num",
+   "camp": "num",
+   "k": "num",
+   "x": "num",
+   "y": "num",
+   "reach": "num",
+   "seen": "num",
+   "vis": "num",
+   "night": "num"
   }
  }
 }

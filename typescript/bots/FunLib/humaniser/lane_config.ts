@@ -111,8 +111,6 @@ export const DEFAULTS = {
         RuneContestAfter: 10,
         RuneContestDesire: 0.6,
         MarkedStackFor: 120,
-        StackWatchFrom: 50,
-        StackWatchTo: 58,
         StackOutsideUntil: 3,
         StackedCampSeen: 5,
         CounterForgetAfter: 120,

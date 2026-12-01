@@ -69,8 +69,9 @@ check("line: nothing of ours moved a value, so Valve's arbitration is named", l:
 -- A running job holds OHA's gated modes at 0 before their code and the chooser's host takes the hero.
 do
 	local _, calls, lines = play({ ChoiceShadow = true }, function(H, bot)
-		H.StackJob.Running = function() return true end
-		H.StackJob.Wants = function() return true end
+		H.RuneJob.Running = function() return true end
+		H.RuneJob.HostOf = function() return BotMode.Farm end
+		H.RuneJob.Wants = function() return true end
 		bot.mode = BotMode.Farm
 	end)
 	local j = lines[1] or ""

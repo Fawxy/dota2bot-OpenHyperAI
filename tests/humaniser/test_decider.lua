@@ -668,7 +668,7 @@ do -- a row's task started anywhere but the decider's begin is refused and logge
 	local pull = taskRow(F, "pull", { want = true })
 	H.Decider.Add(pull)
 	H.Decider.Add(taskRow(F, "creep", { want = false }))
-	local started, exempt
+	local started
 	local out = {}
 	local old = print
 	print = function(l) out[#out + 1] = tostring(l) end
@@ -685,8 +685,6 @@ do -- a row's task started anywhere but the decider's begin is refused and logge
 	check("outside begin: the pull begun by the decider still runs", cur ~= nil and cur.name == "pull" and #pull.ends == 0, tostring(cur and cur.name))
 	check("outside begin: one line naming the task", #errs == 1 and errs[1]:find("where=Tasks.Start", 1, true) and errs[1]:find("row task creep", 1, true),
 		table.concat(errs, " | "))
-	capture(function() exempt = F.Start(bot, { name = "stack", host = BotMode.Farm }, FOREVER, "StackJob.Wants") end)
-	check("control: the chooser's stack (StackJob.Wants) is exempt and starts", exempt == true and F.Running(bot).name == "stack")
 end
 
 -- Claims by target and acceptance (slice oha-offer-accept, offers-and-the-decider s4 and s6): the decider takes the offer's target

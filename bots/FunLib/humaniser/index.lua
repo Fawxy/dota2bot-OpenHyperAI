@@ -202,21 +202,7 @@ local function zero()
 end
 if Telemetry.GuardsEnabled() then
     Telemetry.GuardModule("States", States, {MayOwn = no, WisdomOwned = no})
-    Telemetry.GuardModule(
-        "StackJob",
-        StackJob,
-        {
-            Wants = no,
-            Step = no,
-            End = none,
-            Running = no,
-            NoteIdleHeld = none,
-            NoteHit = none,
-            Benched = no,
-            Bench = no,
-            Minutes = function() return StackJob.SETTINGS.TriggerMinutes end
-        }
-    )
+    Telemetry.GuardModule("StackJob", StackJob, {Step = no, End = none, Running = no, NoteIdleHeld = none})
     Telemetry.GuardModule(
         "Drill",
         Drill,
@@ -245,7 +231,6 @@ if Telemetry.GuardsEnabled() then
     Telemetry.GuardModule("Chooser", Chooser, {
         RunningJobName = none,
         Decide = none,
-        FarmDesire = zero,
         FarmThink = no,
         Abort = none,
         HoldsRun = no,

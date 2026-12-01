@@ -118,8 +118,9 @@ do
 	local H, bot = world()
 	local RetreatState = require("bots/FunLib/humaniser/retreat_state")
 	local asked = 0
-	H.StackJob.Running = function() return true end
-	H.StackJob.Wants = function() asked = asked + 1 return true end
+	H.RuneJob.Running = function() return true end
+	H.RuneJob.HostOf = function() return require("bots/ts_libs/dota/index").BotMode.Farm end
+	H.RuneJob.Wants = function() asked = asked + 1 return true end
 	RetreatState.SetRunning(bot, true)
 	local v, called = gated(H, bot, "farm")
 	check("episode during a job: the job's host gets exactly 0 and the job is not asked", v == 0 and not called and asked == 0, tostring(v) .. " " .. asked)
@@ -159,23 +160,31 @@ do
 	end
 end
 
--- The jobs are asked in the trip table's order for the hero's position: a pos 4 takes its rune trip before the stack, a pos 5
--- the stack before the rune trip. Both jobs apply and neither starts, so the chooser asks every job that applies.
+-- The start checks (MayStart) the rune job asks: under Ours.TripRead the HP floor is only for a job that walks into neutrals,
+-- and a trip whose walk is deadly is refused with the trip gate's reason; with it off the floor holds every job.
 do
-	local function asked(pos)
-		local H, bot = world({ JobChooser = true })
-		local seen = {}
-		local never = function() return false end
-		-- world() re-requires every module, so the stub goes on the instance the chooser holds.
-		require("bots/FunLib/humaniser/lane_config").PositionOf = function() return pos end
-		for _, m in ipairs({ { "StackJob", "stack" }, { "RuneJob", "rune" } }) do
-			H[m[1]].Applies = function() return true end
-			H[m[1]].Wants = function() table.insert(seen, m[2]) return false end
-		end
-		H.Chooser.Gate(bot, "farm", function() return 0.5 end)()
-		return table.concat(seen, ",")
+	local function at(ours, hp)
+		local H, bot = world(ours)
+		T = 100
+		if hp ~= nil then bot.hp = hp end
+		return H, bot
 	end
-	check("pos 4 is asked for its rune trip before the stack", asked(4) == "rune,stack", asked(4))
-	check("pos 5 is asked for the stack before its rune trip", asked(5) == "stack,rune", asked(5))
+	local H, bot = at(nil, 40)
+	check("TripRead: the floor is the neutral jobs' only: a job that names no neutrals may start at 40% HP, one that names them may not",
+		H.Chooser.MayStart(bot) == nil and H.Chooser.MayStart(bot, { neutrals = true }) == "low-hp")
+	H, bot = at(nil)
+	local far = Vector(bot.loc.x + 3000, bot.loc.y)
+	MakeUnit({ pid = 10, team = 3, loc = Vector(far.x + 200, far.y) }).estDamage = 5000
+	check("TripRead: a trip whose walk is deadly is refused with the trip gate's reason, at full HP",
+		H.Chooser.MayStart(bot) == nil and H.Chooser.MayStart(bot, { at = far, who = "rune_trip" }) == "kill")
+	H, bot = at({ TripRead = false }, 40)
+	check("TripRead off: the floor holds every job at 40% HP", H.Chooser.MayStart(bot) == "low-hp")
+	H, bot = at(nil)
+	MakeUnit({ pid = 11, team = 3, loc = Vector(bot.loc.x + 300, bot.loc.y) }).estDamage = 5000
+	check("an enemy in reach who can kill: enemy-near", H.Chooser.MayStart(bot) == "enemy-near")
+	H, bot = at(nil)
+	bot.mode = require("bots/ts_libs/dota/index").BotMode.Attack
+	check("attack mode: busy", H.Chooser.MayStart(bot) == "busy")
 end
+
 finish()

@@ -13,7 +13,6 @@ import * as Ours from "bots/FunLib/humaniser/ours";
 import * as FR from "bots/FunLib/humaniser/fight_readings";
 import * as Plays from "bots/FunLib/humaniser/plays/plays";
 import * as RunePlan from "bots/FunLib/humaniser/rune_plan";
-import * as StackJob from "bots/FunLib/humaniser/stack_job";
 import * as TripTable from "bots/FunLib/humaniser/states/trip_table";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
@@ -138,9 +137,10 @@ function riverNow(): string {
     return [Rune.Power1, Rune.Power2].map((r) => `${GetRuneStatus(r)}:${GetRuneType(r)}`).join(",");
 }
 
-/** A support with a stack open that minute is not free for the 6:00 plan (pos5's trip yields to its stack). */
-export function Busy(this: void, u: Unit): boolean {
-    return LaneConfig.PositionOf(u) === 5 && StackJob.Pending(u);
+/** A support held elsewhere is not free for the 6:00 plan. None is now: the stack row's minutes are not known ahead, as the
+ *  chooser's fixed stack minutes were; the predicate stays for the plan's own tests. */
+export function Busy(this: void, _u: Unit): boolean {
+    return false;
 }
 
 /** The 6:00 power trip runs as rune_spawn's plan (spot plan, stand, timed walk) rather than the plain trip. */

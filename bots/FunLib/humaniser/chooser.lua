@@ -72,17 +72,6 @@ ____exports.HOST_MODE = BotMode.Farm
 -- removes the entry. Designed to end up empty. Names, not BOT_MODE numbers: BotMode has no assemble-with-humans entry, and
 -- a name cannot be nil. Attack: only the 9 heroes OHA overrides have a wrapped attack mode.
 ____exports.EXCEPTIONS = {retreat = "our own retreat after laning", assemble = "our own human interface", assemble_with_humans = "our own human interface", attack = "our own fights, or a Valve fix"}
-local STACK = {
-    name = "stack",
-    Applies = function(bot) return StackJob.Applies(bot) end,
-    Claims = function(bot) return StackJob.Pending(bot) end,
-    Wants = function(bot, blocked, host) return StackJob.Wants(bot, blocked, host) end,
-    Running = function(bot) return StackJob.Running(bot) end,
-    Step = function(bot, host) return StackJob.Step(bot, host) end,
-    End = function(bot, why) return StackJob.End(bot, why) end,
-    NoteHit = function(bot) return StackJob.NoteHit(bot) end,
-    NoteIdleHeld = function(bot) return StackJob.NoteIdleHeld(bot) end
-}
 local RUNE = {
     name = "rune",
     Applies = function(bot) return RuneJob.Applies(bot) end,
@@ -94,30 +83,30 @@ local RUNE = {
     NoteHit = function(bot) return RuneJob.NoteHit(bot) end,
     NoteIdleHeld = function(bot) return RuneJob.NoteIdleHeld(bot) end
 }
-local JOBS = {STACK, RUNE}
+local JOBS = {RUNE}
 --- The jobs that apply to this hero, best place in the trip table first (a tie keeps JOBS order).
 local function ranked(bot)
     local out = {}
     local pos = LaneConfig.PositionOf(bot)
     for ____, j in ipairs(JOBS) do
         do
-            local __continue19
+            local __continue11
             repeat
                 if not Drill.AllowsJob(bot, j.name) then
-                    __continue19 = true
+                    __continue11 = true
                     break
                 end
                 if not j.Applies(bot) then
-                    __continue19 = true
+                    __continue11 = true
                     break
                 end
                 local p = TripTable.RankOf(j.name, pos)
                 if p ~= nil then
                     out[#out + 1] = {j, p}
                 end
-                __continue19 = true
+                __continue11 = true
             until true
-            if not __continue19 then
+            if not __continue11 then
                 break
             end
         end
@@ -150,14 +139,21 @@ local function runningJob(bot)
     end
     return nil
 end
---- The name of the job running for this hero, or undefined (slice retreat reads it as the hero's purpose).
+--- The name of the job running for this hero, the decider's stack counted as `stack`, or undefined (slice retreat reads it as the
+-- hero's purpose).
 function ____exports.RunningJobName(bot)
-    local ____opt_1 = runningJob(bot)
-    return ____opt_1 and ____opt_1.name
+    local ____StackJob_Running_result_3
+    if StackJob.Running(bot) then
+        ____StackJob_Running_result_3 = "stack"
+    else
+        local ____opt_1 = runningJob(bot)
+        ____StackJob_Running_result_3 = ____opt_1 and ____opt_1.name
+    end
+    return ____StackJob_Running_result_3
 end
---- Any of our jobs, or the decider's pull, runs for this hero.
+--- Any of our jobs, or the decider's pull or stack, runs for this hero.
 function ____exports.Running(bot)
-    return runningJob(bot) ~= nil or PullJob.Running(bot)
+    return runningJob(bot) ~= nil or PullJob.Running(bot) or StackJob.Running(bot)
 end
 --- The host's desire, switch on. Retreat at 0.92 or above wins through Valve's arbitration without help; below that no desire
 -- value separates danger from a healthy hero (slice file, "Retreat"), so the job ends itself: with `Ours.TripRead` on a deadly safe-read answer
@@ -165,7 +161,17 @@ end
 -- hero hit it just now and HP is under MinHpFraction. Neutrals alone never count. A benched hero stays with the host file's own bench. Jobs are asked in
 -- rank order; a start waits while a higher-ranked job claims the hero (`why=<job>` in the waiting job's skip line).
 local function hostDesire(bot)
-    if StackJob.Benched(bot) then
+    if Drill.Held(bot) then
+        return nil
+    end
+    if StackJob.Running(bot) then
+        for ____, j in ipairs(ranked(bot)) do
+            j.Wants(
+                bot,
+                function() return "stack" end,
+                ____exports.HOST_MODE
+            )
+        end
         return nil
     end
     local cur = runningJob(bot)
@@ -271,41 +277,41 @@ function ____exports.Decide(bot, mode)
         return rig
     end
     local jobs = Ours.On("JobChooser")
-    local ____holdOf_5 = holdOf
-    local ____bot_4 = bot
-    local ____jobs_3
+    local ____holdOf_6 = holdOf
+    local ____bot_5 = bot
+    local ____jobs_4
     if jobs then
-        ____jobs_3 = ____exports.RunningJobName(bot)
+        ____jobs_4 = ____exports.RunningJobName(bot)
     else
-        ____jobs_3 = nil
+        ____jobs_4 = nil
     end
-    local hold = ____holdOf_5(____bot_4, ____jobs_3)
+    local hold = ____holdOf_6(____bot_5, ____jobs_4)
     decideWhy = (hold == nil or mode == hold.host) and "host" or HOLD_WHY[hold.name]
     if hold == nil then
-        local ____temp_6
-        if jobs and mode == ____exports.HOST then
-            ____temp_6 = hostDesire(bot)
-        else
-            ____temp_6 = nil
-        end
-        return ____temp_6
-    end
-    if mode == hold.host then
         local ____temp_7
-        if mode == ____exports.HOST then
+        if jobs and mode == ____exports.HOST then
             ____temp_7 = hostDesire(bot)
         else
             ____temp_7 = nil
         end
         return ____temp_7
     end
-    local ____temp_8
-    if ADMITTED[hold.name][mode] ~= nil then
-        ____temp_8 = nil
-    else
-        ____temp_8 = 0
+    if mode == hold.host then
+        local ____temp_8
+        if mode == ____exports.HOST then
+            ____temp_8 = hostDesire(bot)
+        else
+            ____temp_8 = nil
+        end
+        return ____temp_8
     end
-    return ____temp_8
+    local ____temp_9
+    if ADMITTED[hold.name][mode] ~= nil then
+        ____temp_9 = nil
+    else
+        ____temp_9 = 0
+    end
+    return ____temp_9
 end
 --- Wraps a mode file's GetDesire. 0, never nil: nil falls through to Valve's built-in desire for that mode. What it returns is
 -- noted for the decider's retreat read (Decider.NoteDesire), then capped under a soft hold (Decider.Cap). The shadow line
@@ -346,46 +352,47 @@ function ____exports.Gate(bot, mode, inner)
     end
 end
 --- Wraps the host file's Think, switch on: the job steps without entering OHA's code, so its defend-ping and run aborts cannot
--- fire. No step while the bot cannot act, as OHA's Think does first: StackJob's StallAfter depends on that skip.
+-- fire. No step while the bot cannot act, as OHA's Think does first.
 function ____exports.HostThink(bot, mode, inner, cannotAct)
     return function()
-        if mode ~= ____exports.HOST or not Ours.On("JobChooser") or StackJob.Benched(bot) then
+        if mode ~= ____exports.HOST or not Ours.On("JobChooser") or Drill.Held(bot) then
             return inner()
         end
         if cannotAct(bot) then
             return nil
         end
-        local ____table_Step_result_9
-        if (runningJob(bot) or STACK).Step(bot, ____exports.HOST_MODE) then
-            ____table_Step_result_9 = nil
+        local ____StackJob_Running_result_12
+        if StackJob.Running(bot) then
+            ____StackJob_Running_result_12 = StackJob.Step(bot)
         else
-            ____table_Step_result_9 = inner()
+            local ____opt_10 = runningJob(bot)
+            ____StackJob_Running_result_12 = (____opt_10 and ____opt_10.Step(bot, ____exports.HOST_MODE)) == true
         end
-        return ____table_Step_result_9
+        local stepped = ____StackJob_Running_result_12
+        local ____stepped_13
+        if stepped then
+            ____stepped_13 = nil
+        else
+            ____stepped_13 = inner()
+        end
+        return ____stepped_13
     end
 end
---- mode_farm_generic GetDesire hook, switch off: the job's desire while it runs or as it starts, else 0 (OHA decides). A hero
--- hit ends a running job. Switch on, the wrapper has already acted. Goes when the switch is retired.
-function ____exports.FarmDesire(bot)
-    if Ours.On("JobChooser") or not StackJob.Wants(bot, ____exports.MayStart, ____exports.HOST_MODE) then
-        return 0
-    end
-    if StackJob.Running(bot) and hit(bot) then
-        StackJob.NoteHit(bot)
-        StackJob.End(bot, "hit")
-        return 0
-    end
-    return ____exports.SETTINGS.JobDesire
-end
---- mode_farm_generic Think hook, switch off: steps the job; false when none runs. Switch on, the wrapper has already acted.
+--- mode_farm_generic Think hook, switch off: steps the decider's running stack, so OHA's farm code does not run over it. The
+-- decider steps it while it holds the hero (Decider.HostThink); this is the round it let go (stock's retreat leads) with farm
+-- still the active mode (3 rounds in the stack-phases and pull-shed-end smokes).
 function ____exports.FarmThink(bot)
-    return not Ours.On("JobChooser") and StackJob.Step(bot, ____exports.HOST_MODE)
+    return not Ours.On("JobChooser") and StackJob.Step(bot)
 end
---- OHA's farm-mode run (or any host abort) ends the job; its line reports `cancelled:<why>`.
+--- OHA's farm-mode run (or any host abort) ends the job or the decider's stack; its line reports `cancelled:<why>`.
 function ____exports.Abort(bot, why)
-    local ____opt_14 = runningJob(bot)
-    if ____opt_14 ~= nil then
-        ____opt_14.End(bot, why)
+    if StackJob.Running(bot) then
+        StackJob.End(bot, why)
+    else
+        local ____opt_18 = runningJob(bot)
+        if ____opt_18 ~= nil then
+            ____opt_18.End(bot, why)
+        end
     end
 end
 --- mode_farm_generic's ShouldRun: neutrals hitting the hero during its job are not a reason to run; the job's exit is its
@@ -398,7 +405,7 @@ end
 -- Lane creeps and heroes still count. The stack row's (pullstack_smoke1): the decider let go to this branch at the hit of
 -- 5 of 11 stacks, `d_retreat` 0.75 to 0.83 at 94% HP.
 function ____exports.PullsNeutrals(bot)
-    return PullJob.Running(bot) or StackJob.RowRunning(bot)
+    return PullJob.Running(bot) or StackJob.Running(bot)
 end
 --- ability_item_usage: spells and items wait while the job runs, as camp_jobs' HoldsCasts does for camp jobs. OHA's farm
 -- branches cast on the camp: witch doctor's cask landed at :42-:47, before the hit, and once after it, and the stunned
@@ -411,7 +418,7 @@ function ____exports.HoldsCasts(bot, items)
     if rig ~= nil then
         return rig
     end
-    if StackJob.Benched(bot) and not Drill.Casts(bot) or Overrides.LaneOnly(bot) and not (items == true and Drill.CastItems(bot)) then
+    if Drill.Held(bot) and not Drill.Casts(bot) or Overrides.LaneOnly(bot) and not (items == true and Drill.CastItems(bot)) then
         return true
     end
     if not ____exports.Running(bot) then
@@ -420,12 +427,16 @@ function ____exports.HoldsCasts(bot, items)
     return #(bot:GetNearbyHeroes(____exports.SETTINGS.EnemyRadius, true, BotMode.None) or ({})) == 0
 end
 --- jmz_func CheckBotIdleState (called from team_roam's GetDesire whatever mode is active): a bot in farm mode that moved
--- under 100 in 3 s gets ClearActions and an attack-move to its lane front. A stack job stands still at its stand point by
+-- under 100 in 3 s gets ClearActions and an attack-move to its lane front. A stack stands still at its stand point by
 -- design, and when the check fell inside the 2 s after the hit order it replaced the attack: all 4 slice 4 `no-aggro` misses
 -- (attack-move from the order to the miss, s4 A_on_1 5:55 and 7:53, s4r3 C_on_3 7:54, s4x1 A_on_1 5:55). True while the job
 -- runs, counted on the attempt, and always for a drill's benched hero or statue (its attack-move would end the statue).
 function ____exports.HoldsIdle(bot)
-    if StackJob.Benched(bot) then
+    if Drill.Held(bot) then
+        return true
+    end
+    if StackJob.Running(bot) then
+        StackJob.NoteIdleHeld(bot)
         return true
     end
     local cur = runningJob(bot)
@@ -441,9 +452,9 @@ function ____exports.HoldsIdle(bot)
 end
 --- A drill's benched hero or statue (humaniser/drill.ts) holds farm mode and takes its step there.
 function ____exports.Benched(bot)
-    return StackJob.Benched(bot)
+    return Drill.Held(bot)
 end
 function ____exports.Bench(bot)
-    return StackJob.Bench(bot)
+    return Drill.Hold(bot)
 end
 return ____exports

@@ -61,8 +61,6 @@ function ____exports.On(feature)
 end
 Customize = require(GetScriptDirectory().."/FunLib/custom_loader")
 ____exports.DEFAULTS = {
-    StackExecute = false,
-    DoubleStack = false,
     JobChooser = false,
     RuneRotation = false,
     RuneSpawn = false,

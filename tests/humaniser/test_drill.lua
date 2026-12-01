@@ -38,7 +38,7 @@ do
 	local H = world(nil)
 	local b = hero(0, RAD, 1, 3)
 	check("no drill: plays", H.Drill.RoleOf(b) == "play" and not H.Drill.Held(b) and not H.Drill.LaneOnly(b) and not H.Overrides.LaneOnly(b))
-	check("no drill: no forced reps", H.Drill.RepTimes("stack") == nil)
+	check("no drill: no forced reps", H.Drill.RepTimes("pull") == nil)
 	check("no drill: no lines", #capture(function() H.Drill.Tick(b) end) == 0)
 	local _, C = world("")
 	check("empty name: no drill, no line", H.Drill.Name() == nil and #capture(function() H.Drill.Tick(b) end) == 0)
@@ -144,22 +144,22 @@ do
 	check("natural reps: input on, no forced context", field(reps[1], "input") == "on" and field(reps[1], "forces") == nil, reps[1])
 end
 
--- stack: forced reps every third minute from 2:00; a control setting withholds every nth rep.
+-- pull: forced reps every 30 s from 1:00, every second rep withheld; a control setting withholds every nth rep.
 do
-	local H = world("stack")
-	local t = H.Drill.RepTimes("stack")
-	check("stack reps from 120 every 180", t[1] == 120 and t[2] == 300 and t[3] == 480)
-	check("another context is not forced", H.Drill.RepTimes("pull") == nil)
-	H.Drill.TABLE.stack.rep.control = 3
-	t = H.Drill.RepTimes("stack")
-	check("control 3: the third rep withheld", t[1] == 120 and t[2] == 300 and t[3] == 660, t[3])
+	local H = world("pull")
+	local t = H.Drill.RepTimes("pull")
+	check("pull reps from 60, every second one withheld", t[1] == 60 and t[2] == 120 and t[3] == 180, table.concat({ t[1], t[2], t[3] }, ","))
+	check("another context is not forced", H.Drill.RepTimes("stack") == nil)
+	H.Drill.TABLE.pull.rep.control = 3
+	t = H.Drill.RepTimes("pull")
+	check("control 3: the third rep withheld", t[1] == 60 and t[2] == 90 and t[3] == 150, t[3])
 	local b = hero(4, RAD, 5, 3)
-	T = 485
+	T = 125
 	local lines = capture(function() H.Drill.Tick(b) end)
 	local rep
 	for _, l in ipairs(lines) do if field(l, "ph") == "rep" then rep = l end end
-	check("control rep logs input=off", field(rep, "rep") == "3" and field(rep, "input") == "off" and field(rep, "forces") == "stack", rep)
-	H.Drill.TABLE.stack.rep.control = nil
+	check("control rep logs input=off", field(rep, "rep") == "3" and field(rep, "input") == "off" and field(rep, "forces") == "pull", rep)
+	H.Drill.TABLE.pull.rep.control = 2
 end
 
 -- pull-long: only every fourth 30 s rep pulls (each other minute's wave); the waves between, the :30 ones and the next
