@@ -382,7 +382,7 @@ local function __TS__ObjectEntries(obj)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local overrides, swapped, listed, spotPoint, noteSpot, behindOwnT1, endLinger, lingerPoint, nearbyHero, startLinger, lingerTick, chase, sentryAttack, keyOf, rigOf, rigVerb, rigState, rigActor, rigCastHeld, releasedModes, rigIdle, rawSpot, nearestTower, rigPoint, logSpot, heroOf, lastPoint, attackTarget, hpShare, holdsItem, standAt, waitInFountain, atFountain, burstStep, lastHitPlace, swingStep, answerStep, rigStep, rigHold, pastReach, pairFacts, controlRep, Customize, brokeOff, FOUNTAIN, STATUE_BEHIND, STATUE_SWAY, statueSide, lastSpot, SPOT_OFFSET, CHASER_WAIT_BEHIND, LINGER_HP, LINGER_SECS, LINGER_DIST, LINGER_STANDOFF_SLACK, TOWER_REACH_FALLBACK, LINGER_TOWER_MARGIN, lingering, lingered, rig, rigSpots, RIG_IDLE_DESIRE, TOWER_IDS, RIG_SNAP_STEP, RIG_SNAP_RINGS, rigUnits, RIG_PLACED, RIG_APPROACH, RIG_SHOP_REACH, RIG_BUY_SECS, RIG_FULL_HP, RIG_AT, RIG_FROM_SLACK, WAIT_RADIUS, WAIT_STEP, WAIT_AT, waitSlots, RIG_CHANNEL_SECS, RIG_REORDER_SECS, LH_INSIDE, LH_BACK_MIN, SWING_REACH, SWING_HITS, SWING_SECS, ANSWER_HIT, ANSWER_KEEP, ANSWER_LEASH
+local overrides, swapped, listed, spotPoint, noteSpot, behindOwnT1, endLinger, lingerPoint, nearbyHero, startLinger, lingerTick, chase, sentryAttack, keyOf, rigOf, rigVerb, rigState, rigActor, rigCastHeld, releasedModes, rigIdle, rawSpot, nearestTower, rigPoint, logSpot, heroOf, lastPoint, attackTarget, hpShare, holdsItem, standAt, waitInFountain, atFountain, burstStep, lastHitPlace, swingStep, answerStep, rigStep, rigHold, pastReach, pairFacts, controlRep, Customize, brokeOff, STATUE_BEHIND, STATUE_SWAY, statueSide, lastSpot, SPOT_OFFSET, CHASER_WAIT_BEHIND, LINGER_HP, LINGER_SECS, LINGER_DIST, LINGER_STANDOFF_SLACK, TOWER_REACH_FALLBACK, LINGER_TOWER_MARGIN, lingering, lingered, rig, rigSpots, RIG_IDLE_DESIRE, TOWER_IDS, RIG_SNAP_STEP, RIG_SNAP_RINGS, rigUnits, RIG_PLACED, RIG_APPROACH, RIG_SHOP_REACH, RIG_BUY_SECS, RIG_FULL_HP, RIG_AT, RIG_FROM_SLACK, WAIT_RADIUS, WAIT_STEP, WAIT_AT, waitSlots, RIG_CHANNEL_SECS, RIG_REORDER_SECS, LH_INSIDE, LH_BACK_MIN, SWING_REACH, SWING_HITS, SWING_SECS, ANSWER_HIT, ANSWER_KEEP, ANSWER_LEASH
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local DamageType = ____dota.DamageType
@@ -518,7 +518,7 @@ function ____exports.SpotOf(bot)
 end
 function spotPoint(bot, spot)
     if spot == "bench" then
-        local x, y, z = unpack(FOUNTAIN[bot:GetTeam()])
+        local x, y, z = unpack(____exports.FOUNTAIN[bot:GetTeam()])
         return Vector(x, y, z)
     end
     local side, kind, seen = string.match(spot, "^pull:([rd]):(%a+)(:?%a*)$")
@@ -599,7 +599,7 @@ function behindOwnT1(bot)
         return nil
     end
     local a = tw:GetLocation()
-    local fx, fy = unpack(FOUNTAIN[bot:GetTeam()])
+    local fx, fy = unpack(____exports.FOUNTAIN[bot:GetTeam()])
     local len = math.max(
         1,
         math.sqrt((fx - a.x) ^ 2 + (fy - a.y) ^ 2)
@@ -1080,7 +1080,7 @@ function rawSpot(name)
     end
     local team = side == "r" and Team.Radiant or Team.Dire
     if what == "fountain" then
-        local x, y, z = unpack(FOUNTAIN[team])
+        local x, y, z = unpack(____exports.FOUNTAIN[team])
         return Vector(x + dx, y + dy, z)
     end
     local id = TOWER_IDS[what]
@@ -1149,7 +1149,7 @@ function nearestTower(team, p)
 end
 function rigPoint(bot, name)
     if name == "fountain" then
-        local x, y, z = unpack(FOUNTAIN[bot:GetTeam()])
+        local x, y, z = unpack(____exports.FOUNTAIN[bot:GetTeam()])
         return Vector(x, y, z)
     end
     local known = rigSpots[name]
@@ -1308,7 +1308,7 @@ function ____exports.WaitSlot(bot)
     if known ~= nil then
         return known
     end
-    local x, y, z = unpack(FOUNTAIN[team])
+    local x, y, z = unpack(____exports.FOUNTAIN[team])
     local len = math.sqrt(x * x + y * y)
     local ux = -x / len
     local uy = -y / len
@@ -1326,7 +1326,7 @@ function waitInFountain(bot)
     end
 end
 function atFountain(bot)
-    local x, y, z = unpack(FOUNTAIN[bot:GetTeam()])
+    local x, y, z = unpack(____exports.FOUNTAIN[bot:GetTeam()])
     local f = Vector(x, y, z)
     if GetUnitToLocationDistance(bot, f) <= RIG_SHOP_REACH then
         return true
@@ -2552,7 +2552,7 @@ function ____exports.Implied(key)
     local ____opt_14 = ____opt_16 and ____opt_16.overrides
     return ____opt_14 and ____opt_14[key]
 end
-FOUNTAIN = {[Team.Radiant] = {-6619, -6336, 384}, [Team.Dire] = {6624, 6368, 392}}
+____exports.FOUNTAIN = {[Team.Radiant] = {-6619, -6336, 384}, [Team.Dire] = {6624, 6368, 392}}
 STATUE_BEHIND = -300
 STATUE_SWAY = 40
 statueSide = {}
@@ -3586,12 +3586,7 @@ local function rigTick(bot)
     if fail == nil then
         local ____opt_115 = rigVerb()
         if ____opt_115 ~= nil then
-            ____opt_115.Release(
-                bot,
-                st.rep,
-                rr.name,
-                st.start + ____exports.Active().rep.every
-            )
+            ____opt_115.Release(bot, st.rep, rr.name)
         end
     end
     if r.grid ~= nil then

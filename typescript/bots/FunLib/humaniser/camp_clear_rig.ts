@@ -5,7 +5,7 @@
  * Nothing here runs outside that drill, and nothing is stored in the model: `PlanPaths` reads only.
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
-import { BotMode, Unit, UnitType, Vector } from "bots/ts_libs/dota";
+import { BotMode, Unit, Vector } from "bots/ts_libs/dota";
 import * as CampClear from "bots/FunLib/humaniser/camp_clear";
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
 import * as Camps from "bots/FunLib/humaniser/camps";
@@ -25,8 +25,6 @@ export const SETTINGS = {
     /** Neutrals this far from the box centre are the camp's, as the model counts them. */
     CampRadius: CampClear.SETTINGS.CampRadius,
 };
-
-const FOUNTAIN: Record<number, [number, number, number]> = { 2: [-6619, -6336, 384], 3: [6624, 6368, 392] };
 
 type Attacker = Unit & { GetSecondsPerAttack?(): number; GetArmor?(): number };
 
@@ -55,6 +53,8 @@ interface Run {
     maxN: number;
     lanes: number;
     endAt?: number;
+    /** DotaTime at which every neutral of the start set was dead: the last one's death, which `secs` ends at when the clear is `cleared`. */
+    deadAt?: number;
     end?: string;
     logged: boolean;
 }
@@ -77,18 +77,6 @@ function laneCreeps(bot: Unit): number {
     let n = 0;
     for (const enemy of [true, false]) for (const c of bot.GetNearbyLaneCreeps(SETTINGS.QuietRange, enemy) ?? []) if (c.IsAlive()) n++;
     return n;
-}
-
-function aliveAt(spawner: Camps.Spawner): Unit[] {
-    const centre = Camps.BoxCenter(spawner);
-    const out: Unit[] = [];
-    for (const u of GetUnitList(UnitType.NeutralCreeps) ?? []) {
-        if (u === null || u === undefined || u.IsNull() || !u.IsAlive()) continue;
-        const at = u.GetLocation();
-        if (at === null || at === undefined) continue;
-        if (math.sqrt((at.x - centre.x) ** 2 + (at.y - centre.y) ** 2) <= SETTINGS.CampRadius) out.push(u);
-    }
-    return out;
 }
 
 /** The neutrals counted at the cast's camp, for the wait and ready lines. */
@@ -162,6 +150,12 @@ function line(bot: Unit, run: Run, ph: string, extra: [string, string | number |
     ]);
 }
 
+function noteDead(run: Run): void {
+    if (run.deadAt !== undefined) return;
+    for (const u of run.units) if (!u.IsNull() && u.IsAlive()) return;
+    run.deadAt = DotaTime();
+}
+
 function finish(run: Run, end: string): void {
     if (run.end !== undefined) return;
     run.end = end;
@@ -172,7 +166,9 @@ function result(bot: Unit, run: Run): void {
     run.logged = true;
     let killed = 0;
     for (const u of run.units) if (u.IsNull() || !u.IsAlive()) killed++;
-    const secs = run.firstAt !== undefined ? run.endAt! - run.firstAt : undefined;
+    noteDead(run);
+    const stop = run.end === "cleared" && run.deadAt !== undefined ? run.deadAt : run.endAt!;
+    const secs = run.firstAt !== undefined ? stop - run.firstAt : undefined;
     line(bot, run, "result", [
         ["end", run.end],
         ["secs", secs !== undefined ? r1(secs) : undefined],
@@ -193,10 +189,10 @@ function* body(bot: Unit, spawner: Camps.Spawner): Lib.TaskBody {
 }
 
 /** Ready passed: the model for this hero and camp, then the clear. */
-export function Release(bot: Unit, rep: number, kind: string, _end: number): void {
+export function Release(bot: Unit, rep: number, kind: string): void {
     const sp = CampRead.SpawnerFor(bot);
     if (sp === undefined) return;
-    const units = aliveAt(sp);
+    const units = CampClear.UnitsAt(sp);
     const sets = CampRead.SETTINGS.SetSize[sp.type];
     const stacks = math.max(0, units.length / sets - 1);
     const a = bot as Attacker;
@@ -245,13 +241,13 @@ export function Release(bot: Unit, rep: number, kind: string, _end: number): voi
 export function Tick(bot: Unit, rep: number): void {
     const run = runs[bot.GetPlayerID()];
     if (run === undefined || run.logged) return;
+    if (run.end === undefined) noteDead(run);
     if (run.end === undefined) {
-        if (rep !== run.rep) {
-            Tasks.Cancel(bot, "cancelled", "rep_end");
-            finish(run, "rep_end");
-        } else if (!bot.IsAlive()) {
-            Tasks.Cancel(bot, "cancelled", "dead");
-            finish(run, "dead");
+        // The label is set first: the cancel's own onEnd would log `cancelled:<why>`, and `finish` keeps the first.
+        const why = rep !== run.rep ? "rep_end" : !bot.IsAlive() ? "dead" : undefined;
+        if (why !== undefined) {
+            finish(run, why);
+            Tasks.Cancel(bot, "cancelled", why);
         }
     }
     if (run.end === undefined) {
@@ -264,7 +260,7 @@ export function Tick(bot: Unit, rep: number): void {
             run.hp0 = hp;
         }
         run.lastAtk = at;
-        run.maxN = math.max(run.maxN, aliveAt(run.spawner).length);
+        run.maxN = math.max(run.maxN, CampClear.UnitsAt(run.spawner).length);
         run.lanes = math.max(run.lanes, laneCreeps(bot));
         return;
     }
@@ -279,7 +275,7 @@ export function Step(bot: Unit, rep: number): boolean {
         Tasks.Step(bot, BotMode.Farm);
         return true;
     }
-    const [x, y, z] = FOUNTAIN[bot.GetTeam()];
+    const [x, y, z] = Drill.FOUNTAIN[bot.GetTeam()];
     bot.Action_MoveToLocation(Vector(x, y, z));
     return true;
 }

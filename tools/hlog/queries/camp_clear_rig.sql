@@ -8,7 +8,7 @@
 --   Summary: n reps, `cleared` / `hp` / `timeout` ends, `dirty`; medians of the actual `secs` and `hpl` over the reps that attacked, of each
 --   path's prediction, and the ratios actual over predicted (`r_ls`, `r_lh` live; `r_ts`, `r_th` table): above 1 the model under-prices the clear.
 --   Params: like; by=kind; clean=1 leaves out the dirty reps and those that did not end `cleared` or `hp`.
--- ensure: ev_camp_clear(ph, pid, team, hero, rep, kind, lvl, n0, mls, mlh, mln, mts, mth, atk, spa, arm, mhp, end, secs, hpl, killed, maxn, lanes)
+-- ensure: ev_camp_clear(ph, pid, team, hero, rep, kind, lvl, n0, mls, mlh, mln, mts, mth, atk, spa, arm, mhp, end, secs, hpl, killed, maxn, lanes, lvl1)
 WITH
 gm AS MATERIALIZED (SELECT game_id, file FROM games WHERE file LIKE coalesce(:like, '%')),
 rows AS (

@@ -94,18 +94,20 @@ function clearOf(bot: Unit, camp: Neutral[]): Plan {
 }
 
 /** The camp's live neutrals (the API returns none in fog), and whether every one is at full HP. Reads only. */
-function scanNeutrals(center: Vector): { live: Neutral[]; untouched: boolean } {
+function scanNeutrals(center: Vector): { live: Neutral[]; untouched: boolean; units: Unit[] } {
     const live: Neutral[] = [];
+    const units: Unit[] = [];
     let untouched = true;
     for (const u of GetUnitList(UnitType.NeutralCreeps) ?? []) {
         if (u === null || u === undefined || !u.IsAlive()) continue;
         const at = u.GetLocation();
         if (at === null || at === undefined || dist(at, center) > SETTINGS.CampRadius) continue;
         const full = u.GetHealth() >= u.GetMaxHealth();
+        units.push(u);
         live.push({ hp: u.GetHealth(), take: u.GetActualIncomingDamage(100, DamageType.Physical) / 100, dmg: u.GetAttackDamage(), spa: spaOf(u), full });
         if (!full) untouched = false;
     }
-    return { live, untouched };
+    return { live, untouched, units };
 }
 
 /**
@@ -193,7 +195,12 @@ export function PlanPaths(bot: Unit, spawner: Camps.Spawner, stacks: number): Pl
     return { live: live.length > 0 ? clearOf(bot, live) : undefined, seen: live.length, table: tablePlan(bot, spawner, stacks) };
 }
 
-/** How many neutrals of the camp are in sight (the rig's ready check and its start count). */
+/** The camp's live neutrals in sight, as the model counts them (`scanNeutrals`); reads only. */
+export function UnitsAt(spawner: Camps.Spawner): Unit[] {
+    return scanNeutrals(Camps.BoxCenter(spawner)).units;
+}
+
+/** How many neutrals of the camp are in sight (the rig's ready check). */
 export function SeenAt(spawner: Camps.Spawner): number {
-    return scanNeutrals(Camps.BoxCenter(spawner)).live.length;
+    return scanNeutrals(Camps.BoxCenter(spawner)).units.length;
 }

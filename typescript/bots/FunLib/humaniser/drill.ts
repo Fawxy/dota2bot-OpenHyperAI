@@ -770,7 +770,7 @@ export function Implied(key: string): unknown {
     return Active()?.overrides?.[key];
 }
 
-const FOUNTAIN: Record<number, [number, number, number]> = { [Team.Radiant]: [-6619, -6336, 384], [Team.Dire]: [6624, 6368, 392] };
+export const FOUNTAIN: Record<number, [number, number, number]> = { [Team.Radiant]: [-6619, -6336, 384], [Team.Dire]: [6624, 6368, 392] };
 // A statue stands this far behind its own lane front (GetLaneFrontLocation's delta), out of the clash.
 const STATUE_BEHIND = -300;
 // It keeps a move order on at all times, swapping between two points this far apart: a hero with no order acquires
@@ -2474,7 +2474,7 @@ function rigTick(bot: Unit): void {
         ["hl", GetHeightLevel(bot.GetLocation())],
         ["cn", rigVerb()?.Count(bot)],
     ]);
-    if (fail === undefined) rigVerb()?.Release(bot, st.rep, rr.name, st.start + Active()!.rep.every);
+    if (fail === undefined) rigVerb()?.Release(bot, st.rep, rr.name);
     if (r.grid !== undefined) {
         const at = bot.GetLocation();
         const [half, step] = r.grid;

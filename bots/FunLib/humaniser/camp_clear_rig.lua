@@ -121,7 +121,6 @@ end
 local ____exports = {}
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
-local UnitType = ____dota.UnitType
 local CampClear = require(GetScriptDirectory().."/FunLib/humaniser/camp_clear")
 local CampRead = require(GetScriptDirectory().."/FunLib/humaniser/camp_read")
 local Camps = require(GetScriptDirectory().."/FunLib/humaniser/camps")
@@ -135,7 +134,6 @@ ____exports.SETTINGS = {
     Timeout = 90,
     CampRadius = CampClear.SETTINGS.CampRadius
 }
-local FOUNTAIN = {[2] = {-6619, -6336, 384}, [3] = {6624, 6368, 392}}
 local runs = {}
 local function r1(v)
     return math.floor(v * 10 + 0.5) / 10
@@ -159,34 +157,6 @@ local function laneCreeps(bot)
         end
     end
     return n
-end
-local function aliveAt(spawner)
-    local centre = Camps.BoxCenter(spawner)
-    local out = {}
-    for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps) or ({})) do
-        do
-            local __continue12
-            repeat
-                if u == nil or u == nil or u:IsNull() or not u:IsAlive() then
-                    __continue12 = true
-                    break
-                end
-                local at = u:GetLocation()
-                if at == nil or at == nil then
-                    __continue12 = true
-                    break
-                end
-                if math.sqrt((at.x - centre.x) ^ 2 + (at.y - centre.y) ^ 2) <= ____exports.SETTINGS.CampRadius then
-                    out[#out + 1] = u
-                end
-                __continue12 = true
-            until true
-            if not __continue12 then
-                break
-            end
-        end
-    end
-    return out
 end
 --- The neutrals counted at the cast's camp, for the wait and ready lines.
 function ____exports.Count(bot)
@@ -318,6 +288,17 @@ local function line(bot, run, ph, extra)
         {__TS__SparseArraySpread(____array_1)}
     )
 end
+local function noteDead(run)
+    if run.deadAt ~= nil then
+        return
+    end
+    for ____, u in ipairs(run.units) do
+        if not u:IsNull() and u:IsAlive() then
+            return
+        end
+    end
+    run.deadAt = DotaTime()
+end
 local function finish(run, ____end)
     if run["end"] ~= nil then
         return
@@ -333,7 +314,9 @@ local function result(bot, run)
             killed = killed + 1
         end
     end
-    local secs = run.firstAt ~= nil and run.endAt - run.firstAt or nil
+    noteDead(run)
+    local stop = run["end"] == "cleared" and run.deadAt ~= nil and run.deadAt or run.endAt
+    local secs = run.firstAt ~= nil and stop - run.firstAt or nil
     line(
         bot,
         run,
@@ -378,12 +361,12 @@ local body = __TS__Generator(function(bot, spawner)
     return __TS__DelegatedYield(Tasks.Jobs().clearCamp(bot, plan))
 end)
 --- Ready passed: the model for this hero and camp, then the clear.
-function ____exports.Release(bot, rep, kind, _end)
+function ____exports.Release(bot, rep, kind)
     local sp = CampRead.SpawnerFor(bot)
     if sp == nil then
         return
     end
-    local units = aliveAt(sp)
+    local units = CampClear.UnitsAt(sp)
     local sets = CampRead.SETTINGS.SetSize[sp.type]
     local stacks = math.max(0, #units / sets - 1)
     local a = bot
@@ -458,12 +441,13 @@ function ____exports.Tick(bot, rep)
         return
     end
     if run["end"] == nil then
-        if rep ~= run.rep then
-            Tasks.Cancel(bot, "cancelled", "rep_end")
-            finish(run, "rep_end")
-        elseif not bot:IsAlive() then
-            Tasks.Cancel(bot, "cancelled", "dead")
-            finish(run, "dead")
+        noteDead(run)
+    end
+    if run["end"] == nil then
+        local why = rep ~= run.rep and "rep_end" or (not bot:IsAlive() and "dead" or nil)
+        if why ~= nil then
+            finish(run, why)
+            Tasks.Cancel(bot, "cancelled", why)
         end
     end
     if run["end"] == nil then
@@ -478,7 +462,7 @@ function ____exports.Tick(bot, rep)
         run.lastAtk = at
         run.maxN = math.max(
             run.maxN,
-            #aliveAt(run.spawner)
+            #CampClear.UnitsAt(run.spawner)
         )
         run.lanes = math.max(
             run.lanes,
@@ -498,7 +482,7 @@ function ____exports.Step(bot, rep)
         Tasks.Step(bot, BotMode.Farm)
         return true
     end
-    local x, y, z = unpack(FOUNTAIN[bot:GetTeam()])
+    local x, y, z = unpack(Drill.FOUNTAIN[bot:GetTeam()])
     bot:Action_MoveToLocation(Vector(x, y, z))
     return true
 end

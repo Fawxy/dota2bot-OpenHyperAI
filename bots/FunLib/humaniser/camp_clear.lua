@@ -269,6 +269,7 @@ end
 --- The camp's live neutrals (the API returns none in fog), and whether every one is at full HP. Reads only.
 local function scanNeutrals(center)
     local live = {}
+    local units = {}
     local untouched = true
     for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps) or ({})) do
         do
@@ -284,6 +285,7 @@ local function scanNeutrals(center)
                     break
                 end
                 local full = u:GetHealth() >= u:GetMaxHealth()
+                units[#units + 1] = u
                 live[#live + 1] = {
                     hp = u:GetHealth(),
                     take = u:GetActualIncomingDamage(100, DamageType.Physical) / 100,
@@ -301,7 +303,7 @@ local function scanNeutrals(center)
             end
         end
     end
-    return {live = live, untouched = untouched}
+    return {live = live, untouched = untouched, units = units}
 end
 --- The camp's live neutrals. Kept as its make-up only when untouched (every one at full HP), and never replaced by fewer: a read of a
 -- half-cleared or half-seen camp would price it at what is left.
@@ -434,8 +436,12 @@ function ____exports.PlanPaths(bot, spawner, stacks)
         table = tablePlan(bot, spawner, stacks)
     }
 end
---- How many neutrals of the camp are in sight (the rig's ready check and its start count).
+--- The camp's live neutrals in sight, as the model counts them (`scanNeutrals`); reads only.
+function ____exports.UnitsAt(spawner)
+    return scanNeutrals(Camps.BoxCenter(spawner)).units
+end
+--- How many neutrals of the camp are in sight (the rig's ready check).
 function ____exports.SeenAt(spawner)
-    return #scanNeutrals(Camps.BoxCenter(spawner)).live
+    return #scanNeutrals(Camps.BoxCenter(spawner)).units
 end
 return ____exports
