@@ -44,10 +44,29 @@ test('a healthy game prints nothing', () => {
     assert.deepStrictEqual(failed(), []);
 });
 
-test('eight wires, each with an id and what must be true', () => {
-    assert.strictEqual(TRIPWIRES.length, 8);
-    assert.strictEqual(new Set(TRIPWIRES.map(w => w.id)).size, 8);
+test('nine wires, each with an id and what must be true', () => {
+    assert.strictEqual(TRIPWIRES.length, 9);
+    assert.strictEqual(new Set(TRIPWIRES.map(w => w.id)).size, 9);
     for (const w of TRIPWIRES) assert.ok(w.what);
+});
+
+const decider = (t, pid, f) => `[HEV] t=${t} ev=choice pid=${pid} kind=decider win=farm ${f}`;
+
+test('off_quiet: a row begun on a team with every switch off fails; the same begin on the team with a switch on does not', () => {
+    const f = failed({ extra: [decider(621, 6, 'held=creep hs=hard beg=creep btgt=creep:3'), decider(622, 6, 'held=-')] });
+    assert.deepStrictEqual(f.map(x => [x.id, x.team, x.side]), [['off_quiet', 3, 'off']]);
+    assert.match(f[0].why, /^1 begins, 0 other held lines; first .* began creep at 10:21$/);
+    assert.deepStrictEqual(ids({ extra: [decider(621, 1, 'held=creep hs=hard beg=creep btgt=creep:3')] }), []);
+});
+
+test('off_quiet: a held row with no begin line fails too; a decider line holding nothing passes', () => {
+    assert.deepStrictEqual(ids({ extra: [decider(621, 7, 'held=pull hs=hard')] }), ['off_quiet']);
+    assert.deepStrictEqual(ids({ extra: [decider(621, 7, 'held=-'), decider(622, 8, 'held=- let=retreat')] }), []);
+});
+
+test('off_quiet: with no switch on anywhere (an all-off arm), both teams are judged', () => {
+    const f = failed({ ours: 0, extra: [decider(621, 2, 'held=stack hs=hard beg=stack btgt=camp:1')] });
+    assert.deepStrictEqual(f.map(x => [x.id, x.team]), [['off_quiet', 2]]);
 });
 
 test('horn_runes: a team without the 0:00 gold fails, named by its seat', () => {
