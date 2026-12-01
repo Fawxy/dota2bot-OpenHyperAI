@@ -407,12 +407,13 @@ function noTime(r: Seen, first: boolean): string {
 /**
  * The one predicate per kind, asked by Consider, Claim (through the facts) and dueNow alike. A last hit: their ranged creep, or with
  * Ours.TowerCreeps one of any kind inside our tower's range (`otw`), for a hero whose position does `creep` with Ours.LaneCreeps on;
- * a hero whose cell is above the lowest (a support, with Ours.SupportCreeps) takes their ranged creep only, the case its widening was audited on.
+ * with Ours.CoreMeleeCreeps one of any kind outside it (`!otw`); a hero whose cell is above the lowest (a support, with Ours.SupportCreeps) takes their
+ * ranged creep only, the case its widening was audited on.
  * A deny: any of our creeps, for a hero whose position does `deny` with Ours.CreepDeny on.
  */
 export function KindOf(this: void, bot: Unit, kind: string, ck: string, otw: boolean): "lh" | "dn" | undefined {
     const pos = LaneConfig.PositionOf(bot);
-    if (kind === "lasthit" && lastHits(pos) && (ck === "r" || (otw && underTower(pos)))) return "lh";
+    if (kind === "lasthit" && lastHits(pos) && (ck === "r" || (otw ? underTower(pos) : meleeOut(pos)))) return "lh";
     if (kind === "deny" && TripTable.Does("deny", pos) && Ours.On("CreepDeny")) return "dn";
     return undefined;
 }
@@ -427,12 +428,17 @@ function underTower(pos: number | undefined): boolean {
     return Ours.On("TowerCreeps") && !TripTable.Outranked("creep", pos);
 }
 
+/** Their melee or flag creep outside our tower's range is a lowest-cell hero's (a core's) too, with Ours.CoreMeleeCreeps. */
+function meleeOut(pos: number | undefined): boolean {
+    return Ours.On("CoreMeleeCreeps") && !TripTable.Outranked("creep", pos);
+}
+
 /**
  * `KindOf` for a candidate. Its `otw` is read from the read's fresh facts (cached for the read), and only for a last hit of a non-ranged
- * creep by a hero the under-tower hit is for (`underTower`), the one case the answer depends on it: the facts' snapshot costs more than the rest of the check.
+ * creep by a hero the under-tower hit or the melee hit is for (`underTower`, `meleeOut`), the one case the answer depends on it: the facts' snapshot costs more than the rest of the check.
  */
 function kindOf(bot: Unit, c: CreepOffer.Candidate): "lh" | "dn" | undefined {
-    const needsOtw = c.t.kind === "lasthit" && c.ck !== "r" && underTower(LaneConfig.PositionOf(bot));
+    const needsOtw = c.t.kind === "lasthit" && c.ck !== "r" && (underTower(LaneConfig.PositionOf(bot)) || meleeOut(LaneConfig.PositionOf(bot)));
     return KindOf(bot, c.t.kind, c.ck, needsOtw && c.facts().otw);
 }
 
@@ -901,8 +907,8 @@ export function Consider(this: void, bot: Unit, cands: CreepOffer.Candidate[]): 
             const tw = attackerOf(towers, c.creep);
             tr = tw === undefined ? undefined : towerRead(bot, c.creep, tw, 0);
             reads[c.cid] = tr;
-            // A last hit that is not ranged is inside our tower's range (`KindOf`), and the tower is not attacking it.
-            notarget = tr === undefined && c.ck !== "r";
+            // A last hit that is not ranged and inside our tower's range (`KindOf`) that the tower is not attacking.
+            notarget = tr === undefined && c.ck !== "r" && c.facts().otw;
         }
         // The verdict `prehit` goes before the creep comes due: the pre-hits are what make it killable then.
         const pre = tr?.v.vd === "prehit";

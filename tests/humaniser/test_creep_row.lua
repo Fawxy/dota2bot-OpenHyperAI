@@ -48,6 +48,7 @@ local function world(o)
 	package.loaded["bots/FunLib/custom_loader"].Ours.CreepDeny = o.deny == true
 	package.loaded["bots/FunLib/custom_loader"].Ours.SupportCreeps = o.support == true
 	package.loaded["bots/FunLib/custom_loader"].Ours.TowerCreeps = o.tower == true
+	package.loaded["bots/FunLib/custom_loader"].Ours.CoreMeleeCreeps = o.melee == true
 	package.loaded["bots/FunLib/custom_loader"].Ours.CreepSpells = o.spells == true
 	package.loaded["bots/FunLib/custom_loader"].Ours.TowerStay = o.stay == true
 	package.loaded["bots/FunLib/custom_loader"].Ours.FightFirst = o.fight == true
@@ -638,6 +639,49 @@ do -- the under-tower hit (Ours.TowerCreeps, slice oha-tower-creeps): a creep of
 	check("tower creeps off: a melee creep inside our tower's range is refused kind", w.starts == 0 and why == "kind", ch)
 end
 
+do -- a core's melee and flag creeps outside our tower's range (Ours.CoreMeleeCreeps, slice oha-core-melee-creeps)
+	local MELEE, FLAG = "npc_dota_creep_badguys_melee", "npc_dota_creep_badguys_flag"
+	local function foeAt(x, dmg)
+		local foe = MakeUnit({ pid = 7, team = 3, bot = true, loc = Vector(x, -5000) })
+		foe.dmg, foe.range, foe.spa = dmg, 150, 1.4
+	end
+	-- o: the world's switches; name: the creep; tower: nil, "under" (inside our tower's range, not attacked); setup(c, t) edits the creep and its target.
+	local function melee(o, name, tower, setup)
+		local w = world(o)
+		local c = ranged(900)
+		c.name = name
+		local t = { walk = 2.0, due = 2.2, dies = 4 }
+		if tower == "under" then
+			local tw = MakeLaneTowers()[2][dota.Tower.Bot1]
+			tw.loc = c.loc
+			TOWERS_W[2] = { [dota.Tower.Bot1] = tw }
+		end
+		if setup then setup(c, t) end
+		w.targets = { target(c, t) }
+		local ch = lines(readThenClose(w, { c }), "kind=creep")
+		return w, field(ch[1], "why"), table.concat(ch, " | ")
+	end
+	local w, why, ch = melee({ melee = true }, MELEE)
+	check("core melee on: their melee creep outside our tower's range is a last hit and goes", w.starts == 1 and why == nil, tostring(w.starts) .. " | " .. ch)
+	w, why, ch = melee({ melee = true }, FLAG)
+	check("core melee on: their flag creep goes too", w.starts == 1 and why == nil, tostring(w.starts) .. " | " .. ch)
+	w, why, ch = melee({ melee = false }, MELEE)
+	check("core melee off, control: the same creep is refused kind", w.starts == 0 and why == "kind", ch)
+	w, why, ch = melee({ melee = true, tower = true }, MELEE)
+	check("core melee and tower creeps on: a melee creep no tower is attacking, outside its range, is not `notarget`", w.starts == 1 and why == nil, tostring(w.starts) .. " | " .. ch)
+	w, why, ch = melee({ melee = true, tower = true }, MELEE, "under")
+	check("core melee and tower creeps on: inside our tower's range and not attacked is still notarget", w.starts == 0 and why == "notarget", ch)
+	w, why, ch = melee({ melee = true, tower = false }, MELEE, "under")
+	check("core melee on, tower creeps off: inside our tower's range stays kind", w.starts == 0 and why == "kind", ch)
+	w, why, ch = melee({ melee = true }, MELEE, nil, function()
+		local foe = MakeUnit({ pid = 7, team = 3, bot = true, loc = Vector(700, -5000) })
+		foe.dmg, foe.range, foe.spa = 20, 550, 1.7
+	end)
+	check("core melee on: a walk to a spot an enemy hero covers is refused covered", w.starts == 0 and why == "covered", ch)
+	w, why, ch = melee({ melee = true }, MELEE, nil, function() foeAt(1700, 55) end)
+	check("core melee on: an enemy that can reach the creep first, hitting as hard, is refused race", w.starts == 0 and why == "race", ch)
+end
+
 do -- the leftover rule (Ours.TowerCreeps, creep_row Verdict): the pure verdict
 	local V = world({ tower = true }).CR.Verdict
 	local function vd(...) local r = V(...) return r.vd, r.shots, r.leftover, r.need end
@@ -1203,6 +1247,16 @@ do -- Ours.TowerCreeps on: the under-tower hit stays a core's; a support takes t
 	w.targets = { target(c, { walk = 0.3, due = 0.5 }) }
 	local ch = readOf(w, sup, c)
 	check("tower creeps on: a support's ranged creep inside our tower's range is still refused tower", w.starts == 0 and field(ch[1], "why") == "tower", table.concat(ch, " | "))
+end
+
+do -- Ours.CoreMeleeCreeps on: a support still takes their ranged creep only
+	local w = world({ melee = true, support = true })
+	local sup = addSupport()
+	local c = ranged()
+	c.name = "npc_dota_creep_badguys_melee"
+	w.targets = { target(c, { walk = 0.3, due = 0.5 }) }
+	local rd = readOf(w, sup, c)
+	check("core melee on: a support's melee creep stays kind and starts nothing", w.starts == 0 and w.CR.KindOf(sup, "lasthit", "m", false) == nil and field(rd[1], "why") == "kind", table.concat(rd, " | "))
 end
 
 do -- the yield: a lower-cell claim before the swing ends the attempt, with yd=1; after the swing order it does not
