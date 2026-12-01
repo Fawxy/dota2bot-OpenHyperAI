@@ -478,7 +478,15 @@ for _, step in ipairs({ false, true }) do
         for _, a in ipairs(bot.actions) do
             if a.kind == "attack" and (prev == nil or a.t - prev > 0.5) then gaps[#gaps + 1] = a.t; prev = a.t end
         end
-        T.check("clear step: next attack ordered about a cooldown after the last (" .. #gaps .. " orders)", #gaps >= 4)
+        T.check("clear step: enough attack orders (" .. #gaps .. ")", #gaps >= 4)
+        -- The hero is ordered back by the time its next swing is due: the order leaves ahead of the 1.5 s cycle by the walk back (at most
+        -- the step's own length at 300/s), never after it.
+        local early = true
+        for i = 2, #gaps do
+            local d = gaps[i] - gaps[i - 1]
+            if d > 1.5 + 0.11 or d < 0.7 then early = false end
+        end
+        T.check("clear step: each order a cooldown after the last less the walk back", early)
     else
         T.eq("clear no step: never moves", bot:actionsOf("move"), 0)
         T.eq("clear no step: steps not reported", steps, 0)

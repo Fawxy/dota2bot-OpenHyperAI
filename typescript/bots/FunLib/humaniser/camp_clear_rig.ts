@@ -75,6 +75,8 @@ interface Run {
     /** The most neutrals at the camp at once, and the most lane creeps within QuietRange at any frame. */
     maxN: number;
     lanes: number;
+    /** The most lane creeps within QuietRange at any frame that the kind did not set: any for n3, n3k and n3s; for n3w the enemy's and its own outside WaveRange of the box centre. */
+    strays: number;
     endAt?: number;
     /** From the first attack to the last neutral's death: the hero's HP drops (a neutral hit each), the whole seconds of the clear that held one, the distance it moved, its attacks fired and steps away ordered. */
     hits: number;
@@ -130,6 +132,19 @@ function share(bot: Unit): number {
 function laneCreeps(bot: Unit): number {
     let n = 0;
     for (const enemy of [true, false]) for (const c of bot.GetNearbyLaneCreeps(SETTINGS.QuietRange, enemy) ?? []) if (c.IsAlive()) n++;
+    return n;
+}
+
+function strayCreeps(bot: Unit, run: Run): number {
+    const c = Camps.BoxCenter(run.spawner);
+    let n = 0;
+    for (const enemy of [true, false]) {
+        for (const u of bot.GetNearbyLaneCreeps(SETTINGS.QuietRange, enemy) ?? []) {
+            if (!u.IsAlive()) continue;
+            if (!enemy && run.kind === SETTINGS.WaveKind && GetUnitToLocationDistance(u, c) <= SETTINGS.WaveRange) continue;
+            n++;
+        }
+    }
     return n;
 }
 
@@ -263,6 +278,7 @@ function result(bot: Unit, run: Run): void {
         ["killed", killed],
         ["maxn", run.maxN],
         ["lanes", run.lanes],
+        ["strays", run.strays],
         ["lvl1", bot.GetLevel()],
         ["tdead", run.deadAt !== undefined ? r1(run.deadAt - run.released) : undefined],
         ["tend", r1(run.endAt! - run.released)],
@@ -333,6 +349,7 @@ export function Release(bot: Unit, rep: number, kind: string): void {
         casts: {},
         maxN: units.length,
         lanes: laneCreeps(bot),
+        strays: 0,
         hits: 0,
         hitSecs: {},
         moved: 0,
@@ -431,6 +448,7 @@ export function Tick(bot: Unit, rep: number): void {
         run.lastAtk = at;
         run.maxN = math.max(run.maxN, CampClear.UnitsAt(run.spawner).length);
         run.lanes = math.max(run.lanes, laneCreeps(bot));
+        run.strays = math.max(run.strays, strayCreeps(bot, run));
         return;
     }
     result(bot, run);

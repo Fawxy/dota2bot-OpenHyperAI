@@ -538,7 +538,7 @@ export const TABLE: Record<string, Entry> = {
     // released, runs only the verb: no item, purchase, courier or retreat (release lists `idle` alone; level-ups are OHA's, so the abilities it casts are skilled). Rep
     // kind `n3` also holds every spell; `n3s` (RigRep `abilities`) lets OHA's own ability use run beside the verb; `n3k` is `n3` with the verb's
     // `step` (the hero walks off the neutrals between attacks) and `n3w` is `n3` with a wave of the hero's own lane creeps made beside the camp when its
-    // attack order is given (`rig_wave_arm`, camp_clear_rig.ts keys both by the kind's name; `rig_guard_spare` keeps the guard off that wave). Facts, each forced by the
+    // attack order is given (the recipe's clock arms it: `--every` `rig_wave_arm` on every fourth rep's minute, which sets `rig_guard_spare` for that wave; camp_clear_rig.ts keys only the `step` flag and the `wv0`/`wv1` logging by the kind's name). Facts, each forced by the
     // recipe's console steps on the clock: the camp holds the kind's count or one more (a fresh set: the neutrals killed 25 s before the
     // rep's minute and the spawn armed; Radiant's small camp can spawn four); HP and mana share 0.95 or more (`rig_hp_share`,
     // `rig_mp_share`); no enemy hero or lane creep within 1,500 (`rig_creep_guard` keeps both camps free of lane creeps); the hero 600

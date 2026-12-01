@@ -678,8 +678,6 @@ const CLEAR_RADIUS = 700;
 const STEP_RING = 700;
 const STEP_MAX = 350;
 const STEP_MIN = 100;
-/** Seconds added to the walk back, for the turn to face the neutral. */
-const STEP_TURN = 0.1;
 const CLEAR_ARRIVE = 300;
 const CLEAR_SEARCH = 1600;
 const CLEAR_EMPTY_AFTER = 0.5;
@@ -838,28 +836,21 @@ export function* clearCamp(bot: TaskUnit, p: ClearPlan, h: JobHooks = {}): TaskB
             h.label?.("farm");
             p.onEngage?.(t);
         }
-        const last = bot.GetLastAttackTime?.();
-        const clock = host!.attackClock?.();
-        if (p.step === true && last !== undefined && clock !== undefined && engaged) {
+        const last = p.step === true ? bot.GetLastAttackTime?.() : undefined;
+        if (last !== undefined && host!.attackClock !== undefined && engaged) {
             if (!stepping && last > fireBase) {
                 stepping = true;
-                const sp = bot.GetSecondsPerAttack?.() ?? 1;
-                const wind = (bot.GetAttackPoint?.() ?? 0) / math.max(0.01, bot.GetAttackSpeed?.() ?? 1);
                 const speed = math.max(1, bot.GetCurrentMovementSpeed?.() ?? 300);
-                const readyIn = sp - wind - (clock - last);
-                const len = math.min(STEP_MAX, math.max(STEP_MIN, (speed * readyIn) / 2));
+                const len = math.min(STEP_MAX, math.max(STEP_MIN, (speed * E().Verbs.cooldownLeft(bot)) / 2));
                 // The target's death during a step is the plain path's: the next order below.
                 bot.Action_MoveToLocation(stepPoint(bot, camp, p.at, p.stepRing ?? STEP_RING, len));
                 p.onStep?.(t);
             }
             if (stepping) {
-                const sp = bot.GetSecondsPerAttack?.() ?? 1;
-                const wind = (bot.GetAttackPoint?.() ?? 0) / math.max(0.01, bot.GetAttackSpeed?.() ?? 1);
                 const speed = math.max(1, bot.GetCurrentMovementSpeed?.() ?? 300);
-                const readyIn = sp - wind - (clock - last);
-                const reach = bot.GetAttackRange() + ENGAGE_SLACK / 2;
-                const back = math.max(0, dist(bot.GetLocation(), next.GetLocation()) - reach) / speed + STEP_TURN;
-                if (readyIn > back) {
+                const reach = E().Verbs.attackReach(bot, next as TaskCreep);
+                const back = math.max(0, dist(bot.GetLocation(), next.GetLocation()) - reach) / speed + E().Verbs.turnTime(bot, next as TaskCreep);
+                if (E().Verbs.cooldownLeft(bot) > back) {
                     hold(bot, "camp_step");
                     yield;
                     continue;

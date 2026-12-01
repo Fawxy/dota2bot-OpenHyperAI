@@ -946,8 +946,6 @@ local CLEAR_RADIUS = 700
 local STEP_RING = 700
 local STEP_MAX = 350
 local STEP_MIN = 100
---- Seconds added to the walk back, for the turn to face the neutral.
-local STEP_TURN = 0.1
 local CLEAR_ARRIVE = 300
 local CLEAR_SEARCH = 1600
 local CLEAR_EMPTY_AFTER = 0.5
@@ -1240,43 +1238,33 @@ ____exports.clearCamp = __TS__Generator(function(bot, p, h)
                         ____opt_114(t)
                     end
                 end
-                local ____this_117
-                ____this_117 = bot
-                local ____opt_116 = ____this_117.GetLastAttackTime
-                local last = ____opt_116 and ____opt_116(____this_117)
-                local ____opt_118 = host.attackClock
-                local clock = ____opt_118 and ____opt_118()
-                if p.step == true and last ~= nil and clock ~= nil and engaged then
+                local ____temp_118
+                if p.step == true then
+                    local ____this_117
+                    ____this_117 = bot
+                    local ____opt_116 = ____this_117.GetLastAttackTime
+                    ____temp_118 = ____opt_116 and ____opt_116(____this_117)
+                else
+                    ____temp_118 = nil
+                end
+                local last = ____temp_118
+                if last ~= nil and host.attackClock ~= nil and engaged then
                     if not stepping and last > fireBase then
                         stepping = true
-                        local ____this_121
-                        ____this_121 = bot
-                        local ____opt_120 = ____this_121.GetSecondsPerAttack
-                        local sp = ____opt_120 and ____opt_120(____this_121) or 1
-                        local ____this_123
-                        ____this_123 = bot
-                        local ____opt_122 = ____this_123.GetAttackPoint
-                        local ____temp_127 = ____opt_122 and ____opt_122(____this_123) or 0
-                        local ____math_max_126 = math.max
-                        local ____this_125
-                        ____this_125 = bot
-                        local ____opt_124 = ____this_125.GetAttackSpeed
-                        local wind = ____temp_127 / ____math_max_126(
-                            0.01,
-                            ____opt_124 and ____opt_124(____this_125) or 1
-                        )
-                        local ____math_max_130 = math.max
-                        local ____this_129
-                        ____this_129 = bot
-                        local ____opt_128 = ____this_129.GetCurrentMovementSpeed
-                        local speed = ____math_max_130(
+                        local ____math_max_121 = math.max
+                        local ____this_120
+                        ____this_120 = bot
+                        local ____opt_119 = ____this_120.GetCurrentMovementSpeed
+                        local speed = ____math_max_121(
                             1,
-                            ____opt_128 and ____opt_128(____this_129) or 300
+                            ____opt_119 and ____opt_119(____this_120) or 300
                         )
-                        local readyIn = sp - wind - (clock - last)
                         local len = math.min(
                             STEP_MAX,
-                            math.max(STEP_MIN, speed * readyIn / 2)
+                            math.max(
+                                STEP_MIN,
+                                speed * E().Verbs.cooldownLeft(bot) / 2
+                            )
                         )
                         bot:Action_MoveToLocation(stepPoint(
                             bot,
@@ -1285,46 +1273,29 @@ ____exports.clearCamp = __TS__Generator(function(bot, p, h)
                             p.stepRing or STEP_RING,
                             len
                         ))
-                        local ____opt_131 = p.onStep
-                        if ____opt_131 ~= nil then
-                            ____opt_131(t)
+                        local ____opt_122 = p.onStep
+                        if ____opt_122 ~= nil then
+                            ____opt_122(t)
                         end
                     end
                     if stepping then
-                        local ____this_134
-                        ____this_134 = bot
-                        local ____opt_133 = ____this_134.GetSecondsPerAttack
-                        local sp = ____opt_133 and ____opt_133(____this_134) or 1
-                        local ____this_136
-                        ____this_136 = bot
-                        local ____opt_135 = ____this_136.GetAttackPoint
-                        local ____temp_140 = ____opt_135 and ____opt_135(____this_136) or 0
-                        local ____math_max_139 = math.max
-                        local ____this_138
-                        ____this_138 = bot
-                        local ____opt_137 = ____this_138.GetAttackSpeed
-                        local wind = ____temp_140 / ____math_max_139(
-                            0.01,
-                            ____opt_137 and ____opt_137(____this_138) or 1
-                        )
-                        local ____math_max_143 = math.max
-                        local ____this_142
-                        ____this_142 = bot
-                        local ____opt_141 = ____this_142.GetCurrentMovementSpeed
-                        local speed = ____math_max_143(
+                        local ____math_max_126 = math.max
+                        local ____this_125
+                        ____this_125 = bot
+                        local ____opt_124 = ____this_125.GetCurrentMovementSpeed
+                        local speed = ____math_max_126(
                             1,
-                            ____opt_141 and ____opt_141(____this_142) or 300
+                            ____opt_124 and ____opt_124(____this_125) or 300
                         )
-                        local readyIn = sp - wind - (clock - last)
-                        local reach = bot:GetAttackRange() + ENGAGE_SLACK / 2
+                        local reach = E().Verbs.attackReach(bot, next)
                         local back = math.max(
                             0,
                             dist(
                                 bot:GetLocation(),
                                 next:GetLocation()
                             ) - reach
-                        ) / speed + STEP_TURN
-                        if readyIn > back then
+                        ) / speed + E().Verbs.turnTime(bot, next)
+                        if E().Verbs.cooldownLeft(bot) > back then
                             hold(bot, "camp_step")
                             coroutine.yield()
                             __continue133 = true
@@ -1338,9 +1309,9 @@ ____exports.clearCamp = __TS__Generator(function(bot, p, h)
                 if p.lastHit ~= nil and __TS__ArrayIndexOf(plain, next) < 0 and p.lastHit(next, camp) then
                     local campN = #camp
                     local r = __TS__DelegatedYield(E().Verbs.lastHit(bot, {target = next, maxWait = CLEAR_LH_WAIT, deadline = p.deadline, hold = "camp_lasthit"}))
-                    local ____opt_144 = p.onLastHit
-                    if ____opt_144 ~= nil then
-                        ____opt_144(next, r, campN)
+                    local ____opt_127 = p.onLastHit
+                    if ____opt_127 ~= nil then
+                        ____opt_127(next, r, campN)
                     end
                     if not r.success and (r.reason == "etiquette" or r.reason == "unsupported") then
                         plain[#plain + 1] = next
@@ -1370,29 +1341,29 @@ local GANK_LOST_GRACE = 2
 local GANK_ENGAGE_FOR = 8
 local GANK_REORDER = 1
 local function visible(t)
-    local ____temp_149 = t ~= nil
-    if ____temp_149 then
-        local ____this_147
-        ____this_147 = t
-        local ____opt_146 = ____this_147.IsNull
-        local ____temp_148 = ____opt_146 and ____opt_146(____this_147)
-        if ____temp_148 == nil then
-            ____temp_148 = false
+    local ____temp_132 = t ~= nil
+    if ____temp_132 then
+        local ____this_130
+        ____this_130 = t
+        local ____opt_129 = ____this_130.IsNull
+        local ____temp_131 = ____opt_129 and ____opt_129(____this_130)
+        if ____temp_131 == nil then
+            ____temp_131 = false
         end
-        ____temp_149 = not ____temp_148
+        ____temp_132 = not ____temp_131
     end
-    local ____temp_153 = ____temp_149 and t:IsAlive()
-    if ____temp_153 then
-        local ____this_151
-        ____this_151 = t
-        local ____opt_150 = ____this_151.CanBeSeen
-        local ____temp_152 = ____opt_150 and ____opt_150(____this_151)
-        if ____temp_152 == nil then
-            ____temp_152 = true
+    local ____temp_136 = ____temp_132 and t:IsAlive()
+    if ____temp_136 then
+        local ____this_134
+        ____this_134 = t
+        local ____opt_133 = ____this_134.CanBeSeen
+        local ____temp_135 = ____opt_133 and ____opt_133(____this_134)
+        if ____temp_135 == nil then
+            ____temp_135 = true
         end
-        ____temp_153 = ____temp_152
+        ____temp_136 = ____temp_135
     end
-    return ____temp_153
+    return ____temp_136
 end
 local function pathLeft(from, path, i, ____end)
     local d = 0
@@ -1418,13 +1389,13 @@ ____exports.gank = __TS__Generator(function(bot, p, h)
     end
     local range = p.engageRange or GANK_ENGAGE
     local function speed()
-        local ____math_max_156 = math.max
-        local ____this_155
-        ____this_155 = bot
-        local ____opt_154 = ____this_155.GetCurrentMovementSpeed
-        return ____math_max_156(
+        local ____math_max_139 = math.max
+        local ____this_138
+        ____this_138 = bot
+        local ____opt_137 = ____this_138.GetCurrentMovementSpeed
+        return ____math_max_139(
             1,
-            ____opt_154 and ____opt_154(____this_155) or 300
+            ____opt_137 and ____opt_137(____this_138) or 300
         )
     end
     local wp = 0
@@ -1434,31 +1405,31 @@ ____exports.gank = __TS__Generator(function(bot, p, h)
     local engagedAt
     local attackAt
     local orderedAt = -math.huge
-    local ____opt_157 = h.label
-    if ____opt_157 ~= nil then
-        ____opt_157("travel")
+    local ____opt_140 = h.label
+    if ____opt_140 ~= nil then
+        ____opt_140("travel")
     end
     while true do
         if not bot:IsAlive() then
             return fail("dead")
         end
         local t = now()
-        local ____opt_159 = p.commit
-        local why = ____opt_159 and ____opt_159()
+        local ____opt_142 = p.commit
+        local why = ____opt_142 and ____opt_142()
         if why ~= nil then
             return fail("interrupted", why)
         end
         local target = p.target()
-        local ____temp_164 = target ~= nil
-        if ____temp_164 then
-            local ____opt_161 = target.IsNull
-            local ____temp_163 = ____opt_161 and ____opt_161(target)
-            if ____temp_163 == nil then
-                ____temp_163 = false
+        local ____temp_147 = target ~= nil
+        if ____temp_147 then
+            local ____opt_144 = target.IsNull
+            local ____temp_146 = ____opt_144 and ____opt_144(target)
+            if ____temp_146 == nil then
+                ____temp_146 = false
             end
-            ____temp_164 = not ____temp_163
+            ____temp_147 = not ____temp_146
         end
-        if ____temp_164 and not target:IsAlive() then
+        if ____temp_147 and not target:IsAlive() then
             return {success = true, reason = "ok", message = "kill"}
         end
         if visible(target) then
@@ -1498,17 +1469,17 @@ ____exports.gank = __TS__Generator(function(bot, p, h)
             if engagedAt == nil then
                 engagedAt = t
                 attackAt = t + E().Skill.react(bot)
-                local ____opt_165 = h.label
-                if ____opt_165 ~= nil then
-                    ____opt_165("engage")
+                local ____opt_148 = h.label
+                if ____opt_148 ~= nil then
+                    ____opt_148("engage")
                 end
-                local ____opt_167 = h.urgent
-                if ____opt_167 ~= nil then
-                    ____opt_167(true)
+                local ____opt_150 = h.urgent
+                if ____opt_150 ~= nil then
+                    ____opt_150(true)
                 end
-                local ____opt_169 = p.onEngage
-                if ____opt_169 ~= nil then
-                    ____opt_169(t)
+                local ____opt_152 = p.onEngage
+                if ____opt_152 ~= nil then
+                    ____opt_152(t)
                 end
             end
             if t >= attackAt and t - orderedAt >= (p.reorder or GANK_REORDER) then

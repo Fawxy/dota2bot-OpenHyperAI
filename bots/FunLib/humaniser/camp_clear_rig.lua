@@ -196,6 +196,33 @@ local function laneCreeps(bot)
     end
     return n
 end
+local function strayCreeps(bot, run)
+    local c = Camps.BoxCenter(run.spawner)
+    local n = 0
+    for ____, enemy in ipairs({true, false}) do
+        for ____, u in ipairs(bot:GetNearbyLaneCreeps(____exports.SETTINGS.QuietRange, enemy) or ({})) do
+            do
+                local __continue21
+                repeat
+                    if not u:IsAlive() then
+                        __continue21 = true
+                        break
+                    end
+                    if not enemy and run.kind == ____exports.SETTINGS.WaveKind and GetUnitToLocationDistance(u, c) <= ____exports.SETTINGS.WaveRange then
+                        __continue21 = true
+                        break
+                    end
+                    n = n + 1
+                    __continue21 = true
+                until true
+                if not __continue21 then
+                    break
+                end
+            end
+        end
+    end
+    return n
+end
 --- The hero's own lane creeps alive within WaveRange of the camp's box centre.
 local function waveAlive(bot, sp)
     local c = Camps.BoxCenter(sp)
@@ -394,18 +421,18 @@ local function result(bot, run)
         local i = 0
         while i < ____exports.SETTINGS.Slots do
             do
-                local __continue50
+                local __continue57
                 repeat
                     local n = run.casts[i]
                     if n == nil then
-                        __continue50 = true
+                        __continue57 = true
                         break
                     end
                     casts = casts + n
                     names[#names + 1] = ((run.slotName[i] or i) .. ":") .. tostring(n)
-                    __continue50 = true
+                    __continue57 = true
                 until true
-                if not __continue50 then
+                if not __continue57 then
                     break
                 end
             end
@@ -441,6 +468,7 @@ local function result(bot, run)
             {"killed", killed},
             {"maxn", run.maxN},
             {"lanes", run.lanes},
+            {"strays", run.strays},
             {
                 "lvl1",
                 bot:GetLevel()
@@ -568,6 +596,7 @@ function ____exports.Release(bot, rep, kind)
         casts = {},
         maxN = #units,
         lanes = laneCreeps(bot),
+        strays = 0,
         hits = 0,
         hitSecs = {},
         moved = 0,
@@ -712,6 +741,10 @@ function ____exports.Tick(bot, rep)
         run.lanes = math.max(
             run.lanes,
             laneCreeps(bot)
+        )
+        run.strays = math.max(
+            run.strays,
+            strayCreeps(bot, run)
         )
         return
     end

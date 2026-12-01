@@ -2319,6 +2319,7 @@ ____exports.EVENTS = {
         killed = "num",
         maxn = "num",
         lanes = "num",
+        strays = "num",
         nhp = "num",
         nmx = "num",
         abl = "str",
