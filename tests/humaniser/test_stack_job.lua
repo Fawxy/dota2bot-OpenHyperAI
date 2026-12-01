@@ -220,7 +220,7 @@ local function stackRun(o)
 		-- blind: until the hit a neutral is seen only within 350 of the bot (trees or high ground; lich saw evil_1 from 274, not 428).
 		local function step()
 			-- Blind from the start of the stack: before it the row's record of the camp (seen) decides that a stack is wanted.
-			if o.blind then local blind = T < 4 * 60 - 3 and H.StackJob.Running(bot) for _, n in ipairs(NEUTRALS) do n.unseen = blind and dist(bot.loc, n.loc) > 350 end end
+			if o.blind then local blind = T < 4 * 60 - 3 and H.StackJob.Running(bot) for _, n in ipairs(NEUTRALS) do n.unseen = blind and dist(bot.loc, n.loc) > (o.blindR or 350) end end
 			if o.onFrame then o.onFrame(H, bot) end
 			rowFrame(H, bot)
 		end
@@ -488,6 +488,21 @@ do
 	Ours(false)()
 	local pOff = H.StackJob.Plan(nil, data, sOff, 3, a0)
 	check("late: no step-in on, the step-in off", pOn.camp.approach == nil and pOff.camp.approach ~= nil)
+	-- A camp the stand cannot see (blind: neutrals seen only within 150, the test stand is 300 out; the step-in to 80 so it shows): on, the bot holds the stand until the hit order and
+	-- the hit, if any, comes from the verb's short search (NO_CAMP_AFTER), not a step-in; off steps in 6 s before.
+	local function nearest(on)
+		local m = math.huge
+		local l = stackRun({ blind = true, blindR = 150, setup = function(H) Ours(on)() H.StackJob.SETTINGS.ApproachDist = 80 end, onFrame = function(H, bot)
+			if H.StackJob.Running(bot) and T < 3 * 60 + 54 then m = math.min(m, dist(bot.loc, sp.location)) end
+		end })[1]
+		return m, l
+	end
+	local saveAD = H.StackJob.SETTINGS.ApproachDist
+	local mOn, lOn = nearest(true)
+	local mOff = nearest(false)
+	H.StackJob.SETTINGS.ApproachDist = saveAD
+	check("late: blind camp on, no step-in before the hit order", mOn > mOff + 20, mOn .. " vs " .. mOff)
+	check("late: blind camp on, a line with its end", field(lOn, "why") ~= nil, lOn)
 	Ours(false)()
 end
 
