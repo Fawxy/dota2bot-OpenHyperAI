@@ -137,6 +137,8 @@ export function Minutes(): number[] {
 export interface Attempt {
     /** The attempt id (Telemetry.NextAid), shared by the row's go choice line (the chooser's stack has none), the job lines and the `ev=stack` line. */
     aid?: number;
+    /** The phase last logged (`PHASES`): the verb's label. */
+    phase?: string;
     minute: number;
     campIdx: number;
     type: string;
@@ -546,6 +548,36 @@ const gateWhy: Record<number, string | undefined> = {};
 const rowMinutes: Record<number, Record<number, boolean>> = {};
 const rowGate: Record<number, string | undefined> = {};
 const running: Record<number, Attempt | undefined> = {};
+
+type Hold = "hard" | "soft";
+
+/**
+ * The stack's phases and each one's hold (offers proposal s6 and s9 step 3f, ARCHITECTURE rule 8), read by the row's `soft`
+ * each decider round. They are the verb's labels (job_verbs.ts `aggroCamp`, `stack`): `travel` the walk to the stand point,
+ * `wait` the stand and, mostly, the step in towards an unseen camp (ApproachLead s before the hit; under `travel` only when
+ * the hero arrives already inside it), `aggro` the hit to its confirmation, `exit` the walk-off along the exit path and the
+ * stay out until :00 + StackExitUntil. A soft `wait` would cover that step in: name it in the merge that softens it. A double repeats travel, wait and aggro for its second camp. All hard as built
+ * (slice oha-stack-phases: the same answers); softening a phase is a behaviour merge (rule 10 then names the commit point).
+ * A label not listed holds hard.
+ */
+export const PHASES: Record<string, Hold> = { travel: "hard", wait: "hard", aggro: "hard", exit: "hard" };
+
+function holdOf(phase: string | undefined): Hold {
+    return phase !== undefined && PHASES[phase] === "soft" ? "soft" : "hard";
+}
+
+/** Writes the phase line when the stack enters a phase (`ev=job job=stack phase=<name> hold=<hard|soft>`). */
+function notePhase(bot: Unit, a: Attempt, l: string): void {
+    if (l === a.phase) return;
+    a.phase = l;
+    Telemetry.Event("job", [
+        ["pid", bot.GetPlayerID()],
+        ["job", "stack"],
+        ["aid", a.aid],
+        ["phase", l],
+        ["hold", holdOf(l)],
+    ]);
+}
 /** A stack the row's `wants` decided to start this round, for its `begin`. */
 const rowPending: Record<number, { slot: RowSlot; known: CampRead.CampKnown; a: Attempt; plan: JobVerbs.StackPlan } | undefined> = {};
 let campsLogged = false;
@@ -767,6 +799,8 @@ function* body(bot: Unit, plan: JobVerbs.StackPlan, a: Attempt, ctx: Lib.Ctx): L
     const label = (l: string) => {
         ctx.label(l);
         phase(bot, a, l);
+        // Telemetry only: an error here must not end the stack (as the pull's label hook).
+        pcall(notePhase, bot, a, l);
     };
     return yield* Tasks.Jobs()!.stack(bot as unknown as Lib.TaskUnit, plan, { label, urgent: ctx.urgent });
 }
@@ -1639,5 +1673,12 @@ function rowStep(bot: Unit): boolean {
     return running[bot.GetPlayerID()] === undefined;
 }
 
+/** The hold of the phase the row's running stack is in (`PHASES`), asked each decider round; hard with none running (the
+ *  chooser's stack job is not the row's). */
+function rowSoft(bot: Unit): boolean {
+    const a = running[bot.GetPlayerID()];
+    return a !== undefined && a.row === true && holdOf(a.phase) === "soft";
+}
+
 /** The decider's row (registered in index.ts after the pull's). */
-export const ROW: Decider.Row = { name: "stack", wants: rowOffer, begin: rowBegin, step: rowStep };
+export const ROW: Decider.Row = { name: "stack", wants: rowOffer, begin: rowBegin, step: rowStep, soft: rowSoft };

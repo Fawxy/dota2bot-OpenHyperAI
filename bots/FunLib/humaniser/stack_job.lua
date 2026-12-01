@@ -916,10 +916,10 @@ function follow(bot, a, trk, units, campIdx)
     end
     for ____, n in ipairs(units or ({})) do
         do
-            local __continue166
+            local __continue169
             repeat
                 if n:IsNull() or not n:IsAlive() or not n:CanBeSeen() then
-                    __continue166 = true
+                    __continue169 = true
                     break
                 end
                 local t = out:get(n) or ({max = 0, aggro = false})
@@ -933,9 +933,9 @@ function follow(bot, a, trk, units, campIdx)
                     t.drop = sec(a)
                 end
                 out:set(n, t)
-                __continue166 = true
+                __continue169 = true
             until true
-            if not __continue166 then
+            if not __continue169 then
                 break
             end
         end
@@ -1045,11 +1045,11 @@ function describe(bot, units, campIdx)
     local parts = {}
     for ____, n in ipairs(units or ({})) do
         do
-            local __continue196
+            local __continue199
             repeat
                 if n:IsNull() or not n:IsAlive() then
                     parts[#parts + 1] = "dead"
-                    __continue196 = true
+                    __continue199 = true
                     break
                 end
                 local name = (string.gsub(
@@ -1059,7 +1059,7 @@ function describe(bot, units, campIdx)
                 ))
                 if sp == nil or not n:CanBeSeen() then
                     parts[#parts + 1] = name .. ":?"
-                    __continue196 = true
+                    __continue199 = true
                     break
                 end
                 local d = math.floor(GetUnitToLocationDistance(n, sp.location))
@@ -1069,9 +1069,9 @@ function describe(bot, units, campIdx)
                     0
                 ) and "in" or "out"
                 parts[#parts + 1] = (((((name .. ":") .. tostring(d)) .. ":") .. inBox) .. ":") .. (n:GetAttackTarget() == bot and "a" or "-")
-                __continue196 = true
+                __continue199 = true
             until true
-            if not __continue196 then
+            if not __continue199 then
                 break
             end
         end
@@ -1664,6 +1664,40 @@ local gateWhy = {}
 local rowMinutes = {}
 local rowGate = {}
 local running = {}
+--- The stack's phases and each one's hold (offers proposal s6 and s9 step 3f, ARCHITECTURE rule 8), read by the row's `soft`
+-- each decider round. They are the verb's labels (job_verbs.ts `aggroCamp`, `stack`): `travel` the walk to the stand point,
+-- `wait` the stand and, mostly, the step in towards an unseen camp (ApproachLead s before the hit; under `travel` only when
+-- the hero arrives already inside it), `aggro` the hit to its confirmation, `exit` the walk-off along the exit path and the
+-- stay out until :00 + StackExitUntil. A soft `wait` would cover that step in: name it in the merge that softens it. A double repeats travel, wait and aggro for its second camp. All hard as built
+-- (slice oha-stack-phases: the same answers); softening a phase is a behaviour merge (rule 10 then names the commit point).
+-- A label not listed holds hard.
+____exports.PHASES = {travel = "hard", wait = "hard", aggro = "hard", exit = "hard"}
+local function holdOf(phase)
+    return phase ~= nil and ____exports.PHASES[phase] == "soft" and "soft" or "hard"
+end
+--- Writes the phase line when the stack enters a phase (`ev=job job=stack phase=<name> hold=<hard|soft>`).
+local function notePhase(bot, a, l)
+    if l == a.phase then
+        return
+    end
+    a.phase = l
+    Telemetry.Event(
+        "job",
+        {
+            {
+                "pid",
+                bot:GetPlayerID()
+            },
+            {"job", "stack"},
+            {"aid", a.aid},
+            {"phase", l},
+            {
+                "hold",
+                holdOf(l)
+            }
+        }
+    )
+end
 --- A stack the row's `wants` decided to start this round, for its `begin`.
 local rowPending = {}
 local campsLogged = false
@@ -1731,15 +1765,15 @@ local function SweepNext(bot)
     local stand
     for ____, s in ipairs(Camps.Spawners()) do
         do
-            local __continue62
+            local __continue65
             repeat
                 if s.team ~= bot:GetTeam() or done[s.idx] or list ~= nil and not list[s.idx] or (Stacking.Window(s.idx)) == nil then
-                    __continue62 = true
+                    __continue65 = true
                     break
                 end
                 local data = Camps.ByIdx(s.idx, s.team)
                 if data == nil or data.stack == nil then
-                    __continue62 = true
+                    __continue65 = true
                     break
                 end
                 local p = ____exports.Stand(s, data)
@@ -1752,9 +1786,9 @@ local function SweepNext(bot)
                 ) then
                     best, stand = data, p
                 end
-                __continue62 = true
+                __continue65 = true
             until true
-            if not __continue62 then
+            if not __continue65 then
                 break
             end
         end
@@ -1810,19 +1844,19 @@ function ____exports.Candidates(team)
     local out = {}
     for ____, s in ipairs(Camps.Spawners()) do
         do
-            local __continue94
+            local __continue97
             repeat
                 if s.team ~= team or s.type == "ancient" or (Stacking.Window(s.idx)) == nil then
-                    __continue94 = true
+                    __continue97 = true
                     break
                 end
                 local data = Camps.ByIdx(s.idx, team)
                 if data ~= nil and data.stack ~= nil then
                     out[#out + 1] = data
                 end
-                __continue94 = true
+                __continue97 = true
             until true
-            if not __continue94 then
+            if not __continue97 then
                 break
             end
         end
@@ -1915,22 +1949,22 @@ local function campFor(bot, sp, stand, others, pile)
         local best
         for ____, n in ipairs(bot:GetNearbyNeutralCreeps(r.NeutralSearch, false) or ({})) do
             do
-                local __continue114
+                local __continue117
                 repeat
                     if n == nil or n == nil or not n:IsAlive() or not n:CanBeSeen() or other(n) or not Camps.InBox(
                         sp.idx,
                         n:GetLocation(),
                         r.BoxMargin
                     ) then
-                        __continue114 = true
+                        __continue117 = true
                         break
                     end
                     if best == nil or GetUnitToUnitDistance(bot, n) < GetUnitToUnitDistance(bot, best) then
                         best = n
                     end
-                    __continue114 = true
+                    __continue117 = true
                 until true
-                if not __continue114 then
+                if not __continue117 then
                     break
                 end
             end
@@ -2030,6 +2064,7 @@ local body = __TS__Generator(function(bot, plan, a, ctx)
     local function label(l)
         ctx.label(l)
         phase(bot, a, l)
+        pcall(notePhase, bot, a, l)
     end
     return __TS__DelegatedYield(Tasks.Jobs().stack(bot, plan, {label = label, urgent = ctx.urgent}))
 end)
@@ -2363,10 +2398,10 @@ function ____exports.Wants(bot, blocked, host)
     handled[pid] = handled[pid] or ({})
     for ____, minute in ipairs(____exports.Minutes()) do
         do
-            local __continue246
+            local __continue249
             repeat
                 if handled[pid][minute] or now < minute * GameRules.NEUTRAL_EVERY + ____exports.SETTINGS.LookFrom or now >= (minute + 1) * GameRules.NEUTRAL_EVERY then
-                    __continue246 = true
+                    __continue249 = true
                     break
                 end
                 local pos4 = LaneConfig.PositionOf(bot) == 4
@@ -2528,7 +2563,7 @@ function ____exports.Wants(bot, blocked, host)
                 jobLine(bot, a, "start", "trigger")
                 return true
             until true
-            if not __continue246 then
+            if not __continue249 then
                 break
             end
         end
@@ -2548,11 +2583,11 @@ function ____exports.CalendarEntries(bot, now)
     local a = running[pid]
     for ____, minute in ipairs(____exports.Minutes()) do
         do
-            local __continue270
+            local __continue273
             repeat
                 local ____end = minute * 60 + 60 + jobEnd()
                 if now >= ____end then
-                    __continue270 = true
+                    __continue273 = true
                     break
                 end
                 if a ~= nil and a.minute == minute then
@@ -2565,12 +2600,12 @@ function ____exports.CalendarEntries(bot, now)
                         fixed = false,
                         running = true
                     }
-                    __continue270 = true
+                    __continue273 = true
                     break
                 end
                 local ____opt_46 = handled[pid]
                 if (____opt_46 and ____opt_46[minute]) == true or now >= minute * 60 + 60 then
-                    __continue270 = true
+                    __continue273 = true
                     break
                 end
                 local data, stand = ____exports.Nearest(
@@ -2602,7 +2637,7 @@ function ____exports.CalendarEntries(bot, now)
                     data, stand = pullCamp(bot)
                 end
                 if data == nil or stand == nil then
-                    __continue270 = true
+                    __continue273 = true
                     break
                 end
                 local walk = travel(bot, stand)
@@ -2637,9 +2672,9 @@ function ____exports.CalendarEntries(bot, now)
                     back = ____end + walk,
                     fixed = false
                 }
-                __continue270 = true
+                __continue273 = true
             until true
-            if not __continue270 then
+            if not __continue273 then
                 break
             end
         end
@@ -2982,6 +3017,18 @@ local function rowStep(bot)
     Tasks.Step(bot, ROW_HOST)
     return running[bot:GetPlayerID()] == nil
 end
+--- The hold of the phase the row's running stack is in (`PHASES`), asked each decider round; hard with none running (the
+-- chooser's stack job is not the row's).
+local function rowSoft(bot)
+    local a = running[bot:GetPlayerID()]
+    return a ~= nil and a.row == true and holdOf(a.phase) == "soft"
+end
 --- The decider's row (registered in index.ts after the pull's).
-____exports.ROW = {name = "stack", wants = rowOffer, begin = rowBegin, step = rowStep}
+____exports.ROW = {
+    name = "stack",
+    wants = rowOffer,
+    begin = rowBegin,
+    step = rowStep,
+    soft = rowSoft
+}
 return ____exports
