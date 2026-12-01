@@ -2349,10 +2349,10 @@ ____exports.TABLE = {
         stackMinutes = {3, 6, 9, 12}
     },
     ["camp-clear"] = {
-        note = "rig: each side's pos 1 clears its safe lane's small camp (3 or 4 neutrals) by right-click alone (n3) and with its own ability use released (n3s), at level 3, then higher; the model's seconds and HP share beside the real ones; 180 s reps from 2:00",
+        note = "rig: each side's pos 1 clears its safe lane's small camp (3 or 4 neutrals) at level 6 by right-click alone (n3), stepping away between attacks (n3k), with its own lane creeps beside the camp (n3w) and with its own ability use released (n3s); the model's seconds and HP share beside the real ones; 120 s reps from 1:00",
         cast = {r = {1}, d = {1}},
         others = "bench",
-        rep = {every = 180, from = 120},
+        rep = {every = 120, from = 60},
         rig = {
             half = "execution",
             switch = "none",
@@ -2362,7 +2362,7 @@ ____exports.TABLE = {
             verb = "camp-clear",
             keeps = {"levelup"},
             release = {modes = {"idle"}},
-            reps = {{name = "n3", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}}, {name = "n3s", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}, abilities = true}}
+            reps = {{name = "n3", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}}, {name = "n3k", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}}, {name = "n3w", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}}, {name = "n3s", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}, abilities = true}}
         }
     },
     ["pull-stack-row"] = {

@@ -12,6 +12,7 @@ import * as Camps from "bots/FunLib/humaniser/camps";
 import * as Drill from "bots/FunLib/humaniser/drill";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as Tasks from "bots/FunLib/humaniser/tasks";
+import type { ClearPlan } from "bots/FunLib/humaniser/job_verbs";
 
 export const SETTINGS = {
     /** The hero stands this far from the box centre (the brief; the camp in sight at the day's vision). */
@@ -24,6 +25,11 @@ export const SETTINGS = {
     Timeout: 90,
     /** Neutrals this far from the box centre are the camp's, as the model counts them. */
     CampRadius: CampClear.SETTINGS.CampRadius,
+    /** The kind `n3k` steps away between attacks (the verb's `step`); `n3w` has the hero's own lane creeps set beside the camp. */
+    StepKind: "n3k",
+    WaveKind: "n3w",
+    /** Own lane creeps within this of the box centre count for `wv0` and `wv1`. */
+    WaveRange: 700,
     /** Ability slots read for levels and casts (the hero's four spells, talents and the rest are not). */
     Slots: 6,
 };
@@ -69,7 +75,19 @@ interface Run {
     /** The most neutrals at the camp at once, and the most lane creeps within QuietRange at any frame. */
     maxN: number;
     lanes: number;
+    /** The most lane creeps within QuietRange at any frame that the kind did not set: any for n3, n3k and n3s; for n3w the enemy's and its own outside WaveRange of the box centre. */
+    strays: number;
     endAt?: number;
+    /** From the first attack to the last neutral's death: the hero's HP drops (a neutral hit each), the whole seconds of the clear that held one, the distance it moved, its attacks fired and steps away ordered. */
+    hits: number;
+    hitSecs: Record<number, boolean>;
+    moved: number;
+    pos: Vector;
+    attacks: number;
+    steps: number;
+    lh0: number;
+    /** Own lane creeps near the camp when the first attack fired (n3w). */
+    wv0: number;
     /** DotaTime at which every neutral of the start set was dead: the last one's death, which `secs` ends at when the clear is `cleared`. */
     deadAt?: number;
     end?: string;
@@ -114,6 +132,29 @@ function share(bot: Unit): number {
 function laneCreeps(bot: Unit): number {
     let n = 0;
     for (const enemy of [true, false]) for (const c of bot.GetNearbyLaneCreeps(SETTINGS.QuietRange, enemy) ?? []) if (c.IsAlive()) n++;
+    return n;
+}
+
+function strayCreeps(bot: Unit, run: Run): number {
+    const c = Camps.BoxCenter(run.spawner);
+    let n = 0;
+    for (const enemy of [true, false]) {
+        for (const u of bot.GetNearbyLaneCreeps(SETTINGS.QuietRange, enemy) ?? []) {
+            if (!u.IsAlive()) continue;
+            if (!enemy && run.kind === SETTINGS.WaveKind && GetUnitToLocationDistance(u, c) <= SETTINGS.WaveRange) continue;
+            n++;
+        }
+    }
+    return n;
+}
+
+/** The hero's own lane creeps alive within WaveRange of the camp's box centre. */
+function waveAlive(bot: Unit, sp: Camps.Spawner): number {
+    const c = Camps.BoxCenter(sp);
+    let n = 0;
+    for (const u of bot.GetNearbyLaneCreeps(1600, false) ?? []) {
+        if (u.IsAlive() && GetUnitToLocationDistance(u, c) <= SETTINGS.WaveRange) n++;
+    }
     return n;
 }
 
@@ -206,6 +247,12 @@ function finish(run: Run, end: string): void {
     run.endAt = DotaTime();
 }
 
+function countKeys(t: Record<number, boolean>): number {
+    let n = 0;
+    for (const _ in t) n++;
+    return n;
+}
+
 function result(bot: Unit, run: Run): void {
     run.logged = true;
     let killed = 0;
@@ -231,6 +278,7 @@ function result(bot: Unit, run: Run): void {
         ["killed", killed],
         ["maxn", run.maxN],
         ["lanes", run.lanes],
+        ["strays", run.strays],
         ["lvl1", bot.GetLevel()],
         ["tdead", run.deadAt !== undefined ? r1(run.deadAt - run.released) : undefined],
         ["tend", r1(run.endAt! - run.released)],
@@ -239,11 +287,25 @@ function result(bot: Unit, run: Run): void {
         ["mp1", r2(run.mpNow)],
         ["casts", casts],
         ["cl", names.join(",")],
+        ["wv0", run.kind === SETTINGS.WaveKind ? run.wv0 : undefined],
+        ["nh", run.firstAt !== undefined ? run.hits : undefined],
+        ["hsec", run.firstAt !== undefined ? countKeys(run.hitSecs) : undefined],
+        ["hshare", run.firstAt !== undefined && secs !== undefined ? r2(countKeys(run.hitSecs) / math.max(1, math.ceil(secs))) : undefined],
+        ["mov", run.firstAt !== undefined ? math.floor(run.moved + 0.5) : undefined],
+        ["na", run.firstAt !== undefined ? run.attacks : undefined],
+        ["stp", run.steps],
+        ["lh", bot.GetLastHits() - run.lh0],
+        ["wv1", run.kind === SETTINGS.WaveKind ? waveAlive(bot, run.spawner) : undefined],
     ]);
 }
 
-function* body(bot: Unit, spawner: Camps.Spawner): Lib.TaskBody {
-    const plan = { at: Camps.BoxCenter(spawner), deadline: DotaTime() + SETTINGS.Timeout };
+function* body(bot: Unit, spawner: Camps.Spawner, run: Run): Lib.TaskBody {
+    const plan: ClearPlan = {
+        at: Camps.BoxCenter(spawner),
+        deadline: DotaTime() + SETTINGS.Timeout,
+        step: run.kind === SETTINGS.StepKind,
+        onStep: () => run.steps++,
+    };
     return yield* Tasks.Jobs()!.clearCamp(bot as unknown as Lib.TaskUnit, plan);
 }
 
@@ -287,6 +349,15 @@ export function Release(bot: Unit, rep: number, kind: string): void {
         casts: {},
         maxN: units.length,
         lanes: laneCreeps(bot),
+        strays: 0,
+        hits: 0,
+        hitSecs: {},
+        moved: 0,
+        pos: bot.GetLocation(),
+        attacks: 0,
+        steps: 0,
+        lh0: bot.GetLastHits(),
+        wv0: 0,
         logged: false,
     };
     // A cooldown already running at release is not a cast of the clear.
@@ -304,7 +375,7 @@ export function Release(bot: Unit, rep: number, kind: string): void {
             guard: () => (share(bot) <= SETTINGS.HPFloor ? "hp" : undefined),
             onEnd: (r) => finish(run, endOf(r)),
         },
-        () => body(bot, sp)
+        () => body(bot, sp, run)
     );
     if (!ok) finish(run, "refused");
 }
@@ -341,15 +412,43 @@ export function Tick(bot: Unit, rep: number): void {
         run.hpMin = math.min(run.hpMin, hp);
         run.mpNow = Drill.MpShare(bot);
         const at = bot.GetLastAttackTime();
+        const here = bot.GetLocation();
         if (run.firstAt === undefined && at > run.lastAtk) {
             run.firstAt = DotaTime();
             run.hp0 = hp;
-        } else if (run.firstAt !== undefined) run.hpGross += math.max(0, run.hpPrev - hp);
+            // The wave is set when the hero's attack order is given (rig_wave_arm): counted at the first attack's fire.
+            run.wv0 = waveAlive(bot, run.spawner);
+        } else if (run.firstAt !== undefined) {
+            run.hpGross += math.max(0, run.hpPrev - hp);
+            if (run.deadAt === undefined) {
+                run.moved += math.sqrt((here.x - run.pos.x) ** 2 + (here.y - run.pos.y) ** 2);
+                // A drop of more than half a hit-point between frames is a neutral's hit: regen only raises HP.
+                if ((run.hpPrev - hp) * run.hpMax > 0.5) {
+                    run.hits++;
+                    run.hitSecs[math.floor(DotaTime() - run.firstAt)] = true;
+                }
+            }
+        }
+        if (run.firstAt !== undefined && at > run.lastAtk) {
+            run.attacks++;
+            Telemetry.EventUntyped("camp_clear", [
+                ["ph", "atk"],
+                ["pid", bot.GetPlayerID()],
+                ["rep", run.rep],
+                ["kind", run.kind],
+                ["rt", r2(DotaTime() - run.released)],
+                ["px", math.floor(here.x)],
+                ["py", math.floor(here.y)],
+                ["hp", r2(hp)],
+            ]);
+        }
+        run.pos = here;
         run.hpPrev = hp;
         noteCasts(bot, run);
         run.lastAtk = at;
         run.maxN = math.max(run.maxN, CampClear.UnitsAt(run.spawner).length);
         run.lanes = math.max(run.lanes, laneCreeps(bot));
+        run.strays = math.max(run.strays, strayCreeps(bot, run));
         return;
     }
     result(bot, run);

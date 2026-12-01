@@ -662,9 +662,22 @@ export interface ClearPlan {
     onLastHit?: (this: void, n: TaskAttacker, r: Result, campN: number) => void;
     /** The current target left the camp (killed or lost): where it was last seen and how many of the camp are left. */
     onGone?: (this: void, n: TaskAttacker, at: Vec, left: number) => void;
+    /**
+     * Step away between attacks (right-click clears): once an attack has fired the bot walks off the camp's neutrals and orders the
+     * next attack so that it fires as the cooldown ends. Needs `attackClock` in the adapter; without it the flag does nothing.
+     * Off, nothing about the verb changes.
+     */
+    step?: boolean;
+    /** With `step`: never step farther than this from `at`; a step that would cross it goes sideways along the ring. Default 700. */
+    stepRing?: number;
+    /** Called each time a step away is ordered. */
+    onStep?: (this: void, t: number) => void;
 }
 
 const CLEAR_RADIUS = 700;
+const STEP_RING = 700;
+const STEP_MAX = 350;
+const STEP_MIN = 100;
 const CLEAR_ARRIVE = 300;
 const CLEAR_SEARCH = 1600;
 const CLEAR_EMPTY_AFTER = 0.5;
@@ -698,6 +711,46 @@ function lowestHp(list: TaskAttacker[]): TaskAttacker | undefined {
 }
 
 /**
+ * Where a step away from the camp's neutrals ends: `len` from the bot, directly away from their centre; a point past the ring
+ * round `at` is swapped for the nearest of the turned directions that stays inside it (else the one closest to `at`).
+ */
+function stepPoint(bot: TaskUnit, camp: TaskAttacker[], at: Vec, ring: number, len: number): Vec {
+    const me = bot.GetLocation();
+    let cx = 0;
+    let cy = 0;
+    for (const n of camp) {
+        const l = n.GetLocation();
+        cx += l.x;
+        cy += l.y;
+    }
+    cx = camp.length > 0 ? cx / camp.length : at.x;
+    cy = camp.length > 0 ? cy / camp.length : at.y;
+    let dx = me.x - cx;
+    let dy = me.y - cy;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d < 1) {
+        dx = me.x - at.x;
+        dy = me.y - at.y;
+    }
+    const ux = dx / math.max(1, Math.sqrt(dx * dx + dy * dy));
+    const uy = dy / math.max(1, Math.sqrt(dx * dx + dy * dy));
+    let best: Vec | undefined;
+    let bestD = math.huge;
+    for (const turn of [0, 60, -60, 90, -90, 120, -120]) {
+        const c = Math.cos((turn * Math.PI) / 180);
+        const sn = Math.sin((turn * Math.PI) / 180);
+        const p = Vector(me.x + (ux * c - uy * sn) * len, me.y + (ux * sn + uy * c) * len, me.z ?? 0) as unknown as Vec;
+        const away = dist(p, at);
+        if (away <= ring) return p;
+        if (away < bestD) {
+            bestD = away;
+            best = p;
+        }
+    }
+    return best!;
+}
+
+/**
  * Clears a neutral camp: walks to `at`, attacks its neutrals (the current target is kept while it lives, else the
  * lowest HP one), one order per target (re-given every `reorder` s), and after each kill waits one reaction delay
  * (`Skill.react`, skill-scaled) before the next order. Ends ok with message "cleared" once a camp it fought is
@@ -717,6 +770,9 @@ export function* clearCamp(bot: TaskUnit, p: ClearPlan, h: JobHooks = {}): TaskB
     let targetAt: Vec | undefined;
     // Neutrals whose lastHit could not run (etiquette, unsupported): plain attacks from then on.
     const plain: TaskAttacker[] = [];
+    // With `p.step`: whether the bot is stepping away (one move order each step) and the last attack time that began the attack phase.
+    let stepping = false;
+    let fireBase = bot.GetLastAttackTime?.() ?? 0;
     h.label?.("go");
     while (true) {
         if (!bot.IsAlive()) return fail("dead");
@@ -779,6 +835,30 @@ export function* clearCamp(bot: TaskUnit, p: ClearPlan, h: JobHooks = {}): TaskB
             engaged = true;
             h.label?.("farm");
             p.onEngage?.(t);
+        }
+        const last = p.step === true ? bot.GetLastAttackTime?.() : undefined;
+        if (last !== undefined && host!.attackClock !== undefined && engaged) {
+            if (!stepping && last > fireBase) {
+                stepping = true;
+                const speed = math.max(1, bot.GetCurrentMovementSpeed?.() ?? 300);
+                const len = math.min(STEP_MAX, math.max(STEP_MIN, (speed * E().Verbs.cooldownLeft(bot)) / 2));
+                // The target's death during a step is the plain path's: the next order below.
+                bot.Action_MoveToLocation(stepPoint(bot, camp, p.at, p.stepRing ?? STEP_RING, len));
+                p.onStep?.(t);
+            }
+            if (stepping) {
+                const speed = math.max(1, bot.GetCurrentMovementSpeed?.() ?? 300);
+                const reach = E().Verbs.attackReach(bot, next as TaskCreep);
+                const back = math.max(0, dist(bot.GetLocation(), next.GetLocation()) - reach) / speed + E().Verbs.turnTime(bot, next as TaskCreep);
+                if (E().Verbs.cooldownLeft(bot) > back) {
+                    hold(bot, "camp_step");
+                    yield;
+                    continue;
+                }
+                stepping = false;
+                fireBase = last;
+                orderedAt = -math.huge;
+            }
         }
         if (p.lastHit !== undefined && plain.indexOf(next) < 0 && p.lastHit(next, camp)) {
             const campN = camp.length;

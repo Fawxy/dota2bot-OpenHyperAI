@@ -536,18 +536,20 @@ export const TABLE: Record<string, Entry> = {
     // `clearCamp` verb on its own pull camp and every rep logs `ev=camp_clear` (the model at release, the result at the end). Cast: each
     // side's pos 1, at its own safe lane's small camp (the two cannot meet); everyone else benched. The cast is owned until ready and,
     // released, runs only the verb: no item, purchase, courier or retreat (release lists `idle` alone; level-ups are OHA's, so the abilities it casts are skilled). Rep
-    // kind `n3` also holds every spell; `n3s` (RigRep `abilities`) lets OHA's own ability use run beside the verb. Facts, each forced by the
+    // kind `n3` also holds every spell; `n3s` (RigRep `abilities`) lets OHA's own ability use run beside the verb; `n3k` is `n3` with the verb's
+    // `step` (the hero walks off the neutrals between attacks) and `n3w` is `n3` with a wave of the hero's own lane creeps made beside the camp when its
+    // attack order is given (the recipe's clock arms it: `--every` `rig_wave_arm` on every fourth rep's minute, which sets `rig_guard_spare` for that wave; camp_clear_rig.ts keys only the `step` flag and the `wv0`/`wv1` logging by the kind's name). Facts, each forced by the
     // recipe's console steps on the clock: the camp holds the kind's count or one more (a fresh set: the neutrals killed 25 s before the
     // rep's minute and the spawn armed; Radiant's small camp can spawn four); HP and mana share 0.95 or more (`rig_hp_share`,
     // `rig_mp_share`); no enemy hero or lane creep within 1,500 (`rig_creep_guard` keeps both camps free of lane creeps); the hero 600
-    // from the box centre (`rig_pos` to the camp's side, then the setup step `camp`); the level (`dota_bot_give_level`: it only goes up,
-    // so level 3 early and higher after the recipe's later bump; the level logged is the one to read). The clear ends `cleared`, `hp`
+    // from the box centre (`rig_pos` to the camp's side, then the setup step `camp`); the level (`dota_bot_give_level 5` at -1:00 gives level 6;
+    // the clears' XP lifts it a level or two over a game, so read with `nolvl=1` or by `lvl`). The clear ends `cleared`, `hp`
     // (share 0.15), `timeout` (90 s from release) or `rep_end`.
     "camp-clear": {
-        note: "rig: each side's pos 1 clears its safe lane's small camp (3 or 4 neutrals) by right-click alone (n3) and with its own ability use released (n3s), at level 3, then higher; the model's seconds and HP share beside the real ones; 180 s reps from 2:00",
+        note: "rig: each side's pos 1 clears its safe lane's small camp (3 or 4 neutrals) at level 6 by right-click alone (n3), stepping away between attacks (n3k), with its own lane creeps beside the camp (n3w) and with its own ability use released (n3s); the model's seconds and HP share beside the real ones; 120 s reps from 1:00",
         cast: { r: [1], d: [1] },
         others: "bench",
-        rep: { every: 180, from: 120 },
+        rep: { every: 120, from: 60 },
         rig: {
             half: "execution",
             switch: "none",
@@ -560,6 +562,8 @@ export const TABLE: Record<string, Entry> = {
             release: { modes: ["idle"] },
             reps: [
                 { name: "n3", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1500 } },
+                { name: "n3k", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1500 } },
+                { name: "n3w", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1500 } },
                 { name: "n3s", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1500 }, abilities: true },
             ],
         },
