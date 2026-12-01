@@ -1,0 +1,179 @@
+// The pressure a row took (master docs/proposals/2026-12-02-what-a-row-takes.md s3 item 1): the per-game rows of query
+// pressure_games, paired on against off by lineup, seat and rep, as on minus off a team-game with a 95% t interval.
+// Usage: node pressure.js <run>[,<run>...] [--arm A] [--ref off] [--from 0 --to 600] [--group run=run,...] [--rep run=+N,...]
+//        [--bar 0.87] [--json] [--no-ingest] [--db <store>]
+//   A pair is a game of --arm (default: every arm but the reference) and the --ref game (default off) with the same group,
+//   lineup, seat and rep. The group is the run name unless --group maps it (`--group nopull1=ckpt3`: nopull1's games pair
+//   with ckpt3's), and --rep shifts a run's rep before matching (`--rep nopull1t=+7`: its rep 1 is the group's rep 8). A
+//   reference game with no seat (an all-off arm) pairs on lineup and rep, its test team being the on game's seat.
+//   Rows: the test side (the seat the label names) by seat and pooled, and the other side pooled: the pressure taken on us.
+//   Tripwire (only against --ref off, and only meaningful when that arm has every switch off: check `ev=bot ours`): the
+//   supports' seconds attacking a hero on the test side, the arm's pooled mean over the reference's; under --bar it prints
+//   TRIPPED and exits 4. Under 12 pairs it says thin. Both seats should be in the read: Radiant supports attack about half
+//   again as long as Dire's in every off arm.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { Store, DB, LOGS, JOBS } = require('./store');
+const { t975 } = require('./nf');
+
+const SQL = fs.readFileSync(path.join(__dirname, 'queries', 'pressure_games.sql'), 'utf8');
+// The share of stock's support pressure an arm must keep: 1 - 3 sd of the all-off arms' own spread (judgement, 02/12/2026:
+// the pooled test side of ckpt3, ckpt4, ckpt5 and pullrow1 off read 67, 69, 73, 74 s, sd 0.044 of their mean).
+const BAR = 0.87;
+// Under this many pairs the share has a standard error of about 0.12 (ckpt4, 6 pairs): the tripwire says it is thin.
+const THIN = 12;
+
+const sum = (r, ks) => ks.reduce((a, k) => a + Number(r[k]), 0);
+const MEASURES = [
+    ['sup_atk', "supports' seconds attacking a hero", r => sum(r, ['atk_p4', 'atk_p5'])],
+    ['atk_p4', '  pos 4', r => Number(r.atk_p4)],
+    ['atk_p5', '  pos 5', r => Number(r.atk_p5)],
+    ['core_atk', "cores' seconds attacking a hero", r => sum(r, ['atk_p1', 'atk_p2', 'atk_p3'])],
+    ['hp', 'HP their heroes lost to heroes', r => (r.hp === null ? NaN : Number(r.hp))],
+    ['hp_top', '  in top', r => (r.hp === null ? NaN : Number(r.hp_top))],
+    ['hp_mid', '  in mid', r => (r.hp === null ? NaN : Number(r.hp_mid))],
+    ['hp_bot', '  in bot', r => (r.hp === null ? NaN : Number(r.hp_bot))],
+    ['hp_away', '  away from the lanes', r => (r.hp === null ? NaN : Number(r.hp_away))],
+    ['ka', 'kill attempts', r => Number(r.ka)],
+    ['ka_sup', '  a support took part', r => Number(r.ka_sup)],
+    ['ka_core', '  a core took part', r => Number(r.ka_core)],
+    ['ka_killed', '  killed', r => Number(r.ka_killed)],
+    ['kills', 'kills (the counter)', r => Number(r.kills)],
+];
+
+/** `a=b,c=d` into { a: 'b', c: 'd' }. */
+function mapOpt(s) {
+    const out = {};
+    for (const part of String(s || '').split(',').filter(Boolean)) {
+        const m = part.match(/^([^=]+)=(.+)$/);
+        if (!m) throw new Error(`${part}: expected run=value`);
+        out[m[1]] = m[2];
+    }
+    return out;
+}
+
+/**
+ * The pairs of the rows: [{ on, off, seat, onRows: {test, opp}, offRows: {test, opp} }]. rows: pressure_games rows.
+ * o: { arm (null: every arm but ref), ref, group: {run: group}, rep: {run: shift} }. Returns { pairs, unpaired }.
+ */
+function pairUp(rows, o) {
+    const games = new Map();
+    for (const r of rows) {
+        if (!games.has(r.file)) games.set(r.file, { file: r.file, batch: r.batch, lineup: r.lineup, arm: r.arm, seat: r.seat_team, rep: r.rep, teams: {} });
+        games.get(r.file).teams[r.team] = r;
+    }
+    const key = (g, seat) => `${o.group[g.batch] || g.batch}|${g.lineup}|${seat ?? '-'}|${Number(g.rep) + Number(o.rep[g.batch] || 0)}`;
+    const refs = new Map();
+    for (const g of games.values()) if (g.arm === o.ref) {
+        const k = key(g, g.seat);
+        if (refs.has(k)) throw new Error(`two ${o.ref} games share ${k}: ${refs.get(k).file} and ${g.file}`);
+        refs.set(k, g);
+    }
+    const pairs = [];
+    const unpaired = [];
+    const used = new Set();
+    for (const g of games.values()) {
+        if (g.arm === o.ref || (o.arm && g.arm !== o.arm) || g.seat === null) continue;
+        const off = refs.get(key(g, g.seat)) || refs.get(key(g, null));
+        if (!off) { unpaired.push(g.file); continue; }
+        // A reference with no seat is the reference of both seats.
+        const both = `${off.file}|${g.arm}|${g.seat}`;
+        if (used.has(both)) throw new Error(`${off.file} pairs twice with arm ${g.arm} on one seat: name the arm (--arm) or the group`);
+        used.add(both);
+        const other = 5 - g.seat;
+        pairs.push({
+            on: g.file, off: off.file, arm: g.arm, seat: g.seat,
+            onRows: { test: g.teams[g.seat], opp: g.teams[other] }, offRows: { test: off.teams[g.seat], opp: off.teams[other] },
+        });
+    }
+    return { pairs, unpaired };
+}
+
+/** Mean, 95% t half-width and pairs up of a list of paired differences (NaN entries dropped). */
+function paired(xs) {
+    const v = xs.filter(x => Number.isFinite(x));
+    const n = v.length;
+    const mean = n ? v.reduce((a, b) => a + b, 0) / n : NaN;
+    const sd = n > 1 ? Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1)) : NaN;
+    return { n, mean, ci: n > 1 ? t975(n - 1) * sd / Math.sqrt(n) : NaN, up: v.filter(x => x > 0).length, down: v.filter(x => x < 0).length };
+}
+
+/** The read as data: per arm, the measure rows by cell (Radiant, Dire, pooled test side; pooled other side), and the tripwire. */
+function summarise(pairs, bar = BAR, ref = 'off') {
+    const arms = [...new Set(pairs.map(p => p.arm))].sort();
+    return arms.map(arm => {
+        const ps = pairs.filter(p => p.arm === arm);
+        const cells = { rad: ps.filter(p => p.seat === 2), dire: ps.filter(p => p.seat === 3), test: ps, opp: ps };
+        const rows = MEASURES.map(([key, name, f]) => {
+            const out = { key, name };
+            for (const [cell, cps] of Object.entries(cells)) {
+                const side = cell === 'opp' ? 'opp' : 'test';
+                const d = paired(cps.map(p => (p.onRows[side] && p.offRows[side] ? f(p.onRows[side]) - f(p.offRows[side]) : NaN)));
+                const lv = cps.map(p => (p.offRows[side] ? f(p.offRows[side]) : NaN)).filter(Number.isFinite);
+                out[cell] = { ...d, ref: lv.length ? lv.reduce((a, b) => a + b, 0) / lv.length : NaN };
+            }
+            return out;
+        });
+        const sup = rows.find(r => r.key === 'sup_atk').test;
+        const share = sup.ref > 0 ? (sup.ref + sup.mean) / sup.ref : NaN;
+        const tripwire = ref === 'off' ? { share, bar, tripped: share < bar, thin: ps.length < THIN } : null;
+        return { arm, pairs: ps.length, rad: cells.rad.length, dire: cells.dire.length, rows, tripwire };
+    });
+}
+
+const f0 = x => (Number.isFinite(x) ? (Math.abs(x) >= 10 ? x.toFixed(0) : x.toFixed(1)) : '-');
+const cellText = c => (c.n ? `${c.mean >= 0 ? '+' : ''}${f0(c.mean)} ± ${f0(c.ci)}${Math.abs(c.mean) > c.ci ? ' *' : ''} (${c.up}/${c.n})` : '-');
+
+function text(arms, o) {
+    const out = [`${o.runs.join(',')}: on minus off a team-game, ${o.from} to ${o.to} s; ± is the 95% t interval of the paired differences, `
+        + `* marks one that excludes 0, (k/n) the pairs up; ref is the reference arm's mean`];
+    for (const a of arms) {
+        out.push('', `arm ${a.arm} against ${o.ref}: ${a.pairs} pairs (Radiant ${a.rad}, Dire ${a.dire})`);
+        const lines = [['measure', 'test Radiant', 'test Dire', 'test pooled', 'ref', 'other side pooled', 'ref']];
+        for (const r of a.rows) lines.push([r.name, cellText(r.rad), cellText(r.dire), cellText(r.test), f0(r.test.ref), cellText(r.opp), f0(r.opp.ref)]);
+        const w = lines[0].map((_, i) => Math.max(...lines.map(l => l[i].length)));
+        for (const l of lines) out.push(l.map((c, i) => (i === 0 ? c.padEnd(w[i]) : c.padStart(w[i]))).join(' | '));
+        const t = a.tripwire;
+        if (!t) out.push(`tripwire: not read (the reference is ${o.ref}, not off)`);
+        else out.push(`tripwire: the supports keep ${Number.isFinite(t.share) ? t.share.toFixed(2) : '-'} of the reference's seconds attacking a hero `
+            + `(bar ${t.bar}): ${t.tripped ? 'TRIPPED' : 'pass'}${t.thin ? ` (thin: ${a.pairs} pairs, under ${THIN})` : ''}`);
+    }
+    return out.join('\n');
+}
+
+/** Reads the runs from the store, one run at a time: `like` names the run's files, so hero_sec is filled for them first. */
+function read(store, runs, o) {
+    const rows = [];
+    for (const run of runs) {
+        const got = store.query(SQL, { like: `%-${run}_%`, batch: run, from: o.from, to: o.to });
+        if (!got.length) throw new Error(`no games of ${run} (an exact run name: base1 is not h2hbase1)`);
+        rows.push(...got);
+    }
+    return rows;
+}
+
+if (require.main === module) {
+    const argv = process.argv.slice(2);
+    const opt = (k, d) => (argv.includes(`--${k}`) ? argv[argv.indexOf(`--${k}`) + 1] : d);
+    const valued = ['--db', '--arm', '--ref', '--from', '--to', '--group', '--rep', '--bar'];
+    const runs = argv.filter((a, i) => !a.startsWith('--') && !valued.includes(argv[i - 1])).flatMap(a => a.split(','));
+    if (!runs.length || argv.includes('--help')) {
+        console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter(l => l.startsWith('//')).map(l => l.slice(3)).join('\n'));
+        process.exit(runs.length ? 0 : 2);
+    }
+    const o = {
+        runs, arm: opt('arm', null), ref: opt('ref', 'off'), from: Number(opt('from', 0)), to: Number(opt('to', 600)),
+        group: mapOpt(opt('group')), rep: mapOpt(opt('rep')), bar: Number(opt('bar', BAR)),
+    };
+    const store = new Store(opt('db', DB));
+    if (!argv.includes('--no-ingest')) for (const f of store.ingestAll([LOGS, JOBS].filter(d => fs.existsSync(d))).failed) console.error(`not ingested: ${f.file}: ${f.error}`);
+    const { pairs, unpaired } = pairUp(read(store, runs, o), o);
+    if (unpaired.length) console.error(`${unpaired.length} games with no ${o.ref} game to pair: ${unpaired.map(f => path.basename(f)).join(', ')}`);
+    const arms = summarise(pairs, o.bar, o.ref);
+    if (!arms.length) { console.error('no pairs'); process.exit(1); }
+    console.log(argv.includes('--json') ? JSON.stringify({ arms, pairs: pairs.map(({ on, off, arm, seat }) => ({ on, off, arm, seat })) }, null, 1) : text(arms, o));
+    process.exit(arms.some(a => a.tripwire && a.tripwire.tripped) ? 4 : 0);
+}
+
+module.exports = { pairUp, paired, summarise, text, mapOpt, MEASURES, BAR, THIN };
