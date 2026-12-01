@@ -269,6 +269,7 @@ end
 --- The camp's live neutrals (the API returns none in fog), and whether every one is at full HP. Reads only.
 local function scanNeutrals(center)
     local live = {}
+    local units = {}
     local untouched = true
     for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps) or ({})) do
         do
@@ -284,6 +285,7 @@ local function scanNeutrals(center)
                     break
                 end
                 local full = u:GetHealth() >= u:GetMaxHealth()
+                units[#units + 1] = u
                 live[#live + 1] = {
                     hp = u:GetHealth(),
                     take = u:GetActualIncomingDamage(100, DamageType.Physical) / 100,
@@ -301,7 +303,7 @@ local function scanNeutrals(center)
             end
         end
     end
-    return {live = live, untouched = untouched}
+    return {live = live, untouched = untouched, units = units}
 end
 --- The camp's live neutrals. Kept as its make-up only when untouched (every one at full HP), and never replaced by fewer: a read of a
 -- half-cleared or half-seen camp would price it at what is left.
@@ -316,6 +318,17 @@ local function liveNeutrals(team, idx, center)
         lastSeen[team][idx] = live
     end
     return live
+end
+--- The type's table: seconds and the share of max HP for a camp of `spawner`'s type holding `stacks` stacks, whatever is in sight.
+local function tablePlan(bot, spawner, stacks)
+    return {
+        secs = (____exports.SETTINGS.ClearSecs[spawner.type] or ____exports.SETTINGS.ClearSecs.medium) * (1 + ____exports.SETTINGS.StackedClearMul * stacks),
+        hp = priorClearHP(
+            spawner.type,
+            bot:GetLevel(),
+            stacks
+        )
+    }
 end
 --- The clear's plan: from the live neutrals, else the last untouched sighting scaled by `stacks`, else the type's table.
 -- What a clear costs: seconds from the first hit to the last kill, and the share of max HP lost.
@@ -339,14 +352,7 @@ function ____exports.Plan(bot, spawner, stacks)
         local p = clearOf(bot, seen)
         return {secs = p.secs * mul, hp = p.hp * mul}
     end
-    return {
-        secs = (____exports.SETTINGS.ClearSecs[spawner.type] or ____exports.SETTINGS.ClearSecs.medium) * mul,
-        hp = priorClearHP(
-            spawner.type,
-            bot:GetLevel(),
-            stacks
-        )
-    }
+    return tablePlan(bot, spawner, stacks)
 end
 --- `list` priced as a camp of `n`: its neutrals repeated in order up to `n`, so the model's own count scaling applies.
 local function sized(list, n)
@@ -406,16 +412,11 @@ function ____exports.PlanRead(bot, spawner, n, stacks)
             }
         )
     end
-    return {
-        secs = (____exports.SETTINGS.ClearSecs[spawner.type] or ____exports.SETTINGS.ClearSecs.medium) * (1 + ____exports.SETTINGS.StackedClearMul * stacks),
-        hp = priorClearHP(
-            spawner.type,
-            bot:GetLevel(),
-            stacks
-        ),
-        path = "table",
-        count = n
-    }
+    return __TS__ObjectAssign(
+        {},
+        tablePlan(bot, spawner, stacks),
+        {path = "table", count = n}
+    )
 end
 --- Whether `core` could clear camp `idx` holding `stacks` stacks and keep ArriveHP of its max HP from full.
 function ____exports.CanClear(core, idx, stacks)
@@ -424,5 +425,23 @@ function ____exports.CanClear(core, idx, stacks)
         return false
     end
     return 1 - ____exports.Plan(core, spawner, stacks).hp >= ____exports.SETTINGS.ArriveHP
+end
+--- The model's two paths for one camp, side by side: the live path over every neutral in sight (none: undefined) and the table path at `stacks`. Writes nothing (the camp-clear rig's model line).
+function ____exports.PlanPaths(bot, spawner, stacks)
+    local ____scanNeutrals_result_10 = scanNeutrals(Camps.BoxCenter(spawner))
+    local live = ____scanNeutrals_result_10.live
+    return {
+        live = #live > 0 and clearOf(bot, live) or nil,
+        seen = #live,
+        table = tablePlan(bot, spawner, stacks)
+    }
+end
+--- The camp's live neutrals in sight, as the model counts them (`scanNeutrals`); reads only.
+function ____exports.UnitsAt(spawner)
+    return scanNeutrals(Camps.BoxCenter(spawner)).units
+end
+--- How many neutrals of the camp are in sight (the rig's ready check).
+function ____exports.SeenAt(spawner)
+    return #scanNeutrals(Camps.BoxCenter(spawner)).units
 end
 return ____exports

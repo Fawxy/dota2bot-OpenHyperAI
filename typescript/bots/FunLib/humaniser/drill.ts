@@ -531,6 +531,36 @@ export const TABLE: Record<string, Entry> = {
         also: ["stack"],
         stackMinutes: [3, 6, 9, 12],
     },
+    // The camp clear's measurement (proposal 2026-12-01-core-takes-the-stack.md s5 steps 1 and 2): what the clear model (camp_clear.ts) says
+    // against what a real clear takes. half: execution, no switch and no off arm: nothing here is a behaviour, the cast runs the
+    // `clearCamp` verb on its own pull camp and every rep logs `ev=camp_clear` (the model at release, the result at the end). Cast: each
+    // side's pos 1, at its own safe lane's small camp (the two cannot meet); everyone else benched. The cast is owned until ready and,
+    // released, runs only the verb: no spell, item, purchase, courier or retreat (release lists `idle` alone; the rig keeps no
+    // level-up). Facts, each forced by the recipe's console steps on the clock: the camp holds exactly the kind's count (`n3` a fresh
+    // set: the neutrals killed 15 s before the rep's minute and the spawn armed; `n6` the minute's set held out of the box over the
+    // next spawn, `rig_stack_minute`, ready 65 s in); HP share 0.95 or more (`rig_hp_share`); no enemy hero or lane creep within 1,500
+    // (lane creeps near the camps killed every 30 s); the hero 600 from the box centre (`rig_pos` to the camp's side, then the setup
+    // step `camp`); the level (`dota_bot_give_level`: it only goes up, so levels 3 then 6 in one game). The clear ends `cleared`, `hp`
+    // (share 0.15), `timeout` (90 s from release) or `rep_end`.
+    "camp-clear": {
+        note: "rig: each side's pos 1 right-clicks its safe lane's small camp (3 neutrals, then stacked once to 6) at level 3, then 6; the model's seconds and HP share beside the real ones; 180 s reps from 2:00",
+        cast: { r: [1], d: [1] },
+        others: "bench",
+        rep: { every: 180, from: 120 },
+        rig: {
+            half: "execution",
+            switch: "none",
+            window: 3600,
+            spots: {},
+            timeout: 85,
+            verb: "camp-clear",
+            release: { modes: ["idle"] },
+            reps: [
+                { name: "n3", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, clear: 1500 } },
+                { name: "n6", setup: { r1: ["camp 65"], d1: ["camp 65"] }, ready: { camp: 6, hpAtLeast: 0.95, clear: 1500 } },
+            ],
+        },
+    },
     // The stack-then-pull group's rig (families proposal s5, with an enemy hero): both pos5s play their safe lane with the
     // decider's stack and pull rows (Ours.SupportPull), nothing forced: the camp is stacked while the
     // pos5's record of it is under the bar and pulled into a wanted slot once strong. Both pos1s and the enemy pos3s play the
@@ -740,7 +770,7 @@ export function Implied(key: string): unknown {
     return Active()?.overrides?.[key];
 }
 
-const FOUNTAIN: Record<number, [number, number, number]> = { [Team.Radiant]: [-6619, -6336, 384], [Team.Dire]: [6624, 6368, 392] };
+export const FOUNTAIN: Record<number, [number, number, number]> = { [Team.Radiant]: [-6619, -6336, 384], [Team.Dire]: [6624, 6368, 392] };
 // A statue stands this far behind its own lane front (GetLaneFrontLocation's delta), out of the clash.
 const STATUE_BEHIND = -300;
 // It keeps a move order on at all times, swapping between two points this far apart: a hero with no order acquires
@@ -1220,6 +1250,11 @@ export interface RigReady {
     /** Per item: the charges of the cast's first one in slots 0-8, [min, max] (a bottle's, a tango's). Fails `charges`. */
     charges?: Record<string, [number, number]>;
     /**
+     * The camp-clear rig's camp (camp_clear_rig.ts `Ready`): the cast's pull camp shows exactly this many neutrals in sight and no
+     * lane creep stands within 1,500 of the cast. Fails `camp` or `lane`.
+     */
+    camp?: number;
+    /**
      * The primed harass's situation (D18, `Ours.LaneHarass`): the row's stage-1 read (HarassOffer.ReadNow: an enemy hero seen
      * within the walk, a spot in our reach that their creeps would not answer, no own last hit due inside the quiet, not deadly)
      * passes now. Fails `harass`.
@@ -1305,7 +1340,14 @@ export interface Rig {
      * what a trade did, read apart from the trade's own fields).
      */
     watch?: boolean;
-    /** The switch the rig tests (`Ours.<Name>`), off for the rig check (dotactl recipe `rig.override`). */
+    /**
+     * A verb the released cast runs, driven by a module of its own (`camp-clear`: camp_clear_rig.ts, the `clearCamp` verb on the cast's
+     * pull camp). Its setup step `camp <secs>` waits in the fountain until that long into the rep, then stands 600 from the camp;
+     * `Release` runs once at ready, `Tick` every frame, `Step` in the host's Think in place of the idle stand, and `Count` is the
+     * `cn` of the wait and ready lines.
+     */
+    verb?: "camp-clear";
+    /** The switch the rig tests (`Ours.<Name>`), off for the rig check (dotactl recipe `rig.override`). `none`: a rig of a measurement. */
     switch: string;
     /** DotaTime seconds the rule's stage ends (a laning rule: 600). A rep ending after it is logged `rend` past `win` and the
      *  rig check leaves it out of the count: the rule does not run there, so the off arm cannot fail it. */
@@ -1361,6 +1403,13 @@ function keyOf(bot: Unit): string | undefined {
 
 function rigOf(d: Entry | undefined): Rig | undefined {
     return d?.rig;
+}
+
+type RigVerb = typeof import("bots/FunLib/humaniser/camp_clear_rig");
+
+/** The active rig's verb driver (loaded when the entry names one: it imports this module). */
+function rigVerb(): RigVerb | undefined {
+    return rigOf(Active())?.verb === undefined ? undefined : (require("bots/FunLib/humaniser/camp_clear_rig") as RigVerb);
 }
 
 /** The rep kind for rep `n` (1-based). */
@@ -1469,6 +1518,7 @@ function rigIdle(bot: Unit): boolean {
     if (RoleOf(bot) !== "cast" || m === undefined || m["farm"] === true) return false;
     const st = rigState();
     if (st === undefined) return false;
+    if (rigVerb()?.Step(bot, st.rep) === true) return true;
     const pid = bot.GetPlayerID();
     const now = DotaTime();
     // A new idle spell (none in the last second) stands where the cast is now, not where it was released.
@@ -1519,7 +1569,7 @@ function rawSpot(name: string): Vector | undefined {
 const RIG_SNAP_STEP = 50;
 const RIG_SNAP_RINGS = 20;
 
-function passableNear(p: Vector): Vector | undefined {
+export function PassableNear(p: Vector): Vector | undefined {
     if (IsLocationPassable(p)) return p;
     for (let ring = 1; ring <= RIG_SNAP_RINGS; ring++) {
         const r = ring * RIG_SNAP_STEP;
@@ -1554,7 +1604,7 @@ function rigPoint(bot: Unit, name: string): Vector | undefined {
     const known = rigSpots[name];
     if (known !== undefined) return known === false ? undefined : known;
     const raw = rawSpot(name);
-    const p = raw !== undefined ? passableNear(raw) : undefined;
+    const p = raw !== undefined ? PassableNear(raw) : undefined;
     rigSpots[name] = p ?? false;
     logSpot(name, p, raw !== undefined && p !== undefined ? math.floor(math.sqrt((raw.x - p.x) ** 2 + (raw.y - p.y) ** 2)) : undefined);
     return p;
@@ -1739,7 +1789,7 @@ export function WaitSlot(bot: Unit): Vector {
     const a = (n - 3) * WAIT_STEP;
     const dx = math.cos(a) * ux - math.sin(a) * uy;
     const dy = math.cos(a) * uy + math.sin(a) * ux;
-    const p = passableNear(Vector(x + WAIT_RADIUS * dx, y + WAIT_RADIUS * dy, z)) ?? Vector(x, y, z);
+    const p = PassableNear(Vector(x + WAIT_RADIUS * dx, y + WAIT_RADIUS * dy, z)) ?? Vector(x, y, z);
     waitSlots[key] = p;
     return p;
 }
@@ -1911,6 +1961,17 @@ function rigStep(bot: Unit, st: RigState, step: string, last: boolean): boolean 
         st.placed[pid] = last && GetUnitToLocationDistance(bot, p) <= RIG_PLACED;
         return false;
     }
+    if (verb === "camp") {
+        // The camp-clear rig: in the fountain until the rep's camp is made (the recipe's steps land at `words[1]` s into the rep), then 600 from it.
+        const p = DotaTime() - st.start >= (tonumber(words[1]) ?? 0) ? rigVerb()?.Stand(bot) : undefined;
+        if (p === undefined) {
+            waitInFountain(bot);
+            return false;
+        }
+        standAt(bot, p);
+        st.placed[pid] = last && GetUnitToLocationDistance(bot, p) <= RIG_PLACED;
+        return false;
+    }
     if (verb === "wait") {
         // pair-kill fix3: the Warlock hit the Lich low before Witch Doctor was back from healing or Omniknight had walked
         // in, and the Lich regenerated past the ready bar while they came.
@@ -1993,7 +2054,7 @@ function rigStep(bot: Unit, st: RigState, step: string, last: boolean): boolean 
             const me = bot.GetLocation();
             const dd = math.max(1, math.sqrt((me.x - t.x) ** 2 + (me.y - t.y) ** 2));
             if (math.abs(dd - from) > RIG_FROM_SLACK) {
-                const goal = passableNear(Vector(t.x + ((me.x - t.x) * from) / dd, t.y + ((me.y - t.y) * from) / dd, me.z));
+                const goal = PassableNear(Vector(t.x + ((me.x - t.x) * from) / dd, t.y + ((me.y - t.y) * from) / dd, me.z));
                 bot.Action_MoveToLocation(goal ?? t);
                 return false;
             }
@@ -2167,6 +2228,10 @@ function failingCheck(bot: Unit, st: RigState, rr: RigRep): string | undefined {
         if (HO.ReadNow(bot) === undefined) return "harass";
     }
     if (r.courier === true && !courierFree(bot)) return "courier";
+    if (r.camp !== undefined) {
+        const f = rigVerb()?.Ready(bot, r.camp);
+        if (f !== undefined) return f;
+    }
     if (r.tree !== undefined && ((bot as unknown as TreeBot).GetNearbyTrees(r.tree) ?? []).length === 0) return "tree";
     if (r.clear !== undefined || r.near !== undefined) {
         let nearest = math.huge;
@@ -2366,6 +2431,8 @@ function rigWatch(bot: Unit, st: RigState): void {
 
 /** Per frame, a rig's cast: in setup, checks ready; logs `ph=ready` once per rep (ok=1, or ok=0 with the failing check at timeout). */
 function rigTick(bot: Unit): void {
+    // Every frame, in any rep: a run ends when its rep does.
+    rigVerb()?.Tick(bot, RepAt(DotaTime()));
     const st = rigState();
     if (st === undefined) return;
     const pid = bot.GetPlayerID();
@@ -2381,7 +2448,7 @@ function rigTick(bot: Unit): void {
     // Each change of the first failing check is logged, so a rep that times out shows what held it and when.
     if (fail !== undefined && st.waiting[pid] !== fail) {
         st.waiting[pid] = fail;
-        Telemetry.Event("drill", [["ph", "wait"], ["name", Name()], ["pid", pid], ["rep", st.rep], ["fail", fail], ["secs", math.floor(secs * 10 + 0.5) / 10], ["hp", math.floor(hpShare(bot) * 100 + 0.5) / 100], ["d", nearestPast(bot)], ["bu", burstField(bot, rr)], ["sight", sightField(bot, st, rr)]]);
+        Telemetry.Event("drill", [["ph", "wait"], ["name", Name()], ["pid", pid], ["rep", st.rep], ["fail", fail], ["secs", math.floor(secs * 10 + 0.5) / 10], ["hp", math.floor(hpShare(bot) * 100 + 0.5) / 100], ["d", nearestPast(bot)], ["bu", burstField(bot, rr)], ["sight", sightField(bot, st, rr)], ["cn", rigVerb()?.Count(bot)]]);
     }
     if (fail !== undefined && secs < r.timeout) return;
     st.phase[pid] = fail === undefined ? "released" : "invalid";
@@ -2405,7 +2472,9 @@ function rigTick(bot: Unit): void {
         ["rel", r.release.modes.filter((m) => m !== "idle").join(",")],
         ["sight", sightField(bot, st, rr)],
         ["hl", GetHeightLevel(bot.GetLocation())],
+        ["cn", rigVerb()?.Count(bot)],
     ]);
+    if (fail === undefined) rigVerb()?.Release(bot, st.rep, rr.name);
     if (r.grid !== undefined) {
         const at = bot.GetLocation();
         const [half, step] = r.grid;
