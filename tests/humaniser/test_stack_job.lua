@@ -30,7 +30,7 @@ local function world(o)
 	local H = LaneFresh({ Enable = true }, { enable = false, skill = 1, telemetry = { Enable = true } })
 	local Customize = package.loaded["bots/FunLib/custom_loader"]
 	if o.ours ~= nil then Customize.Ours = o.ours end
-	-- The 6:00 rune claim (slice rune-rotation) holds the pos4's 5:5x stack back; these tests run the stack alone unless rune = true.
+	-- The 6:00 rune claim (slice rune-rotation): these tests run the stack alone unless rune = true.
 	Customize.Ours = Customize.Ours or {}
 	Customize.Ours.RuneRotation = o.rune == true
 	-- Ours.TripRead (the start and running end on the safe read): on unless a test asks for the old floors and hit timer.
