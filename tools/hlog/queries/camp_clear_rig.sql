@@ -12,12 +12,12 @@
 --   Kinds n3k (stepping away between attacks) and n3w (own lane creeps beside the camp) log, from the first attack to the last neutral's death: `nh` neutral hits taken (frames with an HP drop), `hsec`
 --   and `hshare` the seconds of the clear with a hit and their share of its seconds, `mov` the distance moved, `na` attacks fired, `stp` steps away, `lh` last hits, `wv0` and `wv1` own lane creeps near the camp at start and end.
 --   Summary adds medians of `hitps` (hits a second), `hshare`, `mov` and `nas` (attacks a second), the mean `stp` and `lh`, and the mean `wv0` and `wv1`.
---   Params: like; by=kind; clean=1 leaves out the dirty reps and those that did not end `cleared` or `hp`.
+--   Params: like; by=kind; nolvl=1 pools the levels (XP from the clears raises the hero a level or two over a game); clean=1 leaves out the dirty reps and those that did not end `cleared` or `hp`.
 -- ensure: ev_camp_clear(ph, pid, team, hero, rep, kind, lvl, n0, mls, mlh, mln, mts, mth, atk, spa, arm, mhp, end, secs, hpl, killed, maxn, lanes, lvl1, nhp, abl, mp0, nhp1, hpg, mp1, casts, cl, nh, hsec, hshare, mov, na, stp, lh, wv0, wv1)
 WITH
 gm AS MATERIALIZED (SELECT game_id, file FROM games WHERE file LIKE coalesce(:like, '%')),
 rows AS (
-    SELECT gm.file, r.game_id, r.team, r.hero, r.rep, r.kind, r.lvl, r.n0, r.mln, r.mls, r.mlh, r.mts, r.mth, r.atk, r.spa, r.arm, r.mhp,
+    SELECT gm.file, r.game_id, r.team, r.hero, r.rep, r.kind, CASE WHEN :nolvl IS NULL THEN r.lvl ELSE 0 END AS lvl, r.n0, r.mln, r.mls, r.mlh, r.mts, r.mth, r.atk, r.spa, r.arm, r.mhp,
         r.secs, r.tdead, r.hpl, r.hpg, r.killed, r.end, r.maxn, r.lanes, r.lvl1, r.nhp, r.nhp1, r.abl, r.mp0, r.mp1, r.casts, r.cl, r.nh, r.hshare, r.mov, r.na, r.stp, r.lh, r.wv0, r.wv1,
         CASE WHEN (r.lanes > 0 AND r.kind <> 'n3w') OR r.maxn > r.n0 THEN 1 ELSE 0 END AS dirty
     FROM ev_camp_clear r JOIN gm USING (game_id)

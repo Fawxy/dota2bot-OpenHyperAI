@@ -223,7 +223,7 @@ local function laneCreeps(team, c, r)
 	return out
 end
 
--- Lane creeps of the spared team within `spareR` of a guard's centre are left alone (rig_guard_spare; the camp-clear rig's wave).
+-- Lane creeps of the spared team within the spared radius of a guard's centre are left alone (rig_guard_spare; the camp-clear rig's wave).
 local spare = { [2] = 0, [3] = 0 }
 
 Convars:RegisterCommand("rig_creep_guard", function(_, x, y, r)
