@@ -456,6 +456,41 @@ do
 	check("FarmThink: steps the running stack", during == true, tostring(during))
 end
 
+-- Ours.StackLate (slice oha-stack-late): leaves on Walk.Eta plus LateLead, no step-in, the stand outside the box.
+do
+	local Ours = function(on) return function() package.loaded["bots/FunLib/custom_loader"].Ours.StackLate = on end end
+	local function startOf(l) return tonumber(field(l, "start")) end
+	local off = stackRun({ setup = Ours(false) })[1]
+	local on, H = stackRun({ setup = Ours(true) })
+	on = on[1]
+	check("late: off still stacks as before", field(off, "res") == "stacked", off)
+	check("late: on stacks", field(on, "res") == "stacked", on)
+	check("late: on starts later", startOf(on) ~= nil and startOf(off) ~= nil and startOf(on) > startOf(off), tostring(startOf(on)) .. " vs " .. tostring(startOf(off)))
+	check("late: eta logged in both arms", tonumber(field(on, "eta")) ~= nil and tonumber(field(off, "eta")) ~= nil, on)
+	-- good_1's stand: capped inside the box off, StandOffset outside it on.
+	local sp = SPAWNERS[idxOf("good_1")]
+	local data
+	for _, d in ipairs(H.StackJob.Candidates(RAD)) do if d.campIdx == idxOf("good_1") then data = d end end
+	Ours(false)()
+	local sOff = H.StackJob.Stand(sp, data)
+	Ours(true)()
+	local sOn = H.StackJob.Stand(sp, data)
+	check("late: the stand StandOffset outside the box on, never nearer than off", sOn.x >= sp.max.x + 100 and sOn.x >= sOff.x, sOn.x .. " " .. sOff.x .. " " .. sp.max.x)
+	-- The uncapped stand: an offset past StandReach (450) is cut off, not on.
+	local C = require("bots/FunLib/humaniser/camps")
+	local far = Vector(sp.location.x + 5000, sp.location.y, 0)
+	local capped, free = C.StandPoint(sp, far, 1000), C.StandPoint(sp, far, 1000, math.huge)
+	check("late: StandPoint's reach cap is lifted", free.x > capped.x and capped.x - sp.location.x <= 451, capped.x .. " " .. free.x)
+	-- No step-in: the plan's camp carries no approach point on, one off.
+	local a0 = {}
+	Ours(true)()
+	local pOn = H.StackJob.Plan(nil, data, sOn, 3, a0)
+	Ours(false)()
+	local pOff = H.StackJob.Plan(nil, data, sOff, 3, a0)
+	check("late: no step-in on, the step-in off", pOn.camp.approach == nil and pOff.camp.approach ~= nil)
+	Ours(false)()
+end
+
 -- Ours.StackSight (slice oha-stack-sight): at the walk-off, enemy heroes we see within their vision range of the bot turn the
 -- exit away from them (on) or are only logged (off); every exit covered cancels the walk-off (`cancelled:seen`).
 do

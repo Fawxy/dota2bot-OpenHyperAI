@@ -935,6 +935,7 @@ ____exports.EVENTS = {
         exit = "mixed",
         hpa = "mixed",
         hpe = "mixed",
+        eta = "num",
         see = "num",
         xt = "num",
         xcov = "num",

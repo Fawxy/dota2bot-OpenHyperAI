@@ -29,6 +29,11 @@ export const DEFAULTS = {
      *  cancel the walk-off when every exit ends within reach of one (stack_job PickExit). Off: the same read is logged on the
      *  stack line and today's exit runs. Judged in the step-3 batch; the flag is deleted then. */
     StackSight: false,
+    /** Slice oha-stack-late (offers proposal s9 step 3h), a flag between two versions of our code under SupportPull: the stack
+     *  leaves on Walk.Eta to its stand plus LateLead (not the straight walk plus Lead), never steps in towards an unseen camp,
+     *  and stands StandOffset past the box without the StandReach cap. Off: today's timing, step-in and stand. Judged in
+     *  the step-3 batch; the flag is deleted then. */
+    StackLate: false,
     /** The lane's creeps, first group, a hard row of the decider (creep_row.ts, doctrine D11; no-creep-unpaid proposal s5): a core
      *  (pos 1 to 3) last-hits their ranged creep in the claimed cells (near, or a longer walk no enemy hero covers) once it is
      *  about to come due, whether or not stock is attacking it. Off: the read logs every offer as a shadow and stock plays.

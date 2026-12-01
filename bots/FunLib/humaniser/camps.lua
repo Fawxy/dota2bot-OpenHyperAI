@@ -584,7 +584,10 @@ end
 -- centre) toward `toward`, `offset` past the box edge but at most Radii.StandReach from the origin. 7.41 boxes are
 -- 600-1150 wide with the origin off-centre (good_8/evil_8: ~1000 from the west edge), so an edge stand could leave the
 -- camp outside NeutralSearch or behind the trees along the box edge (console.9055828679 `mistake:no-camp`).
-function ____exports.StandPoint(s, toward, offset)
+function ____exports.StandPoint(s, toward, offset, reach)
+    if reach == nil then
+        reach = LaneConfig.Settings().Radii.StandReach
+    end
     local o = s.location
     local dx = toward.x - o.x
     local dy = toward.y - o.y
@@ -601,7 +604,7 @@ function ____exports.StandPoint(s, toward, offset)
             0,
             math.min(tx, ty)
         ) + offset,
-        LaneConfig.Settings().Radii.StandReach
+        reach
     )
     return Vector(o.x + ux * d, o.y + uy * d, o.z)
 end

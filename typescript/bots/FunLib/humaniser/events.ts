@@ -1512,6 +1512,8 @@ export const EVENTS = {
         hpa: "mixed",
         /** The bot's HP % at the walk-off. */
         hpe: "mixed",
+        /** Walk.Eta to the stand at the start (s), with Ours.StackLate on or off: the estimate the late start leaves on. */
+        eta: "num",
         /** Ours.StackSight's read once the hit landed (absent when no hit landed): enemy heroes we saw within their own vision
          *  range of the bot. */
         see: "num",
