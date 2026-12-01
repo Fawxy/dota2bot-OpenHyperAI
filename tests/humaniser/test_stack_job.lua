@@ -1147,8 +1147,9 @@ do
 	check("benched: desire and Think stay with farm's file, no job", benchDesire == 1.2 and innerThink and not H.StackJob.Running(bot))
 	Customize.Overrides = nil
 
-	-- ev=job: one start and one end per attempt in both arms, with the stack line's why.
-	local function jobLines(ls) local r = {} for _, l in ipairs(ls) do if l:find(" ev=job ", 1, true) then table.insert(r, l) end end return r end
+	-- ev=job: one start and one end per attempt in both arms, with the stack line's why (the phase lines, which carry `hold`,
+	-- are read in the oha-stack-phases checks).
+	local function jobLines(ls) local r = {} for _, l in ipairs(ls) do if l:find(" ev=job ", 1, true) and not l:find(" hold=", 1, true) then table.insert(r, l) end end return r end
 	for _, on in ipairs({ true, false }) do
 		local arm = on and "on" or "off"
 		local H1, b1 = world({ t = 3 * 60 + 15, ours = { StackExecute = true, JobChooser = on, TripRead = false } })
@@ -1286,6 +1287,53 @@ do
 	check("weak: the stack ran and stacked good_1", #st == 1 and field(st[1], "res") == "stacked" and tonumber(field(st[1], "camp")) == idxOf("good_1"), st[1])
 	local k = H.CampRead.Known(sp)
 	check("weak: the record after the stack holds the pulled 3 and the spawned 3, seen", k.n == 6 and k.src == "seen", k.n .. " " .. k.src)
+end
+
+-- Slice oha-stack-phases: each phase the row's stack enters writes one line with its hold (PHASES), between the job's start
+-- and end lines and with its aid, in the verb's order: travel, wait, aggro, exit.
+do
+	local printed = rowRun({ tail = 5.5 })
+	local seq, aid, ok, started, ended = {}, nil, true, false, false
+	for _, l in ipairs(printed) do
+		if l:find("ev=job ", 1, true) and field(l, "job") == "stack" then
+			local ph = field(l, "phase")
+			if ph == "start" then started, aid = true, field(l, "aid")
+			elseif ph == "end" then ended = true
+			else
+				ok = ok and started and not ended and field(l, "hold") == "hard" and field(l, "aid") == aid
+				table.insert(seq, ph)
+			end
+		end
+	end
+	check("phases: each line inside the job, hard, with the job's aid", ok and aid ~= nil and ended, table.concat(seq, ","))
+	check("phases: travel, wait, aggro, exit, once each, in order", table.concat(seq, ",") == "travel,wait,aggro,exit", table.concat(seq, ","))
+end
+
+-- The table is the hold: a phase made soft in PHASES holds soft while the stack is in it, and the line says so (the cell a
+-- later behaviour merge changes); hard again once the cell is.
+do
+	local H, bot, sp = rowWorld()
+	neutrals(sp and sp.location or Vector(0, 0), 3)
+	local S = H.StackJob
+	S.PHASES.wait = "soft"
+	local waitLine, softNow
+	local old = print
+	print = function(l)
+		l = tostring(l)
+		if l:find("ev=job ", 1, true) and l:find(" job=stack", 1, true) and l:find(" phase=wait", 1, true) then waitLine = l end
+	end
+	local ok, err = pcall(function()
+		-- The verb labels wait inside the round's step; the next round asks the hold in it.
+		while T < 4 * 60 and waitLine == nil do rowFrame(H, bot) end
+		softNow = H.Decider.Host(bot, function() return 0 end)()
+	end)
+	print = old
+	if not ok then error(err, 0) end
+	S.PHASES.wait = "hard"
+	local hardAgain = H.Decider.Host(bot, function() return 0 end)()
+	check("soft cell: the wait line says soft", waitLine ~= nil and field(waitLine, "hold") == "soft", waitLine)
+	check("soft cell: the decider holds soft in the wait", S.RowRunning(bot) and softNow > 0 and softNow < H.Decider.HARD, softNow)
+	check("soft cell: hard again once the cell is", S.RowRunning(bot) and hardAgain == H.Decider.HARD, hardAgain)
 end
 
 -- The row takes the camp's facts from the reads it is passed: a record at the bar in those reads is `strong` although the real
