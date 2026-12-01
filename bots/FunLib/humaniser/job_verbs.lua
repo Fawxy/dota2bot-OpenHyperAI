@@ -1033,7 +1033,14 @@ local function stepPoint(bot, camp, at, ring, len)
         dx = me.x - at.x
         dy = me.y - at.y
     end
-    local base = math.atan2(dy, dx)
+    local ux = dx / math.max(
+        1,
+        math.sqrt(dx * dx + dy * dy)
+    )
+    local uy = dy / math.max(
+        1,
+        math.sqrt(dx * dx + dy * dy)
+    )
     local best
     local bestD = math.huge
     for ____, turn in ipairs({
@@ -1045,12 +1052,9 @@ local function stepPoint(bot, camp, at, ring, len)
         120,
         -120
     }) do
-        local a = base + turn * math.pi / 180
-        local p = {
-            x = me.x + math.cos(a) * len,
-            y = me.y + math.sin(a) * len,
-            z = me.z
-        }
+        local c = math.cos(turn * math.pi / 180)
+        local sn = math.sin(turn * math.pi / 180)
+        local p = Vector(me.x + (ux * c - uy * sn) * len, me.y + (ux * sn + uy * c) * len, me.z or 0)
         local away = dist(p, at)
         if away <= ring then
             return p

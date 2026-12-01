@@ -4,7 +4,7 @@
 --   Row: kind, n0 the neutrals at release, `nhp` their summed HP, the model's live path (`mls` secs, `mlh` share of max HP) and table path
 --   (`mts`, `mth`), the result: `secs` first attack to end, `hpl` net and `hpg` gross share of max HP lost over it, `casts` of the hero's own
 --   (`cl` which, `abl` its ability levels at release as slot:level), `mp0` and `mp1` its mana share at release and end, `end`, and `dirty` (1
---   when a lane creep came within 1,500 or the camp held more than at release: the clear is not of the kind it names).
+--   when a lane creep (not in n3w, which sets its own) came within 1,500 or the camp held more than at release: the clear is not of the kind it names).
 --   Summary: n reps, `cleared` / `hp` / `timeout` ends, `dirty`; medians of `tdead` (seconds from release to the last neutral's death, so a cast that opens the clear counts; `secs` starts at the first right-click), `secs`, `nrps` (neutral HP removed a second), `hpl`, `hpg`,
 --   `hp1k` (the hero's gross HP lost per 1,000 neutral HP removed) and `hp1kn` (the same net of regen) over the reps that attacked; `casts` the
 --   mean casts a clear; `mp0` and `mp1` mean mana shares; each model path's median and the ratios actual over predicted (`r_ls`, `r_lh` live;
@@ -19,7 +19,7 @@ gm AS MATERIALIZED (SELECT game_id, file FROM games WHERE file LIKE coalesce(:li
 rows AS (
     SELECT gm.file, r.game_id, r.team, r.hero, r.rep, r.kind, r.lvl, r.n0, r.mln, r.mls, r.mlh, r.mts, r.mth, r.atk, r.spa, r.arm, r.mhp,
         r.secs, r.tdead, r.hpl, r.hpg, r.killed, r.end, r.maxn, r.lanes, r.lvl1, r.nhp, r.nhp1, r.abl, r.mp0, r.mp1, r.casts, r.cl, r.nh, r.hshare, r.mov, r.na, r.stp, r.lh, r.wv0, r.wv1,
-        CASE WHEN r.lanes > 0 OR r.maxn > r.n0 THEN 1 ELSE 0 END AS dirty
+        CASE WHEN (r.lanes > 0 AND r.kind <> 'n3w') OR r.maxn > r.n0 THEN 1 ELSE 0 END AS dirty
     FROM ev_camp_clear r JOIN gm USING (game_id)
     WHERE r.ph = 'result'
 ),

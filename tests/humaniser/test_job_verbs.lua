@@ -457,6 +457,35 @@ do
     T.check("clear: one order per target, not one per frame (" .. bot:actionsOf("attack") .. ")", bot:actionsOf("attack") <= 4)
 end
 
+-- clearCamp with `step`: after each attack fires the bot walks off the neutrals and orders the next attack as the cooldown ends.
+for _, step in ipairs({ false, true }) do
+    Vector = function(x, y, z) return { x = x, y = y, z = z or 0 } end
+    local simRef
+    local sim, bot = world({ attackClock = function() return simRef.t end },
+        { x = 500, damage = 50, secondsPerAttack = 1.5, range = 150, cooldown = true, attackPoint = 0.3, autoAttack = true })
+    simRef = sim
+    local n = sim:addNeutral{ x = 600, y = 0, hp = 400, passive = true }
+    local steps = 0
+    start(bot, function(ctx)
+        return job.clearCamp(ctx, { at = { x = 600, y = 0 }, step = step, stepRing = 700, onStep = function() steps = steps + 1 end })
+    end)
+    local r = run(sim, bot, nil, 600)
+    T.eq("clear step=" .. tostring(step) .. ": cleared", r.message, "cleared")
+    if step then
+        T.check("clear step: a step away after attacks (" .. steps .. ")", steps >= 4)
+        T.eq("clear step: one move order per step", bot:actionsOf("move"), steps)
+        local gaps, prev = {}, nil
+        for _, a in ipairs(bot.actions) do
+            if a.kind == "attack" and (prev == nil or a.t - prev > 0.5) then gaps[#gaps + 1] = a.t; prev = a.t end
+        end
+        T.check("clear step: next attack ordered about a cooldown after the last (" .. #gaps .. " orders)", #gaps >= 4)
+    else
+        T.eq("clear no step: never moves", bot:actionsOf("move"), 0)
+        T.eq("clear no step: steps not reported", steps, 0)
+    end
+    Vector = nil
+end
+
 do
     -- Nothing at the camp: arrives, looks for emptyAfter, ends ok "empty".
     local sim, bot = world()

@@ -734,12 +734,14 @@ function stepPoint(bot: TaskUnit, camp: TaskAttacker[], at: Vec, ring: number, l
         dx = me.x - at.x;
         dy = me.y - at.y;
     }
-    const base = Math.atan2(dy, dx);
+    const ux = dx / math.max(1, Math.sqrt(dx * dx + dy * dy));
+    const uy = dy / math.max(1, Math.sqrt(dx * dx + dy * dy));
     let best: Vec | undefined;
     let bestD = math.huge;
     for (const turn of [0, 60, -60, 90, -90, 120, -120]) {
-        const a = base + (turn * Math.PI) / 180;
-        const p = { x: me.x + Math.cos(a) * len, y: me.y + Math.sin(a) * len, z: me.z } as Vec;
+        const c = Math.cos((turn * Math.PI) / 180);
+        const sn = Math.sin((turn * Math.PI) / 180);
+        const p = Vector(me.x + (ux * c - uy * sn) * len, me.y + (ux * sn + uy * c) * len, me.z ?? 0) as unknown as Vec;
         const away = dist(p, at);
         if (away <= ring) return p;
         if (away < bestD) {
