@@ -1,0 +1,77 @@
+'use strict';
+// pressure.js: pairing pressure_games rows on against off, and the paired read with its tripwire.
+const test = require('node:test');
+const assert = require('node:assert');
+const { pairUp, summarise } = require('../pressure');
+
+const ZERO = { hp: 0, hp_top: 0, hp_mid: 0, hp_bot: 0, hp_away: 0, hp_pct: 0, atk_p1: 0, atk_p2: 0, atk_p3: 0, atk_p4: 0, atk_p5: 0,
+    ka: 0, ka_killed: 0, ka_p1: 0, ka_p2: 0, ka_p3: 0, ka_p4: 0, ka_p5: 0, ka_core: 0, ka_sup: 0, kills: 0 };
+/** Both teams' rows of one game; `test` and `opp` are the seat's and the other team's measures (no seat: team 2 and 3). */
+function game(batch, lineup, arm, seat, rep, test = {}, opp = {}) {
+    const file = `${batch}_${lineup}_${arm}${seat === 2 ? 'rad' : seat === 3 ? 'dire' : ''}_${rep}.log`;
+    const base = { file, batch, lineup, arm, seat_team: seat, rep };
+    const t = seat ?? 2;
+    return [{ ...base, ...ZERO, team: t, ...test }, { ...base, ...ZERO, team: 5 - t, ...opp }];
+}
+const O = { arm: null, ref: 'off', group: {}, rep: {} };
+
+test('pairUp: by run, lineup, seat and rep; an off game with no seat is the reference of both seats', () => {
+    const rows = [
+        ...game('b1', 'A', 'on', 2, 1), ...game('b1', 'A', 'on', 3, 1), ...game('b1', 'A', 'off', null, 1),
+        ...game('b1', 'B', 'on', 2, 1), ...game('b1', 'B', 'off', 3, 1),   // other seat: no pair
+        ...game('b2', 'A', 'on', 2, 1),                                    // another run's reference is not this one's
+    ];
+    const { pairs, unpaired } = pairUp(rows, O);
+    assert.deepStrictEqual(pairs.map(p => [p.on, p.off, p.seat]), [
+        ['b1_A_onrad_1.log', 'b1_A_off_1.log', 2], ['b1_A_ondire_1.log', 'b1_A_off_1.log', 3],
+    ]);
+    assert.deepStrictEqual(unpaired, ['b1_B_onrad_1.log', 'b2_A_onrad_1.log']);
+    // The test side of a seatless reference is the on game's seat: the Dire pair reads the off game's team 3.
+    assert.strictEqual(pairs[1].offRows.test.team, 3);
+});
+
+test('pairUp: --group puts a run with another\'s references, --rep shifts its rep first', () => {
+    const rows = [
+        ...game('ck', 'B', 'off', 3, 8), ...game('ck', 'A', 'off', 3, 1),
+        ...game('np', 'A', 'nopull', 3, 1), ...game('npt', 'B', 'nopull', 3, 1),
+    ];
+    const { pairs } = pairUp(rows, { ...O, group: { np: 'ck', npt: 'ck' }, rep: { npt: '+7' } });
+    assert.deepStrictEqual(pairs.map(p => [p.on, p.off]), [['np_A_nopulldire_1.log', 'ck_A_offdire_1.log'], ['npt_B_nopulldire_1.log', 'ck_B_offdire_8.log']]);
+});
+
+test('pairUp: two references on one key is an error, not a silent pick', () => {
+    const rows = [...game('ck', 'A', 'off', 3, 1), ...game('np', 'A', 'off', 3, 1), ...game('ck', 'A', 'on', 3, 1)];
+    assert.throws(() => pairUp(rows, { ...O, group: { np: 'ck' } }), /two off games share/);
+});
+
+test('summarise: on minus off by seat and pooled, with the t interval; the tripwire reads the supports\' share of the reference', () => {
+    // Supports' seconds (pos 4 + 5), on test side: Radiant pairs -10 and -20, Dire -30; off levels 100, 100, 60.
+    const rows = [
+        ...game('b', 'A', 'on', 2, 1, { atk_p4: 50, atk_p5: 40 }, { kills: 3 }), ...game('b', 'A', 'off', 2, 1, { atk_p4: 60, atk_p5: 40 }, { kills: 1 }),
+        ...game('b', 'B', 'on', 2, 1, { atk_p4: 40, atk_p5: 40 }), ...game('b', 'B', 'off', 2, 1, { atk_p4: 50, atk_p5: 50 }),
+        ...game('b', 'C', 'on', 3, 1, { atk_p4: 30, atk_p5: 0 }), ...game('b', 'C', 'off', 3, 1, { atk_p4: 30, atk_p5: 30 }),
+    ];
+    const [a] = summarise(pairUp(rows, O).pairs);
+    const sup = a.rows.find(r => r.key === 'sup_atk');
+    assert.deepStrictEqual([sup.rad.n, sup.rad.mean, sup.dire.n, sup.dire.mean, sup.test.n, sup.test.mean], [2, -15, 1, -30, 3, -20]);
+    // sd of (-10, -20, -30) is 10; t(0.975, 2) = 4.303: 4.303 * 10 / sqrt 3.
+    assert.ok(Math.abs(sup.test.ci - 4.303 * 10 / Math.sqrt(3)) < 1e-9);
+    assert.ok(Number.isNaN(sup.dire.ci));
+    assert.deepStrictEqual([sup.test.up, sup.test.down, Math.round(sup.test.ref * 100) / 100], [0, 3, 86.67]);
+    // The other side is read too: their kills +2 in the one pair that moved.
+    assert.strictEqual(a.rows.find(r => r.key === 'kills').opp.mean, 2 / 3);
+    // Share kept (86.67 - 20) / 86.67 = 0.77: under the bar, and thin at 3 pairs.
+    assert.deepStrictEqual([Math.round(a.tripwire.share * 100) / 100, a.tripwire.tripped, a.tripwire.thin], [0.77, true, true]);
+    assert.strictEqual(summarise(pairUp(rows, O).pairs, 0.7)[0].tripwire.tripped, false);
+});
+
+test('summarise: no tripwire against a reference that is not the off arm; an HP of NULL drops that pair from the HP line only', () => {
+    const rows = [
+        ...game('b', 'A', 'on', 2, 1, { hp: null, atk_p4: 10 }), ...game('b', 'A', 'nopull', 2, 1, { hp: 500, atk_p4: 20 }),
+        ...game('b', 'B', 'on', 2, 1, { hp: 400, atk_p4: 10 }), ...game('b', 'B', 'nopull', 2, 1, { hp: 500, atk_p4: 20 }),
+    ];
+    const [a] = summarise(pairUp(rows, { ...O, ref: 'nopull' }).pairs, undefined, 'nopull');
+    assert.strictEqual(a.tripwire, null);
+    assert.deepStrictEqual([a.rows.find(r => r.key === 'hp').test.n, a.rows.find(r => r.key === 'hp').test.mean], [1, -100]);
+    assert.strictEqual(a.rows.find(r => r.key === 'atk_p4').test.n, 2);
+});
