@@ -3991,6 +3991,7 @@ export const EVENTS = {
      * first attack, `hp0` the HP share at it, `hpl` the share lost from `hp0` to the end (net of regen, as the model's), `hpmin` the lowest share
      * since release, `killed` of the `n0` neutrals, `maxn` the most neutrals at the camp at once (above `n0`: a spawn joined), `lanes` the most lane
      * creeps within 1,500 of the hero in any frame (a clear with any is distorted), and `lvl1` its level at the end, `tdead` and `tend` the seconds from release to the last neutral's death and to the verb's end, `nhp1` the start set's summed HP still alive at the end, `hpg` the gross share of max HP lost: the sum of downward steps in the HP share between frames from the first attack (regen not netted out), `mp1` the mana share at the end, `casts` the hero's casts from release to the end (a cooldown that starts running between frames, so abilities with charges or no cooldown are missed) and `cl` them as `ability:count` pairs.
+     * Kinds `n3k` (right-click clear stepping away between attacks) and `n3w` (right-click clear with the hero's own lane creeps set beside the camp) add, on `ph=result`, from the first attack to the last neutral's death: `nh` neutral hits taken (frames in which the hero's HP fell by more than half a hit-point: two hits in one frame count once, a hit healed back in its frame is missed), `hsec` the whole seconds of the clear in which at least one fell and `hshare` that over the clear's seconds, `mov` the distance the hero moved, `na` its attacks fired (GetLastAttackTime rising), `stp` the steps away ordered (`n3k` only, else 0), `lh` the change in its GetLastHits over the rep (neutral last hits, unchecked against a second source), and for `n3w` `wv0` and `wv1` its own lane creeps alive within 700 of the box centre at release (also on `ph=start`) and at the end. `ph=atk` is one line per attack fired: `rt` seconds from release, `px` and `py` the hero's position, `hp` its HP share.
      */
     camp_clear: {
         ph: "str",
@@ -4037,6 +4038,18 @@ export const EVENTS = {
         mp1: "num",
         casts: "num",
         cl: "str",
+        wv0: "num",
+        wv1: "num",
+        nh: "num",
+        hsec: "num",
+        hshare: "num",
+        mov: "num",
+        na: "num",
+        stp: "num",
+        lh: "num",
+        rt: "num",
+        px: "num",
+        py: "num",
     },
 } as const;
 

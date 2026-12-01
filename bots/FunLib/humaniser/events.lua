@@ -2330,7 +2330,19 @@ ____exports.EVENTS = {
         hpg = "num",
         mp1 = "num",
         casts = "num",
-        cl = "str"
+        cl = "str",
+        wv0 = "num",
+        wv1 = "num",
+        nh = "num",
+        hsec = "num",
+        hshare = "num",
+        mov = "num",
+        na = "num",
+        stp = "num",
+        lh = "num",
+        rt = "num",
+        px = "num",
+        py = "num"
     }
 }
 return ____exports

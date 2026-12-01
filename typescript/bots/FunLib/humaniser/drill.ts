@@ -544,10 +544,10 @@ export const TABLE: Record<string, Entry> = {
     // so level 3 early and higher after the recipe's later bump; the level logged is the one to read). The clear ends `cleared`, `hp`
     // (share 0.15), `timeout` (90 s from release) or `rep_end`.
     "camp-clear": {
-        note: "rig: each side's pos 1 clears its safe lane's small camp (3 or 4 neutrals) by right-click alone (n3) and with its own ability use released (n3s), at level 3, then higher; the model's seconds and HP share beside the real ones; 180 s reps from 2:00",
+        note: "rig: each side's pos 1 clears its safe lane's small camp (3 or 4 neutrals) at level 6 by right-click alone (n3), stepping away between attacks (n3k), with its own lane creeps beside the camp (n3w) and with its own ability use released (n3s); the model's seconds and HP share beside the real ones; 120 s reps from 1:00",
         cast: { r: [1], d: [1] },
         others: "bench",
-        rep: { every: 180, from: 120 },
+        rep: { every: 120, from: 60 },
         rig: {
             half: "execution",
             switch: "none",
@@ -560,6 +560,8 @@ export const TABLE: Record<string, Entry> = {
             release: { modes: ["idle"] },
             reps: [
                 { name: "n3", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1500 } },
+                { name: "n3k", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1500 } },
+                { name: "n3w", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1500 } },
                 { name: "n3s", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1500 }, abilities: true },
             ],
         },
@@ -2234,7 +2236,7 @@ function failingCheck(bot: Unit, st: RigState, rr: RigRep): string | undefined {
     }
     if (r.courier === true && !courierFree(bot)) return "courier";
     if (r.camp !== undefined) {
-        const f = rigVerb()?.Ready(bot, r.camp);
+        const f = rigVerb()?.Ready(bot, r.camp, RigRepOf(rigState()?.rep ?? 0)?.name);
         if (f !== undefined) return f;
     }
     if (r.tree !== undefined && ((bot as unknown as TreeBot).GetNearbyTrees(r.tree) ?? []).length === 0) return "tree";

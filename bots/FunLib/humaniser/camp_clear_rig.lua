@@ -133,6 +133,9 @@ ____exports.SETTINGS = {
     HPFloor = 0.15,
     Timeout = 90,
     CampRadius = CampClear.SETTINGS.CampRadius,
+    StepKind = "n3k",
+    WaveKind = "n3w",
+    WaveRange = 700,
     Slots = 6
 }
 local runs = {}
@@ -182,13 +185,27 @@ local function share(bot)
         1
     )
 end
-local function laneCreeps(bot)
+local function laneCreeps(bot, own)
+    if own == nil then
+        own = true
+    end
     local n = 0
-    for ____, enemy in ipairs({true, false}) do
+    for ____, enemy in ipairs(own and ({true, false}) or ({true})) do
         for ____, c in ipairs(bot:GetNearbyLaneCreeps(____exports.SETTINGS.QuietRange, enemy) or ({})) do
             if c:IsAlive() then
                 n = n + 1
             end
+        end
+    end
+    return n
+end
+--- The hero's own lane creeps alive within WaveRange of the camp's box centre.
+local function waveAlive(bot, sp)
+    local c = Camps.BoxCenter(sp)
+    local n = 0
+    for ____, u in ipairs(bot:GetNearbyLaneCreeps(1600, false) or ({})) do
+        if u:IsAlive() and GetUnitToLocationDistance(u, c) <= ____exports.SETTINGS.WaveRange then
+            n = n + 1
         end
     end
     return n
@@ -205,7 +222,7 @@ function ____exports.Count(bot)
     return ____temp_1
 end
 --- The ready check `camp`: the cast's camp shows `n` or `n + 1` neutrals in sight (Radiant's small camp can spawn four) and no lane creep is near the cast.
-function ____exports.Ready(bot, n)
+function ____exports.Ready(bot, n, kind)
     local sp = CampRead.SpawnerFor(bot)
     if sp == nil then
         return "nocamp"
@@ -214,7 +231,7 @@ function ____exports.Ready(bot, n)
     if seen < n or seen > n + 1 then
         return "camp"
     end
-    if laneCreeps(bot) > 0 then
+    if laneCreeps(bot, kind ~= ____exports.SETTINGS.WaveKind) > 0 then
         return "lane"
     end
     return nil
@@ -331,6 +348,7 @@ local function line(bot, run, ph, extra)
             "mp0",
             r2(run.mp0)
         },
+        {"wv0", run.kind == ____exports.SETTINGS.WaveKind and run.wv0 or nil},
         unpack(extra)
     )
     ____Telemetry_EventUntyped_3(
@@ -356,6 +374,13 @@ local function finish(run, ____end)
     run["end"] = ____end
     run.endAt = DotaTime()
 end
+local function countKeys(t)
+    local n = 0
+    for _ in pairs(t) do
+        n = n + 1
+    end
+    return n
+end
 local function result(bot, run)
     run.logged = true
     local killed = 0
@@ -373,18 +398,18 @@ local function result(bot, run)
         local i = 0
         while i < ____exports.SETTINGS.Slots do
             do
-                local __continue43
+                local __continue50
                 repeat
                     local n = run.casts[i]
                     if n == nil then
-                        __continue43 = true
+                        __continue50 = true
                         break
                     end
                     casts = casts + n
                     names[#names + 1] = ((run.slotName[i] or i) .. ":") .. tostring(n)
-                    __continue43 = true
+                    __continue50 = true
                 until true
-                if not __continue43 then
+                if not __continue50 then
                     break
                 end
             end
@@ -448,14 +473,47 @@ local function result(bot, run)
             {
                 "cl",
                 table.concat(names, ",")
+            },
+            {"nh", run.firstAt ~= nil and run.hits or nil},
+            {
+                "hsec",
+                run.firstAt ~= nil and countKeys(run.hitSecs) or nil
+            },
+            {
+                "hshare",
+                run.firstAt ~= nil and secs ~= nil and r2(countKeys(run.hitSecs) / math.max(
+                    1,
+                    math.ceil(secs)
+                )) or nil
+            },
+            {
+                "mov",
+                run.firstAt ~= nil and math.floor(run.moved + 0.5) or nil
+            },
+            {"na", run.firstAt ~= nil and run.attacks or nil},
+            {"stp", run.steps},
+            {
+                "lh",
+                bot:GetLastHits() - run.lh0
+            },
+            {
+                "wv1",
+                run.kind == ____exports.SETTINGS.WaveKind and waveAlive(bot, run.spawner) or nil
             }
         }
     )
 end
-local body = __TS__Generator(function(bot, spawner)
+local body = __TS__Generator(function(bot, spawner, run)
     local plan = {
         at = Camps.BoxCenter(spawner),
-        deadline = DotaTime() + ____exports.SETTINGS.Timeout
+        deadline = DotaTime() + ____exports.SETTINGS.Timeout,
+        step = run.kind == ____exports.SETTINGS.StepKind,
+        onStep = function()
+            local ____run_4, ____steps_5 = run, "steps"
+            local ____run_steps_6 = ____run_4[____steps_5]
+            ____run_4[____steps_5] = ____run_steps_6 + 1
+            return ____run_steps_6
+        end
     }
     return __TS__DelegatedYield(Tasks.Jobs().clearCamp(bot, plan))
 end)
@@ -470,31 +528,31 @@ function ____exports.Release(bot, rep, kind)
     local stacks = math.max(0, #units / sets - 1)
     local a = bot
     local hp = share(bot)
-    local ____rep_8 = rep
-    local ____kind_9 = kind
-    local ____DotaTime_result_10 = DotaTime()
-    local ____units_11 = units
-    local ____temp_12 = #units
-    local ____CampClear_PlanPaths_result_13 = CampClear.PlanPaths(bot, sp, stacks)
-    local ____stacks_14 = stacks
-    local ____temp_15 = bot:GetLevel()
-    local ____temp_16 = bot:GetAttackDamage()
-    local ____opt_4 = a.GetSecondsPerAttack
-    local ____temp_17 = ____opt_4 and ____opt_4(a) or 0
-    local ____opt_6 = a.GetArmor
+    local ____rep_11 = rep
+    local ____kind_12 = kind
+    local ____DotaTime_result_13 = DotaTime()
+    local ____units_14 = units
+    local ____temp_15 = #units
+    local ____CampClear_PlanPaths_result_16 = CampClear.PlanPaths(bot, sp, stacks)
+    local ____stacks_17 = stacks
+    local ____temp_18 = bot:GetLevel()
+    local ____temp_19 = bot:GetAttackDamage()
+    local ____opt_7 = a.GetSecondsPerAttack
+    local ____temp_20 = ____opt_7 and ____opt_7(a) or 0
+    local ____opt_9 = a.GetArmor
     local run = {
-        rep = ____rep_8,
-        kind = ____kind_9,
-        released = ____DotaTime_result_10,
+        rep = ____rep_11,
+        kind = ____kind_12,
+        released = ____DotaTime_result_13,
         spawner = sp,
-        units = ____units_11,
-        n0 = ____temp_12,
-        paths = ____CampClear_PlanPaths_result_13,
-        stacks = ____stacks_14,
-        lvl0 = ____temp_15,
-        atk = ____temp_16,
-        spa = ____temp_17,
-        arm = ____opt_6 and ____opt_6(a) or 0,
+        units = ____units_14,
+        n0 = ____temp_15,
+        paths = ____CampClear_PlanPaths_result_16,
+        stacks = ____stacks_17,
+        lvl0 = ____temp_18,
+        atk = ____temp_19,
+        spa = ____temp_20,
+        arm = ____opt_9 and ____opt_9(a) or 0,
         hpMax = bot:GetMaxHealth(),
         regen = bot:GetHealthRegen(),
         lastAtk = bot:GetLastAttackTime(),
@@ -513,15 +571,23 @@ function ____exports.Release(bot, rep, kind)
         casts = {},
         maxN = #units,
         lanes = laneCreeps(bot),
+        hits = 0,
+        hitSecs = {},
+        moved = 0,
+        pos = bot:GetLocation(),
+        attacks = 0,
+        steps = 0,
+        lh0 = bot:GetLastHits(),
+        wv0 = waveAlive(bot, sp),
         logged = false
     }
     do
         local i = 0
         while i < ____exports.SETTINGS.Slots do
-            local ____run_cdOn_20 = run.cdOn
-            local ____i_21 = i
-            local ____opt_18 = abilityAt(bot, i)
-            ____run_cdOn_20[____i_21] = (____opt_18 and ____opt_18:GetCooldownTimeRemaining() or 0) > 0
+            local ____run_cdOn_23 = run.cdOn
+            local ____i_24 = i
+            local ____opt_21 = abilityAt(bot, i)
+            ____run_cdOn_23[____i_24] = (____opt_21 and ____opt_21:GetCooldownTimeRemaining() or 0) > 0
             i = i + 1
         end
     end
@@ -548,7 +614,7 @@ function ____exports.Release(bot, rep, kind)
                 endOf(r)
             ) end
         },
-        function() return body(bot, sp) end
+        function() return body(bot, sp, run) end
     )
     if not ok then
         finish(run, "refused")
@@ -592,12 +658,52 @@ function ____exports.Tick(bot, rep)
         run.hpMin = math.min(run.hpMin, hp)
         run.mpNow = Drill.MpShare(bot)
         local at = bot:GetLastAttackTime()
+        local here = bot:GetLocation()
         if run.firstAt == nil and at > run.lastAtk then
             run.firstAt = DotaTime()
             run.hp0 = hp
         elseif run.firstAt ~= nil then
             run.hpGross = run.hpGross + math.max(0, run.hpPrev - hp)
+            if run.deadAt == nil then
+                run.moved = run.moved + math.sqrt((here.x - run.pos.x) ^ 2 + (here.y - run.pos.y) ^ 2)
+                if (run.hpPrev - hp) * run.hpMax > 0.5 then
+                    run.hits = run.hits + 1
+                    run.hitSecs[math.floor(DotaTime() - run.firstAt)] = true
+                end
+            end
         end
+        if run.firstAt ~= nil and at > run.lastAtk then
+            run.attacks = run.attacks + 1
+            Telemetry.EventUntyped(
+                "camp_clear",
+                {
+                    {"ph", "atk"},
+                    {
+                        "pid",
+                        bot:GetPlayerID()
+                    },
+                    {"rep", run.rep},
+                    {"kind", run.kind},
+                    {
+                        "rt",
+                        r2(DotaTime() - run.released)
+                    },
+                    {
+                        "px",
+                        math.floor(here.x)
+                    },
+                    {
+                        "py",
+                        math.floor(here.y)
+                    },
+                    {
+                        "hp",
+                        r2(hp)
+                    }
+                }
+            )
+        end
+        run.pos = here
         run.hpPrev = hp
         noteCasts(bot, run)
         run.lastAtk = at

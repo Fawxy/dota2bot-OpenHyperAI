@@ -16,7 +16,9 @@ const res = (t, team, hero, rep, kind, lvl, n0, o) =>
     line(t, `camp_clear ph=result pid=${team === 2 ? 0 : 5} team=${team} hero=${hero} rep=${rep} kind=${kind} lvl=${lvl} cidx=1 ctype=small n0=${n0} ` +
         `mls=${o.mls ?? 50} mlh=${o.mlh ?? 0.5} mln=${n0} mts=12.5 mth=0.125 atk=50 spa=1.4 arm=3 mhp=600 regen=1 nhp=300 nmx=300 abl=${o.abl ?? '0:0,1:0'} mp0=1 end=${o.end ?? 'cleared'}` +
         `${o.secs === undefined ? '' : ` secs=${o.secs} hpl=${o.hpl} hpg=${o.hpg ?? o.hpl}`} killed=${o.killed ?? n0} maxn=${o.maxn ?? n0} lanes=${o.lanes ?? 0} lvl1=${lvl} ` +
-        `${o.secs === undefined ? '' : `tdead=${o.secs + 1.5} `}nhp1=${o.nhp1 ?? 0} mp1=${o.mp1 ?? 1} casts=${o.casts ?? 0} cl=${o.cl ?? ''}`);
+        `${o.secs === undefined ? '' : `tdead=${o.secs + 1.5} `}nhp1=${o.nhp1 ?? 0} mp1=${o.mp1 ?? 1} casts=${o.casts ?? 0} cl=${o.cl ?? ''}` +
+        `${o.nh === undefined ? '' : ` nh=${o.nh} hsec=${o.hsec} hshare=${o.hshare} mov=${o.mov} na=${o.na} stp=${o.stp ?? 0} lh=${o.lh ?? 3}`}` +
+        `${o.wv0 === undefined ? '' : ` wv0=${o.wv0} wv1=${o.wv1}`}`);
 
 function load() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hlog-camp-clear-'));
@@ -80,4 +82,24 @@ test('camp_clear_rig: clean=1 leaves out the dirty rep and the ones that did not
     const rows = load().query(q(), { like: '%ccr_A_1%', by: 'kind', clean: 1 }).map(r => ({ ...r }));
     const luna = rows.find(r => r.hero === 'luna' && r.n0 === 3);
     assert.deepStrictEqual([luna.n, luna.secs, luna.hpl], [4, 25, 0.25]);
+});
+
+test('camp_clear_rig: by=kind gives hits a second, share of seconds hit, distance moved and attacks a second per kind', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hlog-camp-clear-'));
+    const file = path.join(dir, '2026-12-01T00-00-00-ccr_B_1.log');
+    const at = l => Number(l.match(/t=(\S+)/)[1]);
+    const lines = [
+        res(150, 2, 'luna', 1, 'n3', 6, 3, { secs: 20, hpl: 0.3, nh: 10, hsec: 8, hshare: 0.4, mov: 0, na: 30 }),
+        res(270, 2, 'luna', 2, 'n3k', 6, 3, { secs: 20, hpl: 0.15, nh: 4, hsec: 3, hshare: 0.15, mov: 900, na: 24, stp: 22 }),
+        res(390, 2, 'luna', 3, 'n3w', 6, 3, { secs: 20, hpl: 0.1, nh: 3, hsec: 3, hshare: 0.15, mov: 0, na: 10, wv0: 4, wv1: 1 }),
+    ];
+    fs.writeFileSync(file, lines.sort((x, y) => at(x) - at(y)).join('\n') + '\n');
+    const store = new Store(':memory:');
+    store.ingest(file);
+    store.refreshViews();
+    const rows = store.query(q(), { like: '%ccr_B_1%', by: 'kind' }).map(r => ({ ...r }));
+    const cell = k => rows.find(r => r.kind === k);
+    assert.deepStrictEqual([cell('n3').hitps, cell('n3k').hitps, cell('n3w').hitps], [0.5, 0.2, 0.15]);
+    assert.deepStrictEqual([cell('n3').hshare, cell('n3k').hshare, cell('n3k').mov, cell('n3').mov, cell('n3k').nas, cell('n3').nas], [0.4, 0.15, 900, 0, 1.2, 1.5]);
+    assert.deepStrictEqual([cell('n3k').stp, cell('n3w').wv0, cell('n3w').wv1], [22, 4, 1]);
 });
