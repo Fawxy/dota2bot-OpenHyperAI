@@ -84,6 +84,7 @@ interface Run {
     attacks: number;
     steps: number;
     lh0: number;
+    /** Own lane creeps near the camp when the first attack fired (n3w). */
     wv0: number;
     /** DotaTime at which every neutral of the start set was dead: the last one's death, which `secs` ends at when the clear is `cleared`. */
     deadAt?: number;
@@ -126,9 +127,9 @@ function share(bot: Unit): number {
     return bot.GetHealth() / math.max(bot.GetMaxHealth(), 1);
 }
 
-function laneCreeps(bot: Unit, own = true): number {
+function laneCreeps(bot: Unit): number {
     let n = 0;
-    for (const enemy of own ? [true, false] : [true]) for (const c of bot.GetNearbyLaneCreeps(SETTINGS.QuietRange, enemy) ?? []) if (c.IsAlive()) n++;
+    for (const enemy of [true, false]) for (const c of bot.GetNearbyLaneCreeps(SETTINGS.QuietRange, enemy) ?? []) if (c.IsAlive()) n++;
     return n;
 }
 
@@ -149,12 +150,12 @@ export function Count(bot: Unit): number | undefined {
 }
 
 /** The ready check `camp`: the cast's camp shows `n` or `n + 1` neutrals in sight (Radiant's small camp can spawn four) and no lane creep is near the cast. */
-export function Ready(bot: Unit, n: number, kind?: string): string | undefined {
+export function Ready(bot: Unit, n: number): string | undefined {
     const sp = CampRead.SpawnerFor(bot);
     if (sp === undefined) return "nocamp";
     const seen = CampClear.SeenAt(sp);
     if (seen < n || seen > n + 1) return "camp";
-    if (laneCreeps(bot, kind !== SETTINGS.WaveKind) > 0) return "lane";
+    if (laneCreeps(bot) > 0) return "lane";
     return undefined;
 }
 
@@ -215,7 +216,6 @@ function line(bot: Unit, run: Run, ph: string, extra: [string, string | number |
         ["abl", run.abl],
         ["abn", run.abn],
         ["mp0", r2(run.mp0)],
-        ["wv0", run.kind === SETTINGS.WaveKind ? run.wv0 : undefined],
         ...extra,
     ]);
 }
@@ -271,6 +271,7 @@ function result(bot: Unit, run: Run): void {
         ["mp1", r2(run.mpNow)],
         ["casts", casts],
         ["cl", names.join(",")],
+        ["wv0", run.kind === SETTINGS.WaveKind ? run.wv0 : undefined],
         ["nh", run.firstAt !== undefined ? run.hits : undefined],
         ["hsec", run.firstAt !== undefined ? countKeys(run.hitSecs) : undefined],
         ["hshare", run.firstAt !== undefined && secs !== undefined ? r2(countKeys(run.hitSecs) / math.max(1, math.ceil(secs))) : undefined],
@@ -339,7 +340,7 @@ export function Release(bot: Unit, rep: number, kind: string): void {
         attacks: 0,
         steps: 0,
         lh0: bot.GetLastHits(),
-        wv0: waveAlive(bot, sp),
+        wv0: 0,
         logged: false,
     };
     // A cooldown already running at release is not a cast of the clear.
@@ -398,6 +399,8 @@ export function Tick(bot: Unit, rep: number): void {
         if (run.firstAt === undefined && at > run.lastAtk) {
             run.firstAt = DotaTime();
             run.hp0 = hp;
+            // The wave is set when the hero's attack order is given (rig_wave_arm): counted at the first attack's fire.
+            run.wv0 = waveAlive(bot, run.spawner);
         } else if (run.firstAt !== undefined) {
             run.hpGross += math.max(0, run.hpPrev - hp);
             if (run.deadAt === undefined) {

@@ -2236,7 +2236,7 @@ function failingCheck(bot: Unit, st: RigState, rr: RigRep): string | undefined {
     }
     if (r.courier === true && !courierFree(bot)) return "courier";
     if (r.camp !== undefined) {
-        const f = rigVerb()?.Ready(bot, r.camp, RigRepOf(rigState()?.rep ?? 0)?.name);
+        const f = rigVerb()?.Ready(bot, r.camp);
         if (f !== undefined) return f;
     }
     if (r.tree !== undefined && ((bot as unknown as TreeBot).GetNearbyTrees(r.tree) ?? []).length === 0) return "tree";

@@ -9,6 +9,7 @@
 --   rig_creep <team 2|3> <melee|ranged> <x> <y> [n]   create n lane creeps of that team
 --   rig_kill_creeps <team 2|3> <x> <y> <radius>       kill that team's lane creeps in the circle
 --   rig_creep_guard <x> <y> <radius>          from now on kill every lane creep of both teams in the circle, twice a second (one command for the whole game)
+--   rig_wave_arm <pid> <team> <mx> <my> <rx> <ry>  three melee at mx,my and one ranged at rx,ry of that team when the hero first has an attack target (armed 60 s); spares them from the guards
 --   rig_guard_spare <team> <r>                the guards leave that team's lane creeps within r of a guard's centre alone (r 0: spare none)
 --   rig_tower_hp <team 2|3> <x> <y> <radius>          heal that team's live towers in the circle to full
 --   rig_hp_holding <item> <share> [team 2|3]   set the health share of every live hero holding that item (slots 0-8)
@@ -244,6 +245,25 @@ Convars:RegisterCommand("rig_guard_spare", function(_, team, r)
 	spare[tonumber(team)] = tonumber(r) or 0
 	say(string.format("guard_spare team=%s r=%s", tostring(team), tostring(r)))
 end, "rig: rig_creep_guard leaves that team's lane creeps within r of a guard's centre alone (r 0: none)", FCVAR_CHEAT)
+
+-- One wave of `team` (three melee at mx,my and one ranged at rx,ry), made the moment hero `pid` has an attack target: armed for 60 s,
+-- then forgotten. Spares that team's creeps within 700 of the guards' centres from then (rig_guard_spare 0 puts it back).
+Convars:RegisterCommand("rig_wave_arm", function(_, pid, team, mx, my, rx, ry)
+	local h, t = hero(pid), tonumber(team)
+	if h == nil then return say("wave_arm no hero " .. tostring(pid)) end
+	local from = GameRules:GetGameTime()
+	h:SetContextThink("rig_wave_" .. tostring(pid), function()
+		if GameRules:GetGameTime() - from > 60 then return nil end
+		if h:GetAttackTarget() == nil then return 0.1 end
+		spare[t] = 700
+		local pre = t == DOTA_TEAM_GOODGUYS and "npc_dota_creep_goodguys_" or "npc_dota_creep_badguys_"
+		for _ = 1, 3 do CreateUnitByName(pre .. "melee", Vector(tonumber(mx), tonumber(my), 0), true, nil, nil, t) end
+		CreateUnitByName(pre .. "ranged", Vector(tonumber(rx), tonumber(ry), 0), true, nil, nil, t)
+		say(string.format("wave pid=%s team=%d t=%.1f", tostring(pid), t, GameRules:GetDOTATime(false, false)))
+		return nil
+	end, 0)
+	say(string.format("wave_arm pid=%s team=%d", tostring(pid), t))
+end, "rig: make one wave of lane creeps when the hero first has an attack target", FCVAR_CHEAT)
 
 Convars:RegisterCommand("rig_camp_watch", function(_, x, y, team, r, box)
 	local ok, err = pcall(function()

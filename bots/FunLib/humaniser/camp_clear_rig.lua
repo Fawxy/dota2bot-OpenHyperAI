@@ -185,12 +185,9 @@ local function share(bot)
         1
     )
 end
-local function laneCreeps(bot, own)
-    if own == nil then
-        own = true
-    end
+local function laneCreeps(bot)
     local n = 0
-    for ____, enemy in ipairs(own and ({true, false}) or ({true})) do
+    for ____, enemy in ipairs({true, false}) do
         for ____, c in ipairs(bot:GetNearbyLaneCreeps(____exports.SETTINGS.QuietRange, enemy) or ({})) do
             if c:IsAlive() then
                 n = n + 1
@@ -222,7 +219,7 @@ function ____exports.Count(bot)
     return ____temp_1
 end
 --- The ready check `camp`: the cast's camp shows `n` or `n + 1` neutrals in sight (Radiant's small camp can spawn four) and no lane creep is near the cast.
-function ____exports.Ready(bot, n, kind)
+function ____exports.Ready(bot, n)
     local sp = CampRead.SpawnerFor(bot)
     if sp == nil then
         return "nocamp"
@@ -231,7 +228,7 @@ function ____exports.Ready(bot, n, kind)
     if seen < n or seen > n + 1 then
         return "camp"
     end
-    if laneCreeps(bot, kind ~= ____exports.SETTINGS.WaveKind) > 0 then
+    if laneCreeps(bot) > 0 then
         return "lane"
     end
     return nil
@@ -348,7 +345,6 @@ local function line(bot, run, ph, extra)
             "mp0",
             r2(run.mp0)
         },
-        {"wv0", run.kind == ____exports.SETTINGS.WaveKind and run.wv0 or nil},
         unpack(extra)
     )
     ____Telemetry_EventUntyped_3(
@@ -474,6 +470,7 @@ local function result(bot, run)
                 "cl",
                 table.concat(names, ",")
             },
+            {"wv0", run.kind == ____exports.SETTINGS.WaveKind and run.wv0 or nil},
             {"nh", run.firstAt ~= nil and run.hits or nil},
             {
                 "hsec",
@@ -578,7 +575,7 @@ function ____exports.Release(bot, rep, kind)
         attacks = 0,
         steps = 0,
         lh0 = bot:GetLastHits(),
-        wv0 = waveAlive(bot, sp),
+        wv0 = 0,
         logged = false
     }
     do
@@ -662,6 +659,7 @@ function ____exports.Tick(bot, rep)
         if run.firstAt == nil and at > run.lastAtk then
             run.firstAt = DotaTime()
             run.hp0 = hp
+            run.wv0 = waveAlive(bot, run.spawner)
         elseif run.firstAt ~= nil then
             run.hpGross = run.hpGross + math.max(0, run.hpPrev - hp)
             if run.deadAt == nil then
