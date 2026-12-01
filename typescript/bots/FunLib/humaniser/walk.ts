@@ -1,8 +1,9 @@
 /**
- * How long a hero's walk takes, for the rows that time a trip (the pull, the rune trip and plan, the stack's start). One
- * estimate, so a better one (Valve's path query, rune_job PathVia) replaces it in one place: today the straight line, or
- * the legs through `via`, times PathFactor at the hero's current move speed. The engine has no path-time read; its
- * lane-hit walk has no factor.
+ * How long a hero's trip takes, for the rows that time a leave (the pull, the rune trip and plan; the stack's start is
+ * next). One estimate, so a better one (Valve's path query, rune_job PathVia) replaces it in one place: today the straight
+ * line, or the legs through `via`, times PathFactor at the hero's current move speed. Walks without the factor stay
+ * apart on purpose where a race or a short step is timed (RunePlan.WalkSecs, the stand-to-spot leg in RunePlan.LeaveAt,
+ * JobVerbs.aggroLead). The engine has no path-time read; its lane-hit walk has no factor.
  */
 import { Unit, Vector } from "bots/ts_libs/dota";
 import * as FR from "bots/FunLib/humaniser/fight_readings";
