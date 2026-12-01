@@ -66,12 +66,15 @@ local function __TS__ArrayFilter(self, callbackfn, thisArg)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
+local census
 local GameRules = require(GetScriptDirectory().."/FunLib/humaniser/game_rules")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Lane = ____dota.Lane
 local UnitType = ____dota.UnitType
 local Camps = require(GetScriptDirectory().."/FunLib/humaniser/camps")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
+local ____lane_read = require(GetScriptDirectory().."/FunLib/humaniser/lane_read")
+local IsLaneCreepName = ____lane_read.IsLaneCreepName
 local Overrides = require(GetScriptDirectory().."/FunLib/humaniser/overrides")
 local TripTable = require(GetScriptDirectory().."/FunLib/humaniser/states/trip_table")
 --- What the team sees of the camp now holds at the hit: the origin is in sight and no spawn mark comes before the hit.
@@ -79,7 +82,7 @@ function ____exports.ReadsHit(s, now, hitAt)
     local period = LaneConfig.Settings().Timing.PullPeriod
     return s.vis and math.floor(hitAt / period) <= math.floor(now / period)
 end
-____exports.SETTINGS = {StrongAt = 6, SetSize = {small = 3, medium = 3, large = 3, ancient = 3}}
+____exports.SETTINGS = {StrongAt = 6, SetSize = {small = 3, medium = 3, large = 3, ancient = 3}, WaveRadius = 700}
 --- By camp idx: this hero's record of each camp (CampRecord).
 local records = {}
 --- By camp idx: the look `CampStateOf` took in the frame `t`.
@@ -90,6 +93,7 @@ function ____exports.ResetCache()
             t[k] = nil
         end
     end
+    census = nil
 end
 local function isSupport(u)
     local pos = LaneConfig.PositionOf(u)
@@ -180,6 +184,57 @@ function ____exports.InReach(at, maxDist)
     )
     return out
 end
+local function laneCreepsOf(list)
+    local out = {}
+    for ____, u in ipairs(list or ({})) do
+        do
+            local __continue24
+            repeat
+                if not u:IsAlive() or not IsLaneCreepName(u:GetUnitName()) then
+                    __continue24 = true
+                    break
+                end
+                local p = u:GetLocation()
+                if p ~= nil and p ~= nil then
+                    out[#out + 1] = p
+                end
+                __continue24 = true
+            until true
+            if not __continue24 then
+                break
+            end
+        end
+    end
+    return out
+end
+--- How many of our own and of their lane creeps stand within `WaveRadius` of the camp's box centre now. The caller's team is the
+-- script's own (one VM a team), so `AlliedCreeps` is ours; the unit lists give what the game returns (their creeps out of sight
+-- are not in it). Stores nothing beyond the frame's positions and decides nothing.
+function ____exports.WaveAt(spawner)
+    local now = DotaTime()
+    if census == nil or census.t ~= now then
+        census = {
+            t = now,
+            own = laneCreepsOf(GetUnitList(UnitType.AlliedCreeps)),
+            foe = laneCreepsOf(GetUnitList(UnitType.EnemyCreeps))
+        }
+    end
+    local c = Camps.BoxCenter(spawner)
+    local r2 = ____exports.SETTINGS.WaveRadius ^ 2
+    local function within(ps)
+        local n = 0
+        for ____, p in ipairs(ps) do
+            if (p.x - c.x) ^ 2 + (p.y - c.y) ^ 2 <= r2 then
+                n = n + 1
+            end
+        end
+        return n
+    end
+    return {
+        own = within(census.own),
+        foe = within(census.foe)
+    }
+end
 local function scan(spawner)
     local m = LaneConfig.Settings().Radii.BoxMargin
     local lo = spawner.min
@@ -197,19 +252,19 @@ local function scan(spawner)
     }
     for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps)) do
         do
-            local __continue24
+            local __continue35
             repeat
                 if not u:IsAlive() then
-                    __continue24 = true
+                    __continue35 = true
                     break
                 end
                 local p = u:GetLocation()
                 if p == nil or p == nil then
-                    __continue24 = true
+                    __continue35 = true
                     break
                 end
                 if p.x < lo.x - m or p.x > hi.x + m or p.y < lo.y - m or p.y > hi.y + m then
-                    __continue24 = true
+                    __continue35 = true
                     break
                 end
                 s.n = s.n + 1
@@ -219,9 +274,9 @@ local function scan(spawner)
                 s.hp = s.hp + u:GetHealth()
                 local ____s_units_1 = s.units
                 ____s_units_1[#____s_units_1 + 1] = u
-                __continue24 = true
+                __continue35 = true
             until true
-            if not __continue24 then
+            if not __continue35 then
                 break
             end
         end
@@ -316,16 +371,16 @@ function ____exports.NoteSighting(spawner, s, close)
     local units = {unpack(s.units)}
     for ____, u in ipairs(r.units) do
         do
-            local __continue48
+            local __continue59
             repeat
                 if not alive(u) or not u:CanBeSeen() or __TS__ArrayIncludes(units, u) or GetUnitToLocationDistance(u, spawner.location) > RECORD_LEASH then
-                    __continue48 = true
+                    __continue59 = true
                     break
                 end
                 units[#units + 1] = u
-                __continue48 = true
+                __continue59 = true
             until true
-            if not __continue48 then
+            if not __continue59 then
                 break
             end
         end

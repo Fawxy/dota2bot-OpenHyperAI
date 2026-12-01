@@ -9,13 +9,18 @@
 -- `by=game` gives a row per game and team instead of pooling the games of an arm. The step's answer: if `earn_lhg` reads near `take`, the take is a draw.
 -- `go1` and `w1_*` are the same counts for the stack-free answer (`ctgo1`, `ctwhy1`: the rule with the record's bar set aside, any camp holding a
 -- neutral), which is the one that reads on a build that makes no stacks; `win=go1` makes its windows the ones `away` to `n_earn` describe.
--- Params: like (LIKE pattern on games.file) or batch (the exact run name); from, until (default 0 and 600); by=game; win=go1.
+-- The wave answer (`ctgow`, `ctwhyw`: the same price with our own lane creeps at the camp, slice oha-camp-take-wave): `wave_camps` the camps a hero
+-- priced with `ctwv` of 2 or more (distinct camps a hero-game), `wave_lines` those lines, `gow` its go lines, and its refusals by `ctwhyw`: `ww_far`, `ww_quiet`,
+-- `ww_hp`, `ww_price` (`nowave` is every other line); `ww_pull` the lines with a pull or stack of ours holding the camp (`ctpull`).
+-- `win=wave` makes the windows `ctgow` lines: `away` is then `ctawayw`, `net` `ctnetw`, `pay` `ctpayw`, `take` the wave pay less its HP term, `missed` `ctmgw`, and
+-- the earn is over the wave away. NULL columns on logs before the fields.
+-- Params: like (LIKE pattern on games.file) or batch (the exact run name); from, until (default 0 and 600); by=game; win=go1 or wave.
 -- ensure: ev_choice(pid, kind)
 WITH gm AS MATERIALIZED (SELECT game_id, file, coalesce(run_label_part(label, 'arm'), file) AS arm FROM games
     WHERE bots > 0 AND (file LIKE coalesce(:like, '') OR run_label_part(label, 'batch') = :batch)),
 -- include: camp_take_rows
 cr AS (
-    SELECT r.*, gm.arm, (CASE WHEN :win = 'go1' THEN r.ctgo1 ELSE r.go END) AS win, g.nw1 - g.nw0 AS d_nw, g.lh1 - g.lh0 AS d_lh
+    SELECT r.*, gm.arm, (CASE WHEN :win = 'go1' THEN r.ctgo1 WHEN :win = 'wave' THEN r.ctgow ELSE r.go END) AS win, g.nw1 - g.nw0 AS d_nw, g.lh1 - g.lh0 AS d_lh
     FROM camp_take_rows r JOIN gm USING (game_id) LEFT JOIN camp_take_go g ON g.game_id = r.game_id AND g.seq = r.seq
 )
 SELECT arm, CASE WHEN :by = 'game' THEN game_id END AS game_id, CASE WHEN :by = 'game' THEN team END AS team, pos,
@@ -35,11 +40,19 @@ SELECT arm, CASE WHEN :by = 'game' THEN game_id END AS game_id, CASE WHEN :by = 
     round(1.0 * sum(ctwhy1 = 'quiet') / count(DISTINCT game_id || ':' || pid), 1) AS w1_quiet,
     round(1.0 * sum(ctwhy1 = 'hp') / count(DISTINCT game_id || ':' || pid), 1) AS w1_hp,
     round(1.0 * sum(ctwhy1 = 'price') / count(DISTINCT game_id || ':' || pid), 1) AS w1_price,
-    round(avg(CASE WHEN win = 1 THEN ctaway END), 1) AS away,
-    round(avg(CASE WHEN win = 1 THEN ctnet END), 1) AS net,
-    round(avg(CASE WHEN win = 1 THEN ctpay END), 1) AS pay,
-    round(avg(CASE WHEN win = 1 THEN ctpay - cthpg END), 1) AS take,
-    round(avg(CASE WHEN win = 1 THEN ctmg END), 1) AS missed,
+    round(1.0 * count(DISTINCT CASE WHEN ctwv >= 2 THEN game_id || ':' || pid || ':' || ctidx END) / count(DISTINCT game_id || ':' || pid), 2) AS wave_camps,
+    round(1.0 * sum(ctwv >= 2) / count(DISTINCT game_id || ':' || pid), 1) AS wave_lines,
+    round(1.0 * sum(ctgow = 1) / count(DISTINCT game_id || ':' || pid), 2) AS gow,
+    round(1.0 * sum(ctwhyw = 'far') / count(DISTINCT game_id || ':' || pid), 1) AS ww_far,
+    round(1.0 * sum(ctwhyw = 'quiet') / count(DISTINCT game_id || ':' || pid), 1) AS ww_quiet,
+    round(1.0 * sum(ctwhyw = 'hp') / count(DISTINCT game_id || ':' || pid), 1) AS ww_hp,
+    round(1.0 * sum(ctwhyw = 'price') / count(DISTINCT game_id || ':' || pid), 1) AS ww_price,
+    round(1.0 * sum(ctwv >= 2 AND ctpull IS NOT NULL) / count(DISTINCT game_id || ':' || pid), 1) AS ww_pull,
+    round(avg(CASE WHEN win = 1 THEN CASE WHEN :win = 'wave' THEN ctawayw ELSE ctaway END END), 1) AS away,
+    round(avg(CASE WHEN win = 1 THEN CASE WHEN :win = 'wave' THEN ctnetw ELSE ctnet END END), 1) AS net,
+    round(avg(CASE WHEN win = 1 THEN CASE WHEN :win = 'wave' THEN ctpayw ELSE ctpay END END), 1) AS pay,
+    round(avg(CASE WHEN win = 1 THEN CASE WHEN :win = 'wave' THEN ctpayw - cthpgw ELSE ctpay - cthpg END END), 1) AS take,
+    round(avg(CASE WHEN win = 1 THEN CASE WHEN :win = 'wave' THEN ctmgw ELSE ctmg END END), 1) AS missed,
     round(avg(CASE WHEN win = 1 THEN d_lh END), 2) AS earn_lh,
     round(avg(CASE WHEN win = 1 THEN d_lh * 39.5 END), 1) AS earn_lhg,
     round(avg(CASE WHEN win = 1 THEN d_nw END), 1) AS earn_nw,

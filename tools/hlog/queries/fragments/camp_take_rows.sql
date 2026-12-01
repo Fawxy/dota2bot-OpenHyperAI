@@ -5,8 +5,9 @@
 -- ctwalk, ctaway, ctgold, ctpay, ctmn, ctmg, ctfc, cthz, cthpg, ctnet, cthp, ctq, ctgo1, ctwhy1, held)` (`held`: seconds until the same hero's next line for the camp, NULL
 -- for the last) and `camp_take_go(... nw0, nw1, lh0, lh1, t1, span)` over the go lines: `nw0`, `lh0` the last snapshot at or before the line, `nw1`, `lh1`
 -- the first at or after t + ctaway (NULL when the log ends first), `span` their seconds apart. A window is a line with go 1, or with `ctgo1` 1 under
--- `win=go1` (the rule with the stack bar set aside; NULL on logs before it). Params: from, until (default 0 and 600), win. Ends with a comma.
--- ensure: ev_choice(pid, kind, src, go, why, lane, slot, ctidx, cttype, ctteam, ctdist, ctn, ctsrc, ctage, ctstrong, ctnear, ctsecs, ctphp, ctwalk, ctaway, ctgold, ctpay, ctmn, ctmg, ctfc, cthz, cthpg, ctnet, cthp, ctq, ctgo1, ctwhy1)
+-- `win=go1` (the rule with the stack bar set aside; NULL on logs before it), or with `ctgow` 1 under `win=wave` (the rule with our lane creeps at the camp; its earn
+-- window is `ctawayw`, not `ctaway`). Params: from, until (default 0 and 600), win. Ends with a comma.
+-- ensure: ev_choice(pid, kind, src, go, why, lane, slot, ctidx, cttype, ctteam, ctdist, ctn, ctsrc, ctage, ctstrong, ctnear, ctsecs, ctphp, ctwalk, ctaway, ctgold, ctpay, ctmn, ctmg, ctfc, cthz, cthpg, ctnet, cthp, ctq, ctgo1, ctwhy1, ctwv, ctwe, ctpull, ctgow, ctwhyw, ctnetw, ctpayw, cthpgw, ctawayw, ctmgw)
 -- ensure: ev_snap(pid, nw, lh)
 -- ensure: ev_bot(pid, team, pos)
 ct_bot AS MATERIALIZED (SELECT game_id, pid, max(team) AS team, max(pos) AS pos FROM ev_bot
@@ -14,6 +15,7 @@ ct_bot AS MATERIALIZED (SELECT game_id, pid, max(team) AS team, max(pos) AS pos 
 camp_take_rows AS MATERIALIZED (
     SELECT c.game_id, c.seq, c.t, b.team, b.pos, c.pid, c.lane, c.go, c.why, c.ctidx, c.cttype, c.ctteam, c.ctdist, c.ctn, c.ctsrc, c.ctage,
         c.ctstrong, c.ctnear, c.ctsecs, c.ctphp, c.ctwalk, c.ctaway, c.ctgold, c.ctpay, c.ctmn, c.ctmg, c.ctfc, c.cthz, c.cthpg, c.ctnet, c.cthp, c.ctq, c.ctgo1, c.ctwhy1,
+        c.ctwv, c.ctwe, c.ctpull, c.ctgow, c.ctwhyw, c.ctnetw, c.ctpayw, c.cthpgw, c.ctawayw, c.ctmgw,
         lead(c.t) OVER (PARTITION BY c.game_id, c.pid, c.ctidx ORDER BY c.t, c.seq) - c.t AS held
     FROM ev_choice c JOIN ct_bot b ON b.game_id = c.game_id AND b.pid = c.pid
     WHERE c.kind = 'camptake' AND c.game_id IN (SELECT game_id FROM gm)
@@ -24,8 +26,9 @@ camp_take_go AS MATERIALIZED (
         (SELECT s.nw FROM ev_snap s WHERE s.game_id = r.game_id AND s.pid = r.pid AND s.t <= r.t ORDER BY s.t DESC LIMIT 1) AS nw0,
         (SELECT s.lh FROM ev_snap s WHERE s.game_id = r.game_id AND s.pid = r.pid AND s.t <= r.t ORDER BY s.t DESC LIMIT 1) AS lh0,
         (SELECT s.t FROM ev_snap s WHERE s.game_id = r.game_id AND s.pid = r.pid AND s.t <= r.t ORDER BY s.t DESC LIMIT 1) AS t0,
-        (SELECT s.nw FROM ev_snap s WHERE s.game_id = r.game_id AND s.pid = r.pid AND s.t >= r.t + r.ctaway ORDER BY s.t LIMIT 1) AS nw1,
-        (SELECT s.lh FROM ev_snap s WHERE s.game_id = r.game_id AND s.pid = r.pid AND s.t >= r.t + r.ctaway ORDER BY s.t LIMIT 1) AS lh1,
-        (SELECT s.t FROM ev_snap s WHERE s.game_id = r.game_id AND s.pid = r.pid AND s.t >= r.t + r.ctaway ORDER BY s.t LIMIT 1) AS t1
-    FROM camp_take_rows r WHERE (CASE WHEN :win = 'go1' THEN r.ctgo1 ELSE r.go END) = 1
+        (SELECT s.nw FROM ev_snap s WHERE s.game_id = r.game_id AND s.pid = r.pid AND s.t >= r.t + r.wa ORDER BY s.t LIMIT 1) AS nw1,
+        (SELECT s.lh FROM ev_snap s WHERE s.game_id = r.game_id AND s.pid = r.pid AND s.t >= r.t + r.wa ORDER BY s.t LIMIT 1) AS lh1,
+        (SELECT s.t FROM ev_snap s WHERE s.game_id = r.game_id AND s.pid = r.pid AND s.t >= r.t + r.wa ORDER BY s.t LIMIT 1) AS t1
+    FROM (SELECT x.*, CASE WHEN :win = 'wave' THEN x.ctawayw ELSE x.ctaway END AS wa FROM camp_take_rows x
+        WHERE (CASE WHEN :win = 'go1' THEN x.ctgo1 WHEN :win = 'wave' THEN x.ctgow ELSE x.go END) = 1) r
 ),

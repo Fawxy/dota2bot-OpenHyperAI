@@ -2,11 +2,13 @@
  * The camp take as a shadow (master docs/proposals/2026-12-01-core-takes-the-stack.md s4 and s5 step 1, slice
  * oha-camp-take-shadow, doctrine D14): for a core (trip table `camp_take`) in the laning phase (`LaneConfig.InLaningPhase`, a clock read: `LaningHeld` writes `ev=arb`), the rule "walk to a neutral camp
  * beside the lane, clear it and return" priced for every camp within `MaxDist`, and one `ev=choice kind=camptake src=shadow` line
- * per hero and camp each time the answer, its `why` or the stack-free answer (`ctgo1`, `ctwhy1`) changes. It starts no task, reserves nothing, is no decider row and writes
+ * per hero and camp each time the answer, its `why`, the stack-free answer (`ctgo1`, `ctwhy1`) or the wave answer (`ctgow`, `ctwhyw`: the same
+ * price with our own lane creeps at the camp, slice oha-camp-take-wave) changes. It starts no task, reserves nothing, is no decider row and writes
  * nothing: not the camp's record (`CampRead.Peek`, not `Known`) and not the clear model's sightings (`CampClear.PlanRead`, not `Plan`). The rule is `Rule`, pure, so its fixtures need no world.
  */
 import * as CampClear from "bots/FunLib/humaniser/camp_clear";
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
+import * as Claims from "bots/FunLib/humaniser/claims";
 import { CreepGold } from "bots/FunLib/humaniser/creep_gold";
 import * as Drill from "bots/FunLib/humaniser/drill";
 import * as LanePush from "bots/FunLib/humaniser/lane_push";
@@ -38,6 +40,18 @@ export const SETTINGS = {
     WalkFactor: 1.5,
     /** The forecast is asked at most this far ahead (s). */
     Horizon: 60,
+    /** The wave answer applies when at least this many of our lane creeps stand at the camp (`CampRead.WaveAt`). */
+    WaveMin: 2,
+    /**
+     * The three numbers that make the wave answer, all fitted on drill camp-clear (team-bots 7a1a75f0, 01/12/2026: three small neutrals, level 6 to 8,
+     * the hero's own wave beside the camp against none; Luna 9.3 s for 0.14 against 14.0 s for 0.26, Dragon Knight 11.6 s for 0.08 against 23.0 s for 0.19).
+     * The hero's share of the camp's gold: it took about 1.7 of 3 last hits.
+     */
+    WaveShare: 0.6,
+    /** The clear's seconds against the plain plan's. */
+    WaveSecs: 0.6,
+    /** The share of max HP lost against the plain plan's. */
+    WaveHP: 0.5,
     /** Seconds between a hero's reads. A harass shadow reads every 0.2. */
     Every: 1,
 };
@@ -70,6 +84,8 @@ export interface Inputs {
     planHP: number;
     /** Gold of one neutral of the camp's type. */
     gold: number;
+    /** Our lane creeps at the camp (`CampRead.WaveAt`); absent counts as none. */
+    wv?: number;
 }
 
 export interface Verdict {
@@ -85,6 +101,19 @@ export interface Verdict {
     pay: number;
     hpGold: number;
     net: number;
+    /**
+     * The same rule with our wave at the camp (`WaveMin`): the stack bar set aside as for `go1`, the pay the hero's `WaveShare` of the camp's gold, the
+     * clear `WaveSecs` of the plan's seconds and `WaveHP` of its HP share, the forecast asked again at the shorter away. `whyw` is `nowave` when fewer
+     * than `WaveMin` of our lane creeps are there, else `stack`, `far`, `quiet`, `hp`, `price` or `ok`. `payw` and `hpgw` the wave pay and its HP term.
+     */
+    gow: boolean;
+    whyw: string;
+    awayw: number;
+    /** Their lane creeps' gold the forecast has dying within `awayw` (the plain `missed` when no wave is there). */
+    mgw: number;
+    payw: number;
+    hpgw: number;
+    netw: number;
 }
 
 /** Seconds away: the walk there and back and the clear. */
@@ -107,7 +136,20 @@ export function Rule(i: Inputs, missedIn: (away: number) => Missed, s: typeof SE
     else if (net < s.MinNet) rest = "price";
     const why1 = i.n < s.MinN ? "stack" : rest;
     const why = i.n < s.MinN ? "stack" : i.n < i.strongAt ? "weak" : rest === "ok" ? "off" : rest;
-    return { go: why === "off", why, go1: why1 === "ok", why1, walk, away, missed, pay, hpGold, net };
+    const planHPw = i.planHP * s.WaveHP;
+    const awayw = Away(i.dist, i.moveSpeed, i.planSecs * s.WaveSecs, s);
+    const missedw = (i.wv ?? 0) >= s.WaveMin ? missedIn(awayw) : missed;
+    const payw = s.WaveShare * i.n * i.gold;
+    const hpgw = s.HPGold * planHPw * i.maxHP;
+    const netw = payw - s.Share * missedw.gold - hpgw;
+    let whyw = "ok";
+    if ((i.wv ?? 0) < s.WaveMin) whyw = "nowave";
+    else if (i.n < s.MinN) whyw = "stack";
+    else if (i.dist > s.GoDist) whyw = "far";
+    else if (i.creeps > 0) whyw = "quiet";
+    else if (i.hpShare - planHPw < s.StartHP) whyw = "hp";
+    else if (netw < s.MinNet) whyw = "price";
+    return { go: why === "off", why, go1: why1 === "ok", why1, walk, away, missed, pay, hpGold, net, gow: whyw === "ok", whyw, awayw, mgw: missedw.gold, payw, hpgw, netw };
 }
 
 /** By pid then camp idx: the last `go|why` written; by pid: the next read's second. */
@@ -146,7 +188,16 @@ function missedIn(samples: LanePush.Sample[] | undefined, team: number, away: nu
     return { n, gold: n * WAVE_GOLD, fc: true, hz };
 }
 
-function line(bot: Unit, c: CampRead.CampAt, known: CampRead.CampKnown, plan: CampClear.PlanFrom, i: Inputs, v: Verdict, now: number): void {
+/**
+ * The row of ours that holds a claim on the camp (`pull`, `stack`), or undefined. The decider writes the row's name on the claim it takes at a begin (and
+ * releases it when the task ends), so this reads no row's file. The pull's phase is not on the claim: it is on the pull's own `ev=job phase=` lines.
+ */
+function rowOn(idx: number): string | undefined {
+    for (const c of Claims.ClaimsOn(`camp:${idx}`)) if (c.row === "pull" || c.row === "stack") return c.row;
+    return undefined;
+}
+
+function line(bot: Unit, c: CampRead.CampAt, known: CampRead.CampKnown, plan: CampClear.PlanFrom, i: Inputs, v: Verdict, wave: CampRead.WaveCount, now: number): void {
     Telemetry.Event("choice", [
         ["pid", bot.GetPlayerID()],
         ["kind", "camptake"],
@@ -183,6 +234,16 @@ function line(bot: Unit, c: CampRead.CampAt, known: CampRead.CampKnown, plan: Ca
         ["ctpath", plan.path],
         ["ctpn", plan.count],
         ["ctwhy1", v.why1],
+        ["ctwv", wave.own],
+        ["ctwe", wave.foe],
+        ["ctpull", rowOn(c.spawner.idx)],
+        ["ctgow", v.gow ? 1 : 0],
+        ["ctwhyw", v.whyw],
+        ["ctnetw", math.floor(v.netw + 0.5)],
+        ["ctpayw", math.floor(v.payw + 0.5)],
+        ["cthpgw", math.floor(v.hpgw + 0.5)],
+        ["ctawayw", r1(v.awayw)],
+        ["ctmgw", math.floor(v.mgw + 0.5)],
     ]);
 }
 
@@ -204,11 +265,12 @@ export function Shadow(bot: Unit): void {
     for (const c of bot.GetNearbyLaneCreeps(SETTINGS.QuietRange, true) ?? []) if (c.IsAlive()) creeps++;
     const sets = CampRead.SETTINGS.SetSize;
     const speed = bot.GetCurrentMovementSpeed();
-    const priced: { c: CampRead.CampAt; known: CampRead.CampKnown; plan: CampClear.PlanFrom; i: Inputs }[] = [];
+    const priced: { c: CampRead.CampAt; known: CampRead.CampKnown; plan: CampClear.PlanFrom; i: Inputs; wave: CampRead.WaveCount }[] = [];
     let widest = 0;
     for (const c of CampRead.InReach(at, SETTINGS.MaxDist)) {
         const known = CampRead.Peek(c.spawner);
         const plan = CampClear.PlanRead(bot, c.spawner, known.n, math.max(0, known.n / sets[c.spawner.type] - 1));
+        const wave = CampRead.WaveAt(c.spawner);
         const i: Inputs = {
             n: known.n,
             strongAt: CampRead.SETTINGS.StrongAt,
@@ -220,9 +282,10 @@ export function Shadow(bot: Unit): void {
             planSecs: plan.secs,
             planHP: plan.hp,
             gold: NeutralGold[c.spawner.type],
+            wv: wave.own,
         };
         widest = math.max(widest, Away(c.dist, speed, plan.secs));
-        priced.push({ c, known, plan, i });
+        priced.push({ c, known, plan, i, wave });
     }
     const mine = last[pid] ?? {};
     last[pid] = mine;
@@ -233,11 +296,12 @@ export function Shadow(bot: Unit): void {
     const team = bot.GetTeam();
     // One run at the widest away; each camp reads its own second of it.
     const [samples] = LanePush.Forecast(team, bot.GetAssignedLane(), math.min(widest, SETTINGS.Horizon));
-    for (const { c, known, plan, i } of priced) {
+    for (const { c, known, plan, i, wave } of priced) {
         const v = Rule(i, (away) => missedIn(samples, team, away));
-        const sig = `${v.go ? 1 : 0}|${v.why}|${v.go1 ? 1 : 0}|${v.why1}`;
+        // `whyw` is `nowave` below `WaveMin`, so it carries both the wave answer and which side of `WaveMin` the count is on, and not the count itself.
+        const sig = `${v.go ? 1 : 0}|${v.why}|${v.go1 ? 1 : 0}|${v.why1}|${v.gow ? 1 : 0}|${v.whyw}`;
         if (mine[c.spawner.idx] === sig) continue;
         mine[c.spawner.idx] = sig;
-        line(bot, c, known, plan, i, v, now);
+        line(bot, c, known, plan, i, v, wave, now);
     }
 }

@@ -9,6 +9,7 @@ import * as GameRules from "bots/FunLib/humaniser/game_rules";
 import { Lane, Unit, UnitType, Vector } from "bots/ts_libs/dota";
 import * as Camps from "bots/FunLib/humaniser/camps";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
+import { IsLaneCreepName } from "bots/FunLib/humaniser/lane_read";
 import * as Overrides from "bots/FunLib/humaniser/overrides";
 import * as TripTable from "bots/FunLib/humaniser/states/trip_table";
 
@@ -21,6 +22,8 @@ export const SETTINGS = {
     /** Neutrals the spawn rule adds to an empty camp while it is out of sight (`judgement`: a camp's set varies by kind,
      *  2 to 4; the next sighting corrects it). */
     SetSize: { small: 3, medium: 3, large: 3, ancient: 3 } as Record<Camps.CampType, number>,
+    /** `WaveAt` counts lane creeps within this of the camp's box centre (`judgement`: the drill camp-clear's wave stood beside the camp). */
+    WaveRadius: 700,
 };
 
 /** What the API returns in the camp's box: `n` neutrals, `seen` of them `CanBeSeen`, `hp` their health, `vis` the camp's
@@ -79,6 +82,7 @@ const looks: Record<number, { t: number; s: CampState } | undefined> = {};
 
 export function ResetCache(): void {
     for (const t of [records, looks] as Record<number, unknown>[]) for (const [k] of pairs(t)) t[k as number] = undefined;
+    census = undefined;
 }
 
 function isSupport(u: Unit): boolean {
@@ -138,6 +142,43 @@ export function InReach(at: Vector, maxDist: number): CampAt[] {
     }
     out.sort((a, b) => a.dist - b.dist);
     return out;
+}
+
+/** Our and their lane creeps within `SETTINGS.WaveRadius` of a camp's box centre. */
+export interface WaveCount {
+    own: number;
+    foe: number;
+}
+
+/** The frame's lane creeps by side, positions only: one scan serves every camp and every hero asking in the frame (rule 18). */
+let census: { t: number; own: Vector[]; foe: Vector[] } | undefined;
+
+function laneCreepsOf(list: Unit[] | undefined): Vector[] {
+    const out: Vector[] = [];
+    for (const u of list ?? []) {
+        if (!u.IsAlive() || !IsLaneCreepName(u.GetUnitName())) continue;
+        const p = u.GetLocation();
+        if (p !== undefined && p !== null) out.push(p);
+    }
+    return out;
+}
+
+/**
+ * How many of our own and of their lane creeps stand within `WaveRadius` of the camp's box centre now. The caller's team is the
+ * script's own (one VM a team), so `AlliedCreeps` is ours; the unit lists give what the game returns (their creeps out of sight
+ * are not in it). Stores nothing beyond the frame's positions and decides nothing.
+ */
+export function WaveAt(spawner: Camps.Spawner): WaveCount {
+    const now = DotaTime();
+    if (census === undefined || census.t !== now) census = { t: now, own: laneCreepsOf(GetUnitList(UnitType.AlliedCreeps)), foe: laneCreepsOf(GetUnitList(UnitType.EnemyCreeps)) };
+    const c = Camps.BoxCenter(spawner);
+    const r2 = SETTINGS.WaveRadius ** 2;
+    const within = (ps: Vector[]): number => {
+        let n = 0;
+        for (const p of ps) if ((p.x - c.x) ** 2 + (p.y - c.y) ** 2 <= r2) n++;
+        return n;
+    };
+    return { own: within(census.own), foe: within(census.foe) };
 }
 
 function scan(spawner: Camps.Spawner): CampState {

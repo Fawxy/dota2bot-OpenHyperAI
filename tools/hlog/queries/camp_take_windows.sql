@@ -8,16 +8,22 @@
 -- `gap_lh` = take - lh_g and `gap_nw` = take - d_nw: above 0 the camp's pay beat what staying earned; near 0 the take is a draw (step 1). `held` is
 -- the seconds until the hero's next line for the camp (the go lasted that long).
 -- `win=go1` takes the windows of the stack-free answer (`ctgo1`, any camp holding a neutral) instead of `go` (a camp at the bar).
+-- `win=wave` takes the windows of the wave answer (`ctgow`, our own lane creeps at the camp): `away` is `ctawayw`, `pay` `ctpayw`, `hp_g` `cthpgw`,
+-- `take` the wave pay less its HP term, `missed_g` `ctmgw` (`missed_n` NULL), `net` `ctnetw`, and the earn is over that away. The row also carries `wv`, `we` (our and their lane
+-- creeps at the camp) and `pull` (the row of ours holding the camp: `pull` or `stack`).
 -- Params: win, like (LIKE pattern on games.file) or batch (the exact run name); from, until (default 0 and 600); pid.
 -- ensure: ev_choice(pid, kind, ctidx)
 WITH gm AS MATERIALIZED (SELECT game_id, file, coalesce(run_label_part(label, 'arm'), file) AS arm FROM games
     WHERE bots > 0 AND (file LIKE coalesce(:like, '') OR run_label_part(label, 'batch') = :batch)),
 -- include: camp_take_rows
 x AS (SELECT 1)
-SELECT gm.arm, g.game_id, g.team, g.pos, g.pid, g.t, g.ctidx AS camp, g.cttype AS type, g.ctn AS n, g.go, g.ctgo1 AS go1, g.ctwhy1 AS why1, g.ctdist AS dist, g.ctaway AS away,
-    g.ctpay AS pay, g.cthpg AS hp_g, g.ctpay - g.cthpg AS take, g.ctmn AS missed_n, g.ctmg AS missed_g, g.ctnet AS net, g.cthp AS hp, g.held,
+SELECT gm.arm, g.game_id, g.team, g.pos, g.pid, g.t, g.ctidx AS camp, g.cttype AS type, g.ctn AS n, g.go, g.ctgo1 AS go1, g.ctwhy1 AS why1, g.ctdist AS dist, g.wa AS away,
+    g.pay, g.hp_g, g.pay - g.hp_g AS take, g.missed_n, g.missed_g, g.net, g.cthp AS hp, g.held,
+    g.ctwv AS wv, g.ctwe AS we, g.ctpull AS pull, g.ctgow AS gow, g.ctwhyw AS whyw,
     g.lh1 - g.lh0 AS d_lh, (g.lh1 - g.lh0) * 39.5 AS lh_g, g.nw1 - g.nw0 AS d_nw, round(g.t1 - g.t0, 1) AS span,
-    g.ctpay - g.cthpg - (g.lh1 - g.lh0) * 39.5 AS gap_lh, g.ctpay - g.cthpg - (g.nw1 - g.nw0) AS gap_nw
-FROM camp_take_go g JOIN gm USING (game_id)
+    g.pay - g.hp_g - (g.lh1 - g.lh0) * 39.5 AS gap_lh, g.pay - g.hp_g - (g.nw1 - g.nw0) AS gap_nw
+FROM (SELECT t.*, CASE WHEN :win = 'wave' THEN t.ctpayw ELSE t.ctpay END AS pay, CASE WHEN :win = 'wave' THEN t.cthpgw ELSE t.cthpg END AS hp_g,
+        CASE WHEN :win = 'wave' THEN t.ctmgw ELSE t.ctmg END AS missed_g, CASE WHEN :win = 'wave' THEN NULL ELSE t.ctmn END AS missed_n,
+        CASE WHEN :win = 'wave' THEN t.ctnetw ELSE t.ctnet END AS net FROM camp_take_go t) g JOIN gm USING (game_id)
 WHERE (:pid IS NULL OR instr(',' || :pid || ',', ',' || g.pid || ',') > 0)
 ORDER BY gm.arm, g.game_id, g.pid, g.t

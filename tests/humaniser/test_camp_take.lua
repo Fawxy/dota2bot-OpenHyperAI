@@ -75,6 +75,40 @@ do -- the first failing part names the verdict
 	check("order: hp before price", CT.Rule(inputs({ hpShare = 0.3 }), missing(4, 158)).why == "hp")
 end
 
+do -- the wave answer: the same inputs, different only through the three fitted numbers and the dropped stack bar
+	local function inp(o) local i = inputs(o) i.wv = (o and o.wv) or 2 return i end
+	local plain = CT.Rule(inp({ n = 3, gold = 40, wv = 0 }), none)
+	local v = CT.Rule(inp({ n = 3, gold = 40 }), none)
+	check("wave: with two of our creeps at the camp it applies, and an unstacked camp is not refused for its stack", v.gow and v.whyw == "ok" and v.why == "weak", v.whyw .. " " .. v.why)
+	check("wave: the plain answers are exactly what they were", plain.go == v.go and plain.why == v.why and plain.go1 == v.go1 and plain.why1 == v.why1 and plain.net == v.net and plain.away == v.away and plain.missed.gold == v.missed.gold)
+	check("wave: pay is 0.6 of the camp, the HP term half of the plain plan's, the clear 0.6 of its seconds",
+		math.abs(v.payw - 0.6 * 3 * 40) < 1e-6 and math.abs(v.hpgw - 0.25 * 0.15 * 0.5 * 700) < 1e-6
+			and math.abs(v.awayw - (2 * 1200 / 325 * 1.5 + 10 * 0.6)) < 1e-6, v.payw .. " " .. v.hpgw .. " " .. v.awayw)
+	check("wave: net is the wave pay less the HP term when nothing is missed", math.abs(v.netw - (72 - 0.25 * 0.15 * 0.5 * 700)) < 1e-6, v.netw)
+	v = CT.Rule(inp({ wv = 1 }), none)
+	check("wave: one creep is not a wave", not v.gow and v.whyw == "nowave")
+	v = CT.Rule(inp({ wv = 0 }), none)
+	check("wave: none is not a wave either, and the plain answer is untouched", not v.gow and v.whyw == "nowave" and v.go)
+	v = CT.Rule(inputs(), none)
+	check("wave: inputs with no count (before the field) read as no wave", not v.gow and v.whyw == "nowave")
+	local three = { n = 6, gold = 40, planHP = 0.7 }
+	check("wave: a clear losing 0.7 of max HP fails the plain rule's HP bar, and the wave's half of it (0.35) passes", CT.Rule(inp(three), none).whyw == "ok" and CT.Rule(inputs(three), none).why1 == "hp")
+	v = CT.Rule(inp({ n = 3, gold = 30, creeps = 1 }), none)
+	check("wave: the quiet bar is kept", not v.gow and v.whyw == "quiet")
+	v = CT.Rule(inp({ dist = 2000 }), none)
+	check("wave: the distance bar is kept", not v.gow and v.whyw == "far")
+	v = CT.Rule(inp({ n = 0 }), none)
+	check("wave: an empty record is not a camp", not v.gow and v.whyw == "stack")
+	v = CT.Rule(inp({ n = 3, gold = 17.5 }), none)
+	check("wave: 0.6 of three small neutrals' gold is under the bar", not v.gow and v.whyw == "price", v.whyw .. " " .. v.netw)
+	local asked = {}
+	CT.Rule(inp(), function(away) table.insert(asked, away) return { n = 0, gold = 0, fc = true, hz = away } end)
+	check("wave: the forecast is asked again at the wave's shorter away", #asked == 2 and asked[2] < asked[1], #asked)
+	asked = {}
+	CT.Rule(inp({ wv = 0 }), function(away) table.insert(asked, away) return { n = 0, gold = 0, fc = true, hz = away } end)
+	check("wave: with no wave it is asked once", #asked == 1)
+end
+
 -- The shadow in a lane world: the bot lane runs along y = -5000; a small camp 1,265 from the core, a large one 3,000 away.
 local function world()
 	LaneFresh({ Enable = true }, { skill = 1, telemetry = { Enable = true } })
@@ -205,6 +239,49 @@ do -- who is read: a support, a dead hero and a hero past the laning stage are n
 	LANING = false
 	check("shadow: a core out of the laning stage is not read", #lines(capture(function() w.C.Shadow(w.core) end), "kind=camptake") == 0)
 	LANING = nil
+end
+
+do -- the wave count at a camp and the shadow's lines for it
+	local w = world()
+	local sp = require("bots/FunLib/humaniser/camps").Spawners()[1]
+	local function read() T = T + 1.1 return lines(capture(function() w.C.Shadow(w.core) end), "kind=camptake") end
+	local first = read()
+	check("wave line: no creeps at the camp, the line says so", #first == 1 and field(first[1], "ctwv") == "0" and field(first[1], "ctwe") == "0" and field(first[1], "ctwhyw") == "nowave" and field(first[1], "ctgow") == "0", first[1])
+	check("wave line: no pull on the camp, no ctpull", field(first[1], "ctpull") == nil)
+	MakeCreep({ team = 2, x = 1200, y = -5300, hp = 500, name = "npc_dota_creep_goodguys_melee" })
+	check("wave count: one of ours is not a wave and writes nothing", #read() == 0)
+	MakeCreep({ team = 2, x = 1300, y = -5300, hp = 500, name = "npc_dota_creep_goodguys_melee" })
+	MakeCreep({ team = 3, x = 1000, y = -5400, hp = 500, name = "npc_dota_creep_badguys_melee" })
+	MakeCreep({ team = 2, x = 2400, y = -5300, hp = 500, name = "npc_dota_creep_goodguys_melee" })
+	local ch = read()
+	local wc = w.CR.WaveAt(sp)
+	check("wave count: the creeps within 700 of the box centre, ours and theirs apart; the one 1,200 off is not counted", wc.own == 2 and wc.foe == 1, wc.own .. "/" .. wc.foe)
+	check("wave line: two of ours at the camp is written once, ctwv 2 and ctwe 1", #ch == 1 and field(ch[1], "ctwv") == "2" and field(ch[1], "ctwe") == "1" and field(ch[1], "ctwhyw") ~= "nowave", ch[1])
+	MakeCreep({ team = 2, x = 1250, y = -5250, hp = 500, name = "npc_dota_creep_goodguys_ranged" })
+	check("wave line: a third creep changes the count, not the answer, so nothing is written", #read() == 0)
+	MakeCreep({ team = 2, x = 1200, y = -5400, hp = 500, name = "npc_dota_neutral_kobold" })
+	T = T + 1.1
+	check("wave count: a neutral at the camp is not a lane creep", w.CR.WaveAt(sp).own == 3)
+	-- A pull of ours holds the camp: the decider writes its row on the claim, and the line says so when it is written.
+	require("bots/FunLib/humaniser/claims").Take("camp:" .. sp.idx, { pid = 3, row = "pull" })
+	w.core.loc = Vector(-1000, -5000)
+	ch = read()
+	check("wave line: ctpull names the row holding the camp's claim", #ch == 1 and field(ch[1], "ctpull") == "pull", table.concat(ch, " | "))
+	require("bots/FunLib/humaniser/claims").ResetCache()
+end
+
+do -- the line rate: a wave coming and going writes at its answer's changes, not at each creep
+	local w = world()
+	local function read() T = T + 1.1 return #lines(capture(function() w.C.Shadow(w.core) end), "kind=camptake") end
+	read()
+	local crs = {}
+	for k = 1, 4 do crs[k] = MakeCreep({ team = 2, x = 1200 + k * 10, y = -5300, hp = 500, name = "npc_dota_creep_goodguys_melee" }) end
+	local n = read()
+	for k = 4, 3, -1 do RemoveCreep(crs[k]) n = n + read() end
+	check("wave rate: four creeps arriving and two dying (the wave staying at 2 or more) write one line", n == 1, n)
+	RemoveCreep(crs[2])
+	check("wave rate: falling under two writes one", read() == 1)
+	check("wave rate: and then nothing", read() == 0)
 end
 
 finish()

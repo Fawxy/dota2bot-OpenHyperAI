@@ -2,6 +2,7 @@
 local ____exports = {}
 local CampClear = require(GetScriptDirectory().."/FunLib/humaniser/camp_clear")
 local CampRead = require(GetScriptDirectory().."/FunLib/humaniser/camp_read")
+local Claims = require(GetScriptDirectory().."/FunLib/humaniser/claims")
 local ____creep_gold = require(GetScriptDirectory().."/FunLib/humaniser/creep_gold")
 local CreepGold = ____creep_gold.CreepGold
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
@@ -22,6 +23,10 @@ ____exports.SETTINGS = {
     MinNet = 30,
     WalkFactor = 1.5,
     Horizon = 60,
+    WaveMin = 2,
+    WaveShare = 0.6,
+    WaveSecs = 0.6,
+    WaveHP = 0.5,
     Every = 1
 }
 --- One lane wave is 3 melee and a ranged creep (lane_push WaveAt): the gold of a creep the forecast has dying, whose kind it does not give.
@@ -56,6 +61,26 @@ function ____exports.Rule(i, missedIn, s)
     end
     local why1 = i.n < s.MinN and "stack" or rest
     local why = i.n < s.MinN and "stack" or (i.n < i.strongAt and "weak" or (rest == "ok" and "off" or rest))
+    local planHPw = i.planHP * s.WaveHP
+    local awayw = ____exports.Away(i.dist, i.moveSpeed, i.planSecs * s.WaveSecs, s)
+    local missedw = (i.wv or 0) >= s.WaveMin and missedIn(awayw) or missed
+    local payw = s.WaveShare * i.n * i.gold
+    local hpgw = s.HPGold * planHPw * i.maxHP
+    local netw = payw - s.Share * missedw.gold - hpgw
+    local whyw = "ok"
+    if (i.wv or 0) < s.WaveMin then
+        whyw = "nowave"
+    elseif i.n < s.MinN then
+        whyw = "stack"
+    elseif i.dist > s.GoDist then
+        whyw = "far"
+    elseif i.creeps > 0 then
+        whyw = "quiet"
+    elseif i.hpShare - planHPw < s.StartHP then
+        whyw = "hp"
+    elseif netw < s.MinNet then
+        whyw = "price"
+    end
     return {
         go = why == "off",
         why = why,
@@ -66,7 +91,14 @@ function ____exports.Rule(i, missedIn, s)
         missed = missed,
         pay = pay,
         hpGold = hpGold,
-        net = net
+        net = net,
+        gow = whyw == "ok",
+        whyw = whyw,
+        awayw = awayw,
+        mgw = missedw.gold,
+        payw = payw,
+        hpgw = hpgw,
+        netw = netw
     }
 end
 --- By pid then camp idx: the last `go|why` written; by pid: the next read's second.
@@ -109,7 +141,17 @@ local function missedIn(samples, team, away)
     local n = pick.dead[team == 2 and 3 or 2] or 0
     return {n = n, gold = n * WAVE_GOLD, fc = true, hz = hz}
 end
-local function line(bot, c, known, plan, i, v, now)
+--- The row of ours that holds a claim on the camp (`pull`, `stack`), or undefined. The decider writes the row's name on the claim it takes at a begin (and
+-- releases it when the task ends), so this reads no row's file. The pull's phase is not on the claim: it is on the pull's own `ev=job phase=` lines.
+local function rowOn(idx)
+    for ____, c in ipairs(Claims.ClaimsOn("camp:" .. tostring(idx))) do
+        if c.row == "pull" or c.row == "stack" then
+            return c.row
+        end
+    end
+    return nil
+end
+local function line(bot, c, known, plan, i, v, wave, now)
     Telemetry.Event(
         "choice",
         {
@@ -189,7 +231,35 @@ local function line(bot, c, known, plan, i, v, now)
             {"ctgo1", v.go1 and 1 or 0},
             {"ctpath", plan.path},
             {"ctpn", plan.count},
-            {"ctwhy1", v.why1}
+            {"ctwhy1", v.why1},
+            {"ctwv", wave.own},
+            {"ctwe", wave.foe},
+            {
+                "ctpull",
+                rowOn(c.spawner.idx)
+            },
+            {"ctgow", v.gow and 1 or 0},
+            {"ctwhyw", v.whyw},
+            {
+                "ctnetw",
+                math.floor(v.netw + 0.5)
+            },
+            {
+                "ctpayw",
+                math.floor(v.payw + 0.5)
+            },
+            {
+                "cthpgw",
+                math.floor(v.hpgw + 0.5)
+            },
+            {
+                "ctawayw",
+                r1(v.awayw)
+            },
+            {
+                "ctmgw",
+                math.floor(v.mgw + 0.5)
+            }
         }
     )
 end
@@ -233,6 +303,7 @@ function ____exports.Shadow(bot)
             known.n,
             math.max(0, known.n / sets[c.spawner.type] - 1)
         )
+        local wave = CampRead.WaveAt(c.spawner)
         local i = {
             n = known.n,
             strongAt = CampRead.SETTINGS.StrongAt,
@@ -243,13 +314,20 @@ function ____exports.Shadow(bot)
             moveSpeed = speed,
             planSecs = plan.secs,
             planHP = plan.hp,
-            gold = NeutralGold[c.spawner.type]
+            gold = NeutralGold[c.spawner.type],
+            wv = wave.own
         }
         widest = math.max(
             widest,
             ____exports.Away(c.dist, speed, plan.secs)
         )
-        priced[#priced + 1] = {c = c, known = known, plan = plan, i = i}
+        priced[#priced + 1] = {
+            c = c,
+            known = known,
+            plan = plan,
+            i = i,
+            wave = wave
+        }
     end
     local mine = last[pid] or ({})
     last[pid] = mine
@@ -276,16 +354,17 @@ function ____exports.Shadow(bot)
         local known = ____value.known
         local plan = ____value.plan
         local i = ____value.i
+        local wave = ____value.wave
         do
-            local __continue37
+            local __continue47
             repeat
                 local v = ____exports.Rule(
                     i,
                     function(away) return missedIn(samples, team, away) end
                 )
-                local sig = (((((tostring(v.go and 1 or 0) .. "|") .. v.why) .. "|") .. tostring(v.go1 and 1 or 0)) .. "|") .. v.why1
+                local sig = (((((((((tostring(v.go and 1 or 0) .. "|") .. v.why) .. "|") .. tostring(v.go1 and 1 or 0)) .. "|") .. v.why1) .. "|") .. tostring(v.gow and 1 or 0)) .. "|") .. v.whyw
                 if mine[c.spawner.idx] == sig then
-                    __continue37 = true
+                    __continue47 = true
                     break
                 end
                 mine[c.spawner.idx] = sig
@@ -296,11 +375,12 @@ function ____exports.Shadow(bot)
                     plan,
                     i,
                     v,
+                    wave,
                     now
                 )
-                __continue37 = true
+                __continue47 = true
             until true
-            if not __continue37 then
+            if not __continue47 then
                 break
             end
         end
