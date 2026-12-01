@@ -8,7 +8,8 @@
 -- `gap_lh` = take - lh_g and `gap_nw` = take - d_nw: above 0 the camp's pay beat what staying earned; near 0 the take is a draw (step 1). `held` is
 -- the seconds until the hero's next line for the camp (the go lasted that long).
 -- `win=go1` takes the windows of the stack-free answer (`ctgo1`, any camp holding a neutral) instead of `go` (a camp at the bar).
--- `win=wave` takes the windows of the wave answer (`ctgow`, our own lane creeps at the camp): `away` is `ctawayw`, `pay` `ctpayw`, `hp_g` `cthpgw`,
+-- `win=wave` takes the windows of the wave answer (a line where `ctgow` turned 1, our own lane creeps at the camp; `held` runs to the line where `ctgow` is next not 1; a line written
+-- only because the wave answer changed is no window and ends no other window's `held`): `away` is `ctawayw`, `pay` `ctpayw`, `hp_g` `cthpgw`,
 -- `take` the wave pay less its HP term, `missed_g` `ctmgw` (`missed_n` NULL), `net` `ctnetw`, and the earn is over that away. The row also carries `wv`, `we` (our and their lane
 -- creeps at the camp) and `pull` (the row of ours holding the camp: `pull` or `stack`).
 -- Params: win, like (LIKE pattern on games.file) or batch (the exact run name); from, until (default 0 and 600); pid.
@@ -18,7 +19,7 @@ WITH gm AS MATERIALIZED (SELECT game_id, file, coalesce(run_label_part(label, 'a
 -- include: camp_take_rows
 x AS (SELECT 1)
 SELECT gm.arm, g.game_id, g.team, g.pos, g.pid, g.t, g.ctidx AS camp, g.cttype AS type, g.ctn AS n, g.go, g.ctgo1 AS go1, g.ctwhy1 AS why1, g.ctdist AS dist, g.wa AS away,
-    g.pay, g.hp_g, g.pay - g.hp_g AS take, g.missed_n, g.missed_g, g.net, g.cthp AS hp, g.held,
+    g.pay, g.hp_g, g.pay - g.hp_g AS take, g.missed_n, g.missed_g, g.net, g.cthp AS hp, CASE WHEN :win = 'wave' THEN g.held_w ELSE g.held END AS held,
     g.ctwv AS wv, g.ctwe AS we, g.ctpull AS pull, g.ctgow AS gow, g.ctwhyw AS whyw,
     g.lh1 - g.lh0 AS d_lh, (g.lh1 - g.lh0) * 39.5 AS lh_g, g.nw1 - g.nw0 AS d_nw, round(g.t1 - g.t0, 1) AS span,
     g.pay - g.hp_g - (g.lh1 - g.lh0) * 39.5 AS gap_lh, g.pay - g.hp_g - (g.nw1 - g.nw0) AS gap_nw

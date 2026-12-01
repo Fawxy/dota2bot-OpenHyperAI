@@ -184,13 +184,13 @@ function ____exports.InReach(at, maxDist)
     )
     return out
 end
-local function laneCreepsOf(list)
+local function laneCreepsOf(list, visibleOnly)
     local out = {}
     for ____, u in ipairs(list or ({})) do
         do
             local __continue24
             repeat
-                if not u:IsAlive() or not IsLaneCreepName(u:GetUnitName()) then
+                if visibleOnly and not u:CanBeSeen() or not u:IsAlive() or not IsLaneCreepName(u:GetUnitName()) then
                     __continue24 = true
                     break
                 end
@@ -208,15 +208,20 @@ local function laneCreepsOf(list)
     return out
 end
 --- How many of our own and of their lane creeps stand within `WaveRadius` of the camp's box centre now. The caller's team is the
--- script's own (one VM a team), so `AlliedCreeps` is ours; the unit lists give what the game returns (their creeps out of sight
--- are not in it). Stores nothing beyond the frame's positions and decides nothing.
+-- script's own (one VM a team), so `AlliedCreeps` is ours; their creeps count only while `CanBeSeen` (as `LaneRead.Read` and `LanePush` read the enemy list). Stores nothing beyond the frame's positions and decides nothing.
 function ____exports.WaveAt(spawner)
     local now = DotaTime()
     if census == nil or census.t ~= now then
         census = {
             t = now,
-            own = laneCreepsOf(GetUnitList(UnitType.AlliedCreeps)),
-            foe = laneCreepsOf(GetUnitList(UnitType.EnemyCreeps))
+            own = laneCreepsOf(
+                GetUnitList(UnitType.AlliedCreeps),
+                false
+            ),
+            foe = laneCreepsOf(
+                GetUnitList(UnitType.EnemyCreeps),
+                true
+            )
         }
     end
     local c = Camps.BoxCenter(spawner)

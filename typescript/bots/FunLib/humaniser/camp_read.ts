@@ -153,10 +153,10 @@ export interface WaveCount {
 /** The frame's lane creeps by side, positions only: one scan serves every camp and every hero asking in the frame (rule 18). */
 let census: { t: number; own: Vector[]; foe: Vector[] } | undefined;
 
-function laneCreepsOf(list: Unit[] | undefined): Vector[] {
+function laneCreepsOf(list: Unit[] | undefined, visibleOnly: boolean): Vector[] {
     const out: Vector[] = [];
     for (const u of list ?? []) {
-        if (!u.IsAlive() || !IsLaneCreepName(u.GetUnitName())) continue;
+        if ((visibleOnly && !u.CanBeSeen()) || !u.IsAlive() || !IsLaneCreepName(u.GetUnitName())) continue;
         const p = u.GetLocation();
         if (p !== undefined && p !== null) out.push(p);
     }
@@ -165,12 +165,11 @@ function laneCreepsOf(list: Unit[] | undefined): Vector[] {
 
 /**
  * How many of our own and of their lane creeps stand within `WaveRadius` of the camp's box centre now. The caller's team is the
- * script's own (one VM a team), so `AlliedCreeps` is ours; the unit lists give what the game returns (their creeps out of sight
- * are not in it). Stores nothing beyond the frame's positions and decides nothing.
+ * script's own (one VM a team), so `AlliedCreeps` is ours; their creeps count only while `CanBeSeen` (as `LaneRead.Read` and `LanePush` read the enemy list). Stores nothing beyond the frame's positions and decides nothing.
  */
 export function WaveAt(spawner: Camps.Spawner): WaveCount {
     const now = DotaTime();
-    if (census === undefined || census.t !== now) census = { t: now, own: laneCreepsOf(GetUnitList(UnitType.AlliedCreeps)), foe: laneCreepsOf(GetUnitList(UnitType.EnemyCreeps)) };
+    if (census === undefined || census.t !== now) census = { t: now, own: laneCreepsOf(GetUnitList(UnitType.AlliedCreeps), false), foe: laneCreepsOf(GetUnitList(UnitType.EnemyCreeps), true) };
     const c = Camps.BoxCenter(spawner);
     const r2 = SETTINGS.WaveRadius ** 2;
     const within = (ps: Vector[]): number => {

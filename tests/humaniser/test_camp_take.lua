@@ -284,4 +284,22 @@ do -- the line rate: a wave coming and going writes at its answer's changes, not
 	check("wave rate: and then nothing", read() == 0)
 end
 
+do -- the frame's census: one scan of each list for every asker, a new one when the clock moves, and their unseen creeps are not counted
+	local w = world()
+	local sps = require("bots/FunLib/humaniser/camps").Spawners()
+	MakeCreep({ team = 2, x = 1200, y = -5300, hp = 500, name = "npc_dota_creep_goodguys_melee" })
+	MakeCreep({ team = 3, x = 1100, y = -5300, hp = 500, name = "npc_dota_creep_badguys_melee" })
+	MakeCreep({ team = 3, x = 1150, y = -5350, hp = 500, name = "npc_dota_creep_badguys_melee" }).unseen = true
+	local UT = require("bots/ts_libs/dota/index").UnitType
+	GETUNITLIST_CALLS = {}
+	T = T + 1
+	local a, b = w.CR.WaveAt(sps[1]), w.CR.WaveAt(sps[2])
+	check("census: two askers in a frame scan each list once", GETUNITLIST_CALLS[UT.AlliedCreeps] == 1 and GETUNITLIST_CALLS[UT.EnemyCreeps] == 1, tostring(GETUNITLIST_CALLS[UT.AlliedCreeps]) .. "/" .. tostring(GETUNITLIST_CALLS[UT.EnemyCreeps]))
+	check("census: one of ours and one seen creep of theirs at the near camp, none at the far one; the unseen one is left out", a.own == 1 and a.foe == 1 and b.own == 0 and b.foe == 0, a.own .. "/" .. a.foe)
+	MakeCreep({ team = 2, x = 1250, y = -5300, hp = 500, name = "npc_dota_creep_goodguys_melee" })
+	check("census: the same frame answers from its scan, not a new one", w.CR.WaveAt(sps[1]).own == 1)
+	T = T + 0.1
+	check("census: a later frame scans again and sees the creep that came", w.CR.WaveAt(sps[1]).own == 2 and GETUNITLIST_CALLS[UT.AlliedCreeps] == 2, GETUNITLIST_CALLS[UT.AlliedCreeps])
+end
+
 finish()
