@@ -3395,6 +3395,12 @@ export const EVENTS = {
          * for `go`): whether it would go, and its first failing part (`stack`, `far`, `quiet`, `hp`, `price`, `ok` when it would). A line is written when
          * `go`, `why`, `ctgo1` or `ctwhy1` changes. `ctpath` how the clear's plan was found (`live` the neutrals in sight, `live+` a part of the camp in sight repeated
          * up to the record's count, `seen` a stored sighting, `table` the type's table) and `ctpn` the neutrals it priced.
+         * The wave answer (slice oha-camp-take-wave; lines before it carry none of these): `ctwv` and `ctwe` our and their lane creeps within 700 of the camp's
+         * box centre; `ctpull` the row of ours (`pull` or `stack`) holding a claim on the camp (the decider's), absent when none (its phase is on the
+         * pull's own `ev=job phase=` lines). `ctgow`, `ctwhyw`: the rule with our wave at the camp, applied when `ctwv` is 2 or more (else `ctwhyw` is `nowave`):
+         * the stack bar set aside as for `ctgo1`, the pay 0.6 of the camp's gold (`ctpayw`), the clear 0.6 of the seconds (`ctawayw` the away it gives) and 0.5 of
+         * the HP share lost (`cthpgw` the HP term, `ctmgw` the forecast's missed gold at that away), every other bar as for `go`; `ctwhyw` is the first failing part (`stack`, `far`, `quiet`, `hp`, `price`, `ok` when it
+         * would go); `ctnetw` its net. The three fitted numbers are drill camp-clear's (team-bots 7a1a75f0). A line is also written when `ctgow` or `ctwhyw` changes.
          */
         ctidx: "num",
         cttype: "str",
@@ -3423,6 +3429,16 @@ export const EVENTS = {
         ctwhy1: "str",
         ctpath: "str",
         ctpn: "num",
+        ctwv: "num",
+        ctwe: "num",
+        ctpull: "str",
+        ctgow: "num",
+        ctwhyw: "str",
+        ctnetw: "num",
+        ctpayw: "num",
+        cthpgw: "num",
+        ctawayw: "num",
+        ctmgw: "num",
     },
     /**
      * The harass opening's window (harass_offer.ts, slice oha-harass; the batch's line): one line `WINDOW` (4 s) after each opening, a

@@ -278,7 +278,7 @@ function begin(bot: Unit, s: HeroState, row: Row, offer: Offer): boolean {
     // holds the claim, as when the row took it itself; the error is raised again after.
     if ((!ok || res === true) && offer.tgt !== undefined && runningTask(bot) === row.name) {
         const c = offer.claim;
-        Claims.Take(offer.tgt, { pid: bot.GetPlayerID(), rank: c?.rank, k: c?.k, due: c?.due, phase: c?.phase });
+        Claims.Take(offer.tgt, { pid: bot.GetPlayerID(), row: row.name, rank: c?.rank, k: c?.k, due: c?.due, phase: c?.phase });
         s.claimRow = row.name;
     }
     if (!ok) error(res, 0);
@@ -517,7 +517,7 @@ export function Reserve(bot: Unit, row: Row, offer: Offer): boolean {
         return false;
     }
     const c = offer.claim;
-    Claims.Take(offer.tgt, { pid: bot.GetPlayerID(), rank: c?.rank, k: c?.k, due: c?.due, phase: c?.phase });
+    Claims.Take(offer.tgt, { pid: bot.GetPlayerID(), row: row.name, rank: c?.rank, k: c?.k, due: c?.due, phase: c?.phase });
     s.reserved = { row: row.name, tgt: offer.tgt };
     return true;
 }

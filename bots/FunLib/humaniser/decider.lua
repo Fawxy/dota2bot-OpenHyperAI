@@ -229,6 +229,7 @@ local function begin(bot, s, row, offer)
             offer.tgt,
             {
                 pid = bot:GetPlayerID(),
+                row = row.name,
                 rank = c and c.rank,
                 k = c and c.k,
                 due = c and c.due,
@@ -592,6 +593,7 @@ function ____exports.Reserve(bot, row, offer)
         offer.tgt,
         {
             pid = bot:GetPlayerID(),
+            row = row.name,
             rank = c and c.rank,
             k = c and c.k,
             due = c and c.due,
