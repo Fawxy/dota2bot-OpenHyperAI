@@ -2318,7 +2318,18 @@ ____exports.EVENTS = {
         hpmin = "num",
         killed = "num",
         maxn = "num",
-        lanes = "num"
+        lanes = "num",
+        nhp = "num",
+        nmx = "num",
+        abl = "str",
+        mp0 = "num",
+        tdead = "num",
+        tend = "num",
+        nhp1 = "num",
+        hpg = "num",
+        mp1 = "num",
+        casts = "num",
+        cl = "str"
     }
 }
 return ____exports

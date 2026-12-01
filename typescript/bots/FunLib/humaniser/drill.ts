@@ -535,15 +535,16 @@ export const TABLE: Record<string, Entry> = {
     // against what a real clear takes. half: execution, no switch and no off arm: nothing here is a behaviour, the cast runs the
     // `clearCamp` verb on its own pull camp and every rep logs `ev=camp_clear` (the model at release, the result at the end). Cast: each
     // side's pos 1, at its own safe lane's small camp (the two cannot meet); everyone else benched. The cast is owned until ready and,
-    // released, runs only the verb: no spell, item, purchase, courier or retreat (release lists `idle` alone; the rig keeps no
-    // level-up). Facts, each forced by the recipe's console steps on the clock: the camp holds exactly the kind's count (`n3` a fresh
-    // set: the neutrals killed 15 s before the rep's minute and the spawn armed; `n6` the minute's set held out of the box over the
-    // next spawn, `rig_stack_minute`, ready 65 s in); HP share 0.95 or more (`rig_hp_share`); no enemy hero or lane creep within 1,500
+    // released, runs only the verb: no item, purchase, courier or retreat (release lists `idle` alone; the rig keeps no level-up). Rep
+    // kind `n3` also holds every spell; `n3s` (RigRep `abilities`) lets OHA's own ability use run beside the verb. Facts, each forced by the
+    // recipe's console steps on the clock: the camp holds the kind's count or one more (a fresh set: the neutrals killed 25 s before the
+    // rep's minute and the spawn armed; Radiant's small camp can spawn four); HP and mana share 0.95 or more (`rig_hp_share`,
+    // `rig_mp_share`); no enemy hero or lane creep within 1,500
     // (lane creeps near the camps killed every 30 s); the hero 600 from the box centre (`rig_pos` to the camp's side, then the setup
     // step `camp`); the level (`dota_bot_give_level`: it only goes up, so levels 3 then 6 in one game). The clear ends `cleared`, `hp`
     // (share 0.15), `timeout` (90 s from release) or `rep_end`.
     "camp-clear": {
-        note: "rig: each side's pos 1 right-clicks its safe lane's small camp (3 neutrals, then stacked once to 6) at level 3, then 6; the model's seconds and HP share beside the real ones; 180 s reps from 2:00",
+        note: "rig: each side's pos 1 clears its safe lane's small camp (3 or 4 neutrals) by right-click alone (n3) and with its own ability use released (n3s), at level 3, then higher; the model's seconds and HP share beside the real ones; 180 s reps from 2:00",
         cast: { r: [1], d: [1] },
         others: "bench",
         rep: { every: 180, from: 120 },
@@ -556,8 +557,8 @@ export const TABLE: Record<string, Entry> = {
             verb: "camp-clear",
             release: { modes: ["idle"] },
             reps: [
-                { name: "n3", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, clear: 1500 } },
-                { name: "n6", setup: { r1: ["camp 65"], d1: ["camp 65"] }, ready: { camp: 6, hpAtLeast: 0.95, clear: 1500 } },
+                { name: "n3", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1500 } },
+                { name: "n3s", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1500 }, abilities: true },
             ],
         },
     },
@@ -1250,7 +1251,7 @@ export interface RigReady {
     /** Per item: the charges of the cast's first one in slots 0-8, [min, max] (a bottle's, a tango's). Fails `charges`. */
     charges?: Record<string, [number, number]>;
     /**
-     * The camp-clear rig's camp (camp_clear_rig.ts `Ready`): the cast's pull camp shows exactly this many neutrals in sight and no
+     * The camp-clear rig's camp (camp_clear_rig.ts `Ready`): the cast's pull camp shows this many neutrals in sight, or one more, and no
      * lane creep stands within 1,500 of the cast. Fails `camp` or `lane`.
      */
     camp?: number;
@@ -1290,6 +1291,8 @@ export interface RigRep {
      */
     setup: Record<string, string[]>;
     ready: RigReady;
+    /** The kind lets OHA's ability use run for the released cast (`Owns`), as the rig's `release.abilities` does for every kind. */
+    abilities?: boolean;
     /** Per cast hero (`r1`): its own ready checks in place of `ready` (several casts, each on its own task: the sustain rig). */
     readyBy?: Record<string, RigReady>;
     /** Per cast hero: the task its setup forces, logged as `task=` on its ready line. */
@@ -1480,7 +1483,7 @@ export function Owns(bot: Unit, what: OwnedKind): boolean {
     // The sustain release's off arm: OHA's item use is the regen owner (the before line on the same facts).
     if (what === "items" && r.release.sustain === true && !Ours.On("Sustain")) return false;
     if (what === "items") return !host && r.release.items !== true;
-    if (what === "abilities") return !host && r.release.abilities !== true;
+    if (what === "abilities") return !host && r.release.abilities !== true && RigRepOf(rigState()?.rep ?? 0)?.abilities !== true;
     return r.release.also === undefined || r.release.also.indexOf(what) < 0;
 }
 

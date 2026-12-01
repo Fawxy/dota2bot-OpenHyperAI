@@ -132,7 +132,8 @@ ____exports.SETTINGS = {
     QuietRange = 1500,
     HPFloor = 0.15,
     Timeout = 90,
-    CampRadius = CampClear.SETTINGS.CampRadius
+    CampRadius = CampClear.SETTINGS.CampRadius,
+    Slots = 6
 }
 local runs = {}
 local function r1(v)
@@ -140,6 +141,46 @@ local function r1(v)
 end
 local function r2(v)
     return math.floor(v * 100 + 0.5) / 100
+end
+local function manaShare(bot)
+    return bot:GetMana() / math.max(
+        bot:GetMaxMana(),
+        1
+    )
+end
+local function abilityAt(bot, slot)
+    local a = bot:GetAbilityInSlot(slot)
+    local ____temp_0
+    if a == nil or a == nil or a:IsNull() then
+        ____temp_0 = nil
+    else
+        ____temp_0 = a
+    end
+    return ____temp_0
+end
+--- The ability slots the hero has and shows (`slot:level` pairs: whether a passive is skilled is read here).
+local function levels(bot)
+    local out = {}
+    do
+        local i = 0
+        while i < ____exports.SETTINGS.Slots do
+            local a = abilityAt(bot, i)
+            if a ~= nil and not a:IsHidden() then
+                out[#out + 1] = (tostring(i) .. ":") .. tostring(a:GetLevel())
+            end
+            i = i + 1
+        end
+    end
+    return table.concat(out, ",")
+end
+local function sumHp(units, max)
+    local t = 0
+    for ____, u in ipairs(units) do
+        if not u:IsNull() and (max or u:IsAlive()) then
+            t = t + (max and u:GetMaxHealth() or u:GetHealth())
+        end
+    end
+    return t
 end
 local function share(bot)
     return bot:GetHealth() / math.max(
@@ -161,21 +202,22 @@ end
 --- The neutrals counted at the cast's camp, for the wait and ready lines.
 function ____exports.Count(bot)
     local sp = CampRead.SpawnerFor(bot)
-    local ____temp_0
+    local ____temp_1
     if sp == nil then
-        ____temp_0 = nil
+        ____temp_1 = nil
     else
-        ____temp_0 = CampClear.SeenAt(sp)
+        ____temp_1 = CampClear.SeenAt(sp)
     end
-    return ____temp_0
+    return ____temp_1
 end
---- The ready check `camp`: the cast's camp shows `n` neutrals in sight and no lane creep is near the cast.
+--- The ready check `camp`: the cast's camp shows `n` or `n + 1` neutrals in sight (Radiant's small camp can spawn four) and no lane creep is near the cast.
 function ____exports.Ready(bot, n)
     local sp = CampRead.SpawnerFor(bot)
     if sp == nil then
         return "nocamp"
     end
-    if CampClear.SeenAt(sp) ~= n then
+    local seen = CampClear.SeenAt(sp)
+    if seen < n or seen > n + 1 then
         return "camp"
     end
     if laneCreeps(bot) > 0 then
@@ -235,8 +277,8 @@ local function model(run)
     }
 end
 local function line(bot, run, ph, extra)
-    local ____Telemetry_EventUntyped_2 = Telemetry.EventUntyped
-    local ____array_1 = __TS__SparseArrayNew(
+    local ____Telemetry_EventUntyped_3 = Telemetry.EventUntyped
+    local ____array_2 = __TS__SparseArrayNew(
         {"ph", ph},
         {
             "pid",
@@ -260,7 +302,7 @@ local function line(bot, run, ph, extra)
         unpack(model(run))
     )
     __TS__SparseArrayPush(
-        ____array_1,
+        ____array_2,
         {
             "atk",
             r1(run.atk)
@@ -281,11 +323,24 @@ local function line(bot, run, ph, extra)
             "regen",
             r2(run.regen)
         },
+        {
+            "nhp",
+            math.floor(run.nhp + 0.5)
+        },
+        {
+            "nmx",
+            math.floor(run.nmx + 0.5)
+        },
+        {"abl", run.abl},
+        {
+            "mp0",
+            r2(run.mp0)
+        },
         unpack(extra)
     )
-    ____Telemetry_EventUntyped_2(
+    ____Telemetry_EventUntyped_3(
         "camp_clear",
-        {__TS__SparseArraySpread(____array_1)}
+        {__TS__SparseArraySpread(____array_2)}
     )
 end
 local function noteDead(run)
@@ -317,6 +372,30 @@ local function result(bot, run)
     noteDead(run)
     local stop = run["end"] == "cleared" and run.deadAt ~= nil and run.deadAt or run.endAt
     local secs = run.firstAt ~= nil and stop - run.firstAt or nil
+    local casts = 0
+    local names = {}
+    do
+        local i = 0
+        while i < ____exports.SETTINGS.Slots do
+            do
+                local __continue44
+                repeat
+                    local n = run.casts[i]
+                    if n == nil then
+                        __continue44 = true
+                        break
+                    end
+                    casts = casts + n
+                    names[#names + 1] = ((run.slotName[i] or i) .. ":") .. tostring(n)
+                    __continue44 = true
+                until true
+                if not __continue44 then
+                    break
+                end
+            end
+            i = i + 1
+        end
+    end
     line(
         bot,
         run,
@@ -349,6 +428,31 @@ local function result(bot, run)
             {
                 "lvl1",
                 bot:GetLevel()
+            },
+            {
+                "tdead",
+                run.deadAt ~= nil and r1(run.deadAt - run.released) or nil
+            },
+            {
+                "tend",
+                r1(run.endAt - run.released)
+            },
+            {
+                "nhp1",
+                math.floor(sumHp(run.units, false) + 0.5)
+            },
+            {
+                "hpg",
+                run.hp0 ~= nil and r2(run.hpGross) or nil
+            },
+            {
+                "mp1",
+                r2(run.mpNow)
+            },
+            {"casts", casts},
+            {
+                "cl",
+                table.concat(names, ",")
             }
         }
     )
@@ -371,40 +475,60 @@ function ____exports.Release(bot, rep, kind)
     local stacks = math.max(0, #units / sets - 1)
     local a = bot
     local hp = share(bot)
-    local ____rep_7 = rep
-    local ____kind_8 = kind
-    local ____DotaTime_result_9 = DotaTime()
-    local ____units_10 = units
-    local ____temp_11 = #units
-    local ____CampClear_PlanPaths_result_12 = CampClear.PlanPaths(bot, sp, stacks)
-    local ____stacks_13 = stacks
-    local ____temp_14 = bot:GetLevel()
-    local ____temp_15 = bot:GetAttackDamage()
-    local ____opt_3 = a.GetSecondsPerAttack
-    local ____temp_16 = ____opt_3 and ____opt_3(a) or 0
-    local ____opt_5 = a.GetArmor
+    local ____rep_8 = rep
+    local ____kind_9 = kind
+    local ____DotaTime_result_10 = DotaTime()
+    local ____units_11 = units
+    local ____temp_12 = #units
+    local ____CampClear_PlanPaths_result_13 = CampClear.PlanPaths(bot, sp, stacks)
+    local ____stacks_14 = stacks
+    local ____temp_15 = bot:GetLevel()
+    local ____temp_16 = bot:GetAttackDamage()
+    local ____opt_4 = a.GetSecondsPerAttack
+    local ____temp_17 = ____opt_4 and ____opt_4(a) or 0
+    local ____opt_6 = a.GetArmor
     local run = {
-        rep = ____rep_7,
-        kind = ____kind_8,
-        released = ____DotaTime_result_9,
+        rep = ____rep_8,
+        kind = ____kind_9,
+        released = ____DotaTime_result_10,
         spawner = sp,
-        units = ____units_10,
-        n0 = ____temp_11,
-        paths = ____CampClear_PlanPaths_result_12,
-        stacks = ____stacks_13,
-        lvl0 = ____temp_14,
-        atk = ____temp_15,
-        spa = ____temp_16,
-        arm = ____opt_5 and ____opt_5(a) or 0,
+        units = ____units_11,
+        n0 = ____temp_12,
+        paths = ____CampClear_PlanPaths_result_13,
+        stacks = ____stacks_14,
+        lvl0 = ____temp_15,
+        atk = ____temp_16,
+        spa = ____temp_17,
+        arm = ____opt_6 and ____opt_6(a) or 0,
         hpMax = bot:GetMaxHealth(),
         regen = bot:GetHealthRegen(),
         lastAtk = bot:GetLastAttackTime(),
         hpMin = hp,
         hpNow = hp,
+        hpPrev = hp,
+        hpGross = 0,
+        mp0 = manaShare(bot),
+        mpNow = manaShare(bot),
+        nhp = sumHp(units, false),
+        nmx = sumHp(units, true),
+        abl = levels(bot),
+        cdOn = {},
+        slotName = {},
+        casts = {},
         maxN = #units,
         lanes = laneCreeps(bot),
         logged = false
     }
+    do
+        local i = 0
+        while i < ____exports.SETTINGS.Slots do
+            local ____run_cdOn_20 = run.cdOn
+            local ____i_21 = i
+            local ____opt_18 = abilityAt(bot, i)
+            ____run_cdOn_20[____i_21] = (____opt_18 and ____opt_18:GetCooldownTimeRemaining() or 0) > 0
+            i = i + 1
+        end
+    end
     runs[bot:GetPlayerID()] = run
     line(
         bot,
@@ -434,6 +558,22 @@ function ____exports.Release(bot, rep, kind)
         finish(run, "refused")
     end
 end
+--- A cooldown that starts running between two frames is one cast of that slot (abilities without a cooldown are not seen).
+local function noteCasts(bot, run)
+    do
+        local i = 0
+        while i < ____exports.SETTINGS.Slots do
+            local a = abilityAt(bot, i)
+            local on = a ~= nil and a:GetCooldownTimeRemaining() > 0
+            if on and run.cdOn[i] ~= true then
+                run.casts[i] = (run.casts[i] or 0) + 1
+                run.slotName[i] = a:GetName()
+            end
+            run.cdOn[i] = on
+            i = i + 1
+        end
+    end
+end
 --- Every frame: the run's tracking, and its end when its rep does (the verb cancelled, the result logged once).
 function ____exports.Tick(bot, rep)
     local run = runs[bot:GetPlayerID()]
@@ -454,11 +594,16 @@ function ____exports.Tick(bot, rep)
         local hp = share(bot)
         run.hpNow = hp
         run.hpMin = math.min(run.hpMin, hp)
+        run.mpNow = manaShare(bot)
         local at = bot:GetLastAttackTime()
         if run.firstAt == nil and at > run.lastAtk then
             run.firstAt = DotaTime()
             run.hp0 = hp
+        elseif run.firstAt ~= nil then
+            run.hpGross = run.hpGross + math.max(0, run.hpPrev - hp)
         end
+        run.hpPrev = hp
+        noteCasts(bot, run)
         run.lastAtk = at
         run.maxN = math.max(
             run.maxN,

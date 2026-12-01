@@ -1049,8 +1049,8 @@ function rigIdle(bot)
     if st == nil then
         return false
     end
-    local ____opt_65 = rigVerb()
-    if (____opt_65 and ____opt_65.Step(bot, st.rep)) == true then
+    local ____opt_71 = rigVerb()
+    if (____opt_71 and ____opt_71.Step(bot, st.rep)) == true then
         return true
     end
     local pid = bot:GetPlayerID()
@@ -1068,8 +1068,8 @@ function rigIdle(bot)
     return true
 end
 function rawSpot(name)
-    local ____opt_67 = rigOf(____exports.Active())
-    local s = ____opt_67 and ____opt_67.spots[name]
+    local ____opt_73 = rigOf(____exports.Active())
+    local s = ____opt_73 and ____opt_73.spots[name]
     if s == nil then
         return nil
     end
@@ -1154,22 +1154,22 @@ function rigPoint(bot, name)
     end
     local known = rigSpots[name]
     if known ~= nil then
-        local ____temp_69
+        local ____temp_75
         if known == false then
-            ____temp_69 = nil
+            ____temp_75 = nil
         else
-            ____temp_69 = known
+            ____temp_75 = known
         end
-        return ____temp_69
+        return ____temp_75
     end
     local raw = rawSpot(name)
-    local ____temp_70
+    local ____temp_76
     if raw ~= nil then
-        ____temp_70 = ____exports.PassableNear(raw)
+        ____temp_76 = ____exports.PassableNear(raw)
     else
-        ____temp_70 = nil
+        ____temp_76 = nil
     end
-    local p = ____temp_70
+    local p = ____temp_76
     rigSpots[name] = p or false
     logSpot(
         name,
@@ -1220,8 +1220,8 @@ function heroOf(bot, key)
     return rigUnits[key]
 end
 function lastPoint(st, key, bot)
-    local ____opt_71 = ____exports.RigRepOf(st.rep)
-    local steps = ____opt_71 and ____opt_71.setup[key]
+    local ____opt_77 = ____exports.RigRepOf(st.rep)
+    local steps = ____opt_77 and ____opt_77.setup[key]
     if steps == nil or #steps == 0 then
         return nil
     end
@@ -1549,13 +1549,13 @@ function rigStep(bot, st, step, last)
         if p == nil then
             return false
         end
-        local ____temp_76
+        local ____temp_82
         if verb == "stand" and words[3] == "until" then
-            ____temp_76 = tonumber(words[5])
+            ____temp_82 = tonumber(words[5])
         else
-            ____temp_76 = nil
+            ____temp_82 = nil
         end
-        local ____until = ____temp_76
+        local ____until = ____temp_82
         if ____until ~= nil then
             standAt(bot, p)
             return hpShare(bot) <= ____until
@@ -1565,14 +1565,14 @@ function rigStep(bot, st, step, last)
         return false
     end
     if verb == "camp" then
-        local ____temp_79
+        local ____temp_85
         if DotaTime() - st.start >= (tonumber(words[2]) or 0) then
-            local ____opt_77 = rigVerb()
-            ____temp_79 = ____opt_77 and ____opt_77.Stand(bot)
+            local ____opt_83 = rigVerb()
+            ____temp_85 = ____opt_83 and ____opt_83.Stand(bot)
         else
-            ____temp_79 = nil
+            ____temp_85 = nil
         end
-        local p = ____temp_79
+        local p = ____temp_85
         if p == nil then
             waitInFountain(bot)
             return false
@@ -1583,13 +1583,13 @@ function rigStep(bot, st, step, last)
     end
     if verb == "wait" then
         local own = heroOf(bot, words[2])
-        local ____temp_80
+        local ____temp_86
         if own ~= nil then
-            ____temp_80 = st.placed[own:GetPlayerID()] == true
+            ____temp_86 = st.placed[own:GetPlayerID()] == true
         else
-            ____temp_80 = attackTarget(bot, st, words[2]) ~= nil
+            ____temp_86 = attackTarget(bot, st, words[2]) ~= nil
         end
-        local done = ____temp_80
+        local done = ____temp_86
         if not done then
             bot:Action_MoveToLocation(bot:GetLocation())
         end
@@ -1689,13 +1689,13 @@ function rigStep(bot, st, step, last)
         if share == nil then
             return false
         end
-        local ____temp_81
+        local ____temp_87
         if words[3] == "from" then
-            ____temp_81 = tonumber(words[4])
+            ____temp_87 = tonumber(words[4])
         else
-            ____temp_81 = nil
+            ____temp_87 = nil
         end
-        local from = ____temp_81
+        local from = ____temp_87
         local kept = st.atk[pid]
         local target = kept ~= nil and not kept:IsNull() and kept:IsAlive() and kept:CanBeSeen() and kept or attackTarget(bot, st, words[2])
         if target ~= nil then
@@ -2349,7 +2349,7 @@ ____exports.TABLE = {
         stackMinutes = {3, 6, 9, 12}
     },
     ["camp-clear"] = {
-        note = "rig: each side's pos 1 right-clicks its safe lane's small camp (3 neutrals, then stacked once to 6) at level 3, then 6; the model's seconds and HP share beside the real ones; 180 s reps from 2:00",
+        note = "rig: each side's pos 1 clears its safe lane's small camp (3 or 4 neutrals) by right-click alone (n3) and with its own ability use released (n3s), at level 3, then higher; the model's seconds and HP share beside the real ones; 180 s reps from 2:00",
         cast = {r = {1}, d = {1}},
         others = "bench",
         rep = {every = 180, from = 120},
@@ -2361,7 +2361,7 @@ ____exports.TABLE = {
             timeout = 85,
             verb = "camp-clear",
             release = {modes = {"idle"}},
-            reps = {{name = "n3", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, clear = 1500}}, {name = "n6", setup = {r1 = {"camp 65"}, d1 = {"camp 65"}}, ready = {camp = 6, hpAtLeast = 0.95, clear = 1500}}}
+            reps = {{name = "n3", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}}, {name = "n3s", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}, abilities = true}}
         }
     },
     ["pull-stack-row"] = {
@@ -2769,7 +2769,14 @@ function ____exports.Owns(bot, what)
         return not host and r.release.items ~= true
     end
     if what == "abilities" then
-        return not host and r.release.abilities ~= true
+        local ____temp_67 = not host and r.release.abilities ~= true
+        if ____temp_67 then
+            local ____exports_RigRepOf_66 = ____exports.RigRepOf
+            local ____opt_64 = rigState()
+            local ____opt_62 = ____exports_RigRepOf_66(____opt_64 and ____opt_64.rep or 0)
+            ____temp_67 = (____opt_62 and ____opt_62.abilities) ~= true
+        end
+        return ____temp_67
     end
     return r.release.also == nil or __TS__ArrayIndexOf(r.release.also, what) < 0
 end
@@ -2788,14 +2795,14 @@ function ____exports.RigDesire(bot, mode)
     if m == nil or m[mode] == true then
         return nil
     end
-    local ____temp_64
+    local ____temp_70
     if mode == "farm" and m.idle == true then
-        local ____opt_62 = rigOf(____exports.Active())
-        ____temp_64 = ____opt_62 and ____opt_62.idle or RIG_IDLE_DESIRE
+        local ____opt_68 = rigOf(____exports.Active())
+        ____temp_70 = ____opt_68 and ____opt_68.idle or RIG_IDLE_DESIRE
     else
-        ____temp_64 = 0
+        ____temp_70 = 0
     end
-    return ____temp_64
+    return ____temp_70
 end
 --- A released cast's desire for `idle` (farm mode, standing where it was released). Over the Valve built-in mode that took a
 -- released cast nothing else wanted (fix6, 12/11/2026: mode 28 at 0.475, which no mode file gates), under the 0.95 at which
@@ -2879,14 +2886,14 @@ end
 --- The ready checks for this cast hero: its own (`readyBy`), else the rep's.
 local function readyOf(bot, rr)
     local k = keyOf(bot)
-    local ____temp_75
+    local ____temp_81
     if k ~= nil then
-        local ____opt_73 = rr.readyBy
-        ____temp_75 = ____opt_73 and ____opt_73[k]
+        local ____opt_79 = rr.readyBy
+        ____temp_81 = ____opt_79 and ____opt_79[k]
     else
-        ____temp_75 = nil
+        ____temp_81 = nil
     end
-    return ____temp_75 or rr.ready
+    return ____temp_81 or rr.ready
 end
 WAIT_RADIUS = 350
 WAIT_STEP = 0.6
@@ -2958,8 +2965,8 @@ local function foggedWithin(bot, r)
 end
 --- The spot of hero `key`'s last `stand` step this rep, or undefined when it has none (a `leave` names no point we can read).
 local function standPoint(st, key, bot)
-    local ____opt_84 = ____exports.RigRepOf(st.rep)
-    local steps = ____opt_84 and ____opt_84.setup[key] or ({})
+    local ____opt_90 = ____exports.RigRepOf(st.rep)
+    local steps = ____opt_90 and ____opt_90.setup[key] or ({})
     do
         local i = #steps - 1
         while i >= 0 do
@@ -3110,8 +3117,8 @@ local function failingCheck(bot, st, rr)
         return "courier"
     end
     if r.camp ~= nil then
-        local ____opt_86 = rigVerb()
-        local f = ____opt_86 and ____opt_86.Ready(bot, r.camp)
+        local ____opt_92 = rigVerb()
+        local f = ____opt_92 and ____opt_92.Ready(bot, r.camp)
         if f ~= nil then
             return f
         end
@@ -3219,13 +3226,13 @@ local function burstField(bot, rr)
         return nil
     end
     local b = loneBurst(bot, rr.ready.lone[1])
-    local ____temp_88
+    local ____temp_94
     if b == nil then
-        ____temp_88 = nil
+        ____temp_94 = nil
     else
-        ____temp_88 = math.floor(b * 100 + 0.5) / 100
+        ____temp_94 = math.floor(b * 100 + 0.5) / 100
     end
-    return ____temp_88
+    return ____temp_94
 end
 local RIG_TRACE_EVERY = 0.25
 --- The trace's enemy heroes: in sight within this of the cast (the lone stand's reach).
@@ -3268,8 +3275,8 @@ local function rigTrace(bot, st, secs)
             end
         end
     end
-    local ____Telemetry_Event_98 = Telemetry.Event
-    local ____array_97 = __TS__SparseArrayNew(
+    local ____Telemetry_Event_104 = Telemetry.Event
+    local ____array_103 = __TS__SparseArrayNew(
         {"ph", "trace"},
         {
             "name",
@@ -3299,47 +3306,47 @@ local function rigTrace(bot, st, secs)
             near and near:GetUnitName()
         }
     )
-    local ____temp_91
+    local ____temp_97
     if near == nil then
-        ____temp_91 = nil
+        ____temp_97 = nil
     else
-        ____temp_91 = math.floor(near:GetMana() / math.max(
+        ____temp_97 = math.floor(near:GetMana() / math.max(
             1,
             near:GetMaxMana()
         ) * 100 + 0.5) / 100
     end
     __TS__SparseArrayPush(
-        ____array_97,
-        {"fmana", ____temp_91},
+        ____array_103,
+        {"fmana", ____temp_97},
         {
             "flvl",
             near and near:GetLevel()
         }
     )
-    local ____temp_94
+    local ____temp_100
     if near == nil then
-        ____temp_94 = nil
+        ____temp_100 = nil
     else
-        ____temp_94 = math.floor(GetUnitToUnitDistance(bot, near))
+        ____temp_100 = math.floor(GetUnitToUnitDistance(bot, near))
     end
-    __TS__SparseArrayPush(____array_97, {"d", ____temp_94})
-    local ____this_96
-    ____this_96 = bot
-    local ____opt_95 = ____this_96.IsRooted
+    __TS__SparseArrayPush(____array_103, {"d", ____temp_100})
+    local ____this_102
+    ____this_102 = bot
+    local ____opt_101 = ____this_102.IsRooted
     __TS__SparseArrayPush(
-        ____array_97,
+        ____array_103,
         {
             "root",
-            (____opt_95 and ____opt_95(____this_96)) == true and 1 or 0
+            (____opt_101 and ____opt_101(____this_102)) == true and 1 or 0
         },
         {
             "alive",
             bot:IsAlive() and 1 or 0
         }
     )
-    ____Telemetry_Event_98(
+    ____Telemetry_Event_104(
         "drill",
-        {__TS__SparseArraySpread(____array_97)}
+        {__TS__SparseArraySpread(____array_103)}
     )
 end
 --- Enemy lane creeps within this of a watched cast are read for attacks on it (a ranged creep's reach and its walk).
@@ -3425,9 +3432,9 @@ local function rigWatch(bot, st)
 end
 --- Per frame, a rig's cast: in setup, checks ready; logs `ph=ready` once per rep (ok=1, or ok=0 with the failing check at timeout).
 local function rigTick(bot)
-    local ____opt_99 = rigVerb()
-    if ____opt_99 ~= nil then
-        ____opt_99.Tick(
+    local ____opt_105 = rigVerb()
+    if ____opt_105 ~= nil then
+        ____opt_105.Tick(
             bot,
             ____exports.RepAt(DotaTime())
         )
@@ -3458,8 +3465,8 @@ local function rigTick(bot)
     local secs = DotaTime() - st.start
     if fail ~= nil and st.waiting[pid] ~= fail then
         st.waiting[pid] = fail
-        local ____Telemetry_Event_108 = Telemetry.Event
-        local ____array_107 = __TS__SparseArrayNew(
+        local ____Telemetry_Event_114 = Telemetry.Event
+        local ____array_113 = __TS__SparseArrayNew(
             {"ph", "wait"},
             {
                 "name",
@@ -3489,17 +3496,17 @@ local function rigTick(bot)
                 sightField(bot, st, rr)
             }
         )
-        local ____opt_105 = rigVerb()
+        local ____opt_111 = rigVerb()
         __TS__SparseArrayPush(
-            ____array_107,
+            ____array_113,
             {
                 "cn",
-                ____opt_105 and ____opt_105.Count(bot)
+                ____opt_111 and ____opt_111.Count(bot)
             }
         )
-        ____Telemetry_Event_108(
+        ____Telemetry_Event_114(
             "drill",
-            {__TS__SparseArraySpread(____array_107)}
+            {__TS__SparseArraySpread(____array_113)}
         )
     end
     if fail ~= nil and secs < r.timeout then
@@ -3507,8 +3514,8 @@ local function rigTick(bot)
     end
     st.phase[pid] = fail == nil and "released" or "invalid"
     st.readyAt[pid] = DotaTime()
-    local ____Telemetry_Event_114 = Telemetry.Event
-    local ____array_113 = __TS__SparseArrayNew(
+    local ____Telemetry_Event_120 = Telemetry.Event
+    local ____array_119 = __TS__SparseArrayNew(
         {"ph", "ready"},
         {
             "name",
@@ -3518,12 +3525,12 @@ local function rigTick(bot)
         {"rep", st.rep},
         {"var", rr.name}
     )
-    local ____opt_109 = rr.tasks
+    local ____opt_115 = rr.tasks
     __TS__SparseArrayPush(
-        ____array_113,
+        ____array_119,
         {
             "task",
-            ____opt_109 and ____opt_109[keyOf(bot) or ""]
+            ____opt_115 and ____opt_115[keyOf(bot) or ""]
         },
         {"ok", fail == nil and 1 or 0},
         {"fail", fail},
@@ -3571,22 +3578,22 @@ local function rigTick(bot)
             GetHeightLevel(bot:GetLocation())
         }
     )
-    local ____opt_111 = rigVerb()
+    local ____opt_117 = rigVerb()
     __TS__SparseArrayPush(
-        ____array_113,
+        ____array_119,
         {
             "cn",
-            ____opt_111 and ____opt_111.Count(bot)
+            ____opt_117 and ____opt_117.Count(bot)
         }
     )
-    ____Telemetry_Event_114(
+    ____Telemetry_Event_120(
         "drill",
-        {__TS__SparseArraySpread(____array_113)}
+        {__TS__SparseArraySpread(____array_119)}
     )
     if fail == nil then
-        local ____opt_115 = rigVerb()
-        if ____opt_115 ~= nil then
-            ____opt_115.Release(bot, st.rep, rr.name)
+        local ____opt_121 = rigVerb()
+        if ____opt_121 ~= nil then
+            ____opt_121.Release(bot, st.rep, rr.name)
         end
     end
     if r.grid ~= nil then
@@ -3671,8 +3678,8 @@ function ____exports.Tick(bot)
     if not removedLogged then
         removedLogged = true
         for ____, k in ipairs(REMOVED) do
-            local ____opt_117 = overrides()
-            local v = ____opt_117 and ____opt_117[k]
+            local ____opt_123 = overrides()
+            local v = ____opt_123 and ____opt_123[k]
             if v ~= nil and v ~= false and v ~= -1 then
                 Telemetry.Event("drill", {{"ph", "removed"}, {"name", k}})
             end
@@ -3686,8 +3693,8 @@ function ____exports.Tick(bot)
         end
     end
     if name == nil then
-        local ____opt_119 = overrides()
-        local asked = ____opt_119 and ____opt_119.Drill
+        local ____opt_125 = overrides()
+        local asked = ____opt_125 and ____opt_125.Drill
         if type(asked) == "string" and asked ~= "" and lastRole[-1] ~= asked then
             lastRole[-1] = asked
             Telemetry.Event("drill", {{"ph", "unknown"}, {"name", asked}})
@@ -3728,8 +3735,8 @@ function ____exports.Tick(bot)
     end
     lastRep[team] = rep
     local start = d.rep.from + (rep - 1) * d.rep.every
-    local ____Telemetry_Event_124 = Telemetry.Event
-    local ____array_123 = __TS__SparseArrayNew(
+    local ____Telemetry_Event_130 = Telemetry.Event
+    local ____array_129 = __TS__SparseArrayNew(
         {"ph", "rep"},
         {"name", name},
         {"team", team},
@@ -3741,11 +3748,11 @@ function ____exports.Tick(bot)
         {"start", start},
         {"forces", d.forces}
     )
-    local ____opt_121 = ____exports.RigRepOf(rep)
-    __TS__SparseArrayPush(____array_123, {"var", ____opt_121 and ____opt_121.name})
-    ____Telemetry_Event_124(
+    local ____opt_127 = ____exports.RigRepOf(rep)
+    __TS__SparseArrayPush(____array_129, {"var", ____opt_127 and ____opt_127.name})
+    ____Telemetry_Event_130(
         "drill",
-        {__TS__SparseArraySpread(____array_123)}
+        {__TS__SparseArraySpread(____array_129)}
     )
     rigTick(bot)
 end

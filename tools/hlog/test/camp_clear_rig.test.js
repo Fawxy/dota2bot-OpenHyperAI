@@ -1,7 +1,8 @@
 'use strict';
 // The camp-clear rig's view (queries/camp_clear_rig.sql). Synthetic game: Radiant luna, kind n3 at level 3: four clean reps of 10, 20, 30 and
 // 40 s losing 0.1, 0.2, 0.3 and 0.4 of max HP (medians 25 s, 0.25), one dirty rep (a lane creep near, 5 s) and one that never attacked; the
-// model's live path says 50 s and 0.5, the table 12.5 s and 0.125. Dire dragon_knight, kind n6 at level 6: one rep ending on the HP floor.
+// model's live path says 50 s and 0.5, the table 12.5 s and 0.125. Each clean rep clears 300 HP of neutrals. Dire dragon_knight at level 6:
+// one n3 and two n3s reps (casts 2 and 4, ability levels logged), the n3s clearing the same 300 HP faster and losing less.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -13,8 +14,9 @@ const line = (t, f) => `[HEV] t=${t.toFixed(3)} ev=${f}`;
 const q = () => fs.readFileSync(path.join(__dirname, '..', 'queries', 'camp_clear_rig.sql'), 'utf8');
 const res = (t, team, hero, rep, kind, lvl, n0, o) =>
     line(t, `camp_clear ph=result pid=${team === 2 ? 0 : 5} team=${team} hero=${hero} rep=${rep} kind=${kind} lvl=${lvl} cidx=1 ctype=small n0=${n0} ` +
-        `mls=${o.mls ?? 50} mlh=${o.mlh ?? 0.5} mln=${n0} mts=12.5 mth=0.125 atk=50 spa=1.4 arm=3 mhp=600 regen=1 end=${o.end ?? 'cleared'}` +
-        `${o.secs === undefined ? '' : ` secs=${o.secs} hpl=${o.hpl}`} killed=${o.killed ?? n0} maxn=${o.maxn ?? n0} lanes=${o.lanes ?? 0} lvl1=${lvl}`);
+        `mls=${o.mls ?? 50} mlh=${o.mlh ?? 0.5} mln=${n0} mts=12.5 mth=0.125 atk=50 spa=1.4 arm=3 mhp=600 regen=1 nhp=300 nmx=300 abl=${o.abl ?? '0:0,1:0'} mp0=1 end=${o.end ?? 'cleared'}` +
+        `${o.secs === undefined ? '' : ` secs=${o.secs} hpl=${o.hpl} hpg=${o.hpg ?? o.hpl}`} killed=${o.killed ?? n0} maxn=${o.maxn ?? n0} lanes=${o.lanes ?? 0} lvl1=${lvl} ` +
+        `nhp1=${o.nhp1 ?? 0} mp1=${o.mp1 ?? 1} casts=${o.casts ?? 0} cl=${o.cl ?? ''}`);
 
 function load() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hlog-camp-clear-'));
@@ -27,7 +29,9 @@ function load() {
         res(690, 2, 'luna', 7, 'n3', 3, 3, { secs: 40, hpl: 0.4 }),
         res(870, 2, 'luna', 9, 'n3', 3, 3, { secs: 5, hpl: 0.05, lanes: 2 }),
         res(1050, 2, 'luna', 11, 'n3', 3, 3, { end: 'empty', killed: 0 }),
-        res(400, 3, 'dragon_knight', 2, 'n6', 6, 6, { secs: 30, hpl: 0.85, end: 'hp', killed: 4, mls: 100, mlh: 1.7 }),
+        res(400, 3, 'dragon_knight', 2, 'n3', 6, 3, { secs: 30, hpl: 0.4, hpg: 0.5 }),
+        res(580, 3, 'dragon_knight', 4, 'n3s', 6, 3, { secs: 10, hpl: 0.1, hpg: 0.2, casts: 2, cl: 'dragon_knight_breathe_fire:2', abl: '0:2,1:0,2:1', mp1: 0.8 }),
+        res(760, 3, 'dragon_knight', 6, 'n3s', 6, 3, { secs: 20, hpl: 0.2, hpg: 0.3, casts: 4, cl: 'dragon_knight_breathe_fire:4', abl: '0:2,1:0,2:1', mp1: 0.6 }),
     ];
     fs.writeFileSync(file, lines.sort((x, y) => at(x) - at(y)).join('\n') + '\n');
     const store = new Store(':memory:');
@@ -38,19 +42,38 @@ function load() {
 
 test('camp_clear_rig: one row per rep with its model and result, the dirty rep flagged', () => {
     const rows = load().query(q(), { like: '%ccr_A_1%' }).map(r => ({ ...r }));
-    assert.strictEqual(rows.length, 7);
+    assert.strictEqual(rows.length, 9);
     const dirty = rows.find(r => r.secs === 5);
     assert.deepStrictEqual([dirty.team, dirty.kind, dirty.lvl, dirty.dirty], [2, 'n3', 3, 1]);
 });
 
 test('camp_clear_rig: by=kind gives the medians per side and level and the actual over each path', () => {
     const rows = load().query(q(), { like: '%ccr_A_1%', by: 'kind' }).map(r => ({ ...r }));
-    assert.deepStrictEqual(rows.map(r => [r.team, r.kind, r.lvl, r.n, r.cleared, r.hp, r.dirty]), [[2, 'n3', 3, 6, 5, 0, 1], [3, 'n6', 6, 1, 0, 1, 0]]);
+    assert.deepStrictEqual(rows.map(r => [r.team, r.hero, r.kind, r.lvl, r.n, r.cleared, r.hp, r.dirty]),
+        [[2, 'luna', 'n3', 3, 6, 5, 0, 1], [3, 'dragon_knight', 'n3', 6, 1, 1, 0, 0], [3, 'dragon_knight', 'n3s', 6, 2, 2, 0, 0]]);
     // The dirty rep and the one that never attacked count in n, but only reps that attacked enter the medians: 5, 10, 20, 30, 40 s -> 20.
-    assert.deepStrictEqual([rows[0].secs, rows[0].hpl, rows[0].r_ls, rows[0].r_lh, rows[0].r_ts, rows[0].r_th], [20, 0.2, 0.4, 0.4, 1.6, 1.6]);
+    const luna = rows.find(r => r.hero === 'luna');
+    assert.deepStrictEqual([luna.secs, luna.hpl, luna.r_ls, luna.r_lh, luna.r_ts, luna.r_th], [20, 0.2, 0.4, 0.4, 1.6, 1.6]);
+});
+
+test('camp_clear_rig: by=kind sets n3 against n3s per hero with the removed-HP rate, HP lost per 1,000 removed and casts', () => {
+    const rows = load().query(q(), { like: '%ccr_A_1%', by: 'kind' }).map(r => ({ ...r }));
+    const n3 = rows.find(r => r.kind === 'n3' && r.hero === 'dragon_knight');
+    const n3s = rows.find(r => r.kind === 'n3s');
+    // n3: 300 HP in 30 s = 10 a second, 0.5 gross of 600 max HP = 300 HP lost: 1,000 per 1,000 removed (net 0.4: 800).
+    assert.deepStrictEqual([n3.nrps, n3.hp1k, n3.hp1kn, n3.casts], [10, 1000, 800, 0]);
+    // n3s: 10 s and 20 s give 15 s; 30 and 15 HP a second give 22.5; gross 0.2 and 0.3 of 600 over 300 HP removed give 400 and 600, median 500.
+    assert.deepStrictEqual([n3s.secs, n3s.nrps, n3s.hpg, n3s.hp1k, n3s.casts, n3s.mp1], [15, 22.5, 0.25, 500, 3, 0.7]);
+});
+
+test('camp_clear_rig: a rep row carries the ability levels and which casts', () => {
+    const rows = load().query(q(), { like: '%ccr_A_1%' }).map(r => ({ ...r }));
+    const r = rows.find(x => x.kind === 'n3s' && x.rep === 4);
+    assert.deepStrictEqual([r.abl, r.casts, r.cl, r.hp1k], ['0:2,1:0,2:1', 2, 'dragon_knight_breathe_fire:2', 400]);
 });
 
 test('camp_clear_rig: clean=1 leaves out the dirty rep and the ones that did not end cleared or hp', () => {
     const rows = load().query(q(), { like: '%ccr_A_1%', by: 'kind', clean: 1 }).map(r => ({ ...r }));
-    assert.deepStrictEqual([rows[0].n, rows[0].secs, rows[0].hpl], [4, 25, 0.25]);
+    const luna = rows.find(r => r.hero === 'luna');
+    assert.deepStrictEqual([luna.n, luna.secs, luna.hpl], [4, 25, 0.25]);
 });
