@@ -1319,7 +1319,7 @@ export const EVENTS = {
         tgt: "str",
         /** `stack`, `rune`, `pull`, `rune_detour`, `creep` (creep_row.ts: one attempt on a creep, its end `why` the engine lastHit's reason) or `aggro` (aggro_row.ts: one draw, its phases `start`, `order`, `resume`, `end`). */
         job: "str",
-        /** `start` (`why=trigger`) or `end`; `reserve` and `drop` (`job=creep`, a reserved right-click): the creep reserved at the go, and a reservation ended with no start. `approach` and `approach_end` (`job=creep`, Ours.CreepApproach): the soft walk's begin and its end without the row's go (see `aps`). `job=pull`: also each phase as it begins (pull_job.ts `PHASES`: `travel`, `wait`, `aggro`, `lead`, `shed`, `watch`, `bail`), with `hold`; a phase ends where the next line or the `end` line begins. */
+        /** `start` (`why=trigger`) or `end`; `reserve` and `drop` (`job=creep`, a reserved right-click): the creep reserved at the go, and a reservation ended with no start. `job=pull`: also each phase as it begins (pull_job.ts `PHASES`: `travel`, `wait`, `aggro`, `lead`, `shed`, `watch`, `bail`), with `hold`; a phase ends where the next line or the `end` line begins. */
         phase: "str",
         /** `job=pull` phase lines: the phase's hold, `hard` or `soft` (pull_job.ts `PHASES`, ARCHITECTURE rule 8). */
         hold: "str",
@@ -1354,16 +1354,6 @@ export const EVENTS = {
         am: "num",
         /** `job=creep` start and drop: seconds from the reservation at the go to the start or the drop. Absent on a start that was not reserved. */
         rv: "num",
-        /**
-         * `job=creep`, an attempt that began as an approach (Ours.CreepApproach, creep_row.ts): `phase=approach` (`hold=soft`) at its begin, with the creep's due `gd`, the walk `gn` and
-         * `apg` the seconds the approach rule gave to the go; `phase=approach_end` (`hold=soft`) when it ends without the row's go, its `why` the end: `gone` (the creep died or left the read),
-         * `claimed` (a teammate took it), `far` (the rule no longer goes), `refused:<why>` (the cell rule's refusal at the hand-over: `race`, `covered`, `etower`, `outdmg`, `given`, `mate`, `tower`,
-         * `late`, `kind`, `notarget`), `cut:<mode>` (the runner ended it, Valve's mode kept the hero over a second; `cut` the mode, as an end line's), with `aps` the seconds in the approach and
-         * `tk`, `tks`, `hp0`, `hp1` as the end line's. An approach the row hands to its go goes on as the same attempt: its `phase=start` and `phase=end` carry `aps`, and `start` is the go (its
-         * `t0` and `wt`, `tin` and `so` count from it, not from the begin). The aid is the same on all of them.
-         */
-        apg: "num",
-        aps: "num",
         /** `job=creep k=sp` start (Ours.AimedCasts): where an aimed spell lands (`SpellAim.Geom`'s `k`: `a`, `l`, `r`, `s`); absent for a unit-target cast. */
         ag: "str",
         /** `job=creep k=sp` start, a cast that turns the hero first (`SpellSecure.Turns`): the aim's slack, radians either way (`SpellAim.Aim`'s `slack`). */
@@ -3433,28 +3423,6 @@ export const EVENTS = {
         ctwhy1: "str",
         ctpath: "str",
         ctpn: "num",
-        /**
-         * kind=approach (creep_approach.ts, slice oha-creep-approach-shadow): the core's walk towards its next last hit, one line per hero when the creep,
-         * `go` or `why` changes; always `src=shadow`, `want` = `go`, `slot` the second, `cid` the creep (the id `ev=creep_death` carries; absent for `none`),
-         * `ck` its kind, `mode` the hero's active mode, `hpp` its HP share. The creep is the soonest of their lane creeps of any kind (read whatever the
-         * switches, so the reference arm logs it too) that comes due within 4 s and whose walk-in now would fail the creep row's on-time check, not
-         * claimed by a teammate; `appn` how many such creeps there were. `why`: `off` when the approach would go (the switch reads nothing), `none` (no
-         * such creep: written when the answer returns to it), `claimed` (all of them are a teammate's), `far` (no second inside the 4 s horizon, or before the
-         * creep dies, at which the row's `OnTime` and `Due` pass for a hero walking at the creep, `appcl` closing), `danger` (an enemy hero's range covers the
-         * walk or a tower covers the place; the `bsec`, `dn`, `dre`, `dbu`, `dal`, `dtw`, `dun` and `dnos` fields of `Danger.At` are on the line, on `go` and `danger` only).
-         * `appx`, `appy` the stand spot (the walk-in's own); `appwalk` the row's `Need` (s); `appdue` and `appdies` the forecast's game times at the read
-         * (`appdies` -1 when nothing is hitting the creep); `appgo` the seconds from the read to the go (what the approach would hold the hero); `appcl` the
-         * creep's speed towards the hero (units/s). `appatk` what the hero's attack target is at the read: `creep` (a lane creep), `hero`, `other`, `none`.
-         */
-        appx: "num",
-        appy: "num",
-        appn: "num",
-        appatk: "str",
-        appdue: "num",
-        appdies: "num",
-        appwalk: "num",
-        appgo: "num",
-        appcl: "num",
     },
     /**
      * The harass opening's window (harass_offer.ts, slice oha-harass; the batch's line): one line `WINDOW` (4 s) after each opening, a

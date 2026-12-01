@@ -951,8 +951,6 @@
    "az": "num",
    "am": "num",
    "rv": "num",
-   "apg": "num",
-   "aps": "num",
    "ag": "str",
    "aw": "num",
    "aq": "num",
@@ -2119,16 +2117,7 @@
    "ctgo1": "num",
    "ctwhy1": "str",
    "ctpath": "str",
-   "ctpn": "num",
-   "appx": "num",
-   "appy": "num",
-   "appn": "num",
-   "appatk": "str",
-   "appdue": "num",
-   "appdies": "num",
-   "appwalk": "num",
-   "appgo": "num",
-   "appcl": "num"
+   "ctpn": "num"
   },
   "harass_window": {
    "pid": "num",
@@ -3133,8 +3122,7 @@
    "cttype": "text",
    "ctsrc": "text",
    "ctwhy1": "text",
-   "ctpath": "text",
-   "appatk": "text"
+   "ctpath": "text"
   },
   "ev_harass_window": {
    "src": "text"
