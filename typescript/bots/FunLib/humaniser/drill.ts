@@ -535,7 +535,7 @@ export const TABLE: Record<string, Entry> = {
     // against what a real clear takes. half: execution, no switch and no off arm: nothing here is a behaviour, the cast runs the
     // `clearCamp` verb on its own pull camp and every rep logs `ev=camp_clear` (the model at release, the result at the end). Cast: each
     // side's pos 1, at its own safe lane's small camp (the two cannot meet); everyone else benched. The cast is owned until ready and,
-    // released, runs only the verb: no item, purchase, courier or retreat (release lists `idle` alone; the rig keeps no level-up). Rep
+    // released, runs only the verb: no item, purchase, courier or retreat (release lists `idle` alone; level-ups are OHA's, so the abilities it casts are skilled). Rep
     // kind `n3` also holds every spell; `n3s` (RigRep `abilities`) lets OHA's own ability use run beside the verb. Facts, each forced by the
     // recipe's console steps on the clock: the camp holds the kind's count or one more (a fresh set: the neutrals killed 25 s before the
     // rep's minute and the spawn armed; Radiant's small camp can spawn four); HP and mana share 0.95 or more (`rig_hp_share`,
@@ -555,6 +555,8 @@ export const TABLE: Record<string, Entry> = {
             spots: {},
             timeout: 85,
             verb: "camp-clear",
+            // Level-ups are OHA's for every kind: held, the hero at level 3 has no skilled ability (the first run's `abl`) and `n3s` has nothing to cast.
+            keeps: ["levelup"],
             release: { modes: ["idle"] },
             reps: [
                 { name: "n3", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1500 } },

@@ -2360,6 +2360,7 @@ ____exports.TABLE = {
             spots = {},
             timeout = 85,
             verb = "camp-clear",
+            keeps = {"levelup"},
             release = {modes = {"idle"}},
             reps = {{name = "n3", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}}, {name = "n3s", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}, abilities = true}}
         }
