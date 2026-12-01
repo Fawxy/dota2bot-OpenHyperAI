@@ -137,6 +137,6 @@ test('camp_clear_rig: nolvl pools levels only when truthy', () => {
         res(150, 2, 'luna', 1, 'n3', 6, 3, { secs: 10, hpl: 0.1 }),
         res(390, 2, 'luna', 5, 'n3', 7, 3, { secs: 20, hpl: 0.2 }),
     ]);
-    const n = nolvl => store.query(q(), { like: '%ccr_D_1%', by: 'kind', nolvl }).length;
-    assert.deepStrictEqual([n(undefined), n('0'), n('1')], [2, 2, 1]);
+    const n = p => store.query(q(), { like: '%ccr_D_1%', by: 'kind', ...p }).length;
+    assert.deepStrictEqual([n({}), n({ nolvl: '0' }), n({ nolvl: '1' })], [2, 2, 1]);
 });
