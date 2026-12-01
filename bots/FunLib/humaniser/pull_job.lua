@@ -339,6 +339,7 @@ local CampRead = require(GetScriptDirectory().."/FunLib/humaniser/camp_read")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local LanePush = require(GetScriptDirectory().."/FunLib/humaniser/lane_push")
 local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
+local Walk = require(GetScriptDirectory().."/FunLib/humaniser/walk")
 local PullTiming = require(GetScriptDirectory().."/FunLib/humaniser/pull_timing")
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
 local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
@@ -614,7 +615,6 @@ ____exports.SETTINGS = {
     CampLowHold = 1.5,
     CampReadNear = 500,
     Early = 2,
-    PathFactor = 1.2,
     WantPast = 150,
     ArriveAfter = 12,
     PowerRatio = 1.2,
@@ -735,10 +735,7 @@ local function planFor(bot, now, read)
     }
 end
 local function travel(bot, p)
-    return GetUnitToLocationDistance(bot, p.stand) * ____exports.SETTINGS.PathFactor / math.max(
-        1,
-        bot:GetCurrentMovementSpeed()
-    )
+    return Walk.Eta(bot, p.stand)
 end
 --- Where the puller steps back to while neutrals are about to kill it (SETTINGS BailReserve), else undefined.
 local function bailPoint(bot)

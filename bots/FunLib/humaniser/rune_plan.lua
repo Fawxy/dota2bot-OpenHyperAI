@@ -53,6 +53,7 @@ local FR = require(GetScriptDirectory().."/FunLib/humaniser/fight_readings")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
+local Walk = require(GetScriptDirectory().."/FunLib/humaniser/walk")
 local Runes = require(GetScriptDirectory().."/FunLib/humaniser/game_rules")
 function logPlan(team, p)
     local ____Telemetry_Event_5 = Telemetry.Event
@@ -402,7 +403,7 @@ end
 --- When `bot` should leave for its stand: so it stands Hide seconds before walking in to arrive Early before the spawn.
 function ____exports.LeaveAt(bot, stand, spot)
     local walkIn = FR.Dist(stand, spot) / speedOf(bot)
-    return ____exports.SETTINGS.Spawn - ____exports.SETTINGS.Early - walkIn - ____exports.SETTINGS.Hide - ____exports.WalkSecs(bot, stand) * 1.2
+    return ____exports.SETTINGS.Spawn - ____exports.SETTINGS.Early - walkIn - ____exports.SETTINGS.Hide - Walk.Eta(bot, stand)
 end
 --- The mid's side of the plan holds it now: from its leave time until OwnAfter after the spawn.
 function ____exports.OwnsMid(bot, now)

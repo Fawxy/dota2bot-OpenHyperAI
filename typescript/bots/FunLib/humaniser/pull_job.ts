@@ -18,6 +18,7 @@ import * as JobVerbs from "bots/FunLib/humaniser/job_verbs";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import * as LanePush from "bots/FunLib/humaniser/lane_push";
 import * as Ours from "bots/FunLib/humaniser/ours";
+import * as Walk from "bots/FunLib/humaniser/walk";
 import * as PullTiming from "bots/FunLib/humaniser/pull_timing";
 import * as Drill from "bots/FunLib/humaniser/drill";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
@@ -42,8 +43,6 @@ export const SETTINGS = {
     CampReadNear: 500,
     /** Leave this long before the walk alone would arrive, so the bot stands at the camp before the hit. */
     Early: 2,
-    /** Walking paths run longer than the straight line (rune_job's PathFactor). */
-    PathFactor: 1.2,
     /** A pull is wanted when, with the pulled wave gone, the clash ArriveAfter s after the slot (the current wave's fight
      *  resolved) is forecast more than WantPast beyond the lane's target point (LanePush TargetOf), and their creeps in lane
      *  have at most PowerRatio times our HP (slice support-lane, Decision 06/11/2026; ArriveAfter and PowerRatio
@@ -257,7 +256,7 @@ function planFor(bot: Unit, now: number, read: Camp): Plan | undefined {
 }
 
 function travel(bot: Unit, p: Plan): number {
-    return (GetUnitToLocationDistance(bot, p.stand) * SETTINGS.PathFactor) / math.max(1, bot.GetCurrentMovementSpeed());
+    return Walk.Eta(bot, p.stand);
 }
 
 /** The camp's expected damage on `bot` over `seconds` of its hits (the pull's HitSeconds by default; DefaultDps unseen). */

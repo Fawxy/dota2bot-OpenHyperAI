@@ -12,6 +12,7 @@ import * as FR from "bots/FunLib/humaniser/fight_readings";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import * as Ours from "bots/FunLib/humaniser/ours";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
+import * as Walk from "bots/FunLib/humaniser/walk";
 import * as Runes from "bots/FunLib/humaniser/game_rules";
 
 declare function GetRuneSpawnLocation(this: void, rune: number): Vector;
@@ -294,7 +295,7 @@ export function DenyResult(rune: number): "gone" | "taken" | undefined {
 /** When `bot` should leave for its stand: so it stands Hide seconds before walking in to arrive Early before the spawn. */
 export function LeaveAt(bot: Unit, stand: Vector, spot: Vector): number {
     const walkIn = FR.Dist(stand, spot) / speedOf(bot);
-    return SETTINGS.Spawn - SETTINGS.Early - walkIn - SETTINGS.Hide - WalkSecs(bot, stand) * 1.2;
+    return SETTINGS.Spawn - SETTINGS.Early - walkIn - SETTINGS.Hide - Walk.Eta(bot, stand);
 }
 
 /** The mid's side of the plan holds it now: from its leave time until OwnAfter after the spawn. */

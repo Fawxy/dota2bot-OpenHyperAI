@@ -116,7 +116,7 @@ do
 	H = world({ t = 300 })
 	bot = hero(4, 4, Vector(-7000, 1500))
 	for _, e in ipairs(H.RuneJob.CalendarEntries(bot, T)) do if e.key == 420 then wisdom = e end end
-	local walk = dist(bot.loc, Vector(-7948, 768)) * H.RuneJob.SETTINGS.PathFactor / bot:GetCurrentMovementSpeed()
+	local walk = dist(bot.loc, Vector(-7948, 768)) * require("bots/FunLib/humaniser/walk").SETTINGS.PathFactor / bot:GetCurrentMovementSpeed()
 	check("calendar: the shrine trip's leave is the shrine walk's", wisdom ~= nil and math.abs((420 - wisdom.leave) - walk) <= 6, wisdom and (420 - wisdom.leave) .. " vs " .. walk)
 end
 
