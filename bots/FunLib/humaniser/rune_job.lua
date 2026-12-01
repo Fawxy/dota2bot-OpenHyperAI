@@ -142,6 +142,7 @@ local TripTable = require(GetScriptDirectory().."/FunLib/humaniser/states/trip_t
 local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Tasks = ____tasks.ForOurs
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
+local Walk = require(GetScriptDirectory().."/FunLib/humaniser/walk")
 local Runes = require(GetScriptDirectory().."/FunLib/humaniser/game_rules")
 function ShrineFor(team)
     local s = SHRINE[team] or SHRINE[Team.Radiant]
@@ -279,17 +280,7 @@ function leaveAt(bot, t)
         u,
         planFor(t)
     )
-    local walk = 0
-    local from = bot:GetLocation()
-    local ____array_5 = __TS__SparseArrayNew(unpack(t.via or ({})))
-    __TS__SparseArrayPush(____array_5, t.at)
-    for ____, to in ipairs({__TS__SparseArraySpread(____array_5)}) do
-        walk, from = walk + FR.Dist(from, to), to
-    end
-    return arrive - walk * ____exports.SETTINGS.PathFactor / math.max(
-        1,
-        bot:GetCurrentMovementSpeed()
-    )
+    return arrive - Walk.Eta(bot, t.at, t.via or ({}))
 end
 function edgeVia(team)
     return __TS__ArrayMap(
@@ -335,10 +326,10 @@ function ____exports.PathVia(bot, to)
                 local args = {...}
                 for ____, a in ipairs(args) do
                     do
-                        local __continue56
+                        local __continue54
                         repeat
                             if type(a) ~= "table" then
-                                __continue56 = true
+                                __continue54 = true
                                 break
                             end
                             local wp = a
@@ -347,9 +338,9 @@ function ____exports.PathVia(bot, to)
                             else
                                 rejected[pid] = (rejected[pid] or 0) + 1
                             end
-                            __continue56 = true
+                            __continue54 = true
                         until true
-                        if not __continue56 then
+                        if not __continue54 then
                             break
                         end
                     end
@@ -431,49 +422,49 @@ function tripFor(bot, kind, spawn, host, mine)
         local here = bot:GetLocation()
         local path = ____exports.PathVia(bot, at)
         local edge = edgeVia(enemy)
-        local ____temp_10
+        local ____temp_9
         if path ~= nil then
-            local ____exports_Clearance_9 = ____exports.Clearance
-            local ____array_8 = __TS__SparseArrayNew(unpack(path))
-            __TS__SparseArrayPush(____array_8, at)
-            ____temp_10 = ____exports_Clearance_9(
+            local ____exports_Clearance_8 = ____exports.Clearance
+            local ____array_7 = __TS__SparseArrayNew(unpack(path))
+            __TS__SparseArrayPush(____array_7, at)
+            ____temp_9 = ____exports_Clearance_8(
                 here,
-                {__TS__SparseArraySpread(____array_8)},
+                {__TS__SparseArraySpread(____array_7)},
                 towers
             )
         else
-            ____temp_10 = -1
+            ____temp_9 = -1
         end
-        local pathClear = ____temp_10
-        local ____exports_Clearance_12 = ____exports.Clearance
-        local ____array_11 = __TS__SparseArrayNew(unpack(edge))
-        __TS__SparseArrayPush(____array_11, at)
-        local edgeClear = ____exports_Clearance_12(
+        local pathClear = ____temp_9
+        local ____exports_Clearance_11 = ____exports.Clearance
+        local ____array_10 = __TS__SparseArrayNew(unpack(edge))
+        __TS__SparseArrayPush(____array_10, at)
+        local edgeClear = ____exports_Clearance_11(
             here,
-            {__TS__SparseArraySpread(____array_11)},
+            {__TS__SparseArraySpread(____array_10)},
             towers
         )
         local usePath = path ~= nil and (pathClear >= ____exports.SETTINGS.TowerAvoid or pathClear >= edgeClear)
-        local ____kind_14 = kind
-        local ____spawn_15 = spawn
-        local ____at_16 = at
-        local ____temp_17 = usePath and path or edge
-        local ____temp_18 = usePath and "path" or "edge"
-        local ____temp_19 = usePath and pathClear or edgeClear
-        local ____temp_13
+        local ____kind_13 = kind
+        local ____spawn_14 = spawn
+        local ____at_15 = at
+        local ____temp_16 = usePath and path or edge
+        local ____temp_17 = usePath and "path" or "edge"
+        local ____temp_18 = usePath and pathClear or edgeClear
+        local ____temp_12
         if path ~= nil then
-            ____temp_13 = pathAge(bot)
+            ____temp_12 = pathAge(bot)
         else
-            ____temp_13 = nil
+            ____temp_12 = nil
         end
         return {
-            kind = ____kind_14,
-            spawn = ____spawn_15,
-            at = ____at_16,
-            via = ____temp_17,
-            route = ____temp_18,
-            clear = ____temp_19,
-            pathAge = ____temp_13,
+            kind = ____kind_13,
+            spawn = ____spawn_14,
+            at = ____at_15,
+            via = ____temp_16,
+            route = ____temp_17,
+            clear = ____temp_18,
+            pathAge = ____temp_12,
             left = DotaTime(),
             host = host
         }
@@ -547,7 +538,7 @@ function dropFromPlan(bot, why)
     handled[pid][key("power", RunePlan.SETTINGS.Spawn)] = false
 end
 function canStillArrive(bot, t)
-    return t.stand ~= nil and RunePlan.Replaces(bot) and DotaTime() + RunePlan.WalkSecs(bot, t.at) * ____exports.SETTINGS.PathFactor <= t.spawn
+    return t.stand ~= nil and RunePlan.Replaces(bot) and DotaTime() + Walk.Eta(bot, t.at) <= t.spawn
 end
 function nearestEnemy(at, within)
     local best
@@ -650,7 +641,6 @@ ____exports.SETTINGS = {
     ClaimFrom = 60,
     CalendarBack = 10,
     StartSlack = 3,
-    PathFactor = 1.2,
     LateBy = {power = 5, wisdom = 15, contest = 15, water = 5},
     OwnFor = {power = Runes.RUNE_RULES.power.every, wisdom = Runes.RUNE_RULES.wisdom.every, contest = 0, water = 0},
     ShrineChannel = 3,
@@ -727,7 +717,7 @@ local function open(bot)
     return out
 end
 --- This bot's rune trips still ahead or running at `now`, for its calendar (slice lane-control 3): claimed from ClaimFrom
--- before the spawn, leaving at the spawn less the walk to the nearer power spot (PathFactor on the straight line; the shrine
+-- before the spawn, leaving at the spawn less the walk to the nearer power spot (Walk.Eta; the shrine
 -- trips are planned later and sit about as far, so the same estimate), back CalendarBack after the spawn plus the same walk.
 -- Fixed: a rune trip is never traded for lane control (design s5.5 rule 1).
 function ____exports.CalendarEntries(bot, now)
@@ -741,10 +731,7 @@ function ____exports.CalendarEntries(bot, now)
         local at = ____value[2]
         walk = math.min(
             walk,
-            GetUnitToLocationDistance(bot, at) * ____exports.SETTINGS.PathFactor / math.max(
-                1,
-                bot:GetCurrentMovementSpeed()
-            )
+            Walk.Eta(bot, at)
         )
     end
     local r = running[pid]
@@ -870,9 +857,9 @@ local function finish(bot, t, r, label)
     local function r1(x)
         return x ~= nil and math.floor(x * 10) / 10 or nil
     end
-    local ____log_33 = log
-    local ____array_32 = __TS__SparseArrayNew(bot, t.kind, t.spawn)
-    local ____array_31 = __TS__SparseArrayNew(
+    local ____log_32 = log
+    local ____array_31 = __TS__SparseArrayNew(bot, t.kind, t.spawn)
+    local ____array_30 = __TS__SparseArrayNew(
         {"aid", t.aid},
         {"res", r.success and "ok" or "fail"},
         {"why", why},
@@ -898,26 +885,26 @@ local function finish(bot, t, r, label)
         {"idle", t.idle},
         {"phase", t.act}
     )
-    local ____temp_20
+    local ____temp_19
     if t.race ~= nil then
-        ____temp_20 = r1(t.race.ours)
+        ____temp_19 = r1(t.race.ours)
+    else
+        ____temp_19 = nil
+    end
+    __TS__SparseArrayPush(____array_30, {"ta", ____temp_19})
+    local ____temp_20
+    if t.race ~= nil and t.race.theirs < math.huge then
+        ____temp_20 = r1(t.race.theirs)
     else
         ____temp_20 = nil
     end
-    __TS__SparseArrayPush(____array_31, {"ta", ____temp_20})
-    local ____temp_21
-    if t.race ~= nil and t.race.theirs < math.huge then
-        ____temp_21 = r1(t.race.theirs)
-    else
-        ____temp_21 = nil
-    end
-    __TS__SparseArrayPush(____array_31, {"te", ____temp_21}, {"hid", t.hidden})
-    local ____opt_22 = t.stand
-    __TS__SparseArrayPush(____array_31, {"sh", ____opt_22 and ____opt_22.height})
-    local ____opt_24 = t.stand
+    __TS__SparseArrayPush(____array_30, {"te", ____temp_20}, {"hid", t.hidden})
+    local ____opt_21 = t.stand
+    __TS__SparseArrayPush(____array_30, {"sh", ____opt_21 and ____opt_21.height})
+    local ____opt_23 = t.stand
     __TS__SparseArrayPush(
-        ____array_31,
-        {"sph", ____opt_24 and ____opt_24.spotHeight},
+        ____array_30,
+        {"sph", ____opt_23 and ____opt_23.spotHeight},
         {"via", t.via ~= nil and #t.via or nil},
         {"route", t.route},
         {
@@ -925,15 +912,15 @@ local function finish(bot, t, r, label)
             t.clear ~= nil and math.floor(t.clear) or nil
         }
     )
-    local ____temp_26
+    local ____temp_25
     if t.pathAge ~= nil then
-        ____temp_26 = r1(t.pathAge[1])
+        ____temp_25 = r1(t.pathAge[1])
     else
-        ____temp_26 = nil
+        ____temp_25 = nil
     end
     __TS__SparseArrayPush(
-        ____array_31,
-        {"vage", ____temp_26},
+        ____array_30,
+        {"vage", ____temp_25},
         {
             "voff",
             t.pathAge ~= nil and math.floor(t.pathAge[2]) or nil
@@ -953,12 +940,12 @@ local function finish(bot, t, r, label)
             ) or nil
         }
     )
-    local ____opt_27 = t.play or t.fight
-    __TS__SparseArrayPush(____array_31, {"play", ____opt_27 and ____opt_27.id})
-    local ____opt_29 = t.gank
+    local ____opt_26 = t.play or t.fight
+    __TS__SparseArrayPush(____array_30, {"play", ____opt_26 and ____opt_26.id})
+    local ____opt_28 = t.gank
     __TS__SparseArrayPush(
-        ____array_31,
-        {"gank", ____opt_29 and ____opt_29.id},
+        ____array_30,
+        {"gank", ____opt_28 and ____opt_28.id},
         {"rs0", t.seen},
         {
             "rs1",
@@ -974,10 +961,10 @@ local function finish(bot, t, r, label)
         }
     )
     __TS__SparseArrayPush(
-        ____array_32,
-        {__TS__SparseArraySpread(____array_31)}
+        ____array_31,
+        {__TS__SparseArraySpread(____array_30)}
     )
-    ____log_33(__TS__SparseArraySpread(____array_32))
+    ____log_32(__TS__SparseArraySpread(____array_31))
 end
 --- OHA's own action holds the hero (a queued TP, a cast or channel): the host's Think does not step a job then
 -- (J.CanNotUseAction), so a trip started now ends `never_started` (probe rr2: a pos4 in its fountain with a queued TP).
@@ -1004,7 +991,7 @@ function ____exports.Wants(bot, blocked, host)
         local kind = ____value[1]
         local spawn = ____value[2]
         do
-            local __continue90
+            local __continue88
             repeat
                 local mine
                 local function skip(why)
@@ -1021,12 +1008,12 @@ function ____exports.Wants(bot, blocked, host)
                         return skip("dead")
                     end
                     gateWhy[pid] = "dead"
-                    __continue90 = true
+                    __continue88 = true
                     break
                 end
                 if planned(kind, spawn) then
                     if DotaTime() < RunePlan.SETTINGS.PlanAt then
-                        __continue90 = true
+                        __continue88 = true
                         break
                     end
                     mine = RunePlan.SpotOf(bot, ____exports.Busy)
@@ -1058,8 +1045,8 @@ function ____exports.Wants(bot, blocked, host)
                         return skip("busy")
                     end
                     if t.route == "edge" and ____exports.PathPending(bot) then
-                        local ____opt_34 = pathWait[pid]
-                        if (____opt_34 and ____opt_34[1]) ~= spawn then
+                        local ____opt_33 = pathWait[pid]
+                        if (____opt_33 and ____opt_33[1]) ~= spawn then
                             pathWait[pid] = {
                                 spawn,
                                 DotaTime()
@@ -1096,7 +1083,7 @@ function ____exports.Wants(bot, blocked, host)
                 jobLine(bot, t, "start", "trigger")
                 return true
             until true
-            if not __continue90 then
+            if not __continue88 then
                 break
             end
         end
@@ -1157,22 +1144,22 @@ function ____exports.MidWants(bot)
         local kind = ____value[1]
         local spawn = ____value[2]
         do
-            local __continue150
+            local __continue148
             repeat
                 local k = key(kind, spawn)
                 if handled[pid][k] == true or now >= spawn + ____exports.SETTINGS.LateBy[kind] then
-                    __continue150 = true
+                    __continue148 = true
                     break
                 end
                 local mine
                 if kind == "power" then
                     if now < RunePlan.SETTINGS.PlanAt then
-                        __continue150 = true
+                        __continue148 = true
                         break
                     end
                     mine = RunePlan.SpotOf(bot, ____exports.Busy)
                     if mine == nil then
-                        __continue150 = true
+                        __continue148 = true
                         break
                     end
                 end
@@ -1184,7 +1171,7 @@ function ____exports.MidWants(bot)
                     if now >= spawn then
                         skip("dead")
                     end
-                    __continue150 = true
+                    __continue148 = true
                     break
                 end
                 local t = tripFor(
@@ -1196,7 +1183,7 @@ function ____exports.MidWants(bot)
                 )
                 local leave = leaveAt(bot, t)
                 if now < leave then
-                    __continue150 = true
+                    __continue148 = true
                     break
                 end
                 local why = bot:GetHealth() < bot:GetMaxHealth() * ____exports.SETTINGS.MidMinHp and "low-hp" or (acting(bot) and "acting" or nil)
@@ -1204,7 +1191,7 @@ function ____exports.MidWants(bot)
                     if now > leave + ____exports.SETTINGS.StartSlack then
                         skip(why)
                     end
-                    __continue150 = true
+                    __continue148 = true
                     break
                 end
                 local ok = Tasks.Start(
@@ -1220,7 +1207,7 @@ function ____exports.MidWants(bot)
                 )
                 if not ok then
                     skip("refused")
-                    __continue150 = true
+                    __continue148 = true
                     break
                 end
                 handled[pid][k] = true
@@ -1229,7 +1216,7 @@ function ____exports.MidWants(bot)
                 jobLine(bot, t, "start", kind == "power" and "plan" or "trigger")
                 return true
             until true
-            if not __continue150 then
+            if not __continue148 then
                 break
             end
         end
@@ -1241,8 +1228,8 @@ function ____exports.MidStep(bot)
 end
 --- The mode that steps this hero's running trip (the chooser's host, or the rune mode for the mid's 6:00 trip), if any.
 function ____exports.HostOf(bot)
-    local ____opt_36 = running[bot:GetPlayerID()]
-    return ____opt_36 and ____opt_36.host
+    local ____opt_35 = running[bot:GetPlayerID()]
+    return ____opt_35 and ____opt_35.host
 end
 function ____exports.End(bot, why)
     if running[bot:GetPlayerID()] ~= nil then
@@ -1288,20 +1275,20 @@ function ____exports.ShrineHeld(bot)
         local i = 1
         while i <= 5 do
             do
-                local __continue182
+                local __continue180
                 repeat
                     local m = GetTeamMember(i)
                     if m == nil or m == nil or m:GetTeam() ~= bot:GetTeam() then
-                        __continue182 = true
+                        __continue180 = true
                         break
                     end
-                    local ____opt_38 = running[m:GetPlayerID()]
-                    if (____opt_38 and ____opt_38.kind) == "wisdom" then
+                    local ____opt_37 = running[m:GetPlayerID()]
+                    if (____opt_37 and ____opt_37.kind) == "wisdom" then
                         return true
                     end
-                    __continue182 = true
+                    __continue180 = true
                 until true
-                if not __continue182 then
+                if not __continue180 then
                     break
                 end
             end

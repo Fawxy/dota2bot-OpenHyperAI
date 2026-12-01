@@ -16,6 +16,7 @@ import * as RunePlan from "bots/FunLib/humaniser/rune_plan";
 import * as TripTable from "bots/FunLib/humaniser/states/trip_table";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
+import * as Walk from "bots/FunLib/humaniser/walk";
 import * as Runes from "bots/FunLib/humaniser/game_rules";
 
 declare function GetRuneSpawnLocation(this: void, rune: number): Vector;
@@ -46,8 +47,6 @@ export const SETTINGS = {
     CalendarBack: 10,
     /** A start held back (gate or another job) past its leave time by this much is skipped: it would arrive late. */
     StartSlack: 3,
-    /** Walking paths run longer than the straight line (states/rotate's PATH_FACTOR). */
-    PathFactor: 1.2,
     /** Not at the spot this long after the spawn: the verb ends `timeout:late`. Power: the verb's default. */
     LateBy: { power: 5, wisdom: 15, contest: 15, water: 5 } as Record<Kind, number>,
     /** After its spawn, the trip's decision stays ours until that rune's next spawn (power every 2 min, the next shrine at 14:00):
@@ -181,7 +180,7 @@ function open(bot: Unit): [Kind, number][] {
 
 /**
  * This bot's rune trips still ahead or running at `now`, for its calendar (slice lane-control 3): claimed from ClaimFrom
- * before the spawn, leaving at the spawn less the walk to the nearer power spot (PathFactor on the straight line; the shrine
+ * before the spawn, leaving at the spawn less the walk to the nearer power spot (Walk.Eta; the shrine
  * trips are planned later and sit about as far, so the same estimate), back CalendarBack after the spawn plus the same walk.
  * Fixed: a rune trip is never traded for lane control (design s5.5 rule 1).
  */
@@ -190,7 +189,7 @@ export function CalendarEntries(bot: Unit, now: number): { kind: "rune"; key: nu
     const pid = bot.GetPlayerID();
     const out: { kind: "rune"; key: number; claim: number; leave: number; back: number; fixed: boolean; running?: boolean }[] = [];
     let walk = math.huge;
-    for (const [, at] of powerRunes()) walk = math.min(walk, (GetUnitToLocationDistance(bot, at) * SETTINGS.PathFactor) / math.max(1, bot.GetCurrentMovementSpeed()));
+    for (const [, at] of powerRunes()) walk = math.min(walk, Walk.Eta(bot, at));
     const r = running[pid];
     for (const [kind, spawn] of SETTINGS.Trips[LaneConfig.PositionOf(bot) ?? 0] ?? []) {
         if (kind === "contest" && !RunePlan.On()) continue;
@@ -277,15 +276,12 @@ function planFor(t: Trip): JobVerbs.RunePlan {
     return { at: t.at as unknown as Lib.Vec, spawnAt: t.spawn, rune: t.rune, lateBy: SETTINGS.LateBy[t.kind] };
 }
 
-/** When to leave for the trip: the verb's skill-scaled arrival less the walk (path factor on the straight line). */
+/** When to leave for the trip: the verb's skill-scaled arrival less the walk (Walk.Eta through its waypoints). */
 function leaveAt(bot: Unit, t: Trip): number {
     if (t.stand !== undefined) return RunePlan.LeaveAt(bot, t.stand.at, t.at);
     const u = bot as unknown as Lib.TaskUnit;
     const arrive = Tasks.Jobs()!.runeArriveBy(u, planFor(t));
-    let walk = 0;
-    let from = bot.GetLocation();
-    for (const to of [...(t.via ?? []), t.at]) [walk, from] = [walk + FR.Dist(from, to), to];
-    return arrive - (walk * SETTINGS.PathFactor) / math.max(1, bot.GetCurrentMovementSpeed());
+    return arrive - Walk.Eta(bot, t.at, t.via ?? []);
 }
 
 /** The edge route's waypoints to `team`'s shrine. */
@@ -583,7 +579,7 @@ function dropFromPlan(bot: Unit, why: string): void {
 /** A replacement support starts past its leave time while a straight walk still reaches the spot by the spawn (the verb
  *  skips the stand once late). */
 function canStillArrive(bot: Unit, t: Trip): boolean {
-    return t.stand !== undefined && RunePlan.Replaces(bot) && DotaTime() + RunePlan.WalkSecs(bot, t.at) * SETTINGS.PathFactor <= t.spawn;
+    return t.stand !== undefined && RunePlan.Replaces(bot) && DotaTime() + Walk.Eta(bot, t.at) <= t.spawn;
 }
 
 function nearestEnemy(at: Vector, within: number): Unit | undefined {
