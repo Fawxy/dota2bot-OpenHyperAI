@@ -1973,7 +1973,16 @@ ____exports.EVENTS = {
         ctgo1 = "num",
         ctwhy1 = "str",
         ctpath = "str",
-        ctpn = "num"
+        ctpn = "num",
+        appx = "num",
+        appy = "num",
+        appn = "num",
+        appatk = "str",
+        appdue = "num",
+        appdies = "num",
+        appwalk = "num",
+        appgo = "num",
+        appcl = "num"
     },
     harass_window = {
         pid = "num",

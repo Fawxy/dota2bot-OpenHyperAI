@@ -27,6 +27,7 @@ import * as CampRead from "bots/FunLib/humaniser/camp_read";
 import * as CreepOffer from "bots/FunLib/humaniser/creep_offer";
 import * as AggroOffer from "bots/FunLib/humaniser/aggro_offer";
 import * as CampTake from "bots/FunLib/humaniser/camp_take";
+import * as CreepApproach from "bots/FunLib/humaniser/creep_approach";
 import * as HarassOffer from "bots/FunLib/humaniser/harass_offer";
 import * as CreepRow from "bots/FunLib/humaniser/creep_row";
 import * as AggroRow from "bots/FunLib/humaniser/aggro_row";
@@ -79,6 +80,7 @@ const steps = {
     aggroShadow: AggroOffer.Shadow,
     harassShadow: HarassOffer.Shadow,
     campTakeShadow: CampTake.Shadow,
+    creepApproachShadow: CreepApproach.Shadow,
     probe: ApiProbe.Tick,
     tasks: Tasks.Tick,
 };
@@ -162,6 +164,8 @@ function tick(this: void, bot: Unit): void {
     pcall(steps.harassShadow, bot);
     // The camp take for the cores (ev=choice kind=camptake src=shadow, slice oha-camp-take-shadow): reads and logs, no order.
     pcall(steps.campTakeShadow, bot);
+    // The core's approach to its next last hit (ev=choice kind=approach src=shadow, slice oha-creep-approach-shadow): reads and logs, no order.
+    pcall(steps.creepApproachShadow, bot);
     pcall(steps.probe, bot);
     // Overrides.VisionMap only: the map dump for the sight model (reads and logs).
     pcall(VisionMap.Tick, bot);
@@ -195,6 +199,7 @@ if (Telemetry.GuardsEnabled()) {
     steps.aggroShadow = Telemetry.Guard("AggroOffer.Shadow", steps.aggroShadow);
     steps.harassShadow = Telemetry.Guard("HarassOffer.Shadow", steps.harassShadow);
     steps.campTakeShadow = Telemetry.Guard("CampTake.Shadow", steps.campTakeShadow);
+    steps.creepApproachShadow = Telemetry.Guard("CreepApproach.Shadow", steps.creepApproachShadow);
 }
 if (Telemetry.GuardsEnabled()) {
     for (const [k, fn] of pairs(steps as Record<string, (this: void, ...args: any[]) => any>)) (steps as any)[k] = Telemetry.PerfStep(`Tick:${k}`, fn);

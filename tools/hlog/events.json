@@ -2117,7 +2117,16 @@
    "ctgo1": "num",
    "ctwhy1": "str",
    "ctpath": "str",
-   "ctpn": "num"
+   "ctpn": "num",
+   "appx": "num",
+   "appy": "num",
+   "appn": "num",
+   "appatk": "str",
+   "appdue": "num",
+   "appdies": "num",
+   "appwalk": "num",
+   "appgo": "num",
+   "appcl": "num"
   },
   "harass_window": {
    "pid": "num",
@@ -3122,7 +3131,8 @@
    "cttype": "text",
    "ctsrc": "text",
    "ctwhy1": "text",
-   "ctpath": "text"
+   "ctpath": "text",
+   "appatk": "text"
   },
   "ev_harass_window": {
    "src": "text"

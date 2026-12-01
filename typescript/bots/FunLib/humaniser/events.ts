@@ -3423,6 +3423,28 @@ export const EVENTS = {
         ctwhy1: "str",
         ctpath: "str",
         ctpn: "num",
+        /**
+         * kind=approach (creep_approach.ts, slice oha-creep-approach-shadow): the core's walk towards its next last hit, one line per hero when the creep,
+         * `go` or `why` changes; always `src=shadow`, `want` = `go`, `slot` the second, `cid` the creep (the id `ev=creep_death` carries; absent for `none`),
+         * `ck` its kind, `mode` the hero's active mode, `hpp` its HP share. The creep is the soonest of their lane creeps of any kind (read whatever the
+         * switches, so the reference arm logs it too) that comes due within 4 s and whose walk-in now would fail the creep row's on-time check, not
+         * claimed by a teammate; `appn` how many such creeps there were. `why`: `off` when the approach would go (the switch reads nothing), `none` (no
+         * such creep: written when the answer returns to it), `claimed` (all of them are a teammate's), `far` (no second inside the 4 s horizon, or before the
+         * creep dies, at which the row's `OnTime` and `Due` pass for a hero walking at the creep, `appcl` closing), `danger` (an enemy hero's range covers the
+         * walk or a tower covers the place; the `bsec`, `dn`, `dre`, `dbu`, `dal`, `dtw`, `dun` and `dnos` fields of `Danger.At` are on the line, on `go` and `danger` only).
+         * `appx`, `appy` the stand spot (the walk-in's own); `appwalk` the row's `Need` (s); `appdue` and `appdies` the forecast's game times at the read
+         * (`appdies` -1 when nothing is hitting the creep); `appgo` the seconds from the read to the go (what the approach would hold the hero); `appcl` the
+         * creep's speed towards the hero (units/s). `appatk` what the hero's attack target is at the read: `creep` (a lane creep), `hero`, `other`, `none`.
+         */
+        appx: "num",
+        appy: "num",
+        appn: "num",
+        appatk: "str",
+        appdue: "num",
+        appdies: "num",
+        appwalk: "num",
+        appgo: "num",
+        appcl: "num",
     },
     /**
      * The harass opening's window (harass_offer.ts, slice oha-harass; the batch's line): one line `WINDOW` (4 s) after each opening, a
