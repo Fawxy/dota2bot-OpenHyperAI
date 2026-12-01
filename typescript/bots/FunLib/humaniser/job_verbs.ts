@@ -273,6 +273,8 @@ export interface StackPlan extends AggroOpts {
     exitPath: Vec[];
     /** Absolute time the walk-off ends (just after the next :00 spawn check). */
     exitUntil: number;
+    /** Read once the hit lands: the walk-off to take instead of `exitPath`; undefined cancels it (`cancelled:seen`). */
+    exitPick?: () => Vec[] | undefined;
 }
 
 /**
@@ -286,9 +288,11 @@ export function* stack(bot: TaskUnit, p: StackPlan, h: JobHooks = {}): TaskBody 
     const r = yield* aggroCamp(bot, p.camp, p.aggroAt, err, p, h);
     if (!r.success) return r;
     h.urgent?.(false);
+    const path = p.exitPick !== undefined ? p.exitPick() : p.exitPath;
+    if (path === undefined) return fail("cancelled", "seen");
     h.label?.("exit");
     const arrive = p.arrive ?? ARRIVE;
-    yield* E().Verbs.walkPath(bot, p.exitPath, { tolerance: arrive, timeout: math.huge, stuckSecs: math.huge, deadline: p.exitUntil });
+    yield* E().Verbs.walkPath(bot, path, { tolerance: arrive, timeout: math.huge, stuckSecs: math.huge, deadline: p.exitUntil });
     const held = yield* E().Verbs.waitUntil(bot, p.exitUntil, { hold: "stack_exit" });
     return held.success ? ok() : held;
 }

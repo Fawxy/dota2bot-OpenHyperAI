@@ -303,12 +303,13 @@ export function DeriveStackExit(s: Spawner, _team: number, towardLane = false): 
         // Away from the lane: the side farther from it first; towards it: the nearer side first.
         if (nearest !== undefined && candidates.length === 2 && dist2D(candidates[1], nearest) > dist2D(candidates[0], nearest) !== towardLane) candidates.reverse();
         fallback = fallback ?? candidates[0];
-        for (const exit of candidates) if (walkable(BoxEdgePoint(s, exit, 0) ?? c, exit)) return [exit];
+        for (const exit of candidates) if (Walkable(BoxEdgePoint(s, exit, 0) ?? c, exit)) return [exit];
     }
     return [fallback ?? c];
 }
 
-function walkable(from: Vector, to: Vector): boolean {
+/** Every ExitCheckStep along the straight line from `from` to `to` is passable. */
+export function Walkable(from: Vector, to: Vector): boolean {
     const step = LaneConfig.Settings().Radii.ExitCheckStep;
     const n = math.max(1, math.ceil(dist2D(from, to) / step));
     for (let i = 1; i <= n; i++) {

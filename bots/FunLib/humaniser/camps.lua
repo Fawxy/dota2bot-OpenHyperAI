@@ -36,7 +36,7 @@ local function __TS__ArrayReverse(self)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local normaliseType, camps, dist2D, walkable, laneTower, campTeamOf, matchReplay, stackFor, LANE_AMOUNT_TEAM_RELATIVE, LANES, TYPE_BY_INT, spawnerCache, resolveCache, byIdx, byTeam, T1, T2, seedReads
+local normaliseType, camps, dist2D, laneTower, campTeamOf, matchReplay, stackFor, LANE_AMOUNT_TEAM_RELATIVE, LANES, TYPE_BY_INT, spawnerCache, resolveCache, byIdx, byTeam, T1, T2, seedReads
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Lane = ____dota.Lane
 local Team = ____dota.Team
@@ -241,7 +241,7 @@ function ____exports.DeriveStackExit(s, _team, towardLane)
         end
         fallback = fallback or candidates[1]
         for ____, exit in ipairs(candidates) do
-            if walkable(
+            if ____exports.Walkable(
                 ____exports.BoxEdgePoint(s, exit, 0) or c,
                 exit
             ) then
@@ -251,7 +251,8 @@ function ____exports.DeriveStackExit(s, _team, towardLane)
     end
     return {fallback or c}
 end
-function walkable(from, to)
+--- Every ExitCheckStep along the straight line from `from` to `to` is passable.
+function ____exports.Walkable(from, to)
     local step = LaneConfig.Settings().Radii.ExitCheckStep
     local n = math.max(
         1,

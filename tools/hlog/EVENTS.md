@@ -763,6 +763,10 @@ One line per stack the stack row started (stack_job.ts, `Ours.SupportPull`; olde
 - `exit` mixed: The walk-off second.
 - `hpa` mixed: The bot's HP % at the hit order.
 - `hpe` mixed: The bot's HP % at the walk-off.
+- `see` num: Ours.StackSight's read once the hit landed (absent when no hit landed): enemy heroes we saw within their own vision range of the bot.
+- `xt` num: The exit turn taken, or that would be with the switch off, in degrees from the default exit (0, ±45, ±90).
+- `xcov` num: 1 when every exit ended within SeerReach of a seer: on, the walk-off was cancelled (`cancelled:seen`).
+- `xon` num: 1 when the read acted (Ours.StackSight on), 0 a shadow.
 - `hp59` mixed: The bot's HP % at :59.5.
 - `casts` str: Spells cast during the job, `name@second`.
 - `n2` str: Each camp neutral 2 s after the hit, `name:dist:in|out:a|-`.
