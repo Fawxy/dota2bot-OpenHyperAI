@@ -5,6 +5,21 @@
 import { Unit, UnitType } from "bots/ts_libs/dota";
 
 /**
+ * Enemy heroes we see within their own vision range of `u` (GetCurrentVisionRange: day, night and items): the proxy for
+ * "the enemy sees `u`", with no line of sight (replay truth over 624 recorded stacks: hit by a hero 21.7% when it fires,
+ * 3.4% when not; 84 of its 129 were not truly seen). CANDIDATE(seers): one consumer, the stack's walk-off (stack_job
+ * PickExit), until a second row asks, when it joins `reads`.
+ */
+export function Seers(u: Unit): Unit[] {
+    const out: Unit[] = [];
+    for (const e of GetUnitList(UnitType.EnemyHeroes) ?? []) {
+        if (!e.IsAlive() || e.IsIllusion() || !e.CanBeSeen()) continue;
+        if (GetUnitToUnitDistance(e, u) <= e.GetCurrentVisionRange()) out.push(e);
+    }
+    return out;
+}
+
+/**
  * The team's other sight sources near a point, for a model fitted against a grid: every allied hero but `skip`, creep,
  * ward and building within `within` of (x, y), as `x:y:range` joined by ";" (range GetCurrentVisionRange, floored).
  */

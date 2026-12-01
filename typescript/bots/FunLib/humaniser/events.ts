@@ -1515,7 +1515,8 @@ export const EVENTS = {
         /** Ours.StackSight's read once the hit landed (absent when no hit landed): enemy heroes we saw within their own vision
          *  range of the bot. */
         see: "num",
-        /** The exit turn taken, or that would be with the switch off, in degrees from the default exit (0, ±45, ±90). */
+        /** The best exit turn in degrees from the default exit (0, ±45, ±90): taken when on and not covered; with the switch off,
+         *  or on a cancel (`xcov` 1), the turn that would have been taken. */
         xt: "num",
         /** 1 when every exit ended within SeerReach of a seer: on, the walk-off was cancelled (`cancelled:seen`). */
         xcov: "num",

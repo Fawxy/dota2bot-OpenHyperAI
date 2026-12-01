@@ -5,7 +5,7 @@
  */
 import * as GameRules from "bots/FunLib/humaniser/game_rules";
 import type * as Lib from "bots/FunLib/engine/tasks";
-import { BotMode, Unit, UnitType, Vector } from "bots/ts_libs/dota";
+import { BotMode, Unit, Vector } from "bots/ts_libs/dota";
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 import * as Camps from "bots/FunLib/humaniser/camps";
 import * as JobVerbs from "bots/FunLib/humaniser/job_verbs";
@@ -16,6 +16,7 @@ import * as Decider from "bots/FunLib/humaniser/decider";
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
 import type { Reads } from "bots/FunLib/humaniser/reads";
 import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
+import * as Sight from "bots/FunLib/humaniser/sight";
 import * as Stacking from "bots/FunLib/humaniser/stacking";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
@@ -233,17 +234,6 @@ export function ExitPath(sp: Camps.Spawner, data: Camps.CampJobData): Vector[] {
     return exits[sp.idx];
 }
 
-/** Enemy heroes we see within their own vision range of `bot` (GetCurrentVisionRange: day, night and items): the proxy for
- *  "the enemy sees the stacker" (replay truth over 624 recorded stacks: hit by a hero 21.7% when it fires, 3.4% when not). */
-function seers(bot: Unit): Unit[] {
-    const out: Unit[] = [];
-    for (const e of GetUnitList(UnitType.EnemyHeroes) ?? []) {
-        if (!e.IsAlive() || e.IsIllusion() || !e.CanBeSeen()) continue;
-        if (GetUnitToUnitDistance(e, bot) <= e.GetCurrentVisionRange()) out.push(e);
-    }
-    return out;
-}
-
 export interface ExitPick {
     path: Vector[];
     /** Seers at the read. */
@@ -254,11 +244,12 @@ export interface ExitPick {
     covered: boolean;
 }
 
-/** The walk-off with seers about: today's exit, or it turned (SEER_TURNS, walkable from the box edge), whose end is farthest
- *  from the nearest seer. No seers: today's exit. */
+/** The walk-off with seers about (Sight.Seers): today's exit, or it turned (SEER_TURNS, walkable from the box edge), whose
+ *  end is farthest from the nearest seer. Each turn is scored at the same radius (edgeToward, StackExit past the edge), so
+ *  turn 0 is judged by direction, not by today's end; turn 0 still walks today's path. No seers: today's exit. */
 export function PickExit(bot: Unit, sp: Camps.Spawner, data: Camps.CampJobData): ExitPick {
     const base = ExitPath(sp, data);
-    const ss = seers(bot);
+    const ss = Sight.Seers(bot);
     if (ss.length === 0) return { path: base, seers: 0, turn: 0, covered: false };
     const c = Camps.BoxCenter(sp);
     const end0 = base[base.length - 1];
@@ -272,14 +263,11 @@ export function PickExit(bot: Unit, sp: Camps.Spawner, data: Camps.CampJobData):
     };
     let best: { path: Vector[]; turn: number; d: number } | undefined;
     for (const turn of SEER_TURNS) {
-        let path = base;
-        if (turn !== 0) {
-            const r = (turn * math.pi) / 180;
-            const end = edgeToward(sp, ux * math.cos(r) - uy * math.sin(r), ux * math.sin(r) + uy * math.cos(r));
-            if (!Camps.Walkable(Camps.BoxEdgePoint(sp, end, 0) ?? c, end)) continue;
-            path = [end];
-        }
-        const d = clear(path[path.length - 1]);
+        const r = (turn * math.pi) / 180;
+        const end = edgeToward(sp, ux * math.cos(r) - uy * math.sin(r), ux * math.sin(r) + uy * math.cos(r));
+        if (turn !== 0 && !Camps.Walkable(Camps.BoxEdgePoint(sp, end, 0) ?? c, end)) continue;
+        const path = turn === 0 ? base : [end];
+        const d = clear(end);
         if (best === undefined || d > best.d) best = { path, turn, d };
     }
     return { path: best!.path, seers: ss.length, turn: best!.turn, covered: best!.d < SETTINGS.SeerReach };
@@ -407,8 +395,10 @@ export function Plan(bot: Unit, data: Camps.CampJobData, stand: Vector, minute: 
         exitPath: ExitPath(sp, data) as unknown as Lib.Vec[],
         exitUntil: start + 60 + t.StackExitUntil,
         exitPick: () => {
-            const pick = PickExit(bot, sp, data);
             const on = Ours.On("StackSight");
+            // A read error must not end the stack (as the label hook): today's exit, the fields left out.
+            const [okRead, pick] = pcall(PickExit, bot, sp, data);
+            if (!okRead) return ExitPath(sp, data) as unknown as Lib.Vec[];
             a.see = pick.seers;
             a.xt = pick.turn;
             a.xcov = pick.covered ? 1 : 0;

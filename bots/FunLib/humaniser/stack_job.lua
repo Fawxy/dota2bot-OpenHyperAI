@@ -696,7 +696,6 @@ local setDir, edgeToward, setExit, near, sec, hpPct, phase, follow, trkField, la
 local GameRules = require(GetScriptDirectory().."/FunLib/humaniser/game_rules")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
-local UnitType = ____dota.UnitType
 local Camps = require(GetScriptDirectory().."/FunLib/humaniser/camps")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
@@ -704,6 +703,7 @@ local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
 local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
 local CampRead = require(GetScriptDirectory().."/FunLib/humaniser/camp_read")
 local SafeGather = require(GetScriptDirectory().."/FunLib/humaniser/safe_gather")
+local Sight = require(GetScriptDirectory().."/FunLib/humaniser/sight")
 local Stacking = require(GetScriptDirectory().."/FunLib/humaniser/stacking")
 local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Tasks = ____tasks.ForOurs
@@ -776,10 +776,10 @@ function follow(bot, a, trk, units, campIdx)
     end
     for ____, n in ipairs(units or ({})) do
         do
-            local __continue92
+            local __continue87
             repeat
                 if n:IsNull() or not n:IsAlive() or not n:CanBeSeen() then
-                    __continue92 = true
+                    __continue87 = true
                     break
                 end
                 local t = out:get(n) or ({max = 0, aggro = false})
@@ -793,9 +793,9 @@ function follow(bot, a, trk, units, campIdx)
                     t.drop = sec(a)
                 end
                 out:set(n, t)
-                __continue92 = true
+                __continue87 = true
             until true
-            if not __continue92 then
+            if not __continue87 then
                 break
             end
         end
@@ -892,11 +892,11 @@ function describe(bot, units, campIdx)
     local parts = {}
     for ____, n in ipairs(units or ({})) do
         do
-            local __continue121
+            local __continue116
             repeat
                 if n:IsNull() or not n:IsAlive() then
                     parts[#parts + 1] = "dead"
-                    __continue121 = true
+                    __continue116 = true
                     break
                 end
                 local name = (string.gsub(
@@ -906,7 +906,7 @@ function describe(bot, units, campIdx)
                 ))
                 if sp == nil or not n:CanBeSeen() then
                     parts[#parts + 1] = name .. ":?"
-                    __continue121 = true
+                    __continue116 = true
                     break
                 end
                 local d = math.floor(GetUnitToLocationDistance(n, sp.location))
@@ -916,9 +916,9 @@ function describe(bot, units, campIdx)
                     0
                 ) and "in" or "out"
                 parts[#parts + 1] = (((((name .. ":") .. tostring(d)) .. ":") .. inBox) .. ":") .. (n:GetAttackTarget() == bot and "a" or "-")
-                __continue121 = true
+                __continue116 = true
             until true
-            if not __continue121 then
+            if not __continue116 then
                 break
             end
         end
@@ -1181,35 +1181,12 @@ EXIT_DIRS = {
         sy = 0.83
     }
 }
---- Enemy heroes we see within their own vision range of `bot` (GetCurrentVisionRange: day, night and items): the proxy for
--- "the enemy sees the stacker" (replay truth over 624 recorded stacks: hit by a hero 21.7% when it fires, 3.4% when not).
-local function seers(bot)
-    local out = {}
-    for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
-        do
-            local __continue14
-            repeat
-                if not e:IsAlive() or e:IsIllusion() or not e:CanBeSeen() then
-                    __continue14 = true
-                    break
-                end
-                if GetUnitToUnitDistance(e, bot) <= e:GetCurrentVisionRange() then
-                    out[#out + 1] = e
-                end
-                __continue14 = true
-            until true
-            if not __continue14 then
-                break
-            end
-        end
-    end
-    return out
-end
---- The walk-off with seers about: today's exit, or it turned (SEER_TURNS, walkable from the box edge), whose end is farthest
--- from the nearest seer. No seers: today's exit.
+--- The walk-off with seers about (Sight.Seers): today's exit, or it turned (SEER_TURNS, walkable from the box edge), whose
+-- end is farthest from the nearest seer. Each turn is scored at the same radius (edgeToward, StackExit past the edge), so
+-- turn 0 is judged by direction, not by today's end; turn 0 still walks today's path. No seers: today's exit.
 function ____exports.PickExit(bot, sp, data)
     local base = ____exports.ExitPath(sp, data)
-    local ss = seers(bot)
+    local ss = Sight.Seers(bot)
     if #ss == 0 then
         return {path = base, seers = 0, turn = 0, covered = false}
     end
@@ -1234,32 +1211,29 @@ function ____exports.PickExit(bot, sp, data)
     local best
     for ____, turn in ipairs(SEER_TURNS) do
         do
-            local __continue23
+            local __continue18
             repeat
-                local path = base
-                if turn ~= 0 then
-                    local r = turn * math.pi / 180
-                    local ____end = edgeToward(
-                        sp,
-                        ux * math.cos(r) - uy * math.sin(r),
-                        ux * math.sin(r) + uy * math.cos(r)
-                    )
-                    if not Camps.Walkable(
-                        Camps.BoxEdgePoint(sp, ____end, 0) or c,
-                        ____end
-                    ) then
-                        __continue23 = true
-                        break
-                    end
-                    path = {____end}
+                local r = turn * math.pi / 180
+                local ____end = edgeToward(
+                    sp,
+                    ux * math.cos(r) - uy * math.sin(r),
+                    ux * math.sin(r) + uy * math.cos(r)
+                )
+                if turn ~= 0 and not Camps.Walkable(
+                    Camps.BoxEdgePoint(sp, ____end, 0) or c,
+                    ____end
+                ) then
+                    __continue18 = true
+                    break
                 end
-                local d = clear(path[#path])
+                local path = turn == 0 and base or ({____end})
+                local d = clear(____end)
                 if best == nil or d > best.d then
                     best = {path = path, turn = turn, d = d}
                 end
-                __continue23 = true
+                __continue18 = true
             until true
-            if not __continue23 then
+            if not __continue18 then
                 break
             end
         end
@@ -1358,19 +1332,19 @@ function ____exports.Candidates(team)
     local out = {}
     for ____, s in ipairs(Camps.Spawners()) do
         do
-            local __continue51
+            local __continue45
             repeat
                 if s.team ~= team or s.type == "ancient" or (Stacking.Window(s.idx)) == nil then
-                    __continue51 = true
+                    __continue45 = true
                     break
                 end
                 local data = Camps.ByIdx(s.idx, team)
                 if data ~= nil and data.stack ~= nil then
                     out[#out + 1] = data
                 end
-                __continue51 = true
+                __continue45 = true
             until true
-            if not __continue51 then
+            if not __continue45 then
                 break
             end
         end
@@ -1406,8 +1380,11 @@ function ____exports.Plan(bot, data, stand, minute, a)
         exitPath = ____exports.ExitPath(sp, data),
         exitUntil = start + 60 + t.StackExitUntil,
         exitPick = function()
-            local pick = ____exports.PickExit(bot, sp, data)
             local on = Ours.On("StackSight")
+            local okRead, pick = pcall(____exports.PickExit, bot, sp, data)
+            if not okRead then
+                return ____exports.ExitPath(sp, data)
+            end
             a.see = pick.seers
             a.xt = pick.turn
             a.xcov = pick.covered and 1 or 0

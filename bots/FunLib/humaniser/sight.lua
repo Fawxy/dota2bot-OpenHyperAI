@@ -2,6 +2,32 @@
 local ____exports = {}
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local UnitType = ____dota.UnitType
+--- Enemy heroes we see within their own vision range of `u` (GetCurrentVisionRange: day, night and items): the proxy for
+-- "the enemy sees `u`", with no line of sight (replay truth over 624 recorded stacks: hit by a hero 21.7% when it fires,
+-- 3.4% when not; 84 of its 129 were not truly seen). CANDIDATE(seers): one consumer, the stack's walk-off (stack_job
+-- PickExit), until a second row asks, when it joins `reads`.
+function ____exports.Seers(u)
+    local out = {}
+    for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
+        do
+            local __continue3
+            repeat
+                if not e:IsAlive() or e:IsIllusion() or not e:CanBeSeen() then
+                    __continue3 = true
+                    break
+                end
+                if GetUnitToUnitDistance(e, u) <= e:GetCurrentVisionRange() then
+                    out[#out + 1] = e
+                end
+                __continue3 = true
+            until true
+            if not __continue3 then
+                break
+            end
+        end
+    end
+    return out
+end
 --- The team's other sight sources near a point, for a model fitted against a grid: every allied hero but `skip`, creep,
 -- ward and building within `within` of (x, y), as `x:y:range` joined by ";" (range GetCurrentVisionRange, floored).
 function ____exports.Viewers(x, y, within, skip)
@@ -9,21 +35,21 @@ function ____exports.Viewers(x, y, within, skip)
     for ____, list in ipairs({UnitType.AlliedHeroes, UnitType.AlliedCreeps, UnitType.AlliedWards, UnitType.AlliedBuildings}) do
         for ____, u in ipairs(GetUnitList(list)) do
             do
-                local __continue4
+                local __continue9
                 repeat
                     if u == skip or not u:IsAlive() then
-                        __continue4 = true
+                        __continue9 = true
                         break
                     end
                     local p = u:GetLocation()
                     if math.abs(p.x - x) > within or math.abs(p.y - y) > within then
-                        __continue4 = true
+                        __continue9 = true
                         break
                     end
                     parts[#parts + 1] = (((tostring(math.floor(p.x)) .. ":") .. tostring(math.floor(p.y))) .. ":") .. tostring(math.floor(u:GetCurrentVisionRange()))
-                    __continue4 = true
+                    __continue9 = true
                 until true
-                if not __continue4 then
+                if not __continue9 then
                     break
                 end
             end

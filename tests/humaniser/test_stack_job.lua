@@ -478,6 +478,8 @@ do
 	local exitEnd = function(H) local sp = SPAWNERS[idxOf("good_1")] return H.StackJob.ExitPath(sp, require("bots/FunLib/humaniser/camps").ByIdx(sp.idx, sp.team))[1] end
 	l = sightRun({ on = false, at = exitEnd })
 	check("sight off: logged as a shadow, the walk-off runs", field(l, "see") == "1" and field(l, "xon") == "0" and field(l, "xt") ~= "0" and field(l, "res") ~= "failed", l)
+	local l0 = sightRun({ on = false })
+	check("sight off: the same walk-off as with no seer", field(l, "exit") == field(l0, "exit") and field(l, "exit59") == field(l0, "exit59"), l)
 	local lon, H, bot = sightRun({ on = true, at = exitEnd })
 	check("sight on: the exit turns away from the seer", field(lon, "see") == "1" and field(lon, "xon") == "1" and field(lon, "xt") ~= "0" and field(lon, "xcov") == "0", lon)
 	check("sight on: turned as the shadow would", field(lon, "xt") == field(l, "xt"), lon)
