@@ -28,9 +28,9 @@ local lib
 function ____exports.Enabled()
     return Config.IsEnabled() and Config.Get().Tasks.Enable ~= false
 end
---- A switch whose job runs on the bundle (StackJob, slice 4): it loads the bundle through `ForOurs` with the humaniser off.
+--- A switch whose job runs on the bundle: it loads the bundle through `ForOurs` with the humaniser off.
 local function oursOn()
-    return Ours.On("StackExecute") or Ours.On("RuneRotation") or Ours.On("SupportPull")
+    return Ours.On("RuneRotation") or Ours.On("SupportPull")
 end
 --- A core counts as able to take a creep this far past its attack range (`judgement`).
 local CORE_REACH_BUFFER = 150
@@ -178,9 +178,6 @@ local ROW_TASKS = {}
 function ____exports.GuardRowTask(name)
     ROW_TASKS[name] = true
 end
---- The older chooser path, as built, starts a `stack` task of its own and names itself in `via`. RuneJob.Wants and
--- RuneJob.MidWants start `rune`, which is no row's task, so they need no entry.
-local EXEMPT = {["StackJob.Wants"] = true}
 --- The row whose begin the decider is running, if any.
 local beginning
 --- The decider's begin: `begin` runs with `row`'s task start allowed. An error in it is raised again after the allowance ends.
@@ -225,15 +222,15 @@ function ____exports.WithRowEnd(bot, opts)
     )
 end
 --- A row's task started anywhere but the decider's begin: refused and logged (ev=lua_error where=Tasks.Start).
-local function refusedRowStart(name, via)
-    if ROW_TASKS[name] ~= true or beginning == name or via ~= nil and EXEMPT[via] == true then
+local function refusedRowStart(name)
+    if ROW_TASKS[name] ~= true or beginning == name then
         return false
     end
     Telemetry.Failed("Tasks.Start", ("row task " .. name) .. " started outside the decider's begin")
     return true
 end
-function ____exports.Start(bot, opts, body, via)
-    if refusedRowStart(opts.name, via) then
+function ____exports.Start(bot, opts, body)
+    if refusedRowStart(opts.name) then
         return false
     end
     local l = loadBundle()
@@ -295,11 +292,11 @@ end
 function ____exports.Jobs()
     return loadBundle() ~= nil and JobVerbs or nil
 end
---- The task calls for a job behind an Ours switch (StackJob): the same runner, loaded for the switch alone, so the job runs
+--- The task calls for a job behind an Ours switch (the rows, RuneJob): the same runner, loaded for the switch alone, so the job runs
 -- with the humaniser or its tasks off. The humaniser's own calls above stay gated on Enabled().
 ____exports.ForOurs = {
-    Start = function(bot, opts, body, via)
-        if refusedRowStart(opts.name, via) then
+    Start = function(bot, opts, body)
+        if refusedRowStart(opts.name) then
             return false
         end
         local l = loadBundle(true)

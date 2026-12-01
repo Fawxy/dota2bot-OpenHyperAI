@@ -88,7 +88,7 @@ The full list of events and fields is `tools/hlog/EVENTS.md` (generated from `ev
 | `ping` / `cmd` | Human ping or chat command | `context danger order` / `name args only text` |
 | `mark` / `mark_state` | `!mark` | `n by text` / one bot's full state at the mark |
 | `game_end` | An ancient fell or post-game started | |
-| `lua_error` | A guarded humaniser entry point threw (`Telemetry.LuaErrors`) | `pid where n msg tb` (`where` e.g. `Chooser.FarmDesire`, `Retreat.Tick`, `Tick`; `n` running count; `tb` up to six `file.lua:line(fn)` frames, absent for a stack overflow) |
+| `lua_error` | A guarded humaniser entry point threw (`Telemetry.LuaErrors`) | `pid where n msg tb` (`where` e.g. `Chooser.Decide`, `Retreat.Tick`, `Tick`; `n` running count; `tb` up to six `file.lua:line(fn)` frames, absent for a stack overflow) |
 
 Legacy, declared for banked logs: `ping`, `cmd`, `notice`, `react`, `trainer`, `order_post`, `order_decline`, `order_accept`, `thrash`, `stuck`, `intent_cadence`, `lane_plan`, `lane_job_*`, `lane_signal`, `lane_take_skip`, `lane_enemy_role`, `lane_cover`, `lane_stack`, `lane_eq`, `rune_skip`, `tr_*`. No code writes them now.
 
@@ -110,8 +110,8 @@ Legacy, declared for banked logs: `ping`, `cmd`, `notice`, `react`, `trainer`, `
 - `npm run build` writes `bots/FunLib/humaniser/build_info.lua` (git-ignored) with the commit's short sha, plus `+dirty` if there are uncommitted changes. Every `bot` line carries `build=` and `pos=`, and every snapshot carries the scoreboard `kills=`/`deaths=` (snapshots stop while a bot is dead). **Commit first, then build.** The `bots` symlink is shared between worktrees and other sessions re-point it, so trust a game only when `build=` names the commit you meant.
 
 ## What our code is now
-`typescript/bots/FunLib/humaniser/` holds the decider (`decider.ts`), the decisions behind `Customize.Ours` (the job
-chooser and its stack, pull, pull-farm and rune jobs; retreat and the danger read; sustain), telemetry, and the drill
+`typescript/bots/FunLib/humaniser/` holds the decider (`decider.ts`), the decisions behind `Customize.Ours` (the stack
+and pull rows, the job chooser and its rune jobs; retreat and the danger read; sustain), telemetry, and the drill
 harness. With every `Ours` switch off a game plays as stock OHA: each of OHA's files differs from the stock branch
 (`oha-stock-fix`) only by logging wrappers, the decider's host in `mode_farm_generic`, the `Ours` and drill hooks
 (each returns its off value) and a few fixes.
@@ -168,8 +168,7 @@ creep offer read) keeps its choice and calls `Decider.Offer(bot, row)`: the deci
 above holds the hero. Both paths go through one acceptance (`accept`, offers-and-the-decider s4): a fight refuses
 (Ours.FightFirst); the claim (another hero holds the target at a cell at or under this offer's, or with none) and the go-by
 (already past) are logged on the begin line as `bacc`, with `bcl` the other holders, and refuse nothing yet. `tasks.ts` refuses and logs (`ev=lua_error where=Tasks.Start`) a start of a row's task (any name
-`Decider.Add` registered) that does not come through the decider's begin; the job chooser's stack
-(`StackJob.Wants`) names itself and is exempt. Offline: `tests/humaniser/test_decider.lua`.
+`Decider.Add` registered) that does not come through the decider's begin. Offline: `tests/humaniser/test_decider.lua`.
 
 ## Task runner
 Coroutine task runner: a task is a generator body (`walkTo`, `wait`, `lastHit`, ...) resumed once per frame from its host mode's `Think()`. OHA side: `FunLib/humaniser/tasks.lua` (TS: `tasks.ts`), exposed as `J.Humaniser.Tasks`.

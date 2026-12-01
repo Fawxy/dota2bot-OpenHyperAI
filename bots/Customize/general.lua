@@ -158,9 +158,8 @@ Customize.Humaniser = {
 -- Decisions taken over from OHA, one kill switch each (false = OHA's own decision). Defaults: FunLib/humaniser/ours.lua.
 -- The lane body (the laning state machine, the trade, the drive and the lane controller) was deleted 23/11/2026 (plan s3,
 -- ROADMAP 7b); bot repo tag pre-lane-body-cut holds it.
--- StackExecute (slice 4): the pos5 stacks its nearest camp at minutes 3, 5 and 7 (placeholder trigger).
--- RuneRotation (slice rune-rotation): pos4 to the 6:00 power rune and its own 7:00 wisdom shrine, pos5 to the 6:00 rune when
--- it has no stack that minute; hosted by the job chooser (needs JobChooser). Off: OHA's rune mode.
+-- RuneRotation (slice rune-rotation): pos4 to the 6:00 power rune and its own 7:00 wisdom shrine, pos5 to the 6:00 rune;
+-- hosted by the job chooser (needs JobChooser). Off: OHA's rune mode.
 -- RuneSpawn (slice rune-spawn): the team's 6:00 power rune as one plan (mid and supports) with the plays rolled from it, and the
 -- give-up on a 0:00 river bounty that a pickup does not take (rune_pickup). Off: OHA's rune mode.
 -- SupportPull (doctrine D17): the lane's pos5 (else pos4) pulls our whole wave into the lane's first pull camp when the pull's
@@ -219,15 +218,14 @@ Customize.Humaniser = {
 -- Team (head-to-head scope, unset by default): "radiant" or "dire" (any case, or 2/3) turns every switch above off on the other
 -- team, whose contexts then run OHA's path. Set it per run with
 -- `--set Ours.Team=radiant`; unset or any other value: both teams.
-Customize.Ours = { StackExecute = false, DoubleStack = false, JobChooser = false, RuneRotation = false, RuneSpawn = false, SupportPull = false, LaneCreeps = true, CreepDeny = true, TowerCreeps = true, SupportCreeps = true, CreepSpells = true, AimedCasts = true, TowerStay = true, FightFirst = true, BusyFirst = true, LaneAggro = true, LaneHarass = true, CampTake = false, Threat = false, Retreat = false, MidWater = false, BurstReady = false, Sustain = false, ExitWindow = false, IdleBar = false, TowerRead = false, TripRead = false, ChoiceShadow = false }
+Customize.Ours = { JobChooser = false, RuneRotation = false, RuneSpawn = false, SupportPull = false, LaneCreeps = true, CreepDeny = true, TowerCreeps = true, SupportCreeps = true, CreepSpells = true, AimedCasts = true, TowerStay = true, FightFirst = true, BusyFirst = true, LaneAggro = true, LaneHarass = true, CampTake = false, Threat = false, Retreat = false, MidWater = false, BurstReady = false, Sustain = false, ExitWindow = false, IdleBar = false, TowerRead = false, TripRead = false, ChoiceShadow = false }
 
 -- Test-harness knobs. ClockOffset (s): added to DotaTime() by the humaniser's game-phase clock (Config.Now) only,
 -- so a scenario can make "is it the mid game" logic think it is later; world-timed code (camps, runes) keeps DotaTime().
 -- RoleByHero: all-bot teams take positions by hero weight, not slot order (dota_bot_populate lineups; hero_selection.lua).
 -- Drill (name, "" = off): a drill from humaniser/drill.ts's table (who plays, who is benched in the fountain, a statue in
 -- lane or lane-only, the reps and the forced context; dotactl --drill <name> sets it; drills replaced the old Solo,
--- StackEvery and LaneOnly knobs). StackFar: no 25 s away skip (slice double-stack: execution apart from getting there;
--- scenario and drill games only; drill stack implies it).
+-- StackEvery and LaneOnly knobs).
 -- PullCamp (camp type, "" = off): the pull takes its lane's first pull camp of this type, not the first (a rig's knob: "large" is the
 -- hard camp).
 -- Label ("" = off): the run's label, written by dotactl every turn (--no-overlay leaves it out); while set, the on-screen

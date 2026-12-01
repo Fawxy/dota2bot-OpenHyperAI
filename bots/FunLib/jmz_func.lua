@@ -6549,7 +6549,7 @@ function J.CheckBotIdleState()
 				if bot:GetCurrentActionType() == BOT_ACTION_TYPE_IDLE
 				or botMode == BOT_MODE_ITEM
 				or botMode == BOT_MODE_FARM then
-					-- Ours.StackExecute: a running stack job stands still by design; the relocation replaced its hit order.
+					-- The stack row (Ours.SupportPull): a running stack stands still by design; the relocation replaced its hit order.
 					local bHeld = J.Humaniser.Chooser.HoldsIdle(bot)
 					J.Humaniser.Telemetry.NoteOhaIdle(bot, bHeld)
 					if bHeld then

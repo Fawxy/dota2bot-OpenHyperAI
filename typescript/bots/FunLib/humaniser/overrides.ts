@@ -1,8 +1,7 @@
 /**
  * Customize.Overrides: test-harness knobs written per turn by dotactl (`--set Overrides.<Key>=<value>`, or `--drill <name>`,
  * which sets `Overrides.Drill`), read where a drill or scenario changes what a bot does. Readers: drill (Drill: who plays,
- * benches, stands as a statue or plays lane-only, and the reps), stack_job (StackFar, ShrineLane, Sweep and the other
- * stack diagnostics).
+ * benches, stands as a statue or plays lane-only, and the reps) and the rigs.
  */
 import { Unit } from "bots/ts_libs/dota";
 import Customize = require("bots/FunLib/custom_loader");

@@ -76,7 +76,7 @@ function GetDesireHelper()
     J.Utils['GameStates'] = J.Utils['GameStates'] or {}
     J.Utils['GameStates']['defendPings'] = J.Utils['GameStates']['defendPings'] or { pingedTime = GameTime() }
     if GameTime() - J.Utils['GameStates']['defendPings'].pingedTime <= 5.0 then
-		-- Slice 4: a defend ping drops farm (OHA); end a running stack job with that reason instead of a stall.
+		-- A defend ping drops farm (OHA); end a running stack with that reason instead of a stall.
 		J.Humaniser.Chooser.Abort(bot, "defend-ping")
 		return BOT_MODE_DESIRE_NONE
 	end
@@ -107,10 +107,6 @@ function GetDesireHelper()
 			return BOT_MODE_DESIRE_ABSOLUTE * 1.1;
 		end
 	end
-
-	-- Slice 4 (Ours.StackExecute): the pos5's stack job owns farm mode while it runs.
-	local nStackDesire = J.Humaniser.Chooser.FarmDesire(bot)
-	if nStackDesire > 0 then return nStackDesire end
 
 	if not bInitDone
 	then
@@ -488,7 +484,6 @@ end
 function Think()
 	if J.CanNotUseAction(bot) then return end
 	if J.Humaniser.Chooser.Bench(bot) then return end
-	if not runMode and J.Humaniser.Chooser.FarmThink(bot) then return end
 	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "farm") then return end
 	sec = math.floor(DotaTime()) % 60
 	if runMode

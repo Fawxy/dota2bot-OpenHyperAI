@@ -26,9 +26,9 @@ export function Enabled(): boolean {
     return Config.IsEnabled() && Config.Get().Tasks.Enable !== false;
 }
 
-/** A switch whose job runs on the bundle (StackJob, slice 4): it loads the bundle through `ForOurs` with the humaniser off. */
+/** A switch whose job runs on the bundle: it loads the bundle through `ForOurs` with the humaniser off. */
 function oursOn(): boolean {
-    return Ours.On("StackExecute") || Ours.On("RuneRotation") || Ours.On("SupportPull");
+    return Ours.On("RuneRotation") || Ours.On("SupportPull");
 }
 
 /** A core counts as able to take a creep this far past its attack range (`judgement`). */
@@ -169,12 +169,6 @@ export function GuardRowTask(name: string): void {
     ROW_TASKS[name] = true;
 }
 
-/**
- * The older chooser path, as built, starts a `stack` task of its own and names itself in `via`. RuneJob.Wants and
- * RuneJob.MidWants start `rune`, which is no row's task, so they need no entry.
- */
-const EXEMPT: Record<string, boolean> = { "StackJob.Wants": true };
-
 /** The row whose begin the decider is running, if any. */
 let beginning: string | undefined;
 
@@ -217,14 +211,14 @@ export function WithRowEnd(bot: Unit, opts: Lib.TaskOptions): Lib.TaskOptions {
 }
 
 /** A row's task started anywhere but the decider's begin: refused and logged (ev=lua_error where=Tasks.Start). */
-function refusedRowStart(name: string, via: string | undefined): boolean {
-    if (ROW_TASKS[name] !== true || beginning === name || (via !== undefined && EXEMPT[via] === true)) return false;
+function refusedRowStart(name: string): boolean {
+    if (ROW_TASKS[name] !== true || beginning === name) return false;
     Telemetry.Failed("Tasks.Start", `row task ${name} started outside the decider's begin`);
     return true;
 }
 
-export function Start(bot: Unit, opts: Lib.TaskOptions, body: Lib.TaskFactory, via?: string): boolean {
-    if (refusedRowStart(opts.name, via)) return false;
+export function Start(bot: Unit, opts: Lib.TaskOptions, body: Lib.TaskFactory): boolean {
+    if (refusedRowStart(opts.name)) return false;
     const l = loadBundle();
     return l !== undefined && l.Tasks.task(bot as unknown as Lib.TaskUnit, WithRowEnd(bot, opts), body);
 }
@@ -275,12 +269,12 @@ export function Jobs(): typeof JobVerbs | undefined {
 }
 
 /**
- * The task calls for a job behind an Ours switch (StackJob): the same runner, loaded for the switch alone, so the job runs
+ * The task calls for a job behind an Ours switch (the rows, RuneJob): the same runner, loaded for the switch alone, so the job runs
  * with the humaniser or its tasks off. The humaniser's own calls above stay gated on Enabled().
  */
 export const ForOurs = {
-    Start: (bot: Unit, opts: Lib.TaskOptions, body: Lib.TaskFactory, via?: string): boolean => {
-        if (refusedRowStart(opts.name, via)) return false;
+    Start: (bot: Unit, opts: Lib.TaskOptions, body: Lib.TaskFactory): boolean => {
+        if (refusedRowStart(opts.name)) return false;
         const l = loadBundle(true);
         return l !== undefined && l.Tasks.task(bot as unknown as Lib.TaskUnit, WithRowEnd(bot, opts), body);
     },

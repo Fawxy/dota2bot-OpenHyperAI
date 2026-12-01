@@ -138,7 +138,6 @@ local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local FR = require(GetScriptDirectory().."/FunLib/humaniser/fight_readings")
 local Plays = require(GetScriptDirectory().."/FunLib/humaniser/plays/plays")
 local RunePlan = require(GetScriptDirectory().."/FunLib/humaniser/rune_plan")
-local StackJob = require(GetScriptDirectory().."/FunLib/humaniser/stack_job")
 local TripTable = require(GetScriptDirectory().."/FunLib/humaniser/states/trip_table")
 local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Tasks = ____tasks.ForOurs
@@ -157,9 +156,10 @@ function riverNow()
         ","
     )
 end
---- A support with a stack open that minute is not free for the 6:00 plan (pos5's trip yields to its stack).
-function ____exports.Busy(u)
-    return LaneConfig.PositionOf(u) == 5 and StackJob.Pending(u)
+--- A support held elsewhere is not free for the 6:00 plan. None is now: the stack row's minutes are not known ahead, as the
+-- chooser's fixed stack minutes were; the predicate stays for the plan's own tests.
+function ____exports.Busy(_u)
+    return false
 end
 function planned(kind, spawn)
     return kind == "power" and spawn == RunePlan.SETTINGS.Spawn and RunePlan.On()

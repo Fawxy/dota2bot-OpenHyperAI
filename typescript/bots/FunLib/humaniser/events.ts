@@ -443,25 +443,6 @@ export const EVENTS = {
         /** Distance from the hero to where OHA sends it (its assigned lane's own front, `GetLaneFrontLocation` amount 0), as it fires. */
         d: "num",
     },
-    /** Each neutral camp's spawn box once per game, from the first stack job (replay grading, hlog stacktruth.js). */
-    camp: {
-        /** The spawner's index (as `ev=pull_job` `camp`). */
-        idx: "num",
-        team: "num",
-        type: "str",
-        /** The spawner's origin, x. */
-        x: "num",
-        /** The spawner's origin, y. */
-        y: "num",
-        /** Spawn box, first x edge. */
-        x0: "num",
-        /** Spawn box, first y edge. */
-        y0: "num",
-        /** Spawn box, second x edge. */
-        x1: "num",
-        /** Spawn box, second y edge. */
-        y1: "num",
-    },
     /** Overrides.VisionMap (probe games only, `vision_map.ts`): the map's height grid and trees for a sight model. `kind`
      *  start (the box and `step`, `src` api | fallback), h (a row: `y`, `x0`, `n` cells, `hex` one digit a cell, the
      *  height level plus 8 when passable), t (`xy` "index:x:y" joined by ";"), end (`rows`, `trees`),
@@ -682,23 +663,6 @@ export const EVENTS = {
         x: "num",
         y: "num",
         rem: "num",
-    },
-    /** Overrides.VisionProbe (scenario games only): whether the camp's neutrals are in sight from one candidate stand point. */
-    visprobe: {
-        pid: "num",
-        camp: "num",
-        /** -1 the stand point the job uses; 0-7 the points at the stand offset past the box edge, east then anticlockwise. */
-        k: "num",
-        x: "num",
-        y: "num",
-        /** 0 when the point was not reached in 10 s. */
-        reach: "num",
-        /** The camp's neutrals in sight inside its box after 1 s there. */
-        seen: "num",
-        /** 1 when the origin was visible. */
-        vis: "num",
-        /** Night, by `GetTimeOfDay`. */
-        night: "num",
     },
     stuck: {
         pid: "num",
@@ -1203,7 +1167,7 @@ export const EVENTS = {
         stacked: "bool",
         assumed: "bool",
     },
-    // Slice 4 (stack_job): one line per trigger minute; "?" where a phase never ran.
+    // stack_job: "?" where a phase never ran.
     /** Drills (humaniser/drill.ts): `ph=role` per hero when its role is known or changes (`role` cast, bench, statue,
      *  laneonly, play); `ph=rep` once per rep per team with a cast (`input` on or off: off is a control rep; `start` the rep's
      *  clock; `forces` the forced context, absent for natural reps); `ph=unknown` once when Overrides.Drill names no entry; `ph=removed` once per knob drills replaced (Solo,
@@ -1319,7 +1283,7 @@ export const EVENTS = {
         tgt: "str",
         /** `stack`, `rune`, `pull`, `rune_detour`, `creep` (creep_row.ts: one attempt on a creep, its end `why` the engine lastHit's reason) or `aggro` (aggro_row.ts: one draw, its phases `start`, `order`, `resume`, `end`). */
         job: "str",
-        /** `start` (`why=trigger`) or `end`; `reserve` and `drop` (`job=creep`, a reserved right-click): the creep reserved at the go, and a reservation ended with no start. `job=pull`: also each phase as it begins (pull_job.ts `PHASES`: `travel`, `wait`, `aggro`, `lead`, `shed`, `watch`, `bail`), with `hold`; `job=stack` likewise (stack_job.ts `PHASES`: `travel`, `wait`, `aggro`, `exit`; a double stack writes travel, wait and aggro for camp A, then again for camp B, told apart only by order); a phase ends where the next line or the `end` line begins. */
+        /** `start` (`why=trigger`) or `end`; `reserve` and `drop` (`job=creep`, a reserved right-click): the creep reserved at the go, and a reservation ended with no start. `job=pull`: also each phase as it begins (pull_job.ts `PHASES`: `travel`, `wait`, `aggro`, `lead`, `shed`, `watch`, `bail`), with `hold`; `job=stack` likewise (stack_job.ts `PHASES`: `travel`, `wait`, `aggro`, `exit`; older logs' double stacks wrote travel, wait and aggro for camp A, then again for camp B, told apart only by order); a phase ends where the next line or the `end` line begins. */
         phase: "str",
         /** `job=pull` and `job=stack` phase lines: the phase's hold, `hard` or `soft` (pull_job.ts, stack_job.ts `PHASES`, ARCHITECTURE rule 8). */
         hold: "str",
@@ -1471,14 +1435,14 @@ export const EVENTS = {
         xmd: "num",
         xact: "num",
     },
-    /** One line per trigger minute (3, 5, 7) of the pos5's stack job (`Ours.StackExecute`; none with the switch off). Written after the job's walk-off, once the box was read, the hero died, or `ReadUntil` (5 s, 12 s on a double) passed, so `t` is up to that after the `ev=job phase=end` line. Pair by `start`..`t`. */
+    /** One line per stack the stack row started (stack_job.ts, `Ours.SupportPull`; older logs: the chooser's stack job, one per trigger minute). Written after the job's walk-off, once the box was read, the hero died, or `ReadUntil` (5 s) passed, so `t` is up to that after the `ev=job phase=end` line. Pair by `start`..`t`. */
     stack: {
         pid: "num",
         /** The attempt id: a number unique per hero within a game, allocated when a decision goes and shared by its `ev=job` and, for the stack row, `ev=choice kind=stack go=1` lines. */
         aid: "num",
-        /** The trigger minute. */
+        /** The minute of the stack (its hit at x:5x). */
         min: "num",
-        /** `stacked` (a neutral not seen during the job appeared in the box after :00), `not_stacked`, `unseen` (hit landed, box never in sight after :00), `failed` (no hit landed) or `skip` (no job started). A log's stacked rate is a lower bound; the replay grades it (`stacktruth.js`). */
+        /** `stacked` (a neutral not seen during the job appeared in the box after :00), `not_stacked`, `unseen` (hit landed, box never in sight after :00), `failed` (no hit landed); older logs also `skip` (the chooser's job did not start). A log's stacked rate is a lower bound; the replay grades it (`stacktruth.js`). */
         res: "str",
         /** On `failed`, the job's end reason (`missed:mistake:no-aggro`, `no_target:mistake:no-camp`, `cancelled:hit`, `preempted:mode=N`, `dead`). On `skip`, the last gate (`low-hp`, `enemy-near`, `hit`, `busy`, `late`, `no-camp`, `refused`). */
         why: "str",
@@ -1562,7 +1526,7 @@ export const EVENTS = {
         lane: "mixed",
         /** OHA idle relocations the job held while it ran; 0 when none. */
         idle: "num",
-        // Slice double-stack: camp A of a double (hit first), or `double=0` when the partner's walk did not fit.
+        // Banked logs only (the double stack is deleted): camp A of a double (hit first), or `double=0` when the partner's walk did not fit.
         double: "num",
         /** Why it ran single: `walk`, `far`, `late` or `carry`. */
         dwhy: "str",

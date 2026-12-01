@@ -262,17 +262,6 @@ ____exports.EVENTS = {
         max_ms = "num"
     },
     oha_idle = {pid = "num", mode = "num", held = "num", d = "num"},
-    camp = {
-        idx = "num",
-        team = "num",
-        type = "str",
-        x = "num",
-        y = "num",
-        x0 = "num",
-        y0 = "num",
-        x1 = "num",
-        y1 = "num"
-    },
     vmap = {
         kind = "str",
         bx0 = "num",
@@ -431,17 +420,6 @@ ____exports.EVENTS = {
         x = "num",
         y = "num",
         rem = "num"
-    },
-    visprobe = {
-        pid = "num",
-        camp = "num",
-        k = "num",
-        x = "num",
-        y = "num",
-        reach = "num",
-        seen = "num",
-        vis = "num",
-        night = "num"
     },
     stuck = {
         pid = "num",

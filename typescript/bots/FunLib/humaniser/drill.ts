@@ -85,10 +85,6 @@ export interface Entry {
     rep: { every: number; from: number; control?: number; on?: number };
     /** The context the drill forces each rep (`RepTimes(context)`); absent when reps are natural (each lane wave). */
     forces?: string;
-    /** Chooser jobs an idle-statue cast may run beside its forced one (`AllowsJob`). */
-    also?: string[];
-    /** The stack job's minutes (its hit at x:5x), and that it stacks the lane's pull camp, not the nearest (StackJob). */
-    stackMinutes?: number[];
     /** Overrides keys the drill implies (`Overrides.Get` falls back to them; an explicit `--set` wins). */
     overrides?: Record<string, unknown>;
     /** A rig (drills from 11/11/2026): each rep is setup, ready, release (see `Rig`). */
@@ -467,21 +463,6 @@ export const TABLE: Record<string, Entry> = {
     "ladder-duel": { note: "lane ladder rung 5: pos 1-3 of both sides in-lane, one against one per lane, everyone else benched", cast: { r: [1, 2, 3], d: [1, 2, 3] }, others: "bench", castInLane: true, rep: { every: 30, from: 0 } },
     // The old Overrides.LaneOnly harness (slice lane-last-hits): every hero lane-only.
     "lane-only": { note: "every hero lane-only (the last-hit harness)", cast: ALL, others: "play", castLaneOnly: true, rep: { every: 30, from: 0 } },
-    // The old Overrides.Solo + StackEvery = 3 harness (slice 4, double-stack): the Radiant pos5 alone stacks every third
-    // minute from 2:00, with no 25 s away skip (StackFar). dotactl kills the neutrals at :05 of the two minutes between, so
-    // each attempt meets a fresh camp: a kill in the attempt's own minute empties the camp it needs at :53 (drill2,
-    // 08/11/2026: every-minute reps with a kill each :05 failed 7 of 7 `no-camp`).
-    stack: { note: "Radiant pos5 alone, a stack attempt every third minute from 2:00", cast: { r: [5] }, others: "bench", rep: { every: 180, from: 120 }, forces: "stack", overrides: { StackFar: true } },
-    // The sweep (KR S.2a tier 1, Overrides.Sweep; was Sweep + StackEvery): the Radiant pos5 alone takes each own-side camp
-    // once, nearest untried first, an attempt every minute from 2:00; each attempt is on a fresh camp, so no reset.
-    "stack-sweep": {
-        note: "Radiant pos5 alone, an attempt every minute from 2:00 on the nearest own-side camp not tried yet",
-        cast: { r: [5] },
-        others: "bench",
-        rep: { every: 60, from: 120 },
-        forces: "stack",
-        overrides: { StackFar: true, Sweep: true },
-    },
     // Pull execution and effect: the Radiant pos5 pulls the wave of each input-on rep (the minute's wave) and is a statue
     // otherwise; the :30 waves are the control. Only the pull job runs for it; the controller's word is not asked.
     pull: {
@@ -518,18 +499,6 @@ export const TABLE: Record<string, Entry> = {
         castIdle: "statue",
         rep: { every: 30, from: 60, on: 6 },
         forces: "pull",
-    },
-    // The stacked pull's chain (families proposal s5 case 3, round 2): as pull-stack, but the pos5s' own stack job (switch
-    // Ours.StackExecute) stacks the lane's pull camp at 3:5x, 6:5x and 9:5x, ahead of each pulled wave, instead of the setter.
-    "pull-stack-verb": {
-        note: "both pos5s stack their safe lane's pull camp the minute before each pulled wave (3:5x, 6:5x ...) and pull every third minute's wave (1:00, 4:00 ...), statues otherwise; everyone else benched",
-        cast: { r: [5], d: [5] },
-        others: "bench",
-        castIdle: "statue",
-        rep: { every: 30, from: 60, on: 6 },
-        forces: "pull",
-        also: ["stack"],
-        stackMinutes: [3, 6, 9, 12],
     },
     // The camp clear's measurement (proposal 2026-12-01-core-takes-the-stack.md s5 steps 1 and 2): what the clear model (camp_clear.ts) says
     // against what a real clear takes. half: execution, no switch and no off arm: nothing here is a behaviour, the cast runs the
@@ -811,10 +780,10 @@ export function ForcedJob(bot: Unit): string | undefined {
     return d !== undefined && d.castIdle !== undefined && RoleOf(bot) === "cast" ? d.forces : undefined;
 }
 
-/** Whether a cast restricted to its forced job (`ForcedJob`) may run the chooser job `name` too. */
+/** Whether a cast restricted to its forced job (`ForcedJob`) may run the chooser job `name`. */
 export function AllowsJob(bot: Unit, name: string): boolean {
     const only = ForcedJob(bot);
-    return only === undefined || only === name || (Active()?.also ?? []).includes(name);
+    return only === undefined || only === name;
 }
 
 /** For a context the drill forces: whether the rep that `t` falls in carries the input (`on`), withholds it (`off`, a

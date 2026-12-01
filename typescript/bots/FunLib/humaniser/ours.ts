@@ -11,13 +11,9 @@
 import Customize = require("bots/FunLib/custom_loader");
 
 export const DEFAULTS = {
-    /** Slice 4: the pos5 stacks its nearest camp on a placeholder trigger (StackJob). */
-    StackExecute: false,
-    /** Slice double-stack: the stack job hits a listed partner camp first, so one minute stacks two camps (StackJob). */
-    DoubleStack: false,
     /** Slice job-chooser: while our job runs, OHA's modes outside the exceptions list cannot take the hero (Chooser). */
     JobChooser: false,
-    /** Slice rune-rotation: pos4 to the 6:00 power rune and its 7:00 shrine, pos5 to the 6:00 rune when it has no stack (RuneJob). */
+    /** Slice rune-rotation: pos4 to the 6:00 power rune and its 7:00 shrine, pos5 to the 6:00 rune (RuneJob). */
     RuneRotation: false,
     /** Slice rune-spawn: the team's 6:00 power rune (spot plan, hidden wait, timed walk, plays) and the 0:00 river bounty's
      *  pickup give-up (rune_pickup). Needs JobChooser and RuneRotation for the supports' side. */

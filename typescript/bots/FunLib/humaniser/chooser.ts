@@ -2,9 +2,9 @@
  * Hero job chooser (slice job-chooser, design docs/proposals/2026-11-02-job-chooser-design.md): whether a job may start or
  * must stop, which mode hosts it, and every contact with OHA. OHA's files call only this module, never a job; a job says
  * when it wants to run, how it does the work and when it is finished.
- * Jobs: StackJob and RuneJob (slice rune-rotation), ranked per hero by states/trip_table; a running job is never interrupted by another.
- * The pull is a row of the decider (pull_job.ts), not a job here: the hooks OHA's files call for a held hero (HoldsRun, HoldsCasts,
- * HoldsIdle) count its run too.
+ * Jobs: RuneJob (slice rune-rotation), ranked per hero by states/trip_table; a running job is never interrupted by another.
+ * The pull and the stack are rows of the decider (pull_job.ts, stack_job.ts), not jobs here: the hooks OHA's files call for a held
+ * hero (HoldsRun, HoldsCasts, HoldsIdle) count their runs too, and farm's run and defend ping end the stack's (Abort).
  */
 import { BotMode, Unit, Vector } from "bots/ts_libs/dota";
 import * as Ours from "bots/FunLib/humaniser/ours";
@@ -21,7 +21,7 @@ import * as ChoiceShadow from "bots/FunLib/humaniser/choice_shadow";
 import * as Decider from "bots/FunLib/humaniser/decider";
 import * as DesireLog from "bots/FunLib/humaniser/desire_log";
 
-// All judgement; values moved unchanged from StackJob.
+// All judgement.
 export const SETTINGS = {
     /** Above OHA's ward (0.83) and laning, below a serious retreat (0.94-1.1); s4 validation game. */
     JobDesire: 0.92,
@@ -68,18 +68,6 @@ interface Job {
     NoteIdleHeld(this: void, bot: Unit): void;
 }
 
-const STACK: Job = {
-    name: "stack",
-    Applies: (bot) => StackJob.Applies(bot),
-    Claims: (bot) => StackJob.Pending(bot),
-    Wants: (bot, blocked, host) => StackJob.Wants(bot, blocked, host),
-    Running: (bot) => StackJob.Running(bot),
-    Step: (bot, host) => StackJob.Step(bot, host),
-    End: (bot, why) => StackJob.End(bot, why),
-    NoteHit: (bot) => StackJob.NoteHit(bot),
-    NoteIdleHeld: (bot) => StackJob.NoteIdleHeld(bot),
-};
-
 const RUNE: Job = {
     name: "rune",
     Applies: (bot) => RuneJob.Applies(bot),
@@ -92,7 +80,7 @@ const RUNE: Job = {
     NoteIdleHeld: (bot) => RuneJob.NoteIdleHeld(bot),
 };
 
-const JOBS: Job[] = [STACK, RUNE];
+const JOBS: Job[] = [RUNE];
 
 /** The jobs that apply to this hero, best place in the trip table first (a tie keeps JOBS order). */
 function ranked(bot: Unit): Job[] {
@@ -116,14 +104,15 @@ function runningJob(bot: Unit): Job | undefined {
     return undefined;
 }
 
-/** The name of the job running for this hero, or undefined (slice retreat reads it as the hero's purpose). */
+/** The name of the job running for this hero, the decider's stack counted as `stack`, or undefined (slice retreat reads it as the
+ *  hero's purpose). */
 export function RunningJobName(bot: Unit): string | undefined {
-    return runningJob(bot)?.name;
+    return StackJob.Running(bot) ? "stack" : runningJob(bot)?.name;
 }
 
-/** Any of our jobs, or the decider's pull, runs for this hero. */
+/** Any of our jobs, or the decider's pull or stack, runs for this hero. */
 export function Running(bot: Unit): boolean {
-    return runningJob(bot) !== undefined || PullJob.Running(bot);
+    return runningJob(bot) !== undefined || PullJob.Running(bot) || StackJob.Running(bot);
 }
 
 /**
@@ -134,7 +123,12 @@ export function Running(bot: Unit): boolean {
  * rank order; a start waits while a higher-ranked job claims the hero (`why=<job>` in the waiting job's skip line).
  */
 function hostDesire(bot: Unit): number | undefined {
-    if (StackJob.Benched(bot)) return undefined;
+    if (Drill.Held(bot)) return undefined;
+    // The decider's stack holds the hero: the jobs still see their triggers (a skip names `stack`), and none starts.
+    if (StackJob.Running(bot)) {
+        for (const j of ranked(bot)) j.Wants(bot, () => "stack", HOST_MODE);
+        return undefined;
+    }
     const cur = runningJob(bot);
     if (cur !== undefined) {
         // The waiting jobs still see their triggers, so a trigger that passes during this job is skipped naming it.
@@ -247,13 +241,13 @@ export function Gate(bot: Unit, mode: string, inner: () => any): () => any {
 
 /**
  * Wraps the host file's Think, switch on: the job steps without entering OHA's code, so its defend-ping and run aborts cannot
- * fire. No step while the bot cannot act, as OHA's Think does first: StackJob's StallAfter depends on that skip.
+ * fire. No step while the bot cannot act, as OHA's Think does first.
  */
 export function HostThink(bot: Unit, mode: string, inner: () => any, cannotAct: (bot: Unit) => boolean): () => any {
     return () => {
-        if (mode !== HOST || !Ours.On("JobChooser") || StackJob.Benched(bot)) return inner();
+        if (mode !== HOST || !Ours.On("JobChooser") || Drill.Held(bot)) return inner();
         if (cannotAct(bot)) return undefined;
-        return (runningJob(bot) ?? STACK).Step(bot, HOST_MODE) ? undefined : inner();
+        return runningJob(bot)?.Step(bot, HOST_MODE) === true ? undefined : inner();
     };
 }
 
@@ -294,26 +288,10 @@ export function MayStart(bot: Unit, ask?: StartAsk): string | undefined {
     return undefined;
 }
 
-/** mode_farm_generic GetDesire hook, switch off: the job's desire while it runs or as it starts, else 0 (OHA decides). A hero
- *  hit ends a running job. Switch on, the wrapper has already acted. Goes when the switch is retired. */
-export function FarmDesire(bot: Unit): number {
-    if (Ours.On("JobChooser") || !StackJob.Wants(bot, MayStart, HOST_MODE)) return 0;
-    if (StackJob.Running(bot) && hit(bot)) {
-        StackJob.NoteHit(bot);
-        StackJob.End(bot, "hit");
-        return 0;
-    }
-    return SETTINGS.JobDesire;
-}
-
-/** mode_farm_generic Think hook, switch off: steps the job; false when none runs. Switch on, the wrapper has already acted. */
-export function FarmThink(bot: Unit): boolean {
-    return !Ours.On("JobChooser") && StackJob.Step(bot, HOST_MODE);
-}
-
-/** OHA's farm-mode run (or any host abort) ends the job; its line reports `cancelled:<why>`. */
+/** OHA's farm-mode run (or any host abort) ends the job or the decider's stack; its line reports `cancelled:<why>`. */
 export function Abort(bot: Unit, why: string): void {
-    runningJob(bot)?.End(bot, why);
+    if (StackJob.Running(bot)) StackJob.End(bot, why);
+    else runningJob(bot)?.End(bot, why);
 }
 
 /**
@@ -331,7 +309,7 @@ export function HoldsRun(bot: Unit): boolean {
  * 5 of 11 stacks, `d_retreat` 0.75 to 0.83 at 94% HP.
  */
 export function PullsNeutrals(bot: Unit): boolean {
-    return PullJob.Running(bot) || StackJob.RowRunning(bot);
+    return PullJob.Running(bot) || StackJob.Running(bot);
 }
 
 /**
@@ -345,21 +323,25 @@ export function PullsNeutrals(bot: Unit): boolean {
 export function HoldsCasts(bot: Unit, items?: boolean): boolean {
     const rig = Drill.RigHoldsCasts(bot, items === true);
     if (rig !== undefined) return rig;
-    if ((StackJob.Benched(bot) && !Drill.Casts(bot)) || (Overrides.LaneOnly(bot) && !(items === true && Drill.CastItems(bot)))) return true;
+    if ((Drill.Held(bot) && !Drill.Casts(bot)) || (Overrides.LaneOnly(bot) && !(items === true && Drill.CastItems(bot)))) return true;
     if (!Running(bot)) return Drill.IdleStatue(bot);
     return (bot.GetNearbyHeroes(SETTINGS.EnemyRadius, true, BotMode.None) ?? []).length === 0;
 }
 
 /**
  * jmz_func CheckBotIdleState (called from team_roam's GetDesire whatever mode is active): a bot in farm mode that moved
- * under 100 in 3 s gets ClearActions and an attack-move to its lane front. A stack job stands still at its stand point by
+ * under 100 in 3 s gets ClearActions and an attack-move to its lane front. A stack stands still at its stand point by
  * design, and when the check fell inside the 2 s after the hit order it replaced the attack: all 4 slice 4 `no-aggro` misses
  * (attack-move from the order to the miss, s4 A_on_1 5:55 and 7:53, s4r3 C_on_3 7:54, s4x1 A_on_1 5:55). True while the job
  * runs, counted on the attempt, and always for a drill's benched hero or statue (its attack-move would end the statue).
  */
 export function HoldsIdle(bot: Unit): boolean {
     // A drill's benched hero waits in its fountain and a statue sways on its spot: both stand still by design.
-    if (StackJob.Benched(bot)) return true;
+    if (Drill.Held(bot)) return true;
+    if (StackJob.Running(bot)) {
+        StackJob.NoteIdleHeld(bot);
+        return true;
+    }
     const cur = runningJob(bot);
     if (cur === undefined) {
         if (!PullJob.Running(bot)) return Drill.IdleStatue(bot);
@@ -372,9 +354,9 @@ export function HoldsIdle(bot: Unit): boolean {
 
 /** A drill's benched hero or statue (humaniser/drill.ts) holds farm mode and takes its step there. */
 export function Benched(bot: Unit): boolean {
-    return StackJob.Benched(bot);
+    return Drill.Held(bot);
 }
 
 export function Bench(bot: Unit): boolean {
-    return StackJob.Bench(bot);
+    return Drill.Hold(bot);
 }

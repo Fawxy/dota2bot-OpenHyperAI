@@ -31,16 +31,6 @@ ____exports.TRIPS = {
         )
     },
     {
-        kind = "stack",
-        rank = by(
-            nil,
-            nil,
-            nil,
-            20,
-            20
-        )
-    },
-    {
         kind = "creep",
         rank = by(
             60,

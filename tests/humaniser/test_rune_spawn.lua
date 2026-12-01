@@ -30,7 +30,7 @@ local function world(o)
 	package.loaded["bots/FunLib/engine/tasks"] = nil
 	local H = LaneFresh({ Enable = true }, { enable = false, skill = 1, telemetry = { Enable = true } })
 	local C = package.loaded["bots/FunLib/custom_loader"]
-	C.Ours = { StackExecute = false, DoubleStack = false, RuneRotation = true, JobChooser = true, RuneSpawn = o.spawn ~= false, MidWater = o.water == true,
+	C.Ours = { RuneRotation = true, JobChooser = true, RuneSpawn = o.spawn ~= false, MidWater = o.water == true,
 		TripRead = o.tripRead }
 	T = o.t or 315
 	CURRENT_TEAM = RAD
@@ -73,9 +73,9 @@ local function frame(H, bots, spawnAt)
 			local rune = H.Chooser.Gate(bot, "rune", function() return H.RuneJob.MidWants(bot) and H.RuneJob.MID_DESIRE or 0 end)()
 			local lane = H.Chooser.Gate(bot, "laning", function() return 0.5 end)()
 			if rune > lane then bot.mode = dota.BotMode.Rune H.RuneJob.MidStep(bot) else bot.mode = LANING end
-		elseif H.Chooser.Gate(bot, "farm", function() return H.Chooser.FarmDesire(bot) end)() > 0 then
+		elseif H.Chooser.Gate(bot, "farm", function() return 0 end)() > 0 then
 			bot.mode = FARM
-			H.Chooser.HostThink(bot, "farm", function() return H.Chooser.FarmThink(bot) end, function() return false end)()
+			H.Chooser.HostThink(bot, "farm", function() return false end, function() return false end)()
 		else
 			bot.mode = LANING
 		end
