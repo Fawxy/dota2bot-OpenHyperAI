@@ -1,5 +1,5 @@
 -- The core's approach shadow, summarised (slice oha-creep-approach-shadow; the rows are @approach_shadow, columns in fragment approach_rows). Per arm and position
--- (cores only), per hero-game: `n` would-be approaches, and by `why` (the best answer over each run) `w_off` (the approach would go), `w_danger`, `w_far`, `w_claimed`.
+-- (cores only), per hero-game: `n` would-be approaches, and by `why` (the best answer over all of a pair's lines) `w_off` (the approach would go), `w_danger`, `w_far`, `w_claimed`.
 -- Over the approaches that would go (`why` off): `hold_q1`, `hold_med`, `hold_q3` the seconds the approach would hold the hero (to its go); the creep's fate per
 -- hero-game: `f_row` (this hero last-hit it by a creep-row attempt), `f_self` (this hero otherwise), `f_mate`, `f_denied`, `f_nobody`; `got` the share of go approaches the
 -- hero got (row + self) and `ungot` its complement, the line the later behaviour slice is measured on; `err_q1`, `err_med`, `err_q3` the forecast's error at the start (the

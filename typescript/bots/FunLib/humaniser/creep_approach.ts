@@ -43,6 +43,7 @@ export const SETTINGS = {
 
 /** One of their lane creeps as the rule reads it. */
 export interface Cand {
+    /** Identity within one read (the creep's place in laneTargets' list), not the log's id: `Telemetry.CreepId` is asked only for the creep a line is written for. */
     cid: number;
     /** The creep row's `Need`: seconds to walk into attack reach. */
     need: number;
@@ -138,12 +139,13 @@ function partsOf(): Parts {
     return parts;
 }
 
-/** By pid: the last `cid|go|why` written; by pid: the next read's interval. */
+/** By pid: the creep and `go|why` of the last line written; by pid: the next read's interval. */
 const last: Record<number, string | undefined> = {};
+const lastCreep: Record<number, Unit | undefined> = {};
 const readAt: Record<number, number | undefined> = {};
 
 export function ResetCache(): void {
-    for (const t of [last, readAt] as Record<number, unknown>[]) for (const [k] of pairs(t)) t[k as number] = undefined;
+    for (const t of [last, lastCreep, readAt] as Record<number, unknown>[]) for (const [k] of pairs(t)) t[k as number] = undefined;
     parts = undefined;
 }
 
@@ -180,7 +182,7 @@ interface Spot {
     dies: number;
 }
 
-function line(bot: Unit, v: Verdict, spot: Spot | undefined, dangerParts: Danger.Parts | undefined, now: number): void {
+function line(bot: Unit, v: Verdict, creep: Unit | undefined, spot: Spot | undefined, dangerParts: Danger.Parts | undefined, now: number): void {
     const c = v.c;
     Telemetry.Event("choice", [
         ["pid", bot.GetPlayerID()],
@@ -191,7 +193,7 @@ function line(bot: Unit, v: Verdict, spot: Spot | undefined, dangerParts: Danger
         ["src", "shadow"],
         ["lane", bot.GetAssignedLane()],
         ["slot", r1(now)],
-        ["cid", c?.cid],
+        ["cid", creep !== undefined ? Telemetry.CreepId(creep) : undefined],
         ["ck", spot?.ck],
         ["mode", HDebug.ModeName(bot.GetActiveMode())],
         ["hpp", r2(bot.GetHealth() / math.max(bot.GetMaxHealth(), 1))],
@@ -215,8 +217,9 @@ export function Shadow(bot: Unit): void {
     const now = DotaTime();
     if (!due(pid, now)) return;
     if (!bot.IsAlive() || Drill.Held(bot) || !LaneConfig.InLaningPhase()) {
-        if (last[pid] !== undefined && last[pid] !== NONE) line(bot, { c: undefined, go: false, why: "none", hold: undefined, n: 0 }, undefined, undefined, now);
+        if (last[pid] !== undefined && last[pid] !== NONE) line(bot, { c: undefined, go: false, why: "none", hold: undefined, n: 0 }, undefined, undefined, undefined, now);
         last[pid] = undefined;
+        lastCreep[pid] = undefined;
         return;
     }
     if (Tasks.Verbs() === undefined) return;
@@ -226,15 +229,18 @@ export function Shadow(bot: Unit): void {
     const speed = math.max(100, bot.GetCurrentMovementSpeed());
     const cands: Cand[] = [];
     const spots = new LuaTable<number, Spot>();
+    const units = new LuaTable<number, Unit>();
     for (const t of targets) {
         if (t.kind !== "lasthit" || t.due > SETTINGS.ApproachHorizon) continue;
         const creep = t.creep as unknown as Unit;
         const at = creep.GetLocation();
         if (at === null || at === undefined) continue;
-        const cid = Telemetry.CreepId(creep);
+        const cid = cands.length;
+        // A creep with no id has never been logged or claimed, so it has no claim to find.
+        const real = Telemetry.PeekCreepId(creep);
         let claimed = false;
         let own = false;
-        for (const k of Claims.ClaimsOn(Claims.CreepTarget(cid))) {
+        for (const k of real === undefined ? [] : Claims.ClaimsOn(Claims.CreepTarget(real))) {
             if (k.pid === pid) own = true;
             else claimed = true;
         }
@@ -246,6 +252,7 @@ export function Shadow(bot: Unit): void {
         const reach = CreepOffer.Reach(bot, creep);
         const spot = Offer.StandSpot(me, at, reach);
         cands.push({ cid, need: CreepRow.Need(bot, creep), due: t.due, dies: t.dies, closing, claimed, own });
+        units.set(cid, creep);
         spots.set(cid, { x: spot.x, y: spot.y, ck: LaneRead.CreepKind(creep.GetUnitName()), due: t.due, dies: t.dies });
     }
     let dangerParts: Danger.Parts | undefined;
@@ -254,9 +261,10 @@ export function Shadow(bot: Unit): void {
         dangerParts = P.danger(bot, Vector(s.x, s.y, me.z), math.max(c.need, 0.5));
         return DangerOf(dangerParts);
     });
-    const sig = v.c === undefined ? NONE : `${v.c.cid}|${v.go ? 1 : 0}|${v.why}`;
-    const prev = last[pid] ?? NONE;
-    if (sig === prev) return;
+    const creep = v.c === undefined ? undefined : units.get(v.c.cid);
+    const sig = v.c === undefined ? NONE : `${v.go ? 1 : 0}|${v.why}`;
+    if (sig === (last[pid] ?? NONE) && creep === lastCreep[pid]) return;
     last[pid] = sig;
-    line(bot, v, v.c === undefined ? undefined : spots.get(v.c.cid), dangerParts, now);
+    lastCreep[pid] = creep;
+    line(bot, v, creep, v.c === undefined ? undefined : spots.get(v.c.cid), dangerParts, now);
 }

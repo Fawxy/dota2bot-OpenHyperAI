@@ -156,11 +156,12 @@ local function partsOf()
     }
     return parts
 end
---- By pid: the last `cid|go|why` written; by pid: the next read's interval.
+--- By pid: the creep and `go|why` of the last line written; by pid: the next read's interval.
 local last = {}
+local lastCreep = {}
 local readAt = {}
 function ____exports.ResetCache()
-    for ____, t in ipairs({last, readAt}) do
+    for ____, t in ipairs({last, lastCreep, readAt}) do
         for k in pairs(t) do
             t[k] = nil
         end
@@ -193,7 +194,7 @@ local function attackKind(bot)
     end
     return t:IsCreep() and "creep" or "other"
 end
-local function line(bot, v, spot, dangerParts, now)
+local function line(bot, v, creep, spot, dangerParts, now)
     local c = v.c
     Telemetry.Event(
         "choice",
@@ -215,7 +216,10 @@ local function line(bot, v, spot, dangerParts, now)
                 "slot",
                 r1(now)
             },
-            {"cid", c and c.cid},
+            {
+                "cid",
+                creep ~= nil and Telemetry.CreepId(creep) or nil
+            },
             {"ck", spot and spot.ck},
             {
                 "mode",
@@ -288,10 +292,12 @@ function ____exports.Shadow(bot)
                 },
                 nil,
                 nil,
+                nil,
                 now
             )
         end
         last[pid] = nil
+        lastCreep[pid] = nil
         return
     end
     if Tasks.Verbs() == nil then
@@ -306,6 +312,7 @@ function ____exports.Shadow(bot)
     )
     local cands = {}
     local spots = {}
+    local units = {}
     for ____, t in ipairs(targets) do
         do
             local __continue45
@@ -320,20 +327,21 @@ function ____exports.Shadow(bot)
                     __continue45 = true
                     break
                 end
-                local cid = Telemetry.CreepId(creep)
+                local cid = #cands
+                local real = Telemetry.PeekCreepId(creep)
                 local claimed = false
                 local own = false
-                for ____, k in ipairs(Claims.ClaimsOn(Claims.CreepTarget(cid))) do
+                for ____, k in ipairs(real == nil and ({}) or Claims.ClaimsOn(Claims.CreepTarget(real))) do
                     if k.pid == pid then
                         own = true
                     else
                         claimed = true
                     end
                 end
-                local ____this_5
-                ____this_5 = creep
-                local ____opt_4 = ____this_5.GetExtrapolatedLocation
-                local ex = ____opt_4 and ____opt_4(____this_5, 1)
+                local ____this_3
+                ____this_3 = creep
+                local ____opt_2 = ____this_3.GetExtrapolatedLocation
+                local ex = ____opt_2 and ____opt_2(____this_3, 1)
                 local gx = me.x - at.x
                 local gy = me.y - at.y
                 local gap = math.max(
@@ -352,6 +360,7 @@ function ____exports.Shadow(bot)
                     claimed = claimed,
                     own = own
                 }
+                units[cid] = creep
                 spots[cid] = {
                     x = spot.x,
                     y = spot.y,
@@ -381,24 +390,32 @@ function ____exports.Shadow(bot)
             return ____exports.DangerOf(dangerParts)
         end
     )
-    local sig = v.c == nil and NONE or (((tostring(v.c.cid) .. "|") .. tostring(v.go and 1 or 0)) .. "|") .. v.why
-    local prev = last[pid] or NONE
-    if sig == prev then
+    local ____temp_4
+    if v.c == nil then
+        ____temp_4 = nil
+    else
+        ____temp_4 = units[v.c.cid]
+    end
+    local creep = ____temp_4
+    local sig = v.c == nil and NONE or (tostring(v.go and 1 or 0) .. "|") .. v.why
+    if sig == (last[pid] or NONE) and creep == lastCreep[pid] then
         return
     end
     last[pid] = sig
-    local ____line_8 = line
-    local ____bot_7 = bot
-    local ____temp_6
+    lastCreep[pid] = creep
+    local ____line_7 = line
+    local ____bot_6 = bot
+    local ____temp_5
     if v.c == nil then
-        ____temp_6 = nil
+        ____temp_5 = nil
     else
-        ____temp_6 = spots[v.c.cid]
+        ____temp_5 = spots[v.c.cid]
     end
-    ____line_8(
-        ____bot_7,
+    ____line_7(
+        ____bot_6,
         v,
-        ____temp_6,
+        creep,
+        ____temp_5,
         dangerParts,
         now
     )

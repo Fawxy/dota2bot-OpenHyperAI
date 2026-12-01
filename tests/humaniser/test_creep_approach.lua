@@ -124,6 +124,19 @@ do -- the shadow's line, and when it is written
 	check("shadow: and then nothing", #w.read() == 0)
 end
 
+do -- a creep no line is written for is given no id, and a flicker of the same creep is one line each way
+	local w = world()
+	local T2 = MakeCreep({ team = 3, x = 950, y = -5000, hp = 80 })
+	w.targets[2] = { creep = T2, kind = "lasthit", eta = 3, due = 3, walk = 2.7, dies = 6, ranged = false }
+	w.read()
+	check("ids: the creep the line is about has one, the later creep has none", require("bots/FunLib/humaniser/telemetry").PeekCreepId(w.creep) ~= nil and require("bots/FunLib/humaniser/telemetry").PeekCreepId(T2) == nil)
+	local c1 = w.targets[1]
+	w.targets = {}
+	w.read()
+	w.targets = { c1 }
+	check("ids: the same creep returning after none is written again, with its own id", #w.read() == 1)
+end
+
 do -- creeps the row has or does not need
 	local w = world()
 	w.core.loc = Vector(800, -5000)

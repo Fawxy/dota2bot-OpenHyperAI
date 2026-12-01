@@ -1273,6 +1273,11 @@ function trackHero(this: void, unit: Unit, s: BotState, now: number, slow: boole
  *  they share a Lua state. */
 const creepIds = new LuaTable<Unit, number>();
 let nextCreepId = 0;
+/** The creep's id if one was given already; gives none (a creep nothing has logged or claimed has no claim to look up). */
+export function PeekCreepId(u: Unit): number | undefined {
+    return creepIds.get(u);
+}
+
 export function CreepId(u: Unit): number {
     let id = creepIds.get(u);
     if (id === undefined) {

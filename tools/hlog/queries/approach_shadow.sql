@@ -1,6 +1,5 @@
--- The core's approach shadow (slice oha-creep-approach-shadow, creep_approach.ts): one row per would-be approach, from the first `ev=choice kind=approach` line
--- naming a creep to its death or the hero's line changing (fragment approach_rows: read its header for the columns).
--- `why` the best answer over the run (off: the approach would go; danger, far, claimed), `hold` the seconds it would hold the hero (to the go), `fate` who got the creep
+-- The core's approach shadow (slice oha-creep-approach-shadow, creep_approach.ts): one row per would-be approach, a hero and a creep, from its first go line to its death (fragment approach_rows: read its header for the columns).
+-- `why` the best answer over all its lines (off: the approach would go; then danger, claimed, far), `hold` the seconds it would hold the hero (to the go), `fate` who got the creep
 -- (row, self, mate, denied, nobody), `due_err` the creep's death less the forecast's due at the start, and from the hero's snapshots over the window what stock did:
 -- `s_creep`, `s_hero`, `s_none` its attack target, `s_this` on this creep, `hp_lost`, `c_hits` and `h_hits` the snapshots damaged by a creep or a hero. The summary is @approach_summary.
 -- Params: like (LIKE pattern on games.file) or batch (the exact run name), one is required; from, until (default 0 and 600); pid.
