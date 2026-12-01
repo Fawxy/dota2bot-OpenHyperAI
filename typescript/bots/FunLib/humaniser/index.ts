@@ -225,6 +225,7 @@ if (Decider.ROWS.indexOf(PullJob.ROW) < 0) {
     }
     // The creep row decides at the creep offer read, on the candidates that read lists, and asks the decider to begin it there.
     // Its error is logged (ev=lua_error where=CreepRow.Consider) and that read begins nothing.
+    CreepRow.SetApproach(CreepApproach.Hook);
     CreepOffer.SetRow(Telemetry.GuardsEnabled() ? Telemetry.Guard("CreepRow.Consider", CreepRow.Consider) : CreepRow.Consider, CreepRow.On, CreepRow.OfferLead);
 }
 const guardedTick = Telemetry.GuardsEnabled() ? Telemetry.Guard("Tick", tick) : tick;

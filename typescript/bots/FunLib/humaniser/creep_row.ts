@@ -42,6 +42,17 @@
  * until the cast's effect is seen. With Ours.AimedCasts (slice oha-aimed-cast) a point or no-target spell passes the same gates aimed, and a
  * spell landing in front of the hero turns it first (`castOn`).
  *
+ * The approach (switch Ours.CreepApproach, slice oha-creep-approach; creep_approach.ts holds the rule, handed in by `SetApproach`): a core's
+ * creep that fails the on-time check (it comes due before the hero can be in the verb's range) but would pass it for a hero walking at
+ * it within the approach horizon is the row's from now: the attempt begins as an `approach`, a soft phase (Valve's attack, item, evasive and
+ * defend-ally modes may take the hero, `rowSoft`) that walks the hero to the walk-in's stand spot, one move order per change of spot
+ * (`SETTINGS.ApproachMove`), with the creep claimed from the begin (a support's `FreeFor` reads it `claimed`). Each creep read asks the rule again on
+ * the creep (`approachRead`); the row's own go (the cell rule, the on-time check) hands the attempt to the verb, hard, with the same `aid`.
+ * It ends without the go on `gone`, `claimed`, `far` (the rule no longer goes), `refused:<why>` (the cell rule's refusal at the hand-over) or
+ * `cut:<mode>` (the runner ended it: Valve's mode kept the hero over `preemptAfter`); the creep's approach try is then spent (`apTried`), except for a cut.
+ * Lines: `ev=job job=creep phase=approach hold=soft` at the begin, `phase=approach_end` (`why` the end) when it ends without the go, else the go's
+ * `phase=start` carries `aps`, the seconds in the approach.
+ *
  * Lines: the read's `ev=choice kind=creep`, `src=own` with this row's `go` and latest `why` (and the cast's `cg`, `cw`); `ev=job job=creep`
  * start and end per attempt, with `k`.
  */
@@ -88,6 +99,8 @@ export const SETTINGS = {
      * percentile); read 27/11/2026 over the ckpt3 and ckpt3m on arms (2,157 attempts).
      */
     Margin: 0.6,
+    /** judgement: the approach re-orders its move when the stand spot has moved this far (units) from where the last order went (rule 12: not an order a frame). */
+    ApproachMove: 60,
     /** The most plain attacks (pre-hits) an attempt orders before its last hit; `Verdict` asks for at most two. */
     MaxPreHits: 2,
     /** Seconds past the estimated landing of a pre-hit before the verdict is asked again on the creep's HP. `judgement`. */
@@ -486,6 +499,25 @@ interface Attempt {
     tlc?: boolean;
     /** A cast that turns the hero first (`castOn` writes it): once it faced the aim, the seconds that took (`aq`) and the facing's error then (`ae`). */
     turn?: Turn;
+    /** An attempt that began as an approach (`Approach`); `t0` is the begin until the go, which moves it to the go. */
+    ap?: Approach;
+}
+
+/** The approach phase of an attempt (see the header). */
+interface Approach {
+    at: number;
+    /** In the soft phase: true from the begin to the row's go. */
+    live: boolean;
+    /** The rule's seconds from the begin to the go (`apg`). */
+    hold: number;
+    /** Why it ended without the go, set by a read; the task ends on it. */
+    end?: string;
+    /** Where the last move order went (the walk-in's stand spot then). */
+    to?: { x: number; y: number };
+    /** Seconds in the phase, at the go. */
+    secs?: number;
+    /** The verb's wait for the creep, from the read that went. */
+    maxWait?: number;
 }
 
 interface Turn {
@@ -496,6 +528,8 @@ interface Turn {
 const running: Record<number, Attempt | undefined> = {};
 /** pid -> the creep of the hero's last attempt: one attempt a creep. */
 const lastCid: Record<number, number | undefined> = {};
+/** pid -> the creep whose approach ended without the go (not a cut): one approach a creep. */
+const apTried: Record<number, number | undefined> = {};
 
 /** The candidate Consider chose, while it asks the decider to begin the row (`Decider.Offer`): what `begin` starts. */
 interface Pending {
@@ -510,6 +544,8 @@ interface Pending {
     tr?: TowerRead;
     /** A reserved attempt's start: when the reservation was taken (the start line's `rv`). */
     rvAt?: number;
+    /** The attempt begins as an approach: the rule's seconds to the go. */
+    ap?: number;
 }
 
 const pending: Record<number, Pending | undefined> = {};
@@ -623,7 +659,7 @@ function startDue(bot: Unit, pid: number, rv: Reservation): Decider.Offer | unde
 }
 
 export function ResetCache(): void {
-    for (const t of [running, lastCid, pending, reserved] as Record<number, unknown>[]) for (const [k] of pairs(t)) t[k as number] = undefined;
+    for (const t of [running, lastCid, apTried, pending, reserved] as Record<number, unknown>[]) for (const [k] of pairs(t)) t[k as number] = undefined;
     CreepClaim.ResetCache();
     Claims.ResetCache();
 }
@@ -719,7 +755,7 @@ function enterPhase(a: Attempt, p: Lib.Verbs.LastHitPhase, t: number): void {
  * A reserved start carries `rv`, the seconds from the reservation to the start; its walk, need and `sa` are the latest
  * read's, its due that read's less the time since.
  */
-function startLine(bot: Unit, cid: number, aid: number, t: { walk: number; due: number }, g: { rv?: number; need: number; reach: number; seen: Seen; now: number; sa: boolean; lead: number; k: "lh" | "dn" | "sp"; oc: number; tr?: TowerRead; cast?: SpellSecure.Answer }): void {
+function startLine(bot: Unit, cid: number, aid: number, t: { walk: number; due: number }, g: { rv?: number; aps?: number; need: number; reach: number; seen: Seen; now: number; sa: boolean; lead: number; k: "lh" | "dn" | "sp"; oc: number; tr?: TowerRead; cast?: SpellSecure.Answer }): void {
     Telemetry.Event("job", [
         ["pid", bot.GetPlayerID()],
         ["aid", aid],
@@ -751,6 +787,7 @@ function startLine(bot: Unit, cid: number, aid: number, t: { walk: number; due: 
         ["az", g.cast?.also],
         ["am", g.cast === undefined ? undefined : math.floor(g.cast.over + 0.5)],
         ["rv", g.rv === undefined ? undefined : r2(g.rv)],
+        ["aps", g.aps === undefined ? undefined : r2(g.aps)],
         ["ag", g.cast === undefined || g.cast.aim === undefined ? undefined : SpellSecure.GeomOf(g.cast.spell).k],
         ["aw", g.cast !== undefined && SpellSecure.Turns(g.cast.spell) ? r2(g.cast.aim!.slack ?? 0) : undefined],
     ]);
@@ -779,6 +816,7 @@ function endLine(bot: Unit, a: Attempt | undefined, r: Lib.Result, cut: string |
         ["cut", cut],
         ["cl", claimed ? 1 : 0],
         ["yd", a?.yielded === true ? 1 : undefined],
+        ["aps", a?.ap?.secs === undefined ? undefined : r2(a.ap.secs)],
         ["cid", a?.cid],
         ["ph", a?.tower === undefined ? undefined : a.ph],
         ["tl", a?.tl],
@@ -815,6 +853,10 @@ function finish(bot: Unit, r: Lib.Result): void {
     // The decider releases the claim after this end (its task-end hook): whether the hero held one is read here.
     const claimed = Claims.HeldBy(pid) !== undefined;
     const now = DotaTime();
+    if (a?.ap?.live === true) {
+        approachEnd(bot, a, r);
+        return;
+    }
     if (a !== undefined) {
         if (a.phase !== undefined) a.spent[a.phase] += now - a.phaseAt;
         // Ended while another mode still had the hero (the runner's preempt): that absence counts too.
@@ -839,9 +881,34 @@ export function Lead(this: void, bot: Unit): number {
     return math.max(CreepOffer.AttackCycle(bot), SETTINGS.EarlyLead);
 }
 
-/** What the read asks laneTargets to offer (`within`) for a hero the row acts on: the lead, so a creep is listed by the time the row may go. 0: the read's own. */
+/** What the approach rule says of the creep it goes for: the read's candidate and the seconds to its go. */
+export interface ApproachGo {
+    c: CreepOffer.Candidate;
+    hold: number;
+}
+
+/** The approach rule (creep_approach.ts, which imports this file, so index.ts sets it): `horizon` the seconds ahead creeps are offered for it, `go` the creep a new approach is for among those `owned`, `again` the rule asked on the creep one is on. */
+export interface ApproachHook {
+    horizon: number;
+    go(this: void, bot: Unit, cands: CreepOffer.Candidate[], owned: (this: void, c: CreepOffer.Candidate) => boolean): ApproachGo | undefined;
+    again(this: void, bot: Unit, c: CreepOffer.Candidate): { go: boolean; why: string };
+}
+let approachHook: ApproachHook | undefined;
+
+export function SetApproach(this: void, hook: ApproachHook | undefined): void {
+    approachHook = hook;
+}
+
+/** The hero's approach is live: Ours.CreepApproach on, the hero a core (the lowest `creep` cell) that last-hits. */
+function approachOn(bot: Unit): boolean {
+    const pos = LaneConfig.PositionOf(bot);
+    return approachHook !== undefined && Ours.On("CreepApproach") && lastHits(pos) && !TripTable.Outranked("creep", pos);
+}
+
+/** What the read asks laneTargets to offer (`within`) for a hero the row acts on: the lead, so a creep is listed by the time the row may go; with an approach, the approach's horizon. 0: the read's own. */
 export function OfferLead(this: void, bot: Unit): number {
-    return On(bot) ? SETTINGS.EarlyLead : 0;
+    if (!On(bot)) return 0;
+    return approachOn(bot) ? math.max(SETTINGS.EarlyLead, approachHook!.horizon) : SETTINGS.EarlyLead;
 }
 
 /**
@@ -861,12 +928,16 @@ export function Consider(this: void, bot: Unit, cands: CreepOffer.Candidate[]): 
     const now = DotaTime();
     const lead = Lead(bot);
     const recs = touch(pid, cands, now);
+    const ra = running[pid];
+    // An approach in its soft phase is read as a candidate of its own creep (`approachRead`); any other attempt is the hero's plan.
+    const walking = ra?.ap?.live === true;
     if (cands.length === 0) {
         const rv = reserved[pid];
         if (rv !== undefined) drop(bot, pid, rv, "gone");
+        if (walking) ra!.ap!.end ??= "gone";
         return;
     }
-    if (running[pid] !== undefined) {
+    if (ra !== undefined && !walking) {
         for (const c of cands) {
             const r = recs[c.cid];
             if (dueNow(bot, c, r, lead, now)) {
@@ -899,6 +970,7 @@ export function Consider(this: void, bot: Unit, cands: CreepOffer.Candidate[]): 
         let why: string | undefined;
         const r = recs[c.cid];
         const first = r.due0 === undefined;
+        const mine = walking && c.cid === ra!.cid;
         const k = kindOf(bot, c);
         let tr: TowerRead | undefined;
         let notarget = false;
@@ -918,10 +990,11 @@ export function Consider(this: void, bot: Unit, cands: CreepOffer.Candidate[]): 
         else if (tr?.why !== undefined) why = tr.why;
         else if (!pre && !dueNow(bot, c, r, lead, now)) why = "early";
         else if (!pre && !OnTime(Need(bot, c.creep), reserved[pid]?.cid === c.cid ? c.t.dies : c.t.due)) why = noTime(r, first);
-        else if (busy) why = "acting";
-        else if (other) why = "row";
-        else if (held) why = "held";
-        else if (lastCid[pid] === c.cid) why = "tried";
+        else if (walking && !mine) why = "busy";
+        else if (!mine && busy) why = "acting";
+        else if (!mine && other) why = "row";
+        else if (!mine && held) why = "held";
+        else if (!mine && lastCid[pid] === c.cid) why = "tried";
         else {
             why = k === "lh" ? FreeFor(bot, c.cid, now) : undefined;
             if (why === undefined) why = Claim(factsOf(bot, c));
@@ -935,6 +1008,10 @@ export function Consider(this: void, bot: Unit, cands: CreepOffer.Candidate[]): 
         if (why !== undefined) c.note(false, why);
         else if (best === undefined || c.t.eta < best.t.eta) best = c;
     }
+    if (walking) {
+        approachRead(bot, ra!, cands, whys, reads, recs, lead, now);
+        return;
+    }
     const rv = reserved[pid];
     if (rv !== undefined && keep(bot, pid, rv, cands, whys, reads, recs, lead, now)) {
         // The hero has its plan, as when an attempt runs: no other creep and no cast.
@@ -946,6 +1023,7 @@ export function Consider(this: void, bot: Unit, cands: CreepOffer.Candidate[]): 
         return;
     }
     if (best === undefined) {
+        if (approachOn(bot) && approach(bot, pid, cands, whys, reads, recs, lead, now, busy || other || held)) return;
         // A creep the row does not attack is refused `kind` before the hero's own gates are asked, so the cast asks them here. With the
         // switch off the pass runs as the cast's shadow: the reference arm logs where it would have cast.
         castPass(bot, cands, whys, recs, now, busy ? "acting" : other ? "row" : held ? "held" : undefined, !casts());
@@ -1000,6 +1078,195 @@ export function Consider(this: void, bot: Unit, cands: CreepOffer.Candidate[]): 
     // so what is left is an error in the row's guarded `wants`. It reads as the runner's refusal, not as another row.
     best.note(false, "refused");
     recs[best.cid].why = "refused";
+}
+
+/**
+ * The approach's begin, at a read where no attempt goes (`Consider`): the creep row owns the creep, it fails the on-time check now, and the approach rule goes for it
+ * (`ApproachHook.go`). `gated`: the hero's own gates (`acting`, another task, stock's retreat) refuse. The creep must not be one the row refused for another reason
+ * (`whys` is `notime`), not one a tower attacks (`reads`: the leftover rule's), not one whose approach ended or whose attempt ran (`apTried`, `lastCid`), and
+ * not one that gives up another of the hero's last hits first (`given`: the control of the cell rule, asked now as the go asks it). True when the approach began.
+ */
+function approach(bot: Unit, pid: number, cands: CreepOffer.Candidate[], whys: Record<number, string | undefined>, reads: Record<number, TowerRead | undefined>, recs: Record<number, Seen>, lead: number, now: number, gated: boolean): boolean {
+    if (gated || reserved[pid] !== undefined) return false;
+    const go = approachHook!.go(bot, cands, (c) => {
+        const w = whys[c.cid];
+        return w !== undefined && string.sub(w, 1, 6) === "notime" && reads[c.cid] === undefined && apTried[pid] !== c.cid && lastCid[pid] !== c.cid;
+    });
+    if (go === undefined || go.c.facts().given.due > 0) return false;
+    const c = go.c;
+    pending[pid] = { best: c, k: "lh", need: Need(bot, c.creep), lead, now, seen: recs[c.cid], ap: go.hold };
+    Decider.Offer(bot, ROW);
+    if (pending[pid] === undefined) return true;
+    pending[pid] = undefined;
+    return false;
+}
+
+/**
+ * A read while an approach is soft (rule 5: the go asked again at the moment of going). The creep's reasons are the row's own, asked as for any candidate
+ * (`whys`, the hero's own gates left out): none is the row's go, so the attempt goes on hard (`handOver`); `early` or `notime` asks the approach rule again
+ * (`far` or `claimed` ends it); any other refusal is the cell rule's at the hand-over and ends it `refused:<why>`; the creep gone from the read ends it `gone`.
+ * The end is set here and the task ends on it at its next step.
+ */
+function approachRead(bot: Unit, a: Attempt, cands: CreepOffer.Candidate[], whys: Record<number, string | undefined>, reads: Record<number, TowerRead | undefined>, recs: Record<number, Seen>, lead: number, now: number): void {
+    const ap = a.ap!;
+    if (ap.end !== undefined) return;
+    const c = cands.find((x) => x.cid === a.cid);
+    if (c === undefined) {
+        ap.end = "gone";
+        return;
+    }
+    const why = whys[c.cid];
+    if (why === undefined) {
+        handOver(bot, a, c, reads[c.cid], recs[c.cid], lead, now);
+        return;
+    }
+    if (why === "early" || string.sub(why, 1, 6) === "notime") {
+        const v = approachHook!.again(bot, c);
+        if (!v.go) ap.end = v.why;
+        else c.note(false, "approach");
+        return;
+    }
+    ap.end = `refused:${why}`;
+}
+
+/**
+ * The row's go for an approach: the attempt goes on as the walk-in, hard from the decider's next round, with its own `aid` and the claim it took at the begin.
+ * `t0` and the first-step clock restart so the start and end lines read as for an attempt that began at its go (`aps` is the approach's own seconds).
+ */
+function handOver(bot: Unit, a: Attempt, c: CreepOffer.Candidate, tr: TowerRead | undefined, seen: Seen, lead: number, now: number): void {
+    const pid = bot.GetPlayerID();
+    const ap = a.ap!;
+    const t = c.t;
+    ap.secs = now - ap.at;
+    ap.maxWait = math.max(0, t.eta) + SETTINGS.WaitSlack;
+    a.t0 = now;
+    a.wt = undefined;
+    a.tin = undefined;
+    a.tower = tr?.tower;
+    a.ph = 0;
+    lastCid[pid] = c.cid;
+    c.note(true, undefined, a.aid);
+    let oc = 0;
+    for (const k of Claims.ClaimsOn(Claims.CreepTarget(c.cid))) if (k.pid !== pid) oc++;
+    const sa = bot.GetAttackTarget();
+    // Last: the body runs the verb once it sees the phase over.
+    ap.live = false;
+    startLine(bot, c.cid, a.aid, { walk: t.walk, due: t.due }, { need: Need(bot, c.creep), reach: CreepOffer.Reach(bot, c.creep), seen, now, sa: sa !== null && sa !== undefined && sa === c.creep, lead, k: "lh", oc, tr, aps: ap.secs });
+}
+
+declare const BOT_ACTION_TYPE_ATTACK: number;
+
+/**
+ * One frame of the soft walk: the move order towards the walk-in's stand spot, once, and again when the spot has moved `ApproachMove` (rule 12). Before the
+ * first order any action of the hero's under way holds it back, later only its own cast or channel (rule 9); never over an attack order under way.
+ */
+function walkIn(bot: Unit, creep: Unit, ap: Approach): void {
+    if (ap.to === undefined ? Decider.Acting(bot) : bot.IsChanneling() || bot.IsUsingAbility() || bot.IsCastingAbility()) return;
+    if ((bot as unknown as { GetCurrentActionType(): number }).GetCurrentActionType() === BOT_ACTION_TYPE_ATTACK) return;
+    const at = creep.GetLocation();
+    if (at === null || at === undefined) return;
+    const me = bot.GetLocation();
+    const sp = Offer.StandSpot(me, at, CreepOffer.Reach(bot, creep));
+    if (ap.to !== undefined && math.sqrt((ap.to.x - sp.x) * (ap.to.x - sp.x) + (ap.to.y - sp.y) * (ap.to.y - sp.y)) <= SETTINGS.ApproachMove) return;
+    bot.Action_MoveToLocation(Vector(sp.x, sp.y, me.z));
+    ap.to = { x: sp.x, y: sp.y };
+}
+
+/** The verb's options for a last hit on the creep (the plain attempt's and the approach's hand-over). */
+function verbOpts(bot: Unit, pid: number, creep: Unit, cid: number, maxWait: number): Lib.Verbs.LastHitOpts {
+    return { target: creep as unknown as Lib.TaskCreep, maxWait, interruptIf: () => mateTakes(bot, creep) || yieldNow(pid, cid) || towerLost(bot, pid), onPhase: (p: Lib.Verbs.LastHitPhase, at: number) => onPhase(pid, p, at) };
+}
+
+/** An attempt that began as an approach: the soft walk until a read hands it over (or ends it), then the verb as the plain attempt's. */
+function* approachAttempt(ctx: Lib.Ctx, bot: Unit, pid: number, a: Attempt): Lib.TaskBody {
+    const ap = a.ap!;
+    const creep = a.creep;
+    while (ap.live) {
+        if (ap.end !== undefined) return ctx.fail("cancelled", "approach");
+        if (!bot.IsAlive()) return ctx.fail("dead");
+        if (creep.IsNull() || !creep.IsAlive()) {
+            ap.end = "gone";
+            return ctx.fail("no_target", "approach");
+        }
+        walkIn(bot, creep, ap);
+        yield;
+    }
+    const opts = verbOpts(bot, pid, creep, a.cid, ap.maxWait ?? SETTINGS.WaitSlack);
+    if (a.tower !== undefined) return yield* towerAttempt(ctx, bot, pid, creep, opts);
+    return yield* ctx.lastHit(opts);
+}
+
+/** The approach's begin (`rowBegin` of a pending with `ap`): the task, the attempt and the begin line; the creep's claim is taken by the decider as for any attempt. */
+function beginApproach(bot: Unit, pd: Pending): boolean {
+    const pid = bot.GetPlayerID();
+    const { best, need } = pd;
+    const now = DotaTime();
+    const a: Attempt = {
+        cid: best.cid,
+        creep: best.creep,
+        t0: now,
+        hp0: math.floor(bot.GetHealth()),
+        aid: 0,
+        phaseAt: now,
+        spent: { walk: 0, wait: 0, swing: 0 },
+        tk: 0,
+        tks: 0,
+        k: "lh",
+        ph: 0,
+        ap: { at: now, live: true, hold: pd.ap! },
+    };
+    const ok = Tasks.Start(bot, { name: "creep", host: HOST, preemptAfter: 1, stallAfter: 4, onEnd: (r) => finish(bot, r) }, (ctx: Lib.Ctx) => approachAttempt(ctx, bot, pid, a));
+    if (!ok) {
+        best.note(false, "refused");
+        pd.seen.why = "refused";
+        return false;
+    }
+    a.aid = Telemetry.NextAid(pid);
+    running[pid] = a;
+    best.note(false, "approach");
+    Telemetry.Event("job", [
+        ["pid", pid],
+        ["aid", a.aid],
+        ["job", "creep"],
+        ["k", "lh"],
+        ["phase", "approach"],
+        ["why", "trigger"],
+        ["hold", "soft"],
+        ["host", HOST],
+        ["cid", best.cid],
+        ["gd", r2(best.t.due)],
+        ["gn", r2(need)],
+        ["apg", r2(pd.ap!)],
+        ["hp0", a.hp0],
+    ]);
+    return true;
+}
+
+/** The approach ended without the row's go: the line with its end, and the creep's approach try spent unless the hero was cut. */
+function approachEnd(bot: Unit, a: Attempt, r: Lib.Result): void {
+    const ap = a.ap!;
+    const pid = bot.GetPlayerID();
+    const cut = cutBy(bot, r);
+    const end = ap.end ?? `cut:${cut ?? r.reason}`;
+    if (string.sub(end, 1, 3) !== "cut") apTried[pid] = a.cid;
+    Telemetry.Event("job", [
+        ["pid", pid],
+        ["aid", a.aid],
+        ["job", "creep"],
+        ["k", "lh"],
+        ["phase", "approach_end"],
+        ["why", end],
+        ["hold", "soft"],
+        ["host", HOST],
+        ["cut", cut],
+        ["cid", a.cid],
+        ["aps", r2(DotaTime() - ap.at)],
+        ["tk", a.tk],
+        ["tks", r2(a.tks)],
+        ["hp0", a.hp0],
+        ["hp1", math.floor(bot.GetHealth())],
+        ["msg", r.message],
+    ]);
 }
 
 /**
@@ -1228,6 +1495,7 @@ function rowBegin(bot: Unit): boolean {
     const pd = pending[pid];
     pending[pid] = undefined;
     if (pd === undefined) return false;
+    if (pd.ap !== undefined) return beginApproach(bot, pd);
     const { best, k, need, lead, now, tr, cast } = pd;
     const rv = pd.rvAt !== undefined ? reserved[pid] : undefined;
     const t = best.t;
@@ -1242,7 +1510,7 @@ function rowBegin(bot: Unit): boolean {
     const turn: Turn | undefined = k === "sp" && SpellSecure.Turns(cast!.spell) ? {} : undefined;
     const ok = Tasks.Start(bot, { name: "creep", host: HOST, preemptAfter: 1, stallAfter: 4, onEnd: (r) => finish(bot, r) }, (ctx: Lib.Ctx) => {
         if (k === "sp") return castOn(ctx, bot, ability as unknown as Lib.TaskAbility, cast!, creep as unknown as Unit, turn ?? {});
-        const opts = { target: creep, maxWait: math.max(0, t.eta - age) + SETTINGS.WaitSlack, interruptIf: () => mateTakes(bot, creep) || yieldNow(pid, best.cid) || towerLost(bot, pid), onPhase: (p: Lib.Verbs.LastHitPhase, at: number) => onPhase(pid, p, at) };
+        const opts = verbOpts(bot, pid, creep as unknown as Unit, best.cid, math.max(0, t.eta - age) + SETTINGS.WaitSlack);
         if (k === "dn") return ctx.deny(opts);
         if (tr === undefined) return ctx.lastHit(opts);
         return towerAttempt(ctx, bot, pid, creep as unknown as Unit, opts);
@@ -1349,7 +1617,7 @@ function offerOf(bot: Unit, pd: Pending): Decider.Offer {
     }
     return {
         tgt: Claims.CreepTarget(best.cid),
-        by: k === "sp" ? pd.now : pd.now + best.t.due - pd.need,
+        by: k === "sp" ? pd.now : pd.ap !== undefined ? pd.now + pd.ap : pd.now + best.t.due - pd.need,
         way: WAY[k],
         claim: { rank, k: k === "dn" ? "dn" : "lh", due, phase: k === "sp" ? "swing" : undefined },
         at,
@@ -1386,5 +1654,10 @@ function rowStep(bot: Unit): boolean {
     return false;
 }
 
-/** The decider's row (registered in index.ts, so the decider imports no row). Hard (plan s3). */
-export const ROW: Decider.Row = { name: "creep", wants: rowWants, begin: rowBegin, step: rowStep };
+/** Soft only while an attempt is in its approach (ARCHITECTURE rule 8); hard from the row's go, as the plain attempt is from its start. */
+function rowSoft(bot: Unit): boolean {
+    return running[bot.GetPlayerID()]?.ap?.live === true;
+}
+
+/** The decider's row (registered in index.ts, so the decider imports no row). Hard (plan s3) but for an approach's soft walk. */
+export const ROW: Decider.Row = { name: "creep", wants: rowWants, begin: rowBegin, step: rowStep, soft: rowSoft };

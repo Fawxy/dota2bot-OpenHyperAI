@@ -53,9 +53,10 @@ export const DEFAULTS = {
      *  LaneCreeps. Off: the row takes their ranged creep outside our tower's range only (and any kind under our tower with TowerCreeps), and the
      *  rest is refused `kind` and left to stock. Off until its batch beats the reference arm on its line. */
     CoreMeleeCreeps: false,
-    /** The core's approach to its next last hit (creep_approach.ts, slice oha-creep-approach-shadow; stacked on CoreMeleeCreeps): the creep a core would walk
+    /** The core's approach to its next last hit (creep_approach.ts, creep_row.ts; slice oha-creep-approach, stacked on CoreMeleeCreeps): the creep a core would walk
      *  towards a few seconds ahead is priced and logged for every core in the laning stage (`ev=choice kind=approach src=shadow`) with the switch either way.
-     *  Nothing reads the switch yet. A later slice makes it the row's. */
+     *  On: when the rule goes for a creep the row owns, the creep row claims it and walks the core towards its stand spot, soft, until the row's go
+     *  (the walk-in, hard); between creeps the hero is stock's. Needs LaneCreeps. Off until its batch beats the reference arm on its line. */
     CreepApproach: false,
     /** The lane's creeps, the cast, on the creep row (creep_row.ts, slice oha-creep-spells; no-creep-unpaid proposal s6): a hero of ours at any
      *  position casts a unit-target spell on their lane creep of any kind that the attack cannot take, when the cast kills it now with no walk,

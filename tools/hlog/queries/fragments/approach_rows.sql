@@ -5,7 +5,7 @@
 -- CTE `approach_rows(game_id, pid, team, pos, cid, t0, t1, why, go, nlines, ck, mode, atk, hpp, x, y, walk, hold, due_t, dies_t, ncand, death_t, due_err, dies_err,
 -- fate, snaps, s_creep, s_hero, s_none, s_this, s_attack, s_retreat, hp_lost, c_hits, h_hits)`:
 --   t0, t1     the start line's second and the end: the creep's death, else t0 + 4 (the horizon), at most 8 s on
---   why, go    the best answer over all the pair's lines: `off` (it would go) before `danger`, `claimed`, `far`; go 1 when any line said go
+--   why, go    the best answer over all the pair's lines: `off` (it would go; `on` when the approach switch is on and it went) before `danger`, `claimed`, `far`; go 1 when any line said go
 --   x, y, walk, hold, due_t, dies_t, ck, mode, atk, hpp, ncand   the start line's: the stand spot, the row's `Need` (s), the seconds from the read to the go (the first line from the start that has one; NULL with none),
 --              the forecast's game times for the due and the death (`dies_t` NULL when nothing was hitting the creep), the creep's kind, the hero's mode, its attack target
 --              kind (creep, hero, other, none), its HP share, and how many creeps were failing the check
@@ -31,7 +31,7 @@ ap_l AS MATERIALIZED (
 ),
 ap_g AS MATERIALIZED (
     SELECT l.game_id, l.pid, l.cid, coalesce(min(CASE WHEN l.why <> 'far' THEN l.t END), min(l.t)) AS t0, count(*) AS nlines, max(l.go) AS go,
-        CASE min(CASE l.why WHEN 'off' THEN 0 WHEN 'danger' THEN 1 WHEN 'claimed' THEN 2 ELSE 3 END) WHEN 0 THEN 'off' WHEN 1 THEN 'danger' WHEN 2 THEN 'claimed' ELSE 'far' END AS why
+        CASE min(CASE l.why WHEN 'off' THEN 0 WHEN 'on' THEN 0 WHEN 'danger' THEN 1 WHEN 'claimed' THEN 2 ELSE 3 END) WHEN 0 THEN 'off' WHEN 1 THEN 'danger' WHEN 2 THEN 'claimed' ELSE 'far' END AS why
     FROM ap_l l GROUP BY l.game_id, l.pid, l.cid
     HAVING coalesce(min(CASE WHEN l.why <> 'far' THEN l.t END), min(l.t)) >= coalesce(:from, 0) AND coalesce(min(CASE WHEN l.why <> 'far' THEN l.t END), min(l.t)) < coalesce(:until, 600)
 ),

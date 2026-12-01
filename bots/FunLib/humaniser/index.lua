@@ -316,6 +316,7 @@ if __TS__ArrayIndexOf(Decider.ROWS, PullJob.ROW) < 0 then
         end
         Decider.Add(row)
     end
+    CreepRow.SetApproach(CreepApproach.Hook)
     CreepOffer.SetRow(
         Telemetry.GuardsEnabled() and Telemetry.Guard("CreepRow.Consider", CreepRow.Consider) or CreepRow.Consider,
         CreepRow.On,

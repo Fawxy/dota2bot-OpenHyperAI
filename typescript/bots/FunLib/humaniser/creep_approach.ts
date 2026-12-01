@@ -3,7 +3,7 @@
  * hero towards a named creep a few seconds ahead, then hands over to the creep row's hard walk-in): for each core (the lowest `creep` cell)
  * in the laning stage, the soonest of their lane creeps of any kind that comes due within `ApproachHorizon` and whose walk-in now would fail
  * the creep row's on-time check (`CreepRow.OnTime`), not claimed by a teammate. One `ev=choice kind=approach src=shadow` line per hero
- * when the creep, `go` or `why` changes. It starts no task, takes no claim and orders nothing; `Ours.CreepApproach` is read by nothing.
+ * when the creep, `go` or `why` changes. The shadow starts no task, takes no claim and orders nothing, whatever `Ours.CreepApproach` says.
  *
  * Ownership is read the same whatever the switches (`KindOf` is not asked), so the reference arm logs it too. The live row's candidates are
  * the offer's (`CreepOffer.Within`): this asks the engine's `laneTargets` again with its own `within`.
@@ -13,6 +13,10 @@
  * at the hero: the hero's walk and the creep's closing speed both shorten `Need`. `Hold` steps the walk from now and returns the first
  * second at which the row's own tests (`OnTime`, `Due`) would pass; that is the go, and the seconds from now to it are what the approach
  * would hold the hero. No go within the horizon, or after the creep dies: `far`.
+ *
+ * Live (slice oha-creep-approach, `Ours.CreepApproach` on): the creep row asks the same rule at its own read, through `Hook` (set by index.ts, since
+ * this file imports the row): `Go` for the creep a new approach walks towards, `Again` for the one an approach is on. Danger refuses nothing there
+ * (`Danger.At` is logged on the begin line by the decider); the shadow's `why=danger` stays on its line, and a go reads `why=on` with the switch on.
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
 import { Unit, Vector as Vec } from "bots/ts_libs/dota";
@@ -26,6 +30,7 @@ import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import * as LaneHits from "bots/FunLib/humaniser/lane_hits";
 import * as LaneRead from "bots/FunLib/humaniser/lane_read";
 import * as Offer from "bots/FunLib/humaniser/offer";
+import * as Ours from "bots/FunLib/humaniser/ours";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as TripTable from "bots/FunLib/humaniser/states/trip_table";
@@ -182,6 +187,34 @@ interface Spot {
     dies: number;
 }
 
+/**
+ * One of their lane creeps as the rule reads it, and the walk-in's stand spot (the spot the shadow logs and the live approach walks to). `real` is the creep's
+ * log id when it has one (a hero's claim on it is found by it); `askOwn` false treats this hero's own claim as no claim: the approach asked about the creep
+ * it is on.
+ */
+function candOf(bot: Unit, creep: Unit, t: Lib.Verbs.LaneTarget, real: number | undefined, cid: number, askOwn: boolean): { cand: Cand; spot: Spot } | undefined {
+    const at = creep.GetLocation();
+    if (at === null || at === undefined) return undefined;
+    const me = bot.GetLocation();
+    const pid = bot.GetPlayerID();
+    let claimed = false;
+    let own = false;
+    for (const k of real === undefined ? [] : Claims.ClaimsOn(Claims.CreepTarget(real))) {
+        if (k.pid === pid) own = true;
+        else claimed = true;
+    }
+    const ex = (creep as Unit & { GetExtrapolatedLocation?(t: number): Vec | undefined }).GetExtrapolatedLocation?.(1);
+    const gx = me.x - at.x;
+    const gy = me.y - at.y;
+    const gap = math.max(1, math.sqrt(gx * gx + gy * gy));
+    const closing = ex === undefined || ex === null ? 0 : ((ex.x - at.x) * gx + (ex.y - at.y) * gy) / gap;
+    const spot = Offer.StandSpot(me, at, CreepOffer.Reach(bot, creep));
+    return {
+        cand: { cid, need: CreepRow.Need(bot, creep), due: t.due, dies: t.dies, closing, claimed, own: own && askOwn },
+        spot: { x: spot.x, y: spot.y, ck: LaneRead.CreepKind(creep.GetUnitName()), due: t.due, dies: t.dies },
+    };
+}
+
 function line(bot: Unit, v: Verdict, creep: Unit | undefined, spot: Spot | undefined, dangerParts: Danger.Parts | undefined, now: number): void {
     const c = v.c;
     Telemetry.Event("choice", [
@@ -233,27 +266,12 @@ export function Shadow(bot: Unit): void {
     for (const t of targets) {
         if (t.kind !== "lasthit" || t.due > SETTINGS.ApproachHorizon) continue;
         const creep = t.creep as unknown as Unit;
-        const at = creep.GetLocation();
-        if (at === null || at === undefined) continue;
-        const cid = cands.length;
         // A creep with no id has never been logged or claimed, so it has no claim to find.
-        const real = Telemetry.PeekCreepId(creep);
-        let claimed = false;
-        let own = false;
-        for (const k of real === undefined ? [] : Claims.ClaimsOn(Claims.CreepTarget(real))) {
-            if (k.pid === pid) own = true;
-            else claimed = true;
-        }
-        const ex = (creep as Unit & { GetExtrapolatedLocation?(t: number): Vec | undefined }).GetExtrapolatedLocation?.(1);
-        const gx = me.x - at.x;
-        const gy = me.y - at.y;
-        const gap = math.max(1, math.sqrt(gx * gx + gy * gy));
-        const closing = ex === undefined || ex === null ? 0 : ((ex.x - at.x) * gx + (ex.y - at.y) * gy) / gap;
-        const reach = CreepOffer.Reach(bot, creep);
-        const spot = Offer.StandSpot(me, at, reach);
-        cands.push({ cid, need: CreepRow.Need(bot, creep), due: t.due, dies: t.dies, closing, claimed, own });
-        units.set(cid, creep);
-        spots.set(cid, { x: spot.x, y: spot.y, ck: LaneRead.CreepKind(creep.GetUnitName()), due: t.due, dies: t.dies });
+        const built = candOf(bot, creep, t, Telemetry.PeekCreepId(creep), cands.length, true);
+        if (built === undefined) continue;
+        cands.push(built.cand);
+        units.set(built.cand.cid, creep);
+        spots.set(built.cand.cid, built.spot);
     }
     let dangerParts: Danger.Parts | undefined;
     const v = Decide(cands, speed, CreepRow.Lead(bot), (c) => {
@@ -261,6 +279,8 @@ export function Shadow(bot: Unit): void {
         dangerParts = P.danger(bot, Vector(s.x, s.y, me.z), math.max(c.need, 0.5));
         return DangerOf(dangerParts);
     });
+    // With the switch on the approach goes where the rule does, danger or not: the line reads `on` for a go.
+    if (v.go && Ours.On("CreepApproach")) v.why = "on";
     const creep = v.c === undefined ? undefined : units.get(v.c.cid);
     const sig = v.c === undefined ? NONE : `${v.go ? 1 : 0}|${v.why}`;
     if (sig === (last[pid] ?? NONE) && creep === lastCreep[pid]) return;
@@ -268,3 +288,36 @@ export function Shadow(bot: Unit): void {
     lastCreep[pid] = creep;
     line(bot, v, creep, v.c === undefined ? undefined : spots.get(v.c.cid), dangerParts, now);
 }
+
+const FAR = { go: false, why: "far" };
+
+/**
+ * The creep row's live approach (slice oha-creep-approach): the soonest creep the row owns (`owned`: the row's kind, no tower on it, its own refusals) the rule goes for,
+ * with the seconds to its go. Danger refuses nothing. Undefined when the rule goes for none.
+ */
+export function Go(this: void, bot: Unit, cands: CreepOffer.Candidate[], owned: (this: void, c: CreepOffer.Candidate) => boolean): CreepRow.ApproachGo | undefined {
+    const cs: Cand[] = [];
+    const by = new LuaTable<number, CreepOffer.Candidate>();
+    for (const c of cands) {
+        if (c.t.kind !== "lasthit" || c.t.due > SETTINGS.ApproachHorizon || !owned(c)) continue;
+        const built = candOf(bot, c.creep, c.t, c.cid, cs.length, true);
+        if (built === undefined) continue;
+        by.set(built.cand.cid, c);
+        cs.push(built.cand);
+    }
+    const v = Decide(cs, math.max(100, bot.GetCurrentMovementSpeed()), CreepRow.Lead(bot), () => false);
+    if (!v.go || v.c === undefined || v.hold === undefined) return undefined;
+    return { c: by.get(v.c.cid)!, hold: v.hold };
+}
+
+/** The rule asked again on the creep an approach is on: `go`, else `why` (`far`: no second inside the horizon, or none before it dies; `claimed`: a teammate holds it). */
+export function Again(this: void, bot: Unit, c: CreepOffer.Candidate): { go: boolean; why: string } {
+    const built = candOf(bot, c.creep, c.t, c.cid, 0, false);
+    if (built === undefined) return FAR;
+    const v = Decide([built.cand], math.max(100, bot.GetCurrentMovementSpeed()), CreepRow.Lead(bot), () => false);
+    if (v.go) return { go: true, why: "on" };
+    return { go: false, why: v.why === "claimed" ? "claimed" : "far" };
+}
+
+/** index.ts hands this to the creep row (`CreepRow.SetApproach`). */
+export const Hook: CreepRow.ApproachHook = { horizon: SETTINGS.ApproachHorizon, go: Go, again: Again };

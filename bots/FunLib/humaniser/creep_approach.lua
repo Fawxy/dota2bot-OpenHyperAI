@@ -10,6 +10,7 @@ local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config"
 local LaneHits = require(GetScriptDirectory().."/FunLib/humaniser/lane_hits")
 local LaneRead = require(GetScriptDirectory().."/FunLib/humaniser/lane_read")
 local Offer = require(GetScriptDirectory().."/FunLib/humaniser/offer")
+local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Tasks = ____tasks.ForOurs
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
@@ -194,6 +195,60 @@ local function attackKind(bot)
     end
     return t:IsCreep() and "creep" or "other"
 end
+--- One of their lane creeps as the rule reads it, and the walk-in's stand spot (the spot the shadow logs and the live approach walks to). `real` is the creep's
+-- log id when it has one (a hero's claim on it is found by it); `askOwn` false treats this hero's own claim as no claim: the approach asked about the creep
+-- it is on.
+local function candOf(bot, creep, t, real, cid, askOwn)
+    local at = creep:GetLocation()
+    if at == nil or at == nil then
+        return nil
+    end
+    local me = bot:GetLocation()
+    local pid = bot:GetPlayerID()
+    local claimed = false
+    local own = false
+    for ____, k in ipairs(real == nil and ({}) or Claims.ClaimsOn(Claims.CreepTarget(real))) do
+        if k.pid == pid then
+            own = true
+        else
+            claimed = true
+        end
+    end
+    local ____this_1
+    ____this_1 = creep
+    local ____opt_0 = ____this_1.GetExtrapolatedLocation
+    local ex = ____opt_0 and ____opt_0(____this_1, 1)
+    local gx = me.x - at.x
+    local gy = me.y - at.y
+    local gap = math.max(
+        1,
+        math.sqrt(gx * gx + gy * gy)
+    )
+    local closing = (ex == nil or ex == nil) and 0 or ((ex.x - at.x) * gx + (ex.y - at.y) * gy) / gap
+    local spot = Offer.StandSpot(
+        me,
+        at,
+        CreepOffer.Reach(bot, creep)
+    )
+    return {
+        cand = {
+            cid = cid,
+            need = CreepRow.Need(bot, creep),
+            due = t.due,
+            dies = t.dies,
+            closing = closing,
+            claimed = claimed,
+            own = own and askOwn
+        },
+        spot = {
+            x = spot.x,
+            y = spot.y,
+            ck = LaneRead.CreepKind(creep:GetUnitName()),
+            due = t.due,
+            dies = t.dies
+        }
+    }
+end
 local function line(bot, v, creep, spot, dangerParts, now)
     local c = v.c
     Telemetry.Event(
@@ -315,62 +370,31 @@ function ____exports.Shadow(bot)
     local units = {}
     for ____, t in ipairs(targets) do
         do
-            local __continue45
+            local __continue51
             repeat
                 if t.kind ~= "lasthit" or t.due > ____exports.SETTINGS.ApproachHorizon then
-                    __continue45 = true
+                    __continue51 = true
                     break
                 end
                 local creep = t.creep
-                local at = creep:GetLocation()
-                if at == nil or at == nil then
-                    __continue45 = true
+                local built = candOf(
+                    bot,
+                    creep,
+                    t,
+                    Telemetry.PeekCreepId(creep),
+                    #cands,
+                    true
+                )
+                if built == nil then
+                    __continue51 = true
                     break
                 end
-                local cid = #cands
-                local real = Telemetry.PeekCreepId(creep)
-                local claimed = false
-                local own = false
-                for ____, k in ipairs(real == nil and ({}) or Claims.ClaimsOn(Claims.CreepTarget(real))) do
-                    if k.pid == pid then
-                        own = true
-                    else
-                        claimed = true
-                    end
-                end
-                local ____this_3
-                ____this_3 = creep
-                local ____opt_2 = ____this_3.GetExtrapolatedLocation
-                local ex = ____opt_2 and ____opt_2(____this_3, 1)
-                local gx = me.x - at.x
-                local gy = me.y - at.y
-                local gap = math.max(
-                    1,
-                    math.sqrt(gx * gx + gy * gy)
-                )
-                local closing = (ex == nil or ex == nil) and 0 or ((ex.x - at.x) * gx + (ex.y - at.y) * gy) / gap
-                local reach = CreepOffer.Reach(bot, creep)
-                local spot = Offer.StandSpot(me, at, reach)
-                cands[#cands + 1] = {
-                    cid = cid,
-                    need = CreepRow.Need(bot, creep),
-                    due = t.due,
-                    dies = t.dies,
-                    closing = closing,
-                    claimed = claimed,
-                    own = own
-                }
-                units[cid] = creep
-                spots[cid] = {
-                    x = spot.x,
-                    y = spot.y,
-                    ck = LaneRead.CreepKind(creep:GetUnitName()),
-                    due = t.due,
-                    dies = t.dies
-                }
-                __continue45 = true
+                cands[#cands + 1] = built.cand
+                units[built.cand.cid] = creep
+                spots[built.cand.cid] = built.spot
+                __continue51 = true
             until true
-            if not __continue45 then
+            if not __continue51 then
                 break
             end
         end
@@ -390,6 +414,9 @@ function ____exports.Shadow(bot)
             return ____exports.DangerOf(dangerParts)
         end
     )
+    if v.go and Ours.On("CreepApproach") then
+        v.why = "on"
+    end
     local ____temp_4
     if v.c == nil then
         ____temp_4 = nil
@@ -420,4 +447,82 @@ function ____exports.Shadow(bot)
         now
     )
 end
+local FAR = {go = false, why = "far"}
+--- The creep row's live approach (slice oha-creep-approach): the soonest creep the row owns (`owned`: the row's kind, no tower on it, its own refusals) the rule goes for,
+-- with the seconds to its go. Danger refuses nothing. Undefined when the rule goes for none.
+function ____exports.Go(bot, cands, owned)
+    local cs = {}
+    local by = {}
+    for ____, c in ipairs(cands) do
+        do
+            local __continue59
+            repeat
+                if c.t.kind ~= "lasthit" or c.t.due > ____exports.SETTINGS.ApproachHorizon or not owned(c) then
+                    __continue59 = true
+                    break
+                end
+                local built = candOf(
+                    bot,
+                    c.creep,
+                    c.t,
+                    c.cid,
+                    #cs,
+                    true
+                )
+                if built == nil then
+                    __continue59 = true
+                    break
+                end
+                by[built.cand.cid] = c
+                cs[#cs + 1] = built.cand
+                __continue59 = true
+            until true
+            if not __continue59 then
+                break
+            end
+        end
+    end
+    local v = ____exports.Decide(
+        cs,
+        math.max(
+            100,
+            bot:GetCurrentMovementSpeed()
+        ),
+        CreepRow.Lead(bot),
+        function() return false end
+    )
+    if not v.go or v.c == nil or v.hold == nil then
+        return nil
+    end
+    return {c = by[v.c.cid], hold = v.hold}
+end
+--- The rule asked again on the creep an approach is on: `go`, else `why` (`far`: no second inside the horizon, or none before it dies; `claimed`: a teammate holds it).
+function ____exports.Again(bot, c)
+    local built = candOf(
+        bot,
+        c.creep,
+        c.t,
+        c.cid,
+        0,
+        false
+    )
+    if built == nil then
+        return FAR
+    end
+    local v = ____exports.Decide(
+        {built.cand},
+        math.max(
+            100,
+            bot:GetCurrentMovementSpeed()
+        ),
+        CreepRow.Lead(bot),
+        function() return false end
+    )
+    if v.go then
+        return {go = true, why = "on"}
+    end
+    return {go = false, why = v.why == "claimed" and "claimed" or "far"}
+end
+--- index.ts hands this to the creep row (`CreepRow.SetApproach`).
+____exports.Hook = {horizon = ____exports.SETTINGS.ApproachHorizon, go = ____exports.Go, again = ____exports.Again}
 return ____exports

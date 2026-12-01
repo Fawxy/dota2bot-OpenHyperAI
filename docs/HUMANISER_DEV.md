@@ -148,10 +148,12 @@ task the hero has (the runner's `replaced`), so the order among rows is the deci
   asked. The support's attempt yields (`ev=job job=creep phase=end why=interrupted yd=1`) when a lower-cell hero takes a claim on its
   creep before its swing is ordered. With Ours.CoreMeleeCreeps (off) a core (the lowest `creep` cell) also last-hits their melee and flag creeps
   outside our tower's range (`KindOf`; inside it the under-tower hit's rules stand), with the same cell rule, on-time check and hold as for their ranged creep;
-  a support keeps their ranged creep only. Ours.CreepApproach (off, read by nothing) is the core's walk towards its next last hit as a shadow
-  (creep_approach.ts): `ev=choice kind=approach src=shadow` names the soonest creep due within 4 s whose walk-in now fails the row's on-time check
-  (`why` off when the approach would go, else none, far, danger, claimed); its go is the first step at which the row's own `OnTime` and `Due` pass for a
-  hero walking at the creep, before it dies; hlog `@approach_shadow` and `@approach_summary`. A row takes
+  a support keeps their ranged creep only. Ours.CreepApproach (off) is the core's walk towards its next last hit (creep_approach.ts, creep_row.ts): `ev=choice kind=approach src=shadow` names the soonest creep due
+  within 4 s whose walk-in now fails the row's on-time check, with the switch either way (`why` off when the approach would go, `on` when it went, else none, far, danger, claimed);
+  its go is the first step at which the row's own `OnTime` and `Due` pass for a hero walking at the creep, before it dies. With the switch on the creep row begins an attempt as a
+  soft `approach` phase on that creep (the claim taken at the begin, one move order per change of stand spot, danger refuses nothing), asks the rule again at each creep read, and
+  hands it to its own go, hard, with the same `aid`; ends `gone`, `claimed`, `far`, `refused:<why>` or `cut:<mode>` (`job=creep phase=approach` / `approach_end`, `aps`);
+  hlog `@approach_shadow`, `@approach_summary`, `@approach_attempts`, `@approach_attempts_summary`. A row takes
   facts in `wants`, and in code `wants` calls, from `reads`, never by importing another row's file (ARCHITECTURE rule 3);
   code outside `wants` (`begin`, the verb, shadows) may import the read module. A new shared read is a module like
   `camp_read.ts` with one member added to `Reads`; the row that first needs it passes it down.
