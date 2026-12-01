@@ -614,6 +614,24 @@ function laneFarm(game, heroes) {
     return n < LANE_LAST_HITS ? `${n} last hits` : undefined;
 }
 
+/**
+ * A team with every switch off is stock: none of our rows begins or holds one of its heroes (the off arm, master
+ * docs/proposals/2026-12-02-what-a-row-takes.md s4 item 4). Read from the decider's lines (`ev=choice kind=decider`, written
+ * for every hero of both teams): a `beg`, or a `held` other than `-`. A team with a switch on is not judged here.
+ */
+function offQuiet(game, heroes) {
+    if (heroes.some(b => b.profiles.some(p => /:1(,|$)/.test(String(p.ours || ''))))) return undefined;
+    const pids = new Set(heroes.map(b => Number(b.pid)));
+    const began = e => e.beg !== undefined && e.beg !== '';
+    const lines = game.events.filter(e => e.ev === 'choice' && e.kind === 'decider' && pids.has(Number(e.pid))
+        && (began(e) || (e.held !== undefined && e.held !== '-')));
+    if (lines.length === 0) return undefined;
+    const n = lines.filter(began).length;
+    const first = lines[0];
+    return `${n} begins, ${lines.length - n} other held lines; first ${name(game, Number(first.pid))} `
+        + `${began(first) ? `began ${first.beg}` : `held by ${first.held}`} at ${fmtT(first.t)}`;
+}
+
 // `from`: the game time a game must have reached to be judged. `game`: judged once a game, not once a team.
 // prettier-ignore
 const TRIPWIRES = [
@@ -625,6 +643,7 @@ const TRIPWIRES = [
     { id: 'in_base',     from: BASE_STAY,   find: inBase,     what: 'nobody alive stays a minute in base' },
     { id: 'lane_xp',     from: LANE_BY,     find: laneXp,     what: 'every hero is level 2 by 5:00' },
     { id: 'lane_farm',   from: LANE_BY,     find: laneFarm,   what: 'the team has 15 last hits by 5:00' },
+    { id: 'off_quiet',   from: -Infinity,   find: offQuiet,   what: 'a team with every switch off has no row of ours begun or held' },
 ];
 
 /** One game's failed tripwires: { id, what, why, team, side }. `side` is `ours` when the team has a switch of ours on. */
