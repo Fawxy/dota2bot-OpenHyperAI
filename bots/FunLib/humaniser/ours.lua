@@ -65,6 +65,7 @@ ____exports.DEFAULTS = {
     RuneRotation = false,
     RuneSpawn = false,
     SupportPull = false,
+    StackSight = false,
     LaneCreeps = true,
     CreepDeny = true,
     TowerCreeps = true,

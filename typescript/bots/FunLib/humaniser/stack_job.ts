@@ -16,6 +16,7 @@ import * as Decider from "bots/FunLib/humaniser/decider";
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
 import type { Reads } from "bots/FunLib/humaniser/reads";
 import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
+import * as Sight from "bots/FunLib/humaniser/sight";
 import * as Stacking from "bots/FunLib/humaniser/stacking";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
@@ -54,7 +55,13 @@ export const SETTINGS = {
     /** The stack row's start: the hero's HP at least this share of its max (the chooser's MinHpFraction, the stack job's
      *  low-health skip: pullchain1's one missed stack in each arm). */
     RowMinHp: 0.5,
+    /** Ours.StackSight: an exit whose end is within this of a seer is covered (a hero's attack range plus a step, and most lane
+     *  spells' cast range; `judgement`). */
+    SeerReach: 700,
 };
+
+/** The walk-off's exit turns tried with seers about, in degrees from today's exit: 135 and 180 would cross the box. */
+const SEER_TURNS = [0, 45, -45, 90, -90];
 
 export interface Attempt {
     /** The attempt id (Telemetry.NextAid), shared by the row's go choice line, the job lines and the `ev=stack` line. */
@@ -103,6 +110,12 @@ export interface Attempt {
     exitAt?: number;
     hpa?: number;
     hpe?: number;
+    /** Ours.StackSight's read at the walk-off: seers, the exit turn taken (or that would be), 1 when every exit was covered,
+     *  1 when the read acted (off: a shadow). */
+    see?: number;
+    xt?: number;
+    xcov?: number;
+    xon?: number;
     hp59?: number;
     /** Spells the bot cast while the job ran, "name@second" (user replay, s4solo1: witch doctor's cask stunned the camp at
      *  3:5x and 4:5x and the large neutral walked back into the box; nothing in the log showed it). */
@@ -219,6 +232,45 @@ export function ExitPath(sp: Camps.Spawner, data: Camps.CampJobData): Vector[] {
     if (SETTINGS.ExitTowardLane) exits[sp.idx] = Camps.DeriveStackExit(sp, sp.team, true);
     else return data.stack!.exitPath;
     return exits[sp.idx];
+}
+
+export interface ExitPick {
+    path: Vector[];
+    /** Seers at the read. */
+    seers: number;
+    /** Degrees from today's exit (0 with no seers). */
+    turn: number;
+    /** The best exit still ends within SeerReach of a seer. */
+    covered: boolean;
+}
+
+/** The walk-off with seers about (Sight.Seers): today's exit, or it turned (SEER_TURNS, walkable from the box edge), whose
+ *  end is farthest from the nearest seer. Each turn is scored at the same radius (edgeToward, StackExit past the edge), so
+ *  turn 0 is judged by direction, not by today's end; turn 0 still walks today's path. No seers: today's exit. */
+export function PickExit(bot: Unit, sp: Camps.Spawner, data: Camps.CampJobData): ExitPick {
+    const base = ExitPath(sp, data);
+    const ss = Sight.Seers(bot);
+    if (ss.length === 0) return { path: base, seers: 0, turn: 0, covered: false };
+    const c = Camps.BoxCenter(sp);
+    const end0 = base[base.length - 1];
+    const len = math.max(1, math.sqrt((end0.x - c.x) ** 2 + (end0.y - c.y) ** 2));
+    const ux = (end0.x - c.x) / len;
+    const uy = (end0.y - c.y) / len;
+    const clear = (p: Vector) => {
+        let m = math.huge;
+        for (const e of ss) m = math.min(m, GetUnitToLocationDistance(e, p));
+        return m;
+    };
+    let best: { path: Vector[]; turn: number; d: number } | undefined;
+    for (const turn of SEER_TURNS) {
+        const r = (turn * math.pi) / 180;
+        const end = edgeToward(sp, ux * math.cos(r) - uy * math.sin(r), ux * math.sin(r) + uy * math.cos(r));
+        if (turn !== 0 && !Camps.Walkable(Camps.BoxEdgePoint(sp, end, 0) ?? c, end)) continue;
+        const path = turn === 0 ? base : [end];
+        const d = clear(end);
+        if (best === undefined || d > best.d) best = { path, turn, d };
+    }
+    return { path: best!.path, seers: ss.length, turn: best!.turn, covered: best!.d < SETTINGS.SeerReach };
 }
 
 /** Single-stack hits this much earlier than Valve's window middle (`Stacking.AggroSec`), by spawner origin. good_15
@@ -342,6 +394,18 @@ export function Plan(bot: Unit, data: Camps.CampJobData, stand: Vector, minute: 
         aggroAt: start + SingleSec(data),
         exitPath: ExitPath(sp, data) as unknown as Lib.Vec[],
         exitUntil: start + 60 + t.StackExitUntil,
+        exitPick: () => {
+            const on = Ours.On("StackSight");
+            // A read error must not end the stack (as the label hook): today's exit, the fields left out.
+            const [okRead, pick] = pcall(PickExit, bot, sp, data);
+            if (!okRead) return ExitPath(sp, data) as unknown as Lib.Vec[];
+            a.see = pick.seers;
+            a.xt = pick.turn;
+            a.xcov = pick.covered ? 1 : 0;
+            a.xon = on ? 1 : 0;
+            if (!on) return ExitPath(sp, data) as unknown as Lib.Vec[];
+            return pick.covered ? undefined : (pick.path as unknown as Lib.Vec[]);
+        },
         arrive: r.JobArrive,
         onTarget: n => {
             const u = n as unknown as Unit;
@@ -665,6 +729,10 @@ function report(bot: Unit, a: Attempt): void {
         ["exit", a.exitAt ?? "?"],
         ["hpa", a.hpa ?? "?"],
         ["hpe", a.hpe ?? "?"],
+        ["see", a.see],
+        ["xt", a.xt],
+        ["xcov", a.xcov],
+        ["xon", a.xon],
         ["hp59", a.hp59 ?? "?"],
         ["casts", a.casts !== undefined ? a.casts.join(",") : "-"],
         ["n2", a.n2 ?? "?"],

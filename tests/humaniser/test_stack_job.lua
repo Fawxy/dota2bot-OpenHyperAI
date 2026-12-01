@@ -456,6 +456,41 @@ do
 	check("FarmThink: steps the running stack", during == true, tostring(during))
 end
 
+-- Ours.StackSight (slice oha-stack-sight): at the walk-off, enemy heroes we see within their vision range of the bot turn the
+-- exit away from them (on) or are only logged (off); every exit covered cancels the walk-off (`cancelled:seen`).
+do
+	local function sightRun(o)
+		local enemy
+		local lines, H, bot = stackRun({ setup = function(H)
+			package.loaded["bots/FunLib/custom_loader"].Ours.StackSight = o.on == true
+			if o.reach then H.StackJob.SETTINGS.SeerReach = o.reach end
+		end, onFrame = function(H, bot)
+			if o.at and enemy == nil and H.StackJob.Running(bot) and T >= 3 * 60 + 50 then
+				enemy = MakeUnit({ pid = 7, team = DIRE, loc = o.at(H, bot) })
+			end
+		end })
+		return lines[1], H, bot
+	end
+	local saved = require("bots/FunLib/humaniser/stack_job").SETTINGS.SeerReach
+	local l = sightRun({ on = true })
+	check("sight: no seers, today's exit, see=0 xt=0", field(l, "see") == "0" and field(l, "xt") == "0" and field(l, "xon") == "1", l)
+	-- A seer at today's exit's end, inside its 1800 vision of the bot.
+	local exitEnd = function(H) local sp = SPAWNERS[idxOf("good_1")] return H.StackJob.ExitPath(sp, require("bots/FunLib/humaniser/camps").ByIdx(sp.idx, sp.team))[1] end
+	l = sightRun({ on = false, at = exitEnd })
+	check("sight off: logged as a shadow, the walk-off runs", field(l, "see") == "1" and field(l, "xon") == "0" and field(l, "xt") ~= "0" and field(l, "res") ~= "failed", l)
+	local l0 = sightRun({ on = false })
+	check("sight off: the same walk-off as with no seer", field(l, "exit") == field(l0, "exit") and field(l, "exit59") == field(l0, "exit59"), l)
+	local lon, H, bot = sightRun({ on = true, at = exitEnd })
+	check("sight on: the exit turns away from the seer", field(lon, "see") == "1" and field(lon, "xon") == "1" and field(lon, "xt") ~= "0" and field(lon, "xcov") == "0", lon)
+	check("sight on: turned as the shadow would", field(lon, "xt") == field(l, "xt"), lon)
+	l = sightRun({ on = true, at = exitEnd, reach = 100000 })
+	check("sight on: every exit covered cancels the walk-off", field(l, "xcov") == "1" and field(l, "why") == "cancelled:seen" and field(l, "exit") == "?", l)
+	require("bots/FunLib/humaniser/stack_job").SETTINGS.SeerReach = saved
+	l = sightRun({ on = false, at = exitEnd, reach = 100000 })
+	check("sight off: covered is logged, the walk-off still runs", field(l, "xcov") == "1" and field(l, "why") ~= "cancelled:seen", l)
+	require("bots/FunLib/humaniser/stack_job").SETTINGS.SeerReach = saved
+end
+
 -- Hook (source pin: mode_farm_generic has no test world): OHA's run and a defend ping abort the stack; farm's Think steps a
 -- running stack before OHA's code (the round the decider let go with farm still active); no stack desire hook.
 do

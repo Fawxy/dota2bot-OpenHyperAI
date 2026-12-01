@@ -24,6 +24,11 @@ export const DEFAULTS = {
      *  stack-then-pull group). Off: both are logged as shadows and stock plays. On: it beat the reference arm on its line
      *  (oha-pull-row's batch pullstack1). */
     SupportPull: false,
+    /** Slice oha-stack-sight (offers proposal s9 step 3i), a flag between two versions of our code under SupportPull: at the
+     *  stack's walk-off, enemy heroes we see within their own vision range of the stacker turn the exit away from them, and
+     *  cancel the walk-off when every exit ends within reach of one (stack_job PickExit). Off: the same read is logged on the
+     *  stack line and today's exit runs. Judged in the step-3 batch; the flag is deleted then. */
+    StackSight: false,
     /** The lane's creeps, first group, a hard row of the decider (creep_row.ts, doctrine D11; no-creep-unpaid proposal s5): a core
      *  (pos 1 to 3) last-hits their ranged creep in the claimed cells (near, or a longer walk no enemy hero covers) once it is
      *  about to come due, whether or not stock is attacking it. Off: the read logs every offer as a shadow and stock plays.
