@@ -3,10 +3,12 @@
 -- `--at`/`--every` steps call for the rest of the game. Each prints one `[RIG]` line saying what it did.
 --   rig_hp <pid> <hp>               set a hero's health (clamped to 1..max)
 --   rig_hp_share <pid> <share>      set a hero's health to a share of its maximum (0..1)
+--   rig_mp_share <pid> <share>      set a hero's mana to a share of its maximum (0..1)
 --   rig_hp_all <share>              set every live hero's health to a share of its maximum
 --   rig_pos <pid> <x> <y>           place a hero (nearest clear ground) and stop its current order
 --   rig_creep <team 2|3> <melee|ranged> <x> <y> [n]   create n lane creeps of that team
 --   rig_kill_creeps <team 2|3> <x> <y> <radius>       kill that team's lane creeps in the circle
+--   rig_creep_guard <x> <y> <radius>          from now on kill every lane creep of both teams in the circle, twice a second (one command for the whole game)
 --   rig_tower_hp <team 2|3> <x> <y> <radius>          heal that team's live towers in the circle to full
 --   rig_hp_holding <item> <share> [team 2|3]   set the health share of every live hero holding that item (slots 0-8)
 --   rig_mp_holding <item> <share> [team]       set the mana share of every live hero holding that item
@@ -37,6 +39,13 @@ Convars:RegisterCommand("rig_hp_share", function(_, pid, share)
 	h:SetHealth(math.max(1, math.floor(h:GetMaxHealth() * math.max(0, math.min(1, tonumber(share) or 1)))))
 	say(string.format("hp_share pid=%s hp=%d max=%d", pid, h:GetHealth(), h:GetMaxHealth()))
 end, "rig: set a hero's health to a share of its maximum", FCVAR_CHEAT)
+
+Convars:RegisterCommand("rig_mp_share", function(_, pid, share)
+	local h = hero(pid)
+	if h == nil then return say("mp_share no hero " .. tostring(pid)) end
+	h:SetMana(h:GetMaxMana() * math.max(0, math.min(1, tonumber(share) or 1)))
+	say(string.format("mp_share pid=%s mp=%d max=%d", pid, h:GetMana(), h:GetMaxMana()))
+end, "rig: set a hero's mana to a share of its maximum", FCVAR_CHEAT)
 
 -- One command for every hero: at 8x each console step costs about a game second (lane-trade probe1: ten rig_hp_share lines
 -- meant for 0:59 ran from 1:01 to 1:35).
@@ -211,6 +220,21 @@ local function laneCreeps(team, c, r)
 	end
 	return out
 end
+
+Convars:RegisterCommand("rig_creep_guard", function(_, x, y, r)
+	local c, radius = Vector(tonumber(x), tonumber(y), 0), tonumber(r) or 2500
+	HeroList:GetAllHeroes()[1]:SetContextThink("rig_guard_" .. tostring(x) .. "_" .. tostring(y), function()
+		for _, team in ipairs({ 2, 3 }) do
+			for _, u in ipairs(FindUnitsInRadius(team, c, nil, radius, DOTA_UNIT_TARGET_TEAM_FRIENDLY, DOTA_UNIT_TARGET_BASIC, 0, 0, false)) do
+				if u:GetClassname() == "npc_dota_creep_lane" then
+					u:ForceKill(false)
+				end
+			end
+		end
+		return 0.5
+	end, 0)
+	say(string.format("creep_guard x=%s y=%s r=%d", tostring(x), tostring(y), radius))
+end, "rig: keep a circle free of lane creeps", FCVAR_CHEAT)
 
 Convars:RegisterCommand("rig_camp_watch", function(_, x, y, team, r, box)
 	local ok, err = pcall(function()

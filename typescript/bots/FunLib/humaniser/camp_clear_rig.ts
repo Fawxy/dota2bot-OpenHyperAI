@@ -5,7 +5,7 @@
  * Nothing here runs outside that drill, and nothing is stored in the model: `PlanPaths` reads only.
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
-import { BotMode, Unit, Vector } from "bots/ts_libs/dota";
+import { Ability, BotMode, Unit, Vector } from "bots/ts_libs/dota";
 import * as CampClear from "bots/FunLib/humaniser/camp_clear";
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
 import * as Camps from "bots/FunLib/humaniser/camps";
@@ -24,6 +24,8 @@ export const SETTINGS = {
     Timeout: 90,
     /** Neutrals this far from the box centre are the camp's, as the model counts them. */
     CampRadius: CampClear.SETTINGS.CampRadius,
+    /** Ability slots read for levels and casts (the hero's four spells, talents and the rest are not). */
+    Slots: 6,
 };
 
 type Attacker = Unit & { GetSecondsPerAttack?(): number; GetArmor?(): number };
@@ -49,6 +51,21 @@ interface Run {
     hp0?: number;
     hpMin: number;
     hpNow: number;
+    /** HP share at the last tick, and the sum of its downward steps since the first attack (regen not netted out). */
+    hpPrev: number;
+    hpGross: number;
+    /** The cast's mana share at release and at the last tick. */
+    mp0: number;
+    mpNow: number;
+    /** Summed HP and max HP of the start set at release, and the ability levels then (`abl`). */
+    nhp: number;
+    nmx: number;
+    abl: string;
+    abn: string;
+    /** Per ability slot: whether its cooldown was running at the last tick, and its name; casts per slot (a rising cooldown is a cast). */
+    cdOn: Record<number, boolean>;
+    slotName: Record<number, string>;
+    casts: Record<number, number>;
     /** The most neutrals at the camp at once, and the most lane creeps within QuietRange at any frame. */
     maxN: number;
     lanes: number;
@@ -69,6 +86,27 @@ function r2(v: number): number {
     return math.floor(v * 100 + 0.5) / 100;
 }
 
+function abilityAt(bot: Unit, slot: number): Ability | undefined {
+    const a = bot.GetAbilityInSlot(slot);
+    return a === null || a === undefined || a.IsNull() ? undefined : a;
+}
+
+/** The ability slots the hero has and shows (`slot:level` pairs: whether a passive is skilled is read here). */
+function levels(bot: Unit, names: boolean): string {
+    const out: string[] = [];
+    for (let i = 0; i < SETTINGS.Slots; i++) {
+        const a = abilityAt(bot, i);
+        if (a !== undefined && !a.IsHidden()) out.push(`${i}:${names ? a.GetName() : a.GetLevel()}`);
+    }
+    return out.join(",");
+}
+
+function sumHp(units: Unit[], max: boolean): number {
+    let t = 0;
+    for (const u of units) if (!u.IsNull() && (max || u.IsAlive())) t += max ? u.GetMaxHealth() : u.GetHealth();
+    return t;
+}
+
 function share(bot: Unit): number {
     return bot.GetHealth() / math.max(bot.GetMaxHealth(), 1);
 }
@@ -85,11 +123,12 @@ export function Count(bot: Unit): number | undefined {
     return sp === undefined ? undefined : CampClear.SeenAt(sp);
 }
 
-/** The ready check `camp`: the cast's camp shows `n` neutrals in sight and no lane creep is near the cast. */
+/** The ready check `camp`: the cast's camp shows `n` or `n + 1` neutrals in sight (Radiant's small camp can spawn four) and no lane creep is near the cast. */
 export function Ready(bot: Unit, n: number): string | undefined {
     const sp = CampRead.SpawnerFor(bot);
     if (sp === undefined) return "nocamp";
-    if (CampClear.SeenAt(sp) !== n) return "camp";
+    const seen = CampClear.SeenAt(sp);
+    if (seen < n || seen > n + 1) return "camp";
     if (laneCreeps(bot) > 0) return "lane";
     return undefined;
 }
@@ -146,6 +185,11 @@ function line(bot: Unit, run: Run, ph: string, extra: [string, string | number |
         ["arm", r1(run.arm)],
         ["mhp", math.floor(run.hpMax + 0.5)],
         ["regen", r2(run.regen)],
+        ["nhp", math.floor(run.nhp + 0.5)],
+        ["nmx", math.floor(run.nmx + 0.5)],
+        ["abl", run.abl],
+        ["abn", run.abn],
+        ["mp0", r2(run.mp0)],
         ...extra,
     ]);
 }
@@ -169,6 +213,14 @@ function result(bot: Unit, run: Run): void {
     noteDead(run);
     const stop = run.end === "cleared" && run.deadAt !== undefined ? run.deadAt : run.endAt!;
     const secs = run.firstAt !== undefined ? stop - run.firstAt : undefined;
+    let casts = 0;
+    const names: string[] = [];
+    for (let i = 0; i < SETTINGS.Slots; i++) {
+        const n = run.casts[i];
+        if (n === undefined) continue;
+        casts += n;
+        names.push(`${run.slotName[i] ?? i}:${n}`);
+    }
     line(bot, run, "result", [
         ["end", run.end],
         ["secs", secs !== undefined ? r1(secs) : undefined],
@@ -180,6 +232,13 @@ function result(bot: Unit, run: Run): void {
         ["maxn", run.maxN],
         ["lanes", run.lanes],
         ["lvl1", bot.GetLevel()],
+        ["tdead", run.deadAt !== undefined ? r1(run.deadAt - run.released) : undefined],
+        ["tend", r1(run.endAt! - run.released)],
+        ["nhp1", math.floor(sumHp(run.units, false) + 0.5)],
+        ["hpg", run.hp0 !== undefined ? r2(run.hpGross) : undefined],
+        ["mp1", r2(run.mpNow)],
+        ["casts", casts],
+        ["cl", names.join(",")],
     ]);
 }
 
@@ -215,10 +274,23 @@ export function Release(bot: Unit, rep: number, kind: string): void {
         lastAtk: bot.GetLastAttackTime(),
         hpMin: hp,
         hpNow: hp,
+        hpPrev: hp,
+        hpGross: 0,
+        mp0: Drill.MpShare(bot),
+        mpNow: Drill.MpShare(bot),
+        nhp: sumHp(units, false),
+        nmx: sumHp(units, true),
+        abl: levels(bot, false),
+        abn: levels(bot, true),
+        cdOn: {},
+        slotName: {},
+        casts: {},
         maxN: units.length,
         lanes: laneCreeps(bot),
         logged: false,
     };
+    // A cooldown already running at release is not a cast of the clear.
+    for (let i = 0; i < SETTINGS.Slots; i++) run.cdOn[i] = (abilityAt(bot, i)?.GetCooldownTimeRemaining() ?? 0) > 0;
     runs[bot.GetPlayerID()] = run;
     line(bot, run, "start", [["hp", r2(hp)]]);
     const ok = Tasks.Start(
@@ -235,6 +307,19 @@ export function Release(bot: Unit, rep: number, kind: string): void {
         () => body(bot, sp)
     );
     if (!ok) finish(run, "refused");
+}
+
+/** A cooldown that starts running between two frames is one cast of that slot (abilities without a cooldown are not seen). */
+function noteCasts(bot: Unit, run: Run): void {
+    for (let i = 0; i < SETTINGS.Slots; i++) {
+        const a = abilityAt(bot, i);
+        const on = a !== undefined && a.GetCooldownTimeRemaining() > 0;
+        if (on && run.cdOn[i] !== true) {
+            run.casts[i] = (run.casts[i] ?? 0) + 1;
+            run.slotName[i] = a!.GetName();
+        }
+        run.cdOn[i] = on;
+    }
 }
 
 /** Every frame: the run's tracking, and its end when its rep does (the verb cancelled, the result logged once). */
@@ -254,11 +339,14 @@ export function Tick(bot: Unit, rep: number): void {
         const hp = share(bot);
         run.hpNow = hp;
         run.hpMin = math.min(run.hpMin, hp);
+        run.mpNow = Drill.MpShare(bot);
         const at = bot.GetLastAttackTime();
         if (run.firstAt === undefined && at > run.lastAtk) {
             run.firstAt = DotaTime();
             run.hp0 = hp;
-        }
+        } else if (run.firstAt !== undefined) run.hpGross += math.max(0, run.hpPrev - hp);
+        run.hpPrev = hp;
+        noteCasts(bot, run);
         run.lastAtk = at;
         run.maxN = math.max(run.maxN, CampClear.UnitsAt(run.spawner).length);
         run.lanes = math.max(run.lanes, laneCreeps(bot));
