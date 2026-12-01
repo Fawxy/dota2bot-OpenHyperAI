@@ -539,9 +539,9 @@ export const TABLE: Record<string, Entry> = {
     // kind `n3` also holds every spell; `n3s` (RigRep `abilities`) lets OHA's own ability use run beside the verb. Facts, each forced by the
     // recipe's console steps on the clock: the camp holds the kind's count or one more (a fresh set: the neutrals killed 25 s before the
     // rep's minute and the spawn armed; Radiant's small camp can spawn four); HP and mana share 0.95 or more (`rig_hp_share`,
-    // `rig_mp_share`); no enemy hero or lane creep within 1,500
-    // (lane creeps near the camps killed every 30 s); the hero 600 from the box centre (`rig_pos` to the camp's side, then the setup
-    // step `camp`); the level (`dota_bot_give_level`: it only goes up, so levels 3 then 6 in one game). The clear ends `cleared`, `hp`
+    // `rig_mp_share`); no enemy hero or lane creep within 1,500 (`rig_creep_guard` keeps both camps free of lane creeps); the hero 600
+    // from the box centre (`rig_pos` to the camp's side, then the setup step `camp`); the level (`dota_bot_give_level`: it only goes up,
+    // so level 3 early and higher after the recipe's later bump; the level logged is the one to read). The clear ends `cleared`, `hp`
     // (share 0.15), `timeout` (90 s from release) or `rep_end`.
     "camp-clear": {
         note: "rig: each side's pos 1 clears its safe lane's small camp (3 or 4 neutrals) by right-click alone (n3) and with its own ability use released (n3s), at level 3, then higher; the model's seconds and HP share beside the real ones; 180 s reps from 2:00",
@@ -1462,7 +1462,7 @@ function releasedModes(bot: Unit): Record<string, true> | undefined {
 }
 
 /** What OHA's per-hero entry points do for a hero; `Owns` is asked once at the top of each. */
-/** The kinds a rig entry can free by name; items and abilities are held through `Chooser.HoldsCasts` and freed only by `release`. */
+/** The kinds a rig entry can free by name; items and abilities are held through `Chooser.HoldsCasts` and freed only by `release` or, for abilities, by a rep kind's `abilities`. */
 export type HeldKind = "purchase" | "courier" | "buyback" | "levelup";
 export type OwnedKind = HeldKind | "items" | "abilities";
 
@@ -1719,7 +1719,7 @@ interface TreeBot {
     GetNearbyTrees(radius: number): number[];
 }
 
-function mpShare(u: Unit): number {
+export function MpShare(u: Unit): number {
     return u.GetMana() / math.max(1, u.GetMaxMana());
 }
 
@@ -2216,10 +2216,10 @@ function failingCheck(bot: Unit, st: RigState, rr: RigRep): string | undefined {
     }
     if (r.hpAtLeast !== undefined && hpShare(bot) < r.hpAtLeast) return "hplow";
     if (r.mpAtMost !== undefined) {
-        if (mpShare(bot) <= r.mpAtMost) st.mpMet[bot.GetPlayerID()] = true;
+        if (MpShare(bot) <= r.mpAtMost) st.mpMet[bot.GetPlayerID()] = true;
         else if (st.mpMet[bot.GetPlayerID()] !== true) return "mp";
     }
-    if (r.mpAtLeast !== undefined && mpShare(bot) < r.mpAtLeast) return "mplow";
+    if (r.mpAtLeast !== undefined && MpShare(bot) < r.mpAtLeast) return "mplow";
     for (const it of r.holds ?? []) if (!holdsItem(bot, it)) return "holds";
     for (const it of r.lacks ?? []) if (holdsItem(bot, it)) return "lacks";
     for (const [it, [lo, hi]] of Object.entries(r.charges ?? {})) {
@@ -2469,7 +2469,7 @@ function rigTick(bot: Unit): void {
         ["fail", fail],
         ["secs", math.floor(secs * 10 + 0.5) / 10],
         ["hp", math.floor(hpShare(bot) * 100 + 0.5) / 100],
-        ["mp", math.floor(mpShare(bot) * 100 + 0.5) / 100],
+        ["mp", math.floor(MpShare(bot) * 100 + 0.5) / 100],
         ["d", nearestPast(bot)],
         ["bu", burstField(bot, rr)],
         ["rend", st.start + Active()!.rep.every],

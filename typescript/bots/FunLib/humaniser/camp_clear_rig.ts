@@ -86,10 +86,6 @@ function r2(v: number): number {
     return math.floor(v * 100 + 0.5) / 100;
 }
 
-function manaShare(bot: Unit): number {
-    return bot.GetMana() / math.max(bot.GetMaxMana(), 1);
-}
-
 function abilityAt(bot: Unit, slot: number): Ability | undefined {
     const a = bot.GetAbilityInSlot(slot);
     return a === null || a === undefined || a.IsNull() ? undefined : a;
@@ -280,8 +276,8 @@ export function Release(bot: Unit, rep: number, kind: string): void {
         hpNow: hp,
         hpPrev: hp,
         hpGross: 0,
-        mp0: manaShare(bot),
-        mpNow: manaShare(bot),
+        mp0: Drill.MpShare(bot),
+        mpNow: Drill.MpShare(bot),
         nhp: sumHp(units, false),
         nmx: sumHp(units, true),
         abl: levels(bot, false),
@@ -343,7 +339,7 @@ export function Tick(bot: Unit, rep: number): void {
         const hp = share(bot);
         run.hpNow = hp;
         run.hpMin = math.min(run.hpMin, hp);
-        run.mpNow = manaShare(bot);
+        run.mpNow = Drill.MpShare(bot);
         const at = bot.GetLastAttackTime();
         if (run.firstAt === undefined && at > run.lastAtk) {
             run.firstAt = DotaTime();

@@ -3990,7 +3990,7 @@ export const EVENTS = {
      * reason), `secs` from the hero's first attack to the end (the last neutral's death when `cleared`), `lead` seconds from release to that
      * first attack, `hp0` the HP share at it, `hpl` the share lost from `hp0` to the end (net of regen, as the model's), `hpmin` the lowest share
      * since release, `killed` of the `n0` neutrals, `maxn` the most neutrals at the camp at once (above `n0`: a spawn joined), `lanes` the most lane
-     * creeps within 1,500 of the hero in any frame (a clear with any is distorted), and `lvl1` its level at the end, `tdead` and `tend` the seconds from release to the last neutral's death and to the verb's end, `nhp1` the start set's summed HP still alive at the end, `hpg` the gross share of max HP lost from `hp0` (the sum of downward steps between frames, regen not netted out), `mp1` the mana share at the end, `casts` the hero's casts during the clear (a cooldown that starts running; abilities without one are not seen) and `cl` them as `ability:count` pairs.
+     * creeps within 1,500 of the hero in any frame (a clear with any is distorted), and `lvl1` its level at the end, `tdead` and `tend` the seconds from release to the last neutral's death and to the verb's end, `nhp1` the start set's summed HP still alive at the end, `hpg` the gross share of max HP lost: the sum of downward steps in the HP share between frames from the first attack (regen not netted out), `mp1` the mana share at the end, `casts` the hero's casts from release to the end (a cooldown that starts running between frames, so abilities with charges or no cooldown are missed) and `cl` them as `ability:count` pairs.
      */
     camp_clear: {
         ph: "str",

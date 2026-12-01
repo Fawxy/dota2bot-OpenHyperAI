@@ -2839,7 +2839,7 @@ RIG_BUY_SECS = 10
 RIG_FULL_HP = 0.95
 RIG_AT = 100
 RIG_FROM_SLACK = 50
-local function mpShare(u)
+function ____exports.MpShare(u)
     return u:GetMana() / math.max(
         1,
         u:GetMaxMana()
@@ -3077,13 +3077,13 @@ local function failingCheck(bot, st, rr)
         return "hplow"
     end
     if r.mpAtMost ~= nil then
-        if mpShare(bot) <= r.mpAtMost then
+        if ____exports.MpShare(bot) <= r.mpAtMost then
             st.mpMet[bot:GetPlayerID()] = true
         elseif st.mpMet[bot:GetPlayerID()] ~= true then
             return "mp"
         end
     end
-    if r.mpAtLeast ~= nil and mpShare(bot) < r.mpAtLeast then
+    if r.mpAtLeast ~= nil and ____exports.MpShare(bot) < r.mpAtLeast then
         return "mplow"
     end
     for ____, it in ipairs(r.holds or ({})) do
@@ -3545,7 +3545,7 @@ local function rigTick(bot)
         },
         {
             "mp",
-            math.floor(mpShare(bot) * 100 + 0.5) / 100
+            math.floor(____exports.MpShare(bot) * 100 + 0.5) / 100
         },
         {
             "d",

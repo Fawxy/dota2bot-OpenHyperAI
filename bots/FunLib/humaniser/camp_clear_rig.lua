@@ -142,12 +142,6 @@ end
 local function r2(v)
     return math.floor(v * 100 + 0.5) / 100
 end
-local function manaShare(bot)
-    return bot:GetMana() / math.max(
-        bot:GetMaxMana(),
-        1
-    )
-end
 local function abilityAt(bot, slot)
     local a = bot:GetAbilityInSlot(slot)
     local ____temp_0
@@ -379,18 +373,18 @@ local function result(bot, run)
         local i = 0
         while i < ____exports.SETTINGS.Slots do
             do
-                local __continue44
+                local __continue43
                 repeat
                     local n = run.casts[i]
                     if n == nil then
-                        __continue44 = true
+                        __continue43 = true
                         break
                     end
                     casts = casts + n
                     names[#names + 1] = ((run.slotName[i] or i) .. ":") .. tostring(n)
-                    __continue44 = true
+                    __continue43 = true
                 until true
-                if not __continue44 then
+                if not __continue43 then
                     break
                 end
             end
@@ -508,8 +502,8 @@ function ____exports.Release(bot, rep, kind)
         hpNow = hp,
         hpPrev = hp,
         hpGross = 0,
-        mp0 = manaShare(bot),
-        mpNow = manaShare(bot),
+        mp0 = Drill.MpShare(bot),
+        mpNow = Drill.MpShare(bot),
         nhp = sumHp(units, false),
         nmx = sumHp(units, true),
         abl = levels(bot, false),
@@ -596,7 +590,7 @@ function ____exports.Tick(bot, rep)
         local hp = share(bot)
         run.hpNow = hp
         run.hpMin = math.min(run.hpMin, hp)
-        run.mpNow = manaShare(bot)
+        run.mpNow = Drill.MpShare(bot)
         local at = bot:GetLastAttackTime()
         if run.firstAt == nil and at > run.lastAtk then
             run.firstAt = DotaTime()
