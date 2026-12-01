@@ -2483,6 +2483,7 @@
    "nhp": "num",
    "nmx": "num",
    "abl": "str",
+   "abn": "str",
    "mp0": "num",
    "tdead": "num",
    "tend": "num",
@@ -3270,6 +3271,7 @@
    "ctype": "text",
    "end": "text",
    "abl": "text",
+   "abn": "text",
    "cl": "text"
   },
   "ev_own_creep_death": {

@@ -3985,7 +3985,7 @@ export const EVENTS = {
      * `rep`, `kind` the rep kind `n3` (right-click only) or `n3s` (its own ability use released too), `lvl` its level at release), the camp (`cidx`, `ctype`, `n0` the neutrals at release) and the
      * model at release: `mls` and `mlh` the live path's seconds and share of max HP over the neutrals in sight (`mln` of them), `mts` and `mth`
      * the table path's at `stk` stacks (neutrals over 3, less 1), and the inputs to check them: `atk` the hero's attack damage, `spa` its
-     * seconds per attack, `arm` its armour, `mhp` its max HP, `regen` its HP regen a second, `nhp` and `nmx` the start set's summed HP and max HP at release, `abl` the hero's ability levels as `slot:level` pairs over its shown slots 0-5, `mp0` its mana share at release. `ph=start` also has `hp`, the HP share at release.
+     * seconds per attack, `arm` its armour, `mhp` its max HP, `regen` its HP regen a second, `nhp` and `nmx` the start set's summed HP and max HP at release, `abl` the hero's ability levels as `slot:level` pairs over its shown slots 0-5 and `abn` the same slots as `slot:name`, `mp0` its mana share at release. `ph=start` also has `hp`, the HP share at release.
      * `ph=result`: `end` (`cleared`, `empty`, `hp` the share fell to 0.15, `timeout` 90 s from release, `rep_end`, `dead`, `refused`, or the verb's
      * reason), `secs` from the hero's first attack to the end (the last neutral's death when `cleared`), `lead` seconds from release to that
      * first attack, `hp0` the HP share at it, `hpl` the share lost from `hp0` to the end (net of regen, as the model's), `hpmin` the lowest share
@@ -4028,6 +4028,7 @@ export const EVENTS = {
         nhp: "num",
         nmx: "num",
         abl: "str",
+        abn: "str",
         mp0: "num",
         tdead: "num",
         tend: "num",

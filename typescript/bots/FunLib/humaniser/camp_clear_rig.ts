@@ -61,6 +61,7 @@ interface Run {
     nhp: number;
     nmx: number;
     abl: string;
+    abn: string;
     /** Per ability slot: whether its cooldown was running at the last tick, and its name; casts per slot (a rising cooldown is a cast). */
     cdOn: Record<number, boolean>;
     slotName: Record<number, string>;
@@ -95,11 +96,11 @@ function abilityAt(bot: Unit, slot: number): Ability | undefined {
 }
 
 /** The ability slots the hero has and shows (`slot:level` pairs: whether a passive is skilled is read here). */
-function levels(bot: Unit): string {
+function levels(bot: Unit, names: boolean): string {
     const out: string[] = [];
     for (let i = 0; i < SETTINGS.Slots; i++) {
         const a = abilityAt(bot, i);
-        if (a !== undefined && !a.IsHidden()) out.push(`${i}:${a.GetLevel()}`);
+        if (a !== undefined && !a.IsHidden()) out.push(`${i}:${names ? a.GetName() : a.GetLevel()}`);
     }
     return out.join(",");
 }
@@ -191,6 +192,7 @@ function line(bot: Unit, run: Run, ph: string, extra: [string, string | number |
         ["nhp", math.floor(run.nhp + 0.5)],
         ["nmx", math.floor(run.nmx + 0.5)],
         ["abl", run.abl],
+        ["abn", run.abn],
         ["mp0", r2(run.mp0)],
         ...extra,
     ]);
@@ -282,7 +284,8 @@ export function Release(bot: Unit, rep: number, kind: string): void {
         mpNow: manaShare(bot),
         nhp: sumHp(units, false),
         nmx: sumHp(units, true),
-        abl: levels(bot),
+        abl: levels(bot, false),
+        abn: levels(bot, true),
         cdOn: {},
         slotName: {},
         casts: {},

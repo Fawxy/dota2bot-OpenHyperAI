@@ -159,14 +159,14 @@ local function abilityAt(bot, slot)
     return ____temp_0
 end
 --- The ability slots the hero has and shows (`slot:level` pairs: whether a passive is skilled is read here).
-local function levels(bot)
+local function levels(bot, names)
     local out = {}
     do
         local i = 0
         while i < ____exports.SETTINGS.Slots do
             local a = abilityAt(bot, i)
             if a ~= nil and not a:IsHidden() then
-                out[#out + 1] = (tostring(i) .. ":") .. tostring(a:GetLevel())
+                out[#out + 1] = (tostring(i) .. ":") .. tostring(names and a:GetName() or a:GetLevel())
             end
             i = i + 1
         end
@@ -332,6 +332,7 @@ local function line(bot, run, ph, extra)
             math.floor(run.nmx + 0.5)
         },
         {"abl", run.abl},
+        {"abn", run.abn},
         {
             "mp0",
             r2(run.mp0)
@@ -511,7 +512,8 @@ function ____exports.Release(bot, rep, kind)
         mpNow = manaShare(bot),
         nhp = sumHp(units, false),
         nmx = sumHp(units, true),
-        abl = levels(bot),
+        abl = levels(bot, false),
+        abn = levels(bot, true),
         cdOn = {},
         slotName = {},
         casts = {},

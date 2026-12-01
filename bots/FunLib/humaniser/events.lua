@@ -2322,6 +2322,7 @@ ____exports.EVENTS = {
         nhp = "num",
         nmx = "num",
         abl = "str",
+        abn = "str",
         mp0 = "num",
         tdead = "num",
         tend = "num",
