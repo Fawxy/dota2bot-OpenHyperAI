@@ -1665,9 +1665,10 @@ local rowMinutes = {}
 local rowGate = {}
 local running = {}
 --- The stack's phases and each one's hold (offers proposal s6 and s9 step 3f, ARCHITECTURE rule 8), read by the row's `soft`
--- each decider round. They are the verb's labels (job_verbs.ts `stack`): `travel` the walk to the stand point (and the step
--- in towards an unseen camp), `wait` the stand, `aggro` the hit to its confirmation, `exit` the walk-off along the exit path
--- and the stay out until :00 + StackExitUntil. A double repeats travel, wait and aggro for its second camp. All hard as built
+-- each decider round. They are the verb's labels (job_verbs.ts `aggroCamp`, `stack`): `travel` the walk to the stand point,
+-- `wait` the stand and, mostly, the step in towards an unseen camp (ApproachLead s before the hit; under `travel` only when
+-- the hero arrives already inside it), `aggro` the hit to its confirmation, `exit` the walk-off along the exit path and the
+-- stay out until :00 + StackExitUntil. A soft `wait` would cover that step in: name it in the merge that softens it. A double repeats travel, wait and aggro for its second camp. All hard as built
 -- (slice oha-stack-phases: the same answers); softening a phase is a behaviour merge (rule 10 then names the commit point).
 -- A label not listed holds hard.
 ____exports.PHASES = {travel = "hard", wait = "hard", aggro = "hard", exit = "hard"}
@@ -2063,7 +2064,7 @@ local body = __TS__Generator(function(bot, plan, a, ctx)
     local function label(l)
         ctx.label(l)
         phase(bot, a, l)
-        notePhase(bot, a, l)
+        pcall(notePhase, bot, a, l)
     end
     return __TS__DelegatedYield(Tasks.Jobs().stack(bot, plan, {label = label, urgent = ctx.urgent}))
 end)
@@ -3016,10 +3017,11 @@ local function rowStep(bot)
     Tasks.Step(bot, ROW_HOST)
     return running[bot:GetPlayerID()] == nil
 end
---- The hold of the phase the row's running stack is in (`PHASES`), asked each decider round; hard with none running.
+--- The hold of the phase the row's running stack is in (`PHASES`), asked each decider round; hard with none running (the
+-- chooser's stack job is not the row's).
 local function rowSoft(bot)
     local a = running[bot:GetPlayerID()]
-    return a ~= nil and holdOf(a.phase) == "soft"
+    return a ~= nil and a.row == true and holdOf(a.phase) == "soft"
 end
 --- The decider's row (registered in index.ts after the pull's).
 ____exports.ROW = {

@@ -1319,7 +1319,7 @@ export const EVENTS = {
         tgt: "str",
         /** `stack`, `rune`, `pull`, `rune_detour`, `creep` (creep_row.ts: one attempt on a creep, its end `why` the engine lastHit's reason) or `aggro` (aggro_row.ts: one draw, its phases `start`, `order`, `resume`, `end`). */
         job: "str",
-        /** `start` (`why=trigger`) or `end`; `reserve` and `drop` (`job=creep`, a reserved right-click): the creep reserved at the go, and a reservation ended with no start. `job=pull`: also each phase as it begins (pull_job.ts `PHASES`: `travel`, `wait`, `aggro`, `lead`, `shed`, `watch`, `bail`), with `hold`; `job=stack` likewise (stack_job.ts `PHASES`: `travel`, `wait`, `aggro`, `exit`); a phase ends where the next line or the `end` line begins. */
+        /** `start` (`why=trigger`) or `end`; `reserve` and `drop` (`job=creep`, a reserved right-click): the creep reserved at the go, and a reservation ended with no start. `job=pull`: also each phase as it begins (pull_job.ts `PHASES`: `travel`, `wait`, `aggro`, `lead`, `shed`, `watch`, `bail`), with `hold`; `job=stack` likewise (stack_job.ts `PHASES`: `travel`, `wait`, `aggro`, `exit`; a double stack writes travel, wait and aggro for camp A, then again for camp B, told apart only by order); a phase ends where the next line or the `end` line begins. */
         phase: "str",
         /** `job=pull` and `job=stack` phase lines: the phase's hold, `hard` or `soft` (pull_job.ts, stack_job.ts `PHASES`, ARCHITECTURE rule 8). */
         hold: "str",

@@ -553,9 +553,10 @@ type Hold = "hard" | "soft";
 
 /**
  * The stack's phases and each one's hold (offers proposal s6 and s9 step 3f, ARCHITECTURE rule 8), read by the row's `soft`
- * each decider round. They are the verb's labels (job_verbs.ts `stack`): `travel` the walk to the stand point (and the step
- * in towards an unseen camp), `wait` the stand, `aggro` the hit to its confirmation, `exit` the walk-off along the exit path
- * and the stay out until :00 + StackExitUntil. A double repeats travel, wait and aggro for its second camp. All hard as built
+ * each decider round. They are the verb's labels (job_verbs.ts `aggroCamp`, `stack`): `travel` the walk to the stand point,
+ * `wait` the stand and, mostly, the step in towards an unseen camp (ApproachLead s before the hit; under `travel` only when
+ * the hero arrives already inside it), `aggro` the hit to its confirmation, `exit` the walk-off along the exit path and the
+ * stay out until :00 + StackExitUntil. A soft `wait` would cover that step in: name it in the merge that softens it. A double repeats travel, wait and aggro for its second camp. All hard as built
  * (slice oha-stack-phases: the same answers); softening a phase is a behaviour merge (rule 10 then names the commit point).
  * A label not listed holds hard.
  */
@@ -798,7 +799,8 @@ function* body(bot: Unit, plan: JobVerbs.StackPlan, a: Attempt, ctx: Lib.Ctx): L
     const label = (l: string) => {
         ctx.label(l);
         phase(bot, a, l);
-        notePhase(bot, a, l);
+        // Telemetry only: an error here must not end the stack (as the pull's label hook).
+        pcall(notePhase, bot, a, l);
     };
     return yield* Tasks.Jobs()!.stack(bot as unknown as Lib.TaskUnit, plan, { label, urgent: ctx.urgent });
 }
@@ -1671,10 +1673,11 @@ function rowStep(bot: Unit): boolean {
     return running[bot.GetPlayerID()] === undefined;
 }
 
-/** The hold of the phase the row's running stack is in (`PHASES`), asked each decider round; hard with none running. */
+/** The hold of the phase the row's running stack is in (`PHASES`), asked each decider round; hard with none running (the
+ *  chooser's stack job is not the row's). */
 function rowSoft(bot: Unit): boolean {
     const a = running[bot.GetPlayerID()];
-    return a !== undefined && holdOf(a.phase) === "soft";
+    return a !== undefined && a.row === true && holdOf(a.phase) === "soft";
 }
 
 /** The decider's row (registered in index.ts after the pull's). */
