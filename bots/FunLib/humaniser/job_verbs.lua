@@ -347,7 +347,7 @@ local aggroCamp = __TS__Generator(function(bot, camp, planned, err, o, h)
         if n ~= nil and t >= at - (o.aggroLead or ____exports.aggroLead(bot, n)) then
             break
         end
-        if n == nil and not approached and there() and t >= at - (o.approachLead or APPROACH_LEAD) then
+        if n == nil and not approached and camp.approach ~= nil and there() and t >= at - (o.approachLead or APPROACH_LEAD) then
             approached = true
             stand = camp.approach
             waiting = false

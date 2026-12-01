@@ -220,7 +220,7 @@ function* aggroCamp(bot: TaskUnit, camp: Camp, planned: number, err: number, o: 
         if (camp.earlier !== undefined) at = planned + err - camp.earlier();
         if (there()) reached = true;
         if (n !== undefined && t >= at - (o.aggroLead ?? aggroLead(bot, n))) break;
-        if (n === undefined && !approached && there() && t >= at - (o.approachLead ?? APPROACH_LEAD)) {
+        if (n === undefined && !approached && camp.approach !== undefined && there() && t >= at - (o.approachLead ?? APPROACH_LEAD)) {
             approached = true;
             stand = camp.approach!;
             waiting = false;

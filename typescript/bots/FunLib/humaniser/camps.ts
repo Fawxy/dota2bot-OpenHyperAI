@@ -240,7 +240,7 @@ export function BoxEdgePoint(s: Spawner, target: Vector, offset: number): Vector
  * 600-1150 wide with the origin off-centre (good_8/evil_8: ~1000 from the west edge), so an edge stand could leave the
  * camp outside NeutralSearch or behind the trees along the box edge (console.9055828679 `mistake:no-camp`).
  */
-export function StandPoint(s: Spawner, toward: Vector, offset: number): Vector {
+export function StandPoint(s: Spawner, toward: Vector, offset: number, reach = LaneConfig.Settings().Radii.StandReach): Vector {
     const o = s.location;
     const dx = toward.x - o.x;
     const dy = toward.y - o.y;
@@ -250,7 +250,7 @@ export function StandPoint(s: Spawner, toward: Vector, offset: number): Vector {
     const uy = dy / len;
     const tx = ux > 1e-6 ? (s.max.x - o.x) / ux : ux < -1e-6 ? (s.min.x - o.x) / ux : math.huge;
     const ty = uy > 1e-6 ? (s.max.y - o.y) / uy : uy < -1e-6 ? (s.min.y - o.y) / uy : math.huge;
-    const d = math.min(math.max(0, math.min(tx, ty)) + offset, LaneConfig.Settings().Radii.StandReach);
+    const d = math.min(math.max(0, math.min(tx, ty)) + offset, reach);
     return Vector(o.x + ux * d, o.y + uy * d, o.z);
 }
 

@@ -708,6 +708,7 @@ local Stacking = require(GetScriptDirectory().."/FunLib/humaniser/stacking")
 local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Tasks = ____tasks.ForOurs
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
+local Walk = require(GetScriptDirectory().."/FunLib/humaniser/walk")
 function setDir(sp)
     for ____, e in ipairs(EXIT_DIRS) do
         if math.abs(sp.location.x - e.x) <= 200 and math.abs(sp.location.y - e.y) <= 200 then
@@ -776,10 +777,10 @@ function follow(bot, a, trk, units, campIdx)
     end
     for ____, n in ipairs(units or ({})) do
         do
-            local __continue87
+            local __continue88
             repeat
                 if n:IsNull() or not n:IsAlive() or not n:CanBeSeen() then
-                    __continue87 = true
+                    __continue88 = true
                     break
                 end
                 local t = out:get(n) or ({max = 0, aggro = false})
@@ -793,9 +794,9 @@ function follow(bot, a, trk, units, campIdx)
                     t.drop = sec(a)
                 end
                 out:set(n, t)
-                __continue87 = true
+                __continue88 = true
             until true
-            if not __continue87 then
+            if not __continue88 then
                 break
             end
         end
@@ -837,20 +838,20 @@ function freshInBox(bot, a, campIdx)
         LaneConfig.Settings().Radii.StackCountScan,
         false
     ) or ({})) do
-        local ____temp_7 = c ~= nil and c ~= nil and c:IsAlive() and c:CanBeSeen() and Camps.InBox(
+        local ____temp_14 = c ~= nil and c ~= nil and c:IsAlive() and c:CanBeSeen() and Camps.InBox(
             campIdx,
             c:GetLocation(),
             margin
         )
-        if ____temp_7 then
-            local ____opt_4 = a.seen
-            local ____temp_6 = ____opt_4 and ____opt_4:has(c)
-            if ____temp_6 == nil then
-                ____temp_6 = false
+        if ____temp_14 then
+            local ____opt_11 = a.seen
+            local ____temp_13 = ____opt_11 and ____opt_11:has(c)
+            if ____temp_13 == nil then
+                ____temp_13 = false
             end
-            ____temp_7 = not ____temp_6
+            ____temp_14 = not ____temp_13
         end
-        if ____temp_7 then
+        if ____temp_14 then
             n = n + 1
         end
     end
@@ -892,11 +893,11 @@ function describe(bot, units, campIdx)
     local parts = {}
     for ____, n in ipairs(units or ({})) do
         do
-            local __continue116
+            local __continue117
             repeat
                 if n:IsNull() or not n:IsAlive() then
                     parts[#parts + 1] = "dead"
-                    __continue116 = true
+                    __continue117 = true
                     break
                 end
                 local name = (string.gsub(
@@ -906,7 +907,7 @@ function describe(bot, units, campIdx)
                 ))
                 if sp == nil or not n:CanBeSeen() then
                     parts[#parts + 1] = name .. ":?"
-                    __continue116 = true
+                    __continue117 = true
                     break
                 end
                 local d = math.floor(GetUnitToLocationDistance(n, sp.location))
@@ -916,9 +917,9 @@ function describe(bot, units, campIdx)
                     0
                 ) and "in" or "out"
                 parts[#parts + 1] = (((((name .. ":") .. tostring(d)) .. ":") .. inBox) .. ":") .. (n:GetAttackTarget() == bot and "a" or "-")
-                __continue116 = true
+                __continue117 = true
             until true
-            if not __continue116 then
+            if not __continue117 then
                 break
             end
         end
@@ -957,15 +958,15 @@ function report(bot, a)
     recordOutcome(a.campIdx, a.minute, res)
     if sp ~= nil then
         if landed then
-            local ____CampRead_NoteStack_10 = CampRead.NoteStack
-            local ____temp_9 = a.campUnits or ({})
-            local ____temp_8
+            local ____CampRead_NoteStack_17 = CampRead.NoteStack
+            local ____temp_16 = a.campUnits or ({})
+            local ____temp_15
             if res == "stacked" then
-                ____temp_8 = a.fresh
+                ____temp_15 = a.fresh
             else
-                ____temp_8 = res == "not_stacked" and 0 or nil
+                ____temp_15 = res == "not_stacked" and 0 or nil
             end
-            ____CampRead_NoteStack_10(sp, ____temp_9, ____temp_8)
+            ____CampRead_NoteStack_17(sp, ____temp_16, ____temp_15)
         else
             CampRead.Hold(sp, 0)
         end
@@ -1029,6 +1030,7 @@ function report(bot, a)
             {"exit", a.exitAt or "?"},
             {"hpa", a.hpa or "?"},
             {"hpe", a.hpe or "?"},
+            {"eta", a.eta},
             {"see", a.see},
             {"xt", a.xt},
             {"xcov", a.xcov},
@@ -1143,6 +1145,8 @@ ____exports.SETTINGS = {
     ExitTowardLane = true,
     ReadUntil = 5,
     RowMinHp = 0.5,
+    LateLead = 3,
+    LateSlack = 1,
     SeerReach = 700
 }
 --- The walk-off's exit turns tried with seers about, in degrees from today's exit: 135 and 180 would cross the box.
@@ -1261,6 +1265,14 @@ end
 function ____exports.Stand(sp, data)
     local e = setDir(sp)
     local side = e ~= nil and e.sx ~= nil and edgeToward(sp, e.sx, e.sy) or ____exports.ExitPath(sp, data)[1]
+    if Ours.On("StackLate") then
+        return Camps.StandPoint(
+            sp,
+            side,
+            LaneConfig.Settings().Radii.StandOffset,
+            math.huge
+        )
+    end
     return Camps.StandPoint(
         sp,
         side,
@@ -1273,7 +1285,7 @@ local rowGate = {}
 local running = {}
 --- The stack's phases and each one's hold (offers proposal s6 and s9 step 3f, ARCHITECTURE rule 8), read by the row's `soft`
 -- each decider round. They are the verb's labels (job_verbs.ts `aggroCamp`, `stack`): `travel` the walk to the stand point,
--- `wait` the stand and, mostly, the step in towards an unseen camp (ApproachLead s before the hit; under `travel` only when
+-- `wait` the stand and, mostly, the step in towards an unseen camp (ApproachLead s before the hit; none with Ours.StackLate; under `travel` only when
 -- the hero arrives already inside it), `aggro` the hit to its confirmation, `exit` the walk-off along the exit path and the
 -- stay out until :00 + StackExitUntil. A soft `wait` would cover that step in: name it in the merge that softens it. All hard as built
 -- (slice oha-stack-phases: the same answers); softening a phase is a behaviour merge (rule 10 then names the commit point).
@@ -1332,19 +1344,19 @@ function ____exports.Candidates(team)
     local out = {}
     for ____, s in ipairs(Camps.Spawners()) do
         do
-            local __continue45
+            local __continue46
             repeat
                 if s.team ~= team or s.type == "ancient" or (Stacking.Window(s.idx)) == nil then
-                    __continue45 = true
+                    __continue46 = true
                     break
                 end
                 local data = Camps.ByIdx(s.idx, team)
                 if data ~= nil and data.stack ~= nil then
                     out[#out + 1] = data
                 end
-                __continue45 = true
+                __continue46 = true
             until true
-            if not __continue45 then
+            if not __continue46 then
                 break
             end
         end
@@ -1358,14 +1370,28 @@ local function campFor(bot, sp, stand)
     local d = math.max(1, ((stand.x - o.x) ^ 2 + (stand.y - o.y) ^ 2) ^ 0.5)
     local close = math.min(d, ____exports.SETTINGS.ApproachDist)
     local approach = Vector(o.x + (stand.x - o.x) * close / d, o.y + (stand.y - o.y) * close / d, o.z)
+    local ____stand_1 = stand
+    local ____temp_2 = {min = sp.min, max = sp.max}
+    local ____sp_location_3 = sp.location
+    local ____r_BoxMargin_4 = r.BoxMargin
+    local ____r_NeutralSearch_5 = r.NeutralSearch
+    local function ____temp_6()
+        return Stacking.NeutralTargets(bot)
+    end
+    local ____Ours_On_result_0
+    if Ours.On("StackLate") then
+        ____Ours_On_result_0 = nil
+    else
+        ____Ours_On_result_0 = approach
+    end
     return {
-        stand = stand,
-        box = {min = sp.min, max = sp.max},
-        origin = sp.location,
-        margin = r.BoxMargin,
-        search = r.NeutralSearch,
-        confirmed = function() return Stacking.NeutralTargets(bot) end,
-        approach = approach
+        stand = ____stand_1,
+        box = ____temp_2,
+        origin = ____sp_location_3,
+        margin = ____r_BoxMargin_4,
+        search = ____r_NeutralSearch_5,
+        confirmed = ____temp_6,
+        approach = ____Ours_On_result_0
     }
 end
 function ____exports.Plan(bot, data, stand, minute, a)
@@ -1392,13 +1418,13 @@ function ____exports.Plan(bot, data, stand, minute, a)
             if not on then
                 return ____exports.ExitPath(sp, data)
             end
-            local ____pick_covered_0
+            local ____pick_covered_7
             if pick.covered then
-                ____pick_covered_0 = nil
+                ____pick_covered_7 = nil
             else
-                ____pick_covered_0 = pick.path
+                ____pick_covered_7 = pick.path
             end
-            return ____pick_covered_0
+            return ____pick_covered_7
         end,
         arrive = r.JobArrive,
         onTarget = function(n)
@@ -1473,8 +1499,8 @@ local function track(bot, a)
     local name = ab ~= nil and ab ~= nil and ab:GetName() or nil
     if name ~= nil and name ~= a.lastCast then
         a.casts = a.casts or ({})
-        local ____a_casts_1 = a.casts
-        ____a_casts_1[#____a_casts_1 + 1] = (name .. "@") .. tostring(sec(a))
+        local ____a_casts_8 = a.casts
+        ____a_casts_8[#____a_casts_8 + 1] = (name .. "@") .. tostring(sec(a))
     end
     a.lastCast = name
     if DotaTime() < a.minute * 60 + 60 then
@@ -1614,28 +1640,29 @@ local function rowSlot(bot, now, camp)
     if minute * GameRules.NEUTRAL_EVERY < GameRules.NEUTRAL_FIRST then
         return nil
     end
-    local ____opt_11 = rowMinutes[bot:GetPlayerID()]
-    if (____opt_11 and ____opt_11[minute]) == true or now < minute * GameRules.NEUTRAL_EVERY + ____exports.SETTINGS.LookFrom then
+    local ____opt_18 = rowMinutes[bot:GetPlayerID()]
+    if (____opt_18 and ____opt_18[minute]) == true or now < minute * GameRules.NEUTRAL_EVERY + ____exports.SETTINGS.LookFrom then
         return nil
     end
     local sp = camp.SpawnerFor(bot)
-    local ____temp_13
+    local ____temp_20
     if sp ~= nil then
-        ____temp_13 = __TS__ArrayFind(
+        ____temp_20 = __TS__ArrayFind(
             ____exports.Candidates(bot:GetTeam()),
             function(____, d) return d.campIdx == sp.idx end
         )
     else
-        ____temp_13 = nil
+        ____temp_20 = nil
     end
-    local data = ____temp_13
+    local data = ____temp_20
     if sp == nil or data == nil then
         return nil
     end
     local stand = ____exports.Stand(sp, data)
     local aggroAt = minute * 60 + ____exports.SingleSec(data)
-    local walk = travel(bot, stand)
-    if now < aggroAt - walk - ____exports.SETTINGS.Lead then
+    local late = Ours.On("StackLate")
+    local walk = late and Walk.Eta(bot, stand) or travel(bot, stand)
+    if now < aggroAt - walk - (late and ____exports.SETTINGS.LateLead or ____exports.SETTINGS.Lead) then
         return nil
     end
     return {
@@ -1651,9 +1678,9 @@ local function rowLine(bot, slot, go, want, why, known, src, aid)
     if src == nil then
         src = "own"
     end
-    local ____rowMinutes_14, ____temp_15 = rowMinutes, bot:GetPlayerID()
-    if ____rowMinutes_14[____temp_15] == nil then
-        ____rowMinutes_14[____temp_15] = {}
+    local ____rowMinutes_21, ____temp_22 = rowMinutes, bot:GetPlayerID()
+    if ____rowMinutes_21[____temp_22] == nil then
+        ____rowMinutes_21[____temp_22] = {}
     end
     rowMinutes[bot:GetPlayerID()][slot.minute] = true
     rowGate[bot:GetPlayerID()] = nil
@@ -1784,7 +1811,7 @@ local function rowOffer(bot, reads)
         return nil
     end
     local why = rowBlock(bot)
-    local by = slot.aggroAt - slot.walk - ____exports.SETTINGS.MinSlack
+    local by = slot.aggroAt - slot.walk - (Ours.On("StackLate") and ____exports.SETTINGS.LateSlack or ____exports.SETTINGS.MinSlack)
     if now > by then
         rowLine(
             bot,
@@ -1809,7 +1836,8 @@ local function rowOffer(bot, reads)
         campIdx = slot.data.campIdx,
         type = slot.data.type,
         startedAt = now,
-        host = ROW_HOST
+        host = ROW_HOST,
+        eta = math.floor(Walk.Eta(bot, slot.stand) * 10) / 10
     }
     local plan = ____exports.Plan(
         bot,

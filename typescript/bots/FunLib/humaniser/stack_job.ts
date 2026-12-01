@@ -20,6 +20,7 @@ import * as Sight from "bots/FunLib/humaniser/sight";
 import * as Stacking from "bots/FunLib/humaniser/stacking";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
+import * as Walk from "bots/FunLib/humaniser/walk";
 
 // All judgement.
 export const SETTINGS = {
@@ -55,6 +56,11 @@ export const SETTINGS = {
     /** The stack row's start: the hero's HP at least this share of its max (the chooser's MinHpFraction, the stack job's
      *  low-health skip: pullchain1's one missed stack in each arm). */
     RowMinHp: 0.5,
+    /** Ours.StackLate: seconds of slack on Walk.Eta to the stand (Lead's place). Walk.Eta ran over by more than 2 s on 1% of
+     *  972 banked stack walks (90th percentile +0.4 s); the hit order goes out about a second before the hit. `judgement`. */
+    LateLead: 3,
+    /** Ours.StackLate: a start held back past this much slack on Walk.Eta is `late` (MinSlack's place). `judgement`. */
+    LateSlack: 1,
     /** Ours.StackSight: an exit whose end is within this of a seer is covered (a hero's attack range plus a step, and most lane
      *  spells' cast range; `judgement`). */
     SeerReach: 700,
@@ -110,6 +116,8 @@ export interface Attempt {
     exitAt?: number;
     hpa?: number;
     hpe?: number;
+    /** Walk.Eta to the stand at the start (s), both arms. */
+    eta?: number;
     /** Ours.StackSight's read at the walk-off: seers, the exit turn taken (or that would be), 1 when every exit was covered,
      *  1 when the read acted (off: a shadow). */
     see?: number;
@@ -301,6 +309,9 @@ function near(v: Vector, x: number, y: number): boolean {
 export function Stand(sp: Camps.Spawner, data: Camps.CampJobData): Vector {
     const e = setDir(sp);
     const side = e !== undefined && e.sx !== undefined ? edgeToward(sp, e.sx, e.sy!) : ExitPath(sp, data)[0];
+    // Ours.StackLate: no StandReach cap, so the stand is StandOffset outside the box (good_1's capped stand sat 15 inside it;
+    // the sight model has its camp seen from 600 east, day and night).
+    if (Ours.On("StackLate")) return Camps.StandPoint(sp, side, LaneConfig.Settings().Radii.StandOffset, math.huge);
     return Camps.StandPoint(sp, side, LaneConfig.Settings().Radii.StandOffset);
 }
 /** The stack row's minutes decided (by player, then minute) and why its start is held this minute. */
@@ -313,7 +324,7 @@ type Hold = "hard" | "soft";
 /**
  * The stack's phases and each one's hold (offers proposal s6 and s9 step 3f, ARCHITECTURE rule 8), read by the row's `soft`
  * each decider round. They are the verb's labels (job_verbs.ts `aggroCamp`, `stack`): `travel` the walk to the stand point,
- * `wait` the stand and, mostly, the step in towards an unseen camp (ApproachLead s before the hit; under `travel` only when
+ * `wait` the stand and, mostly, the step in towards an unseen camp (ApproachLead s before the hit; none with Ours.StackLate; under `travel` only when
  * the hero arrives already inside it), `aggro` the hit to its confirmation, `exit` the walk-off along the exit path and the
  * stay out until :00 + StackExitUntil. A soft `wait` would cover that step in: name it in the merge that softens it. All hard as built
  * (slice oha-stack-phases: the same answers); softening a phase is a behaviour merge (rule 10 then names the commit point).
@@ -377,7 +388,9 @@ function campFor(bot: Unit, sp: Camps.Spawner, stand: Vector): JobVerbs.Camp {
         margin: r.BoxMargin,
         search: r.NeutralSearch,
         confirmed: () => Stacking.NeutralTargets(bot),
-        approach: approach as unknown as Lib.Vec,
+        // Ours.StackLate: no step-in (from the stands the camp was in sight by then 97-100%, day and night; the step-in fired
+        // in 76 of 1,174 hit orders, the camp empty in about 70% of them).
+        approach: Ours.On("StackLate") ? undefined : (approach as unknown as Lib.Vec),
     };
 }
 
@@ -729,6 +742,7 @@ function report(bot: Unit, a: Attempt): void {
         ["exit", a.exitAt ?? "?"],
         ["hpa", a.hpa ?? "?"],
         ["hpe", a.hpe ?? "?"],
+        ["eta", a.eta],
         ["see", a.see],
         ["xt", a.xt],
         ["xcov", a.xcov],
@@ -853,8 +867,9 @@ function rowSlot(bot: Unit, now: number, camp: Camp): RowSlot | undefined {
     if (sp === undefined || data === undefined) return undefined;
     const stand = Stand(sp, data);
     const aggroAt = minute * 60 + SingleSec(data);
-    const walk = travel(bot, stand);
-    if (now < aggroAt - walk - SETTINGS.Lead) return undefined;
+    const late = Ours.On("StackLate");
+    const walk = late ? Walk.Eta(bot, stand) : travel(bot, stand);
+    if (now < aggroAt - walk - (late ? SETTINGS.LateLead : SETTINGS.Lead)) return undefined;
     return { minute, data, sp, stand, aggroAt, walk };
 }
 
@@ -935,7 +950,7 @@ function rowOffer(bot: Unit, reads: Reads): Decider.Offer | undefined {
         return undefined;
     }
     const why = rowBlock(bot);
-    const by = slot.aggroAt - slot.walk - SETTINGS.MinSlack;
+    const by = slot.aggroAt - slot.walk - (Ours.On("StackLate") ? SETTINGS.LateSlack : SETTINGS.MinSlack);
     if (now > by) {
         rowLine(bot, slot, false, true, rowGate[pid] ?? why ?? "late", known);
         return undefined;
@@ -948,7 +963,7 @@ function rowOffer(bot: Unit, reads: Reads): Decider.Offer | undefined {
         report(bot, settling[pid]!);
         settling[pid] = undefined;
     }
-    const a: Attempt = { minute: slot.minute, campIdx: slot.data.campIdx, type: slot.data.type, startedAt: now, host: ROW_HOST };
+    const a: Attempt = { minute: slot.minute, campIdx: slot.data.campIdx, type: slot.data.type, startedAt: now, host: ROW_HOST, eta: math.floor(Walk.Eta(bot, slot.stand) * 10) / 10 };
     const plan = Plan(bot, slot.data, slot.stand, slot.minute, a);
     rowPending[pid] = { slot, known, a, plan };
     // Held from the go to the aggro, then the walk back (about the walk out): the seconds the danger at the stand is asked for.
