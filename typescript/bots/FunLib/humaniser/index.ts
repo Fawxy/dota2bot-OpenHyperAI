@@ -177,10 +177,10 @@ const zero = (): number => 0;
 if (Telemetry.GuardsEnabled()) {
     Telemetry.GuardModule("States", States, { MayOwn: no, WisdomOwned: no });
     // An error counts the hero as not stacking and ends nothing.
-    Telemetry.GuardModule("StackJob", StackJob, { End: none, Running: no, NoteIdleHeld: none });
+    Telemetry.GuardModule("StackJob", StackJob, { Step: no, End: none, Running: no, NoteIdleHeld: none });
     // A drill error plays the hero as in a normal game (no bench, no statue, not lane-only).
     Telemetry.GuardModule("Drill", Drill, { Tick: none, Held: no, Casts: no, Hold: no, LaneOnly: no, InLane: no, InLaneDenies: no, ForbidsItem: no, ForbidsCast: no, IdleStatue: no, Owns: no, ForcedJob: none, ForcedAt: none, RoleOf: () => "play", Implied: none, RepTimes: none, RepAt: zero, Name: none, Active: none });
-    Telemetry.GuardModule("Chooser", Chooser, { RunningJobName: none, Decide: none, Abort: none, HoldsRun: no, PullsNeutrals: no, HoldsIdle: no, HoldsCasts: no, Benched: no, Bench: no });
+    Telemetry.GuardModule("Chooser", Chooser, { RunningJobName: none, Decide: none, FarmThink: no, Abort: none, HoldsRun: no, PullsNeutrals: no, HoldsIdle: no, HoldsCasts: no, Benched: no, Bench: no });
     // An error hands the hero to OHA's retreat desire for that call (undefined) and a Think that issues nothing.
     // Telemetry only: an error drops the purchase's ev=sustain_buy line.
     Telemetry.GuardModule("SustainGather", SustainGather, { Bought: none });

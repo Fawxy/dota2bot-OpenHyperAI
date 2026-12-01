@@ -692,7 +692,7 @@ local function __TS__ArrayFind(self, predicate, thisArg)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local setDir, edgeToward, setExit, near, sec, hpPct, phase, follow, trkField, laneNear, freshInBox, campTargets, campNeutrals, describe, log, recordOutcome, atOpen, report, winField, winOff, targetDist, sample59, exits, EXIT_DIRS, settling, LANE_NEAR, SEEN_SCAN, START_GATES
+local setDir, edgeToward, setExit, near, sec, hpPct, phase, follow, trkField, laneNear, freshInBox, campTargets, campNeutrals, describe, log, recordOutcome, atOpen, report, winField, winOff, targetDist, sample59, exits, EXIT_DIRS, settling, LANE_NEAR, SEEN_SCAN, START_GATES, ROW_HOST
 local GameRules = require(GetScriptDirectory().."/FunLib/humaniser/game_rules")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
@@ -1490,6 +1490,10 @@ START_GATES = {
 function ____exports.Running(bot)
     return running[bot:GetPlayerID()] ~= nil
 end
+--- Steps the row's running stack in farm's Think when the decider does not (`Chooser.FarmThink`); false when none runs.
+function ____exports.Step(bot)
+    return running[bot:GetPlayerID()] ~= nil and Tasks.Step(bot, ROW_HOST)
+end
 --- Ends a running job; its line reports `cancelled:<why>`.
 function ____exports.End(bot, why)
     if running[bot:GetPlayerID()] ~= nil then
@@ -1509,7 +1513,7 @@ end
 local function rowOn(bot, camp)
     return Ours.On("SupportPull") and camp.IsPuller(bot) and not Drill.Held(bot)
 end
-local ROW_HOST = BotMode.Farm
+ROW_HOST = BotMode.Farm
 --- This minute's stack of the lane's pull camp, once the leave time is reached; undefined before it or once decided.
 local function rowSlot(bot, now, camp)
     local minute = math.floor(now / GameRules.NEUTRAL_EVERY)

@@ -444,12 +444,28 @@ do
 	end
 end
 
--- Hook (source pin: mode_farm_generic has no test world): OHA's run and a defend ping abort the stack; the farm file keeps no stack hook of its own.
+-- Farm's Think hook, Ours.JobChooser off (the shipped default; on, the chooser's HostThink steps it): steps the row's running
+-- stack (true), and nothing with none running (false, OHA's farm code runs).
+do
+	local before, during
+	stackRun({ setup = function() package.loaded["bots/FunLib/custom_loader"].Ours.JobChooser = false end, onFrame = function(H, bot)
+		if before == nil then before = H.Chooser.FarmThink(bot) end
+		if during == nil and H.StackJob.Running(bot) and T >= 3 * 60 + 50 then during = H.Chooser.FarmThink(bot) end
+	end })
+	check("FarmThink: false with no stack running", before == false, tostring(before))
+	check("FarmThink: steps the running stack", during == true, tostring(during))
+end
+
+-- Hook (source pin: mode_farm_generic has no test world): OHA's run and a defend ping abort the stack; farm's Think steps a
+-- running stack before OHA's code (the round the decider let go with farm still active); no stack desire hook.
 do
 	local function source(rel) return io.open(BOTS_ROOT .. '/' .. rel, 'r'):read('a') end
 	local function has(text, needle) return text:find(needle, 1, true) ~= nil end
 	local farm = source('bots/mode_farm_generic.lua')
-	check('farm: no stack desire or Think hook', not has(farm, 'Chooser.FarmDesire') and not has(farm, 'Chooser.FarmThink'))
+	check('farm: no stack desire hook', not has(farm, 'Chooser.FarmDesire'))
+	local think = farm:find('if not runMode and J.Humaniser.Chooser.FarmThink(bot) then return end', 1, true)
+	check('farm: stack Think after the bench, before OHA\'s', think ~= nil and think > farm:find('if J.Humaniser.Chooser.Bench(bot) then return end', 1, true)
+		and think < farm:find('J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "farm")', 1, true))
 	check('farm: OHA run aborts the job', has(farm, 'J.Humaniser.Chooser.Abort(bot, "run")'))
 	-- A drill's benched hero or statue wins farm before OHA's run and defend-ping checks, and its Think comes first.
 	local bench = farm:find('if J.Humaniser.Chooser.Benched(bot) then return BOT_MODE_DESIRE_ABSOLUTE * 1.2 end', 1, true)

@@ -484,6 +484,7 @@ end
 function Think()
 	if J.CanNotUseAction(bot) then return end
 	if J.Humaniser.Chooser.Bench(bot) then return end
+	if not runMode and J.Humaniser.Chooser.FarmThink(bot) then return end
 	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "farm") then return end
 	sec = math.floor(DotaTime()) % 60
 	if runMode

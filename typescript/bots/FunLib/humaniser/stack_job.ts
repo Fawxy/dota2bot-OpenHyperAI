@@ -736,6 +736,11 @@ export function Running(bot: Unit): boolean {
     return running[bot.GetPlayerID()] !== undefined;
 }
 
+/** Steps the row's running stack in farm's Think when the decider does not (`Chooser.FarmThink`); false when none runs. */
+export function Step(bot: Unit): boolean {
+    return running[bot.GetPlayerID()] !== undefined && Tasks.Step(bot, ROW_HOST);
+}
+
 /** Ends a running job; its line reports `cancelled:<why>`. */
 export function End(bot: Unit, why: string): void {
     if (running[bot.GetPlayerID()] !== undefined) Tasks.Cancel(bot, "cancelled", why);

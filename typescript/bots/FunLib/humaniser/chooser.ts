@@ -247,8 +247,18 @@ export function HostThink(bot: Unit, mode: string, inner: () => any, cannotAct: 
     return () => {
         if (mode !== HOST || !Ours.On("JobChooser") || Drill.Held(bot)) return inner();
         if (cannotAct(bot)) return undefined;
-        return runningJob(bot)?.Step(bot, HOST_MODE) === true ? undefined : inner();
+        const stepped = StackJob.Running(bot) ? StackJob.Step(bot) : runningJob(bot)?.Step(bot, HOST_MODE) === true;
+        return stepped ? undefined : inner();
     };
+}
+
+/**
+ * mode_farm_generic Think hook, switch off: steps the decider's running stack, so OHA's farm code does not run over it. The
+ * decider steps it while it holds the hero (Decider.HostThink); this is the round it let go (stock's retreat leads) with farm
+ * still the active mode (3 rounds in the stack-phases and pull-shed-end smokes).
+ */
+export function FarmThink(bot: Unit): boolean {
+    return !Ours.On("JobChooser") && StackJob.Step(bot);
 }
 
 /** Hero damage just now, checked every frame of a running job (1x probe s4p7: the pos5 was hit at 61% on the walk, kept

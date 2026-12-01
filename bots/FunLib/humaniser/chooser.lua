@@ -361,24 +361,37 @@ function ____exports.HostThink(bot, mode, inner, cannotAct)
         if cannotAct(bot) then
             return nil
         end
-        local ____temp_12
-        local ____opt_10 = runningJob(bot)
-        if (____opt_10 and ____opt_10.Step(bot, ____exports.HOST_MODE)) == true then
-            ____temp_12 = nil
+        local ____StackJob_Running_result_12
+        if StackJob.Running(bot) then
+            ____StackJob_Running_result_12 = StackJob.Step(bot)
         else
-            ____temp_12 = inner()
+            local ____opt_10 = runningJob(bot)
+            ____StackJob_Running_result_12 = (____opt_10 and ____opt_10.Step(bot, ____exports.HOST_MODE)) == true
         end
-        return ____temp_12
+        local stepped = ____StackJob_Running_result_12
+        local ____stepped_13
+        if stepped then
+            ____stepped_13 = nil
+        else
+            ____stepped_13 = inner()
+        end
+        return ____stepped_13
     end
+end
+--- mode_farm_generic Think hook, switch off: steps the decider's running stack, so OHA's farm code does not run over it. The
+-- decider steps it while it holds the hero (Decider.HostThink); this is the round it let go (stock's retreat leads) with farm
+-- still the active mode (3 rounds in the stack-phases and pull-shed-end smokes).
+function ____exports.FarmThink(bot)
+    return not Ours.On("JobChooser") and StackJob.Step(bot)
 end
 --- OHA's farm-mode run (or any host abort) ends the job or the decider's stack; its line reports `cancelled:<why>`.
 function ____exports.Abort(bot, why)
     if StackJob.Running(bot) then
         StackJob.End(bot, why)
     else
-        local ____opt_17 = runningJob(bot)
-        if ____opt_17 ~= nil then
-            ____opt_17.End(bot, why)
+        local ____opt_18 = runningJob(bot)
+        if ____opt_18 ~= nil then
+            ____opt_18.End(bot, why)
         end
     end
 end
