@@ -22,7 +22,7 @@ function load() {
     const file = path.join(dir, '2026-11-27T00-00-00-od1_A_onrad_1.log');
     const lines = [
         line(-90, 'bot pid=1 hero=h1 team=2 pos=1'),
-        line(100, 'choice pid=1 kind=decider held=pull win=farm hs=hard beg=pull btgt=camp:3 bpx=100 bpy=-200 bsec=4 dn=1 dre=10:300:0.5:120 dbu=0.2 dal=0 dtw=0 dun=11:40:2500 bdg=alone'),
+        line(100, 'choice pid=1 kind=decider held=pull win=farm hs=hard beg=pull btgt=camp:3 bpx=100 bpy=-200 bsec=4 dn=1 dre=10:300:0.5:120 dbu=0.4 dal=0 dtw=0 dun=11:40:2500 bdg=alone'),
         snap(99, 110), snap(100, 100, 'hit=1 ah=1'), snap(101, 90, 'hit=1 ah=1'), snap(102, 80, 'hc=1 ac=2'), snap(103, 70, 'hit=1 hc=1 ah=1 ac=1'),
         snap(104, 70), snap(105, 70), snap(106, 60, 'hit=1 ah=1'),
         line(150, 'choice pid=1 kind=decider held=- win=laning'),

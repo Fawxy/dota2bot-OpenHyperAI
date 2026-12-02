@@ -1871,4 +1871,52 @@ do -- The reservation: the creep is reserved at the go (claim, no hold) and star
 		and #lines(out, "why=fight") > 0, table.concat(out, " | "))
 end
 
+do -- Ours.DangerStart on the reserved path: a pos-5 deny is reserved at the read; the round that would start it is refused while a hero's
+	-- hit is under a second old, the reservation and its claim stand, and the start goes at a later round or the reservation drops `late`
+	local function decider() return package.loaded["bots/FunLib/humaniser/decider"] end
+	local function host(w) return decider().Host(w.core, function() return 0.123 end)() end
+	local function denyWorld(flag)
+		local w = world({ reserve = true, pos = 5, deny = true, on = false })
+		package.loaded["bots/FunLib/custom_loader"].Ours.DangerStart = flag
+		w.core.range = 150
+		w.c = MakeCreep({ team = 2, x = 100, y = -5000, hp = 60, name = "npc_dota_creep_goodguys_melee" })
+		w.targets = { target(w.c, { kind = "deny", walk = 0, due = 2.5, dies = 3 }) }
+		w.t0 = T
+		capture(function() w.CO.Shadow(w.core) end)
+		w.cid = cidOf(w.c)
+		return w
+	end
+	-- Rounds at the given offsets from the read; `hit` keeps a hero's hit 0.2 s old at each. Returns the round's lines.
+	local function round(w, at, hit)
+		T = w.t0 + at
+		if hit then w.core.heroHitAt = T - 0.2 end
+		return capture(function() host(w) end)
+	end
+
+	local w = denyWorld(true)
+	check("dangerstart reserved: the deny is reserved at the read", w.starts == 0 and claimApi().HeldBy(1) == w.cid, w.starts .. " " .. tostring(claimApi().HeldBy(1)))
+	round(w, 1.0, false)
+	local out = round(w, 1.7, true)
+	local refs = lines(out, "ref=creep")
+	check("dangerstart reserved: the round that would start it is refused on the hit, once", w.starts == 0 and #refs == 1 and field(refs[1], "why") == "hit", table.concat(out, " | "))
+	check("dangerstart reserved: the reservation's claim is still held", claimApi().HeldBy(1) == w.cid, tostring(claimApi().HeldBy(1)))
+	round(w, 2.6, false)
+	check("dangerstart reserved (a): the hit aged past a second, the start goes at a later round", w.starts == 1, tostring(w.starts))
+
+	w = denyWorld(true)
+	round(w, 1.7, true)
+	local drops = {}
+	for _, at in ipairs({ 2.0, 2.4, 2.8, 3.2 }) do
+		for _, l in ipairs(lines(round(w, at, true), "phase=drop")) do drops[#drops + 1] = l end
+	end
+	check("dangerstart reserved (b): a hit that stays fresh to the creep's death drops the reservation late, nothing started", w.starts == 0 and #drops == 1
+		and field(drops[1], "why") == "late" and claimApi().HeldBy(1) == nil, w.starts .. " " .. table.concat(drops, " | "))
+
+	w = denyWorld(false)
+	round(w, 1.0, false)
+	round(w, 1.7, true)
+	check("dangerstart off, reserved: the same hit does not stop the start at its round", w.starts == 1, tostring(w.starts))
+	package.loaded["bots/FunLib/custom_loader"].Ours.DangerStart = nil
+end
+
 finish()
