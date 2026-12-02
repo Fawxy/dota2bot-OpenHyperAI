@@ -7,6 +7,9 @@
 //   200-201  pid 4 attacks pid 6 in mid; pid 6 loses 50 HP to the hit, then 50 more to a creep alone (not a hero's)
 //   640      past :to: pid 4 attacks pid 5 and pid 5 loses HP to it; neither counts
 //   kills    pid 0's counter reads 2 at 300 and 3 at 700: 2 at 10:00
+//   gain     pid 0 (pos 1): net worth 1000, 5000 from 300, 9000 at 700; last hits 0, 7, 12. pid 3 (pos 4): 2000, 1 hit, 2 denies.
+//            pid 4 (pos 5): 1500, no hits. pid 5 (pos 1): 3000, 20 hits. A third game (lineup C) repeats game A with deaths:
+//            pid 4 one from 300, pid 6 two from 700 (a death opens a kill attempt, so game A has none).
 // A second game on a build with no HP value (`hv`) gives hp NULL and still its HP-% points.
 const test = require('node:test');
 const assert = require('node:assert');
@@ -25,21 +28,24 @@ const MID = 'x=0 y=0';
 const JUNGLE = 'x=0 y=-2500';
 
 /** One snapshot; `hv` false drops the HP value as older builds did. */
-const snap = (t, pid, { at, hp = 100, tid = '', hit = 0, hc = 0, ac = 0, kills = 0, hv = true }) => line(t, `snap pid=${pid} ${at} alive=1 hp=${hp}`
-    + `${hv ? ` hv=${hp * 10}` : ''} mode=laning deaths=0 kills=${kills} hit=${hit} hc=${hc} ht=0 ah=${hit} ac=${ac} an=0 at=0${tid ? ` tid=${tid}` : ''}`);
+const snap = (t, pid, { at, hp = 100, tid = '', hit = 0, hc = 0, ac = 0, kills = 0, hv = true, gain = '', deaths = 0 }) => line(t, `snap pid=${pid} ${at} alive=1 hp=${hp}`
+    + `${hv ? ` hv=${hp * 10}` : ''} mode=laning deaths=${deaths} kills=${kills} hit=${hit} hc=${hc} ht=0 ah=${hit} ac=${ac} an=0 at=0${tid ? ` tid=${tid}` : ''}${gain}`);
 
-function gameLines(hv) {
+function gameLines(hv, dies = false) {
+    const G = g => (hv ? g : '');
     const out = [...BOTS];
     const p5hp = { 100: 90, 101: 80, 102: 70, 103: 50, 104: 30 };
     for (const t of [...Array(120).keys()].map(i => 95 + i).concat([300, 639, 640, 641, 700])) {
         out.push(snap(t, 0, { at: t === 150 || t === 149 ? JUNGLE : BOT, hp: t >= 150 && t < 160 ? 90 : 100,
-            hit: t === 150 ? 1 : 0, tid: t === 103 || t === 104 ? 'h5' : '', kills: t >= 700 ? 3 : t >= 300 ? 2 : 0, hv }));
-        out.push(snap(t, 3, { at: BOT, tid: t >= 100 && t <= 104 ? 'h5' : '', hv }));
-        out.push(snap(t, 4, { at: MID, tid: t === 200 || t === 201 || t === 640 ? 'h6' : t === 641 ? 'h5' : '', hv }));
+            hit: t === 150 ? 1 : 0, tid: t === 103 || t === 104 ? 'h5' : '', kills: t >= 700 ? 3 : t >= 300 ? 2 : 0, hv,
+            gain: G(` nw=${t >= 700 ? 9000 : t >= 300 ? 5000 : 1000} lh=${t >= 700 ? 12 : t >= 300 ? 7 : 0} dn=0`) }));
+        out.push(snap(t, 3, { at: BOT, tid: t >= 100 && t <= 104 ? 'h5' : '', hv, gain: G(' nw=2000 lh=1 dn=2') }));
+        out.push(snap(t, 4, { at: MID, tid: t === 200 || t === 201 || t === 640 ? 'h6' : t === 641 ? 'h5' : '', hv, deaths: dies && t >= 300 ? 1 : 0, gain: G(' nw=1500 lh=0 dn=0') }));
         const p5 = t >= 105 && t < 200 ? 30 : t > 641 ? 60 : t === 641 ? 70 : p5hp[t] ?? 100;
-        out.push(snap(t, 5, { at: BOT, hp: p5, hit: (t >= 100 && t <= 104) || t === 641 ? 1 : 0, hv }));
+        out.push(snap(t, 5, { at: BOT, hp: p5, hit: (t >= 100 && t <= 104) || t === 641 ? 1 : 0, hv,
+            gain: G(' nw=3000 lh=20 dn=0') }));
         const p6 = t === 200 ? 95 : t >= 201 && t < 210 ? 90 : 100;
-        out.push(snap(t, 6, { at: MID, hp: p6, hit: t === 200 ? 1 : 0, hc: t === 201 ? 1 : 0, ac: t === 201 ? 1 : 0, hv }));
+        out.push(snap(t, 6, { at: MID, hp: p6, hit: t === 200 ? 1 : 0, hc: t === 201 ? 1 : 0, ac: t === 201 ? 1 : 0, hv, deaths: dies && t >= 700 ? 2 : 0 }));
     }
     return out;
 }
@@ -47,10 +53,10 @@ function gameLines(hv) {
 function load() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hlog-pressure-'));
     const store = new Store(':memory:');
-    for (const [name, hv] of [['pg1_A_onrad_1', true], ['pg1_B_onrad_1', false]]) {
+    for (const [name, hv, dies] of [['pg1_A_onrad_1', true], ['pg1_B_onrad_1', false], ['pg1_C_onrad_1', true, true]]) {
         const file = path.join(dir, `2026-12-02T00-00-00-${name}.log`);
         const at = l => Number(l.match(/t=(\S+)/)[1]);
-        fs.writeFileSync(file, gameLines(hv).sort((x, y) => at(x) - at(y)).join('\n') + '\n');
+        fs.writeFileSync(file, gameLines(hv, dies).sort((x, y) => at(x) - at(y)).join('\n') + '\n');
         store.ingest(file);
     }
     store.refreshViews();
@@ -83,4 +89,23 @@ test('pressure_games: the window moves every measure; an attempt counts by its s
     // 102 to 104 of pid 5's loss (500), its 300 at 641 (the hero hit after the old :to), pid 6's 200.
     assert.deepStrictEqual([rad.hp_bot, rad.hp_mid], [800, 50]);
     assert.deepStrictEqual([rad.atk_p4, rad.atk_p5, rad.ka, rad.kills], [3, 4, 0, 3]);
+});
+
+test('pressure_games: a team\'s net worth, last hits, denies and deaths at :to, and by position; a build with none logs NULL', () => {
+    const store = load();
+    const at = to => store.query(SQL, { like: '%pg1%', batch: 'pg1', from: 0, to }).map(r => ({ ...r })).filter(r => r.lineup === 'A');
+    const pick = r => [r.nw, r.lh, r.dn, r.deaths];
+    const [rad, dire] = [2, 3].map(t => at(600).find(r => r.team === t));
+    assert.deepStrictEqual([pick(rad), pick(dire)], [[8500, 8, 2, 0], [3000, 20, 0, 0]]);
+    assert.deepStrictEqual([rad.nw_p1, rad.nw_p4, rad.nw_p5, rad.lh_p1, rad.lh_p4, rad.lh_p5, rad.nw_p2], [5000, 2000, 1500, 7, 1, 0, null]);
+    // At 700 pid 0's last snapshot reads 9000 and 12.
+    const late = at(700).find(r => r.team === 2);
+    assert.deepStrictEqual([late.nw, late.lh], [12500, 13]);
+    // Deaths (game C): pid 4's from 300 are in at 600, pid 6's two from 700 only at 700.
+    const dies = to => [2, 3].map(t => store.query(SQL, { like: '%pg1%', batch: 'pg1', from: 0, to }).find(r => r.lineup === 'C' && r.team === t).deaths);
+    assert.deepStrictEqual([dies(600), dies(700)], [[1, 0], [1, 2]]);
+    // Before 300 s the totals are the early ones: the window ends the sum, :from never starts it.
+    assert.deepStrictEqual([at(250).find(r => r.team === 2).nw, store.query(SQL, { like: '%pg1%', batch: 'pg1', from: 200, to: 250 }).find(r => r.lineup === 'A' && r.team === 2).nw], [4500, 4500]);
+    const old = store.query(SQL, { like: '%pg1%', batch: 'pg1', from: 0, to: 600 }).find(r => r.lineup === 'B' && r.team === 2);
+    assert.deepStrictEqual([old.nw, old.lh, old.nw_p1], [null, null, null]);
 });

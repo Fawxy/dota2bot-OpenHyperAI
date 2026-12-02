@@ -75,3 +75,18 @@ test('summarise: no tripwire against a reference that is not the off arm; an HP 
     assert.deepStrictEqual([a.rows.find(r => r.key === 'hp').test.n, a.rows.find(r => r.key === 'hp').test.mean], [1, -100]);
     assert.strictEqual(a.rows.find(r => r.key === 'atk_p4').test.n, 2);
 });
+
+test('summarise: the gain block pairs team and position measures like the pressure rows, and drops a pair with no value', () => {
+    const rows = [
+        ...game('b', 'A', 'on', 2, 1, { nw: 9000, lh: 80, lane_gold: 3000, nw_p2: 2000 }, { nw: 8000 }),
+        ...game('b', 'A', 'off', 2, 1, { nw: 9500, lh: 70, lane_gold: 2800, nw_p2: 1500 }, { nw: 8200 }),
+        ...game('b', 'B', 'on', 3, 1, { nw: 7000, lh: 60, lane_gold: null, nw_p2: null }), ...game('b', 'B', 'off', 3, 1, { nw: 7100, lh: 50, lane_gold: 2500, nw_p2: 1000 }),
+    ];
+    const [a] = summarise(pairUp(rows, O).pairs);
+    const g = k => a.gain.find(r => r.key === k);
+    assert.deepStrictEqual([g('nw').test.mean, g('lh').test.mean, g('nw').opp.n, g('nw').opp.mean], [-300, 10, 1, -200]);
+    // Lane gold and the position row each have one usable pair.
+    assert.deepStrictEqual([g('lane_gold').test.n, g('lane_gold').test.mean, g('nw_p2').test.n, g('nw_p2').test.mean], [1, 200, 1, 500]);
+    // The pressure rows and tripwire are untouched by the gain block.
+    assert.strictEqual(a.rows.some(r => r.key === 'nw'), false);
+});
