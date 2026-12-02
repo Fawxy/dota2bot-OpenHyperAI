@@ -398,10 +398,13 @@ function touch(pid: number, cands: CreepOffer.Candidate[], now: number): Record<
     return CreepClaim.Touch(pid, cids, now);
 }
 
+/** The decider's refusals of a start that a later read may clear: a fight (Ours.FightFirst) and danger at the place (Ours.DangerStart). */
+const REFUSED_START: Record<string, boolean> = { fight: true, alone: true, hit: true, "alone+hit": true };
+
 /** Why the on-time check refused: at the creep's first read about to come due, after a refusal on time for `held` or `acting`, or neither. */
 function noTime(r: Seen, first: boolean): string {
     if (first) return "notime_new";
-    return r.ok === "held" || r.ok === "acting" || r.ok === "row" || r.ok === "fight" ? "notime_" + r.ok : "notime";
+    return r.ok === "held" || r.ok === "acting" || r.ok === "row" || (r.ok !== undefined && REFUSED_START[r.ok] === true) ? "notime_" + r.ok : "notime";
 }
 
 /**
@@ -982,11 +985,12 @@ export function Consider(this: void, bot: Unit, cands: CreepOffer.Candidate[]): 
     }
     // `fight`: the decider refused the start because the hero is in a fight (Ours.FightFirst). Like `held`, a later read may clear it:
     // no claim and no `tried` are set (rowBegin's), so the creep is offered again at the next read while it is still on time.
-    if (Decider.Refusal(bot, ROW.name) === "fight") {
-        best.note(false, "fight");
+    const refusal = Decider.Refusal(bot, ROW.name);
+    if (refusal !== undefined && REFUSED_START[refusal] === true) {
+        best.note(false, refusal);
         const r = recs[best.cid];
-        r.why = "fight";
-        r.ok = "fight";
+        r.why = refusal;
+        r.ok = refusal;
         r.mode = HDebug.ModeName(mode);
         return;
     }
@@ -1348,6 +1352,7 @@ function offerOf(bot: Unit, pd: Pending): Decider.Offer {
         claim: { rank, k: k === "dn" ? "dn" : "lh", due, phase: k === "sp" ? "swing" : undefined },
         at,
         secs,
+        guard: k === "dn" ? true : undefined,
     };
 }
 

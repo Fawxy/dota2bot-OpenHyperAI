@@ -41,6 +41,8 @@ export interface Offer {
     claim?: Omit<Claims.Claim, "pid">;
     at?: Vector;
     secs?: number;
+    /** The offer asks acceptance for the danger check (`dangerWhy`): with Ours.DangerStart the start is refused on it. */
+    guard?: boolean;
 }
 
 export interface Row {
@@ -138,6 +140,8 @@ interface Begun {
     d?: Danger.Parts;
     /** `Danger.At` raised an error at this begin (logged as `dfail`). */
     dfail?: boolean;
+    /** What the danger check said at this begin (`dangerWhy`), logged as `bdg` whether or not it could refuse. */
+    dg?: string;
 }
 
 /** A begin the decider refused: kept for the row to read (`Refusal`), and logged once per row and target. */
@@ -220,6 +224,24 @@ function busyWhy(bot: Unit, mode: number): string | undefined {
     return undefined;
 }
 
+/** The danger check's windows: a hero damaged by a hero within `HitWindow` s is under attack (judgement). */
+const HitWindow = 1;
+/** The burst share of HP, with no ally able to reach the place, at which a start is refused: fitted on rt2def's 9 deaths (oha-danger-start), the pro-replay read of 30/11/2026 put harmed and unharmed walk-ins apart near it. */
+const AloneBurst = 0.3;
+
+/**
+ * The danger check (acceptance step 4) for a hero and the danger parts at its place: `alone` (no ally reaches the place and the
+ * enemy heroes in reach can deal `AloneBurst` of its HP), `hit` (an enemy hero damaged it within `HitWindow`; needs no place), both
+ * as `alone+hit`. Undefined when neither holds or the parts are absent.
+ */
+function dangerWhy(bot: Unit, parts: Danger.Parts | undefined): string | undefined {
+    const hit = bot.WasRecentlyDamagedByAnyHero(HitWindow);
+    const alone = parts !== undefined && parts.allies === 0 && parts.burst >= AloneBurst;
+    if (alone && hit) return "alone+hit";
+    if (alone) return "alone";
+    return hit ? "hit" : undefined;
+}
+
 /**
  * Acceptance's answer for one offer: `no`, the check that refuses it; `would`, the first check asked but not yet allowed to refuse
  * (logged as `bacc`); `others`, how many other heroes of ours hold a claim on its target.
@@ -241,8 +263,8 @@ function holds(c: Claims.Claim, mine: Offer["claim"]): boolean {
  * hero. 1a, the fight (Ours.FightFirst), stock's retreat and the hero's own action (Ours.BusyFirst) refuse. 2, the claim (another hero holds the target, `holds`), and 3, the go-by (the
  * time to go by has passed), are asked and logged and refuse nothing: each still lives in its row (the creep row's `FreeFor`,
  * each row's own `by`) and refuses here once the conversion that removes the row's own check (route step 3) shows its shadow at 0.
- * 4, danger at the place, is `begin`'s once the begin went (`Danger.At`, logged only, until its shadow is graded); 5, the order,
- * is `pick`'s.
+ * 4, danger at the place (`dangerWhy`, `Danger.At`), is `begin`'s: it refuses an offer that asks for it (`guard`) under
+ * Ours.DangerStart, and is logged (`bdg`) for the rest; 5, the order, is `pick`'s.
  */
 function accept(bot: Unit, offer: Offer, mode: number): Verdict {
     const busy = busyWhy(bot, mode);
@@ -271,6 +293,22 @@ function begin(bot: Unit, s: HeroState, row: Row, offer: Offer): boolean {
         refuse(bot, s, { row: row.name, tgt: offer.tgt, why: v.no, mode: from });
         return false;
     }
+    // Asked before the begin when it can refuse it, else after the begin and for the log only; a fault never blocks or refuses a begin.
+    const guarded = offer.guard === true && OursOn("DangerStart");
+    const asked = guarded || Telemetry.IsEnabled();
+    let d: Danger.Parts | undefined;
+    let dfail: boolean | undefined;
+    if (offer.at !== undefined && asked) {
+        const at = offer.at;
+        const [dok, dres] = pcall(() => Danger.At(bot, at, offer.secs));
+        if (dok) d = dres;
+        else dfail = true;
+    }
+    const dg = asked ? dangerWhy(bot, d) : undefined;
+    if (guarded && dg !== undefined) {
+        refuse(bot, s, { row: row.name, tgt: offer.tgt, why: dg, mode: from });
+        return false;
+    }
     s.refLines = undefined;
     const [ok, res] = pcall(() => Tasks.Begin(row.name, () => row.begin(bot)));
     // Taken after the begin, so a task the begin replaced has released its own (its end runs inside the start); only while the
@@ -286,16 +324,7 @@ function begin(bot: Unit, s: HeroState, row: Row, offer: Offer): boolean {
     // Any begin ends a reservation: its own row's start took the claim again above, another row's replaced it.
     s.reserved = undefined;
     s.refused[row.name] = undefined;
-    // Asked for begun offers only (the shadow sets the parts against what happened after a start); a fault never blocks the begin.
-    let d: Danger.Parts | undefined;
-    let dfail: boolean | undefined;
-    if (offer.at !== undefined && Telemetry.IsEnabled()) {
-        const at = offer.at;
-        const [dok, dres] = pcall(() => Danger.At(bot, at, offer.secs));
-        if (dok) d = dres;
-        else dfail = true;
-    }
-    s.begun = { row, offer, over, from, v, d, dfail };
+    s.begun = { row, offer, over, from, v, d, dfail, dg };
     return true;
 }
 
@@ -328,7 +357,7 @@ function refuse(bot: Unit, s: HeroState, r: Refused): void {
 
 /**
  * Why the decider last refused to begin `row` for this hero, once (it is forgotten on reading): `fight` (the hero was in attack,
- * roam or team roam, Ours.FightFirst), `retreat` or `acting` (Ours.BusyFirst). A row reads it after a begin it asked for did not happen. Undefined when none is kept.
+ * roam or team roam, Ours.FightFirst), `retreat` or `acting` (Ours.BusyFirst), `alone`, `hit` or `alone+hit` (Ours.DangerStart, a guarded offer). A row reads it after a begin it asked for did not happen. Undefined when none is kept.
  */
 export function Refusal(bot: Unit, row: string): string | undefined {
     const s = heroes[bot.GetPlayerID()];
@@ -421,7 +450,7 @@ function note(bot: Unit, s: HeroState, heldRow = s.held, softNow = s.soft): void
     if (heldRow !== undefined) fields.push(["hs", soft ? "soft" : "hard"]);
     if (s.letAt !== undefined) fields.push(["let", "retreat"], ["d_retreat", s.letAt]);
     if (b !== undefined) {
-        fields.push(["beg", b.row.name], ["btgt", b.offer.tgt], ["bby", b.offer.by !== undefined ? math.floor(b.offer.by * 10 + 0.5) / 10 : undefined], ["over", b.over], ["bfrom", b.from], ["bway", b.offer.way], ["bacc", b.v.would], ["bcl", b.v.others > 0 ? b.v.others : undefined]);
+        fields.push(["beg", b.row.name], ["btgt", b.offer.tgt], ["bby", b.offer.by !== undefined ? math.floor(b.offer.by * 10 + 0.5) / 10 : undefined], ["over", b.over], ["bfrom", b.from], ["bway", b.offer.way], ["bacc", b.v.would], ["bcl", b.v.others > 0 ? b.v.others : undefined], ["bdg", b.dg]);
         if (b.offer.at !== undefined) fields.push(["bpx", math.floor(b.offer.at.x)], ["bpy", math.floor(b.offer.at.y)]);
         if (b.d !== undefined) for (const f of Danger.Fields(b.d)) fields.push(f);
         if (b.dfail === true) fields.push(["dfail", 1]);

@@ -22,7 +22,7 @@ function load() {
     const file = path.join(dir, '2026-11-27T00-00-00-od1_A_onrad_1.log');
     const lines = [
         line(-90, 'bot pid=1 hero=h1 team=2 pos=1'),
-        line(100, 'choice pid=1 kind=decider held=pull win=farm hs=hard beg=pull btgt=camp:3 bpx=100 bpy=-200 bsec=4 dn=1 dre=10:300:0.5:120 dbu=0.2 dal=0 dtw=0 dun=11:40:2500'),
+        line(100, 'choice pid=1 kind=decider held=pull win=farm hs=hard beg=pull btgt=camp:3 bpx=100 bpy=-200 bsec=4 dn=1 dre=10:300:0.5:120 dbu=0.4 dal=0 dtw=0 dun=11:40:2500 bdg=alone'),
         snap(99, 110), snap(100, 100, 'hit=1 ah=1'), snap(101, 90, 'hit=1 ah=1'), snap(102, 80, 'hc=1 ac=2'), snap(103, 70, 'hit=1 hc=1 ah=1 ac=1'),
         snap(104, 70), snap(105, 70), snap(106, 60, 'hit=1 ah=1'),
         line(150, 'choice pid=1 kind=decider held=- win=laning'),
@@ -41,9 +41,9 @@ function load() {
 test('offer_danger: each begun offer with a place, its parts beside the HP lost to heroes and a death in its window', () => {
     const sql = fs.readFileSync(path.join(__dirname, '..', 'queries', 'offer_danger.sql'), 'utf8');
     const rows = load().query(sql, { like: '%od1%' }).map(r => ({ ...r }));
-    assert.deepStrictEqual(rows.map(r => [r.t, r.beg, r.pos, r.bsec, r.dn, r.dre, r.dun, r.dtw, r.hero_loss, r.loss, r.died, r.dfail]), [
-        [100, 'pull', 1, 4, 1, '10:300:0.5:120', '11:40:2500', 0, 15, 30, 0, null],
-        [200, 'creep', 1, 3, 0, null, null, 1, 50, 50, 1, null],
-        [300, 'pull', 1, null, null, null, null, null, 0, 0, 0, 1],
+    assert.deepStrictEqual(rows.map(r => [r.t, r.beg, r.pos, r.bsec, r.dn, r.dre, r.dun, r.dtw, r.hero_loss, r.loss, r.died, r.dfail, r.bdg]), [
+        [100, 'pull', 1, 4, 1, '10:300:0.5:120', '11:40:2500', 0, 15, 30, 0, null, 'alone'],
+        [200, 'creep', 1, 3, 0, null, null, 1, 50, 50, 1, null, null],
+        [300, 'pull', 1, null, null, null, null, null, 0, 0, 0, 1, null],
     ]);
 });
