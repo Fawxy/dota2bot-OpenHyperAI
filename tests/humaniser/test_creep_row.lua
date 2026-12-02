@@ -1046,6 +1046,40 @@ do -- Ours.FightFirst: the decider refuses the start while the hero is in a figh
 	check("control, flag off: the start goes in attack", starts2 == 1 and w2.starts == 1, tostring(starts2))
 end
 
+do -- Ours.DangerStart (slice oha-danger-start): a deny's start is refused while a hero hit the hero in the last second; the creep is noted
+	-- with the reason, keeps no claim and no `tried`, and goes at a later read once the second has passed. A last hit is not guarded.
+	local function read(o)
+		local w = world({ pos = o.pos, deny = true, on = not o.deny })
+		local O = package.loaded["bots/FunLib/custom_loader"].Ours
+		O.DangerStart = o.flag
+		local c = o.deny and MakeCreep({ team = 2, x = 300, y = -5000, hp = 60, name = "npc_dota_creep_goodguys_melee" }) or ranged()
+		local function tgt(due) return target(c, { kind = o.deny and "deny" or nil, walk = 0.3, due = due, dies = 3 }) end
+		w.targets = { tgt(0.5) }
+		w.core.heroHitAt = T - 0.2
+		local starts0, held
+		local out = capture(function()
+			w.CO.Shadow(w.core)
+			starts0 = w.starts
+			held = claimApi().HeldBy(1)
+			T = T + 1.3
+			w.targets = { tgt(0.4) }
+			w.CO.Shadow(w.core)
+		end)
+		O.DangerStart = nil
+		return w, starts0, out, held
+	end
+	local w, starts0, out, held = read({ pos = 5, deny = true, flag = true })
+	local ref = lines(out, "ref=creep")
+	local start = lines(out, "phase=start")[1]
+	check("dangerstart: a hit deny is not started; it goes at the read after the second", starts0 == 0 and w.starts == 1, starts0 .. " " .. w.starts)
+	check("dangerstart: the start line says the hit held it, and no claim was left", start ~= nil and field(start, "hw") == "hit" and held == nil, tostring(start))
+	check("dangerstart: one refusal line, `hit`", #ref == 1 and field(ref[1], "why") == "hit", table.concat(ref, " | "))
+	local w2, starts2, out2 = read({ pos = 5, deny = true, flag = false })
+	check("dangerstart off: the deny starts at the first read", starts2 == 1 and w2.starts == 1, tostring(starts2))
+	local w3, starts3 = read({ pos = 2, deny = false, flag = true })
+	check("dangerstart: a last hit is not guarded and starts under the same hit", starts3 == 1, tostring(starts3))
+end
+
 -- The creep claim (claims.ts, Reads.claims): the decider takes it after the row's begin and releases it at every end of the task.
 local function claimOf(pid, cid) for _, c in ipairs(claimApi().ClaimsOn(cid)) do if c.pid == pid then return c end end end
 

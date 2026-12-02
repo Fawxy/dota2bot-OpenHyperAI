@@ -1734,6 +1734,7 @@ ____exports.EVENTS = {
         bway = "str",
         bacc = "str",
         bcl = "num",
+        bdg = "str",
         bpx = "num",
         bpy = "num",
         bsec = "num",

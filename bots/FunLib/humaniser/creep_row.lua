@@ -759,13 +759,26 @@ function offerOf(bot, pd)
             at = Vector(sp.x, sp.y, 0)
         end
     end
+    local ____Claims_CreepTarget_result_103 = Claims.CreepTarget(best.cid)
+    local ____temp_104 = k == "sp" and pd.now or pd.now + best.t.due - pd.need
+    local ____WAY_k_105 = WAY[k]
+    local ____temp_106 = {rank = rank, k = k == "dn" and "dn" or "lh", due = due, phase = k == "sp" and "swing" or nil}
+    local ____at_107 = at
+    local ____secs_108 = secs
+    local ____temp_102
+    if k == "dn" then
+        ____temp_102 = true
+    else
+        ____temp_102 = nil
+    end
     return {
-        tgt = Claims.CreepTarget(best.cid),
-        by = k == "sp" and pd.now or pd.now + best.t.due - pd.need,
-        way = WAY[k],
-        claim = {rank = rank, k = k == "dn" and "dn" or "lh", due = due, phase = k == "sp" and "swing" or nil},
-        at = at,
-        secs = secs
+        tgt = ____Claims_CreepTarget_result_103,
+        by = ____temp_104,
+        way = ____WAY_k_105,
+        claim = ____temp_106,
+        at = ____at_107,
+        secs = ____secs_108,
+        guard = ____temp_102
     }
 end
 ____exports.SETTINGS = {
@@ -881,12 +894,14 @@ local function touch(pid, cands, now)
     end
     return CreepClaim.Touch(pid, cids, now)
 end
+--- The decider's refusals of a start that a later read may clear: a fight (Ours.FightFirst) and danger at the place (Ours.DangerStart).
+local REFUSED_START = {fight = true, alone = true, hit = true, ["alone+hit"] = true}
 --- Why the on-time check refused: at the creep's first read about to come due, after a refusal on time for `held` or `acting`, or neither.
 local function noTime(r, first)
     if first then
         return "notime_new"
     end
-    return (r.ok == "held" or r.ok == "acting" or r.ok == "row" or r.ok == "fight") and "notime_" .. r.ok or "notime"
+    return (r.ok == "held" or r.ok == "acting" or r.ok == "row" or r.ok ~= nil and REFUSED_START[r.ok] == true) and "notime_" .. r.ok or "notime"
 end
 --- The creep is of a kind this hero acts on and about to come due at this read (the first such read is kept).
 local function dueNow(bot, c, r, lead, now)
@@ -1619,11 +1634,12 @@ function ____exports.Consider(bot, cands)
         end
         pending[pid] = nil
     end
-    if Decider.Refusal(bot, ____exports.ROW.name) == "fight" then
-        best.note(false, "fight")
+    local refusal = Decider.Refusal(bot, ____exports.ROW.name)
+    if refusal ~= nil and REFUSED_START[refusal] == true then
+        best.note(false, refusal)
         local r = recs[best.cid]
-        r.why = "fight"
-        r.ok = "fight"
+        r.why = refusal
+        r.ok = refusal
         r.mode = HDebug.ModeName(mode)
         return
     end

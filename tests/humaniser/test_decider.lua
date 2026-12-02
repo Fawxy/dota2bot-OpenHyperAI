@@ -478,6 +478,100 @@ do -- telemetry off: the danger read is not asked at all (it only feeds the line
 	check("danger: telemetry off asks no danger read", asked == 0 and F.Running(bot) ~= nil, asked)
 end
 
+-- Ours.DangerStart (slice oha-danger-start): a guarded offer is refused at its start while the hero is alone at the place and the
+-- enemy heroes in reach can deal 0.3 of its HP (`alone`), or an enemy hero damaged it in the last second (`hit`); every begun
+-- offer's line logs what the check said (`bdg`), the switch on or off.
+local function dangerWorld(flag, o)
+	local H, bot, F = runnerWorld()
+	require("bots/FunLib/humaniser/threat").ResetCache()
+	package.loaded["bots/FunLib/custom_loader"].Ours.DangerStart = flag
+	local row = placedRow(F, "placed")
+	local inner = row.wants
+	row.wants = function(b)
+		local off = inner(b)
+		if off then off.guard = o.guard end
+		return off
+	end
+	if o.noPlace then
+		local bare = row.wants
+		row.wants = function(b)
+			local off = bare(b)
+			if off then off.at, off.secs = nil, nil end
+			return off
+		end
+	end
+	bot.maxhp, bot.hp = 600, 600
+	if o.burst then
+		local e = MakeUnit({ pid = 10, team = 3, loc = Vector(500, -200, 0) })
+		e.maxhp, e.hp, e.range, e.estDamage = 600, 600, 150, o.burst
+	end
+	if o.ally then
+		local a = MakeUnit({ pid = 5, team = 2, loc = Vector(300, -200, 0) })
+		a.maxhp, a.hp = 600, 600
+	end
+	if o.hit then bot.heroHitAt = T - 0.5 end
+	H.Decider.Add(row)
+	return H, bot, F, row
+end
+local function danger(flag, o)
+	local H, bot, F, row = dangerWorld(flag, o)
+	local lines = capture(function() H.Decider.Host(bot, function() return 0.4 end)() end)
+	return H, bot, F, row, lines
+end
+
+do -- alone at the place with the burst at 0.3 or more: a guarded start is refused, the row's task does not start
+	local H, bot, F, row, lines = danger(true, { guard = true, burst = 200 })
+	check("dangerstart: alone and 0.3 of HP in reach refuses the start", row.begun == 0 and F.Running(bot) == nil, tostring(row.begun))
+	check("dangerstart: the row reads `alone`", H.Decider.Refusal(bot, "placed") == "alone", "")
+	local refs, begs = 0, 0
+	for _, l in ipairs(lines) do
+		if l:find("ref=placed", 1, true) and l:find("why=alone", 1, true) then refs = refs + 1 end
+		if l:find("beg=", 1, true) then begs = begs + 1 end
+	end
+	check("dangerstart: one refusal line, no begin line", refs == 1 and begs == 0, table.concat(lines, " | "))
+end
+do -- controls: one ally able to reach the place, or the burst under 0.3, and it begins
+	local _, bot, F, row = danger(true, { guard = true, burst = 200, ally = true })
+	check("dangerstart: an ally at the place lets the start go", row.begun == 1 and F.Running(bot) ~= nil, tostring(row.begun))
+	_, bot, F, row = danger(true, { guard = true, burst = 120 })
+	check("dangerstart: under 0.3 of HP in reach lets the start go", row.begun == 1 and F.Running(bot) ~= nil, tostring(row.begun))
+end
+do -- hit by a hero in the last second: refused with no enemy read at all, and with no place on the offer
+	local H, bot, F, row = danger(true, { guard = true, hit = true })
+	check("dangerstart: a hero's hit in the last second refuses the start", row.begun == 0 and H.Decider.Refusal(bot, "placed") == "hit", tostring(row.begun))
+	H, bot, F, row = danger(true, { guard = true, hit = true, noPlace = true })
+	check("dangerstart: `hit` needs no place", row.begun == 0 and H.Decider.Refusal(bot, "placed") == "hit", tostring(row.begun))
+	H, bot, F, row = danger(true, { guard = true, hit = true, burst = 200 })
+	check("dangerstart: both read `alone+hit`", H.Decider.Refusal(bot, "placed") == "alone+hit", "")
+	H, bot, F, row = dangerWorld(true, { guard = true, hit = true })
+	T = T + 2
+	capture(function() H.Decider.Host(bot, function() return 0.4 end)() end)
+	check("dangerstart: the hit no longer counts after a second", row.begun == 1, tostring(row.begun))
+end
+do -- switch off: the begin goes and the line carries what the check would have said
+	local _, bot, F, row, lines = danger(false, { guard = true, burst = 200 })
+	check("dangerstart off: the begin goes with `bdg=alone`", row.begun == 1 and (lines[1] or ""):find("bdg=alone", 1, true) ~= nil, table.concat(lines, " | "))
+	_, bot, F, row, lines = danger(false, { guard = true, hit = true, noPlace = true })
+	check("dangerstart off: `bdg=hit` on an offer with no place", row.begun == 1 and (lines[1] or ""):find("bdg=hit", 1, true) ~= nil, table.concat(lines, " | "))
+	_, bot, F, row, lines = danger(false, { guard = true, burst = 200, ally = true })
+	check("dangerstart off: a passing check logs no `bdg`", row.begun == 1 and not (lines[1] or ""):find("bdg=", 1, true), table.concat(lines, " | "))
+end
+do -- switch on, offer not guarded: begun, the line carries the check
+	local _, bot, F, row, lines = danger(true, { burst = 200 })
+	check("dangerstart: an unguarded offer begins and logs `bdg=alone`", row.begun == 1 and (lines[1] or ""):find("bdg=alone", 1, true) ~= nil, table.concat(lines, " | "))
+end
+do -- a Danger.At that raises: the guarded begin goes, the fault is logged, nothing is refused
+	local H, bot, F, row = dangerWorld(true, { guard = true })
+	local Danger = require("bots/FunLib/humaniser/danger")
+	local at = Danger.At
+	Danger.At = function() error("boom") end
+	local lines = capture(function() H.Decider.Host(bot, function() return 0.4 end)() end)
+	Danger.At = at
+	check("dangerstart: a failed danger read refuses nothing", row.begun == 1 and H.Decider.Refusal(bot, "placed") == nil
+		and (lines[1] or ""):find("dfail=1", 1, true) ~= nil, table.concat(lines, " | "))
+end
+package.loaded["bots/FunLib/custom_loader"].Ours.DangerStart = nil
+
 -- Ours.FightFirst (slice oha-no-start-over-fight): no row begins while Valve has the hero in attack, roam or team roam.
 local function fightWorld(flag)
 	local H, bot, F = runnerWorld()

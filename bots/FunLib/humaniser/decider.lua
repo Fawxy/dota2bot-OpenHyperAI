@@ -51,9 +51,9 @@ local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 function refuse(bot, s, r)
     s.refused[r.row] = r
     local key = (((r.row .. "|") .. (r.tgt or "")) .. "|") .. r.why
-    local ____s_14, ____refLines_15 = s, "refLines"
-    if ____s_14[____refLines_15] == nil then
-        ____s_14[____refLines_15] = {}
+    local ____s_15, ____refLines_16 = s, "refLines"
+    if ____s_15[____refLines_16] == nil then
+        ____s_15[____refLines_16] = {}
     end
     local seen = s.refLines
     if seen[key] == true then
@@ -163,6 +163,24 @@ local function busyWhy(bot, mode)
     end
     return nil
 end
+--- The danger check's windows: a hero damaged by a hero within `HitWindow` s is under attack (judgement).
+local HitWindow = 1
+--- The burst share of HP, with no ally able to reach the place, at which a start is refused: fitted on rt2def's 9 deaths (oha-danger-start), the pro-replay read of 30/11/2026 put harmed and unharmed walk-ins apart near it.
+local AloneBurst = 0.3
+--- The danger check (acceptance step 4) for a hero and the danger parts at its place: `alone` (no ally reaches the place and the
+-- enemy heroes in reach can deal `AloneBurst` of its HP), `hit` (an enemy hero damaged it within `HitWindow`; needs no place), both
+-- as `alone+hit`. Undefined when neither holds or the parts are absent.
+local function dangerWhy(bot, parts)
+    local hit = bot:WasRecentlyDamagedByAnyHero(HitWindow)
+    local alone = parts ~= nil and parts.allies == 0 and parts.burst >= AloneBurst
+    if alone and hit then
+        return "alone+hit"
+    end
+    if alone then
+        return "alone"
+    end
+    return hit and "hit" or nil
+end
 --- Another hero's claim the offer may not take (s4 step 2): lower goes first, so one with no rank on either side, or a rank at or under this one's, holds.
 local function holds(c, mine)
     return c.rank == nil or (mine and mine.rank) == nil or c.rank <= mine.rank
@@ -172,8 +190,8 @@ end
 -- hero. 1a, the fight (Ours.FightFirst), stock's retreat and the hero's own action (Ours.BusyFirst) refuse. 2, the claim (another hero holds the target, `holds`), and 3, the go-by (the
 -- time to go by has passed), are asked and logged and refuse nothing: each still lives in its row (the creep row's `FreeFor`,
 -- each row's own `by`) and refuses here once the conversion that removes the row's own check (route step 3) shows its shadow at 0.
--- 4, danger at the place, is `begin`'s once the begin went (`Danger.At`, logged only, until its shadow is graded); 5, the order,
--- is `pick`'s.
+-- 4, danger at the place (`dangerWhy`, `Danger.At`), is `begin`'s: it refuses an offer that asks for it (`guard`) under
+-- Ours.DangerStart, and is logged (`bdg`) for the rest; 5, the order, is `pick`'s.
 local function accept(bot, offer, mode)
     local busy = busyWhy(bot, mode)
     if busy ~= nil then
@@ -185,19 +203,19 @@ local function accept(bot, offer, mode)
     if offer.tgt ~= nil then
         for ____, c in ipairs(Claims.ClaimsOn(offer.tgt)) do
             do
-                local __continue18
+                local __continue21
                 repeat
                     if c.pid == pid then
-                        __continue18 = true
+                        __continue21 = true
                         break
                     end
                     others = others + 1
                     if holds(c, offer.claim) then
                         would = "claim"
                     end
-                    __continue18 = true
+                    __continue21 = true
                 until true
-                if not __continue18 then
+                if not __continue21 then
                     break
                 end
             end
@@ -216,6 +234,30 @@ local function begin(bot, s, row, offer)
     local v = accept(bot, offer, mode)
     if v.no ~= nil then
         refuse(bot, s, {row = row.name, tgt = offer.tgt, why = v.no, mode = from})
+        return false
+    end
+    local guarded = offer.guard == true and OursOn("DangerStart")
+    local asked = guarded or Telemetry.IsEnabled()
+    local d
+    local dfail
+    if offer.at ~= nil and asked then
+        local at = offer.at
+        local dok, dres = pcall(function() return Danger.At(bot, at, offer.secs) end)
+        if dok then
+            d = dres
+        else
+            dfail = true
+        end
+    end
+    local ____asked_6
+    if asked then
+        ____asked_6 = dangerWhy(bot, d)
+    else
+        ____asked_6 = nil
+    end
+    local dg = ____asked_6
+    if guarded and dg ~= nil then
+        refuse(bot, s, {row = row.name, tgt = offer.tgt, why = dg, mode = from})
         return false
     end
     s.refLines = nil
@@ -246,17 +288,6 @@ local function begin(bot, s, row, offer)
     end
     s.reserved = nil
     s.refused[row.name] = nil
-    local d
-    local dfail
-    if offer.at ~= nil and Telemetry.IsEnabled() then
-        local at = offer.at
-        local dok, dres = pcall(function() return Danger.At(bot, at, offer.secs) end)
-        if dok then
-            d = dres
-        else
-            dfail = true
-        end
-    end
     s.begun = {
         row = row,
         offer = offer,
@@ -264,7 +295,8 @@ local function begin(bot, s, row, offer)
         from = from,
         v = v,
         d = d,
-        dfail = dfail
+        dfail = dfail,
+        dg = dg
     }
     return true
 end
@@ -279,7 +311,7 @@ local function rowEnded(bot, name)
 end
 Tasks.OnRowEnd(rowEnded)
 --- Why the decider last refused to begin `row` for this hero, once (it is forgotten on reading): `fight` (the hero was in attack,
--- roam or team roam, Ours.FightFirst), `retreat` or `acting` (Ours.BusyFirst). A row reads it after a begin it asked for did not happen. Undefined when none is kept.
+-- roam or team roam, Ours.FightFirst), `retreat` or `acting` (Ours.BusyFirst), `alone`, `hit` or `alone+hit` (Ours.DangerStart, a guarded offer). A row reads it after a begin it asked for did not happen. Undefined when none is kept.
 function ____exports.Refusal(bot, row)
     local s = heroes[bot:GetPlayerID()]
     local r = s and s.refused[row]
@@ -303,8 +335,8 @@ end
 --- A refused begin passes the turn to the next row. A reservation stops the turns at its row: a row below would take the hero and
 -- the reserved claim before the start it is waiting for.
 local function pick(bot, s)
-    local ____opt_19 = s.reserved
-    local rv = ____opt_19 and ____opt_19.row
+    local ____opt_20 = s.reserved
+    local rv = ____opt_20 and ____opt_20.row
     for ____, row in ipairs(____exports.ROWS) do
         if turn(bot, s, row) ~= nil then
             return row
@@ -347,18 +379,18 @@ local function retreatLeads(s)
     end
     for mode, n in pairs(s.seen) do
         do
-            local __continue55
+            local __continue59
             repeat
                 if mode == "retreat" or mode == HOST or now - n.t > FRESH then
-                    __continue55 = true
+                    __continue59 = true
                     break
                 end
                 if n.v > r.v then
                     return nil
                 end
-                __continue55 = true
+                __continue59 = true
             until true
-            if not __continue55 then
+            if not __continue59 then
                 break
             end
         end
@@ -418,7 +450,8 @@ local function note(bot, s, heldRow, softNow)
             {"bfrom", b.from},
             {"bway", b.offer.way},
             {"bacc", b.v.would},
-            {"bcl", b.v.others > 0 and b.v.others or nil}
+            {"bcl", b.v.others > 0 and b.v.others or nil},
+            {"bdg", b.dg}
         )
         if b.offer.at ~= nil then
             __TS__ArrayPush(
@@ -455,20 +488,20 @@ function ____exports.Host(bot, inner)
             s.refLines = nil
         end
         local row = pick(bot, s)
-        local ____temp_23
-        if row ~= nil then
-            ____temp_23 = retreatLeads(s)
-        else
-            ____temp_23 = nil
-        end
-        s.letAt = ____temp_23
         local ____temp_24
-        if s.letAt == nil then
-            ____temp_24 = row
+        if row ~= nil then
+            ____temp_24 = retreatLeads(s)
         else
             ____temp_24 = nil
         end
-        s.held = ____temp_24
+        s.letAt = ____temp_24
+        local ____temp_25
+        if s.letAt == nil then
+            ____temp_25 = row
+        else
+            ____temp_25 = nil
+        end
+        s.held = ____temp_25
         s.soft = s.held ~= nil and isSoft(s.held, bot)
         pcall(function() return note(bot, s) end)
         if s.held == nil then
@@ -646,13 +679,13 @@ function ____exports.LetGo(bot)
 end
 --- Whether the held row's hold was soft at this hero's last farm desire round (the overlay; the answer `Host` got, so a function-valued `Row.soft` counts).
 function ____exports.Soft(bot)
-    local ____opt_35 = heroes[bot:GetPlayerID()]
-    return (____opt_35 and ____opt_35.soft) == true
+    local ____opt_36 = heroes[bot:GetPlayerID()]
+    return (____opt_36 and ____opt_36.soft) == true
 end
 --- The row that held this hero at its last farm desire round, if any (the overlay).
 function ____exports.Held(bot)
-    local ____opt_37 = heroes[bot:GetPlayerID()]
-    return ____opt_37 and ____opt_37.held
+    local ____opt_38 = heroes[bot:GetPlayerID()]
+    return ____opt_38 and ____opt_38.held
 end
 --- Tests: forget every hero.
 function ____exports.Reset()
