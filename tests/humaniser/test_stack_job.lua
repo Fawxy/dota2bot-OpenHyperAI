@@ -91,7 +91,6 @@ local function rowWorld(o)
 end
 local function rowFrame(H, bot)
 	local n0 = #ACTIONS
-	H.StackJob.Shadow(bot)
 	if H.Decider.Host(bot, H.Chooser.Gate(bot, "farm", function() return 0 end))() > 0 then
 		bot.mode = FARM
 		H.Decider.HostThink(bot, H.Chooser.HostThink(bot, "farm", function() return false end, function() return false end), function() return false end)()
@@ -716,11 +715,16 @@ do
 	local H, bot, sp = rowWorld()
 	neutrals(sp.location, 3)
 	local strongReads = { camp = setmetatable({ Known = function(s) local k = H.CampRead.Known(s) return { n = 6, src = k.src, age = k.age, held = k.held } end }, { __index = H.CampRead }) }
-	local printed = capture(function()
-		while T < 4 * 60 do H.StackJob.ROW.wants(bot, strongReads) T = T + 0.1 end
-	end)
-	local c = choices(printed, "stack")
-	check("reads: the row's want follows the reads passed, not the module's record", #c == 1 and field(c[1], "why") == "strong" and field(c[1], "rn") == "6" and not H.StackJob.Running(bot), c[1])
+	-- The row's `wants` writes nothing (offers proposal s9): its answer carries the minute's line for the decider.
+	local ln
+	while T < 4 * 60 and ln == nil do
+		local o = H.StackJob.ROW.wants(bot, strongReads)
+		ln = o and o.line
+		T = T + 0.1
+	end
+	local rn
+	for _, f in ipairs(ln and ln.fields or {}) do if f[1] == "rn" then rn = f[2] end end
+	check("reads: the row's want follows the reads passed, not the module's record", ln ~= nil and ln.close == "strong" and not ln.want and rn == 6 and not H.StackJob.Running(bot), ln and ln.close)
 end
 
 -- At the bar the row does not stack: one line, not wanted, `strong`, and no job.

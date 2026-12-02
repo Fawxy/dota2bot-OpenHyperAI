@@ -115,8 +115,7 @@ local steps = {
         end
     end,
     landing = SafeGather.Tick,
-    pullShadow = PullJob.Shadow,
-    stackShadow = StackJob.Shadow,
+    pullSeeds = function(_bot) return PullJob.LogSeeds() end,
     creepOfferShadow = CreepOffer.Shadow,
     aggroShadow = AggroOffer.Shadow,
     harassShadow = HarassOffer.Shadow,
@@ -180,8 +179,7 @@ local function tick(bot)
     pcall(CastLog.Tick, bot)
     pcall(steps.regen, bot)
     pcall(steps.sustain, bot)
-    pcall(steps.pullShadow, bot)
-    pcall(steps.stackShadow, bot)
+    pcall(steps.pullSeeds, bot)
     pcall(steps.creepOfferShadow, bot)
     pcall(steps.aggroShadow, bot)
     pcall(steps.harassShadow, bot)
@@ -294,6 +292,12 @@ if __TS__ArrayIndexOf(Decider.ROWS, PullJob.ROW) < 0 then
                 row.step,
                 function() return true end
             )
+            if row.who ~= nil then
+                row.who = Telemetry.Guard(where .. ".who", row.who, no)
+            end
+            if row.tick ~= nil then
+                row.tick = Telemetry.Guard(where .. ".tick", row.tick, none)
+            end
         end
         Decider.Add(row)
     end

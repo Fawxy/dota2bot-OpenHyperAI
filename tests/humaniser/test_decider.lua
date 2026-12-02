@@ -902,4 +902,144 @@ do -- a begin that throws ends the decider's allowance: the row's task started a
 		and errs[1]:find("row task bad", 1, true), table.concat(errs, " | "))
 end
 
+-- A converted row (offers proposal s9, slice oha-row-pure): its `wants` writes nothing; the decider holds its switch (`switch`), asks it
+-- only for the heroes it is for (`who`), runs its upkeep (`tick`), writes its slot's line once per key, keeps why an open slot was held
+-- back for the line of a slot that runs out (`late`), and asks it as a shadow when switched off.
+do
+	local cust = package.loaded["bots/FunLib/custom_loader"]
+	local function all(fn)
+		local printed, old = {}, print
+		print = function(s) table.insert(printed, tostring(s)) end
+		local ok, err = pcall(fn)
+		print = old
+		if not ok then error(err, 0) end
+		local out = {}
+		for _, l in ipairs(printed) do if l:find("kind=slotrow", 1, true) then out[#out + 1] = l end end
+		return out
+	end
+	local function field(l, k) return l and l:match(" " .. k .. "=(%S+)") end
+	-- `o.answer`: what `wants` returns this round, as a function of `shadow`; `o.who`, `o.beginOk`.
+	local function slotRow(o)
+		return {
+			name = "slotrow",
+			switch = "SupportPull",
+			who = function() return o.who ~= false end,
+			tick = function(_, _, on) o.ticks = (o.ticks or 0) + 1 o.lastOn = on end,
+			wants = function(_, _, shadow)
+				o.asked = (o.asked or 0) + 1
+				if shadow then o.shadowAsks = (o.shadowAsks or 0) + 1 end
+				return o.answer(shadow)
+			end,
+			begin = function(_, offer)
+				o.begun = (o.begun or 0) + 1
+				if o.beginOk == false then return false end
+				RUN.task = { name = "slotrow" }
+				offer.aid = 77
+				return true
+			end,
+			step = function() return false end,
+		}
+	end
+	local function line(extra)
+		local l = { kind = "slotrow", key = "k1", slot = 312.5, want = true, fields = { { "rn", 3 } } }
+		for k, v in pairs(extra or {}) do l[k] = v end
+		return l
+	end
+	local function round(H, bot) return H.Decider.Host(bot, function() return 0.4 end)() end
+
+	-- Held back by the row, then refused by acceptance (a fight), then too late: one line, naming the last reason it waited.
+	local sw = true
+	local H, bot = world()
+	package.loaded["bots/FunLib/custom_loader"].Ours.SupportPull = sw
+	package.loaded["bots/FunLib/custom_loader"].Ours.FightFirst = true
+	local o = {}
+	H.Decider.Add(slotRow(o))
+	local out = all(function()
+		o.answer = function() return { line = line({ hold = "camp-dmg" }) } end
+		round(H, bot)
+		o.answer = function() return { tgt = "camp:1", line = line() } end
+		bot.mode = BotMode.Attack
+		round(H, bot)
+		bot.mode = BotMode.Laning
+		o.answer = function() return { line = line({ close = "late", late = true }) } end
+		round(H, bot)
+		round(H, bot)
+	end)
+	check("slot: held, refused, then late writes one line with the last reason it waited", #out == 1 and field(out[1], "why") == "fight"
+		and field(out[1], "go") == "0" and field(out[1], "want") == "1" and field(out[1], "src") == "own" and tonumber(field(out[1], "slot")) == 312.5
+		and field(out[1], "rn") == "3", table.concat(out, " | "))
+	check("slot: closed once written", H.Decider.Closed(bot, "slotrow", "k1") and not H.Decider.Closed(bot, "slotrow", "k2"))
+	check("slot: never begun, upkeep every round with the switch on", (o.begun or 0) == 0 and o.ticks == 4 and o.lastOn == true, tostring(o.begun) .. " " .. tostring(o.ticks))
+
+	-- An unwanted close names its own reason, even after a hold.
+	H, bot = world()
+	package.loaded["bots/FunLib/custom_loader"].Ours.SupportPull = sw
+	o = {}
+	H.Decider.Add(slotRow(o))
+	out = all(function()
+		o.answer = function() return { line = line({ hold = "enemy-near" }) } end
+		round(H, bot)
+		o.answer = function() return { line = line({ close = "weak" }) } end
+		round(H, bot)
+	end)
+	check("slot: an unwanted close keeps its own reason", #out == 1 and field(out[1], "why") == "weak", table.concat(out, " | "))
+
+	-- A start: begun once, the go line carries the attempt id the row's begin set; the offer of a closed slot is not begun again.
+	H, bot = world()
+	package.loaded["bots/FunLib/custom_loader"].Ours.SupportPull = sw
+	o = {}
+	H.Decider.Add(slotRow(o))
+	out = all(function()
+		o.answer = function() return { tgt = "camp:1", line = line() } end
+		round(H, bot)
+		RUN.task = nil
+		round(H, bot)
+	end)
+	check("slot: a start writes go=1 with the begin's aid, once", #out == 1 and field(out[1], "go") == "1" and field(out[1], "aid") == "77"
+		and field(out[1], "why") == nil and o.begun == 1, table.concat(out, " | "))
+
+	-- The row's begin did not start its task: the slot closes `refused`.
+	H, bot = world()
+	package.loaded["bots/FunLib/custom_loader"].Ours.SupportPull = sw
+	o = { beginOk = false }
+	H.Decider.Add(slotRow(o))
+	out = all(function()
+		o.answer = function() return { tgt = "camp:1", line = line() } end
+		round(H, bot)
+		round(H, bot)
+	end)
+	check("slot: a begin that fails closes the slot refused", #out == 1 and field(out[1], "why") == "refused" and field(out[1], "go") == "0" and o.begun == 1, table.concat(out, " | "))
+
+	-- Switched off: asked as a shadow, one line per slot, never begun, upkeep told it is off.
+	sw = false
+	H, bot = world()
+	package.loaded["bots/FunLib/custom_loader"].Ours.SupportPull = sw
+	o = {}
+	H.Decider.Add(slotRow(o))
+	local v
+	out = all(function()
+		o.answer = function(shadow) return { tgt = "camp:1", line = line({ want = shadow == true }) } end
+		v = round(H, bot)
+		round(H, bot)
+	end)
+	check("shadow: one line, go=0 why=off src=shadow, with the row's want", #out == 1 and field(out[1], "src") == "shadow" and field(out[1], "why") == "off"
+		and field(out[1], "go") == "0" and field(out[1], "want") == "1", table.concat(out, " | "))
+	check("shadow: asked only as a shadow, never begun, the hero yielded", o.shadowAsks == 2 and o.asked == 2 and (o.begun or 0) == 0 and v == 0.4, tostring(o.asked) .. " " .. tostring(v))
+	check("shadow: upkeep told the switch is off", o.lastOn == false)
+
+	-- Not the row's hero: neither asked nor kept.
+	sw = true
+	H, bot = world()
+	package.loaded["bots/FunLib/custom_loader"].Ours.SupportPull = sw
+	o = { who = false }
+	H.Decider.Add(slotRow(o))
+	out = all(function()
+		o.answer = function() return { tgt = "camp:1", line = line() } end
+		round(H, bot)
+	end)
+	check("who: a hero the row is not for is not asked", #out == 0 and (o.asked or 0) == 0 and (o.ticks or 0) == 0)
+	package.loaded["bots/FunLib/custom_loader"].Ours.SupportPull = nil
+	package.loaded["bots/FunLib/custom_loader"].Ours.FightFirst = nil
+end
+
 finish()

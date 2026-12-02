@@ -323,7 +323,7 @@ do
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local holdOf, campDmgGate, ourTower, phaseNow, notePhase, share, freeCheck, laneCreepsNear, onNeutral, sample, sampleWave, countDiverted, watch, logSeeds, Step, End, running, watchedAt, HOST, seedsLogged
+local holdOf, campDmgGate, ourTower, phaseNow, notePhase, share, freeCheck, laneCreepsNear, onNeutral, sample, sampleWave, countDiverted, Step, End, running, HOST
 local GameRules = require(GetScriptDirectory().."/FunLib/humaniser/game_rules")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
@@ -421,10 +421,10 @@ function freeCheck(bot, p)
     local on = 0
     for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps)) do
         do
-            local __continue94
+            local __continue95
             repeat
                 if not u:IsAlive() then
-                    __continue94 = true
+                    __continue95 = true
                     break
                 end
                 near = math.min(
@@ -434,9 +434,9 @@ function freeCheck(bot, p)
                 if u:GetAttackTarget() == bot then
                     on = 1
                 end
-                __continue94 = true
+                __continue95 = true
             until true
-            if not __continue94 then
+            if not __continue95 then
                 break
             end
         end
@@ -448,18 +448,18 @@ function laneCreepsNear(p, radius)
     local out = {}
     for ____, c in ipairs(GetUnitList(UnitType.AlliedCreeps)) do
         do
-            local __continue99
+            local __continue100
             repeat
                 if not c:IsAlive() or not LanePush.IsLaneCreep(c:GetUnitName()) then
-                    __continue99 = true
+                    __continue100 = true
                     break
                 end
                 if GetUnitToLocationDistance(c, p.meet) <= radius or GetUnitToLocationDistance(c, p.spawner.location) <= radius then
                     out[#out + 1] = c
                 end
-                __continue99 = true
+                __continue100 = true
             until true
-            if not __continue99 then
+            if not __continue100 then
                 break
             end
         end
@@ -482,19 +482,19 @@ function sample(p)
     local radii = LaneConfig.Settings().Radii
     for ____, c in ipairs(GetUnitList(UnitType.AlliedCreeps)) do
         do
-            local __continue107
+            local __continue108
             repeat
                 if not c:IsAlive() or not LanePush.IsLaneCreep(c:GetUnitName()) then
-                    __continue107 = true
+                    __continue108 = true
                     break
                 end
                 local d = GetUnitToLocationDistance(c, p.plan.meet)
                 if p.near == nil or d < p.near then
                     p.near = d
                 end
-                __continue107 = true
+                __continue108 = true
             until true
-            if not __continue107 then
+            if not __continue108 then
                 break
             end
         end
@@ -537,42 +537,6 @@ function countDiverted(p)
         p.peak,
         math.min(n, p.wave)
     )
-end
-function watch(bot, read)
-    local pid = bot:GetPlayerID()
-    local now = DotaTime()
-    if running[pid] ~= nil or now - (watchedAt[pid] or -math.huge) < ____exports.SETTINGS.RecordEvery then
-        return
-    end
-    watchedAt[pid] = now
-    local sp = read.SpawnerFor(bot)
-    if sp == nil then
-        return
-    end
-    read.NoteSighting(
-        sp,
-        read.CampStateOf(sp),
-        bot:IsAlive() and GetUnitToLocationDistance(bot, sp.location) <= ____exports.SETTINGS.CampReadNear
-    )
-end
-function logSeeds()
-    if seedsLogged or not Telemetry.IsEnabled() then
-        return
-    end
-    local reads = Camps.SeedReads()
-    if #reads == 0 then
-        return
-    end
-    seedsLogged = true
-    for ____, r in ipairs(reads) do
-        Telemetry.Event("pull_camp_seed", {
-            {"key", r.key},
-            {"idx", r.idx},
-            {"td", r.td},
-            {"ld", r.ld},
-            {"ok", r.ok and 1 or 0}
-        })
-    end
 end
 function Step(bot)
     local p = running[bot:GetPlayerID()]
@@ -655,32 +619,31 @@ ____exports.PHASES = {
 }
 running = {}
 local trailing = {}
-local handled = {}
+--- Memos of reads, keyed by the wave (`SameWave`): asked again, they give the same answer.
 local decided = {}
 local timers = {}
-local gateWhy = {}
-watchedAt = {}
-local pending = {}
+local watchedAt = {}
 function ____exports.ResetCache()
     for ____, t in ipairs({
         running,
         trailing,
-        handled,
         decided,
-        gateWhy,
         timers,
-        watchedAt,
-        pending
+        watchedAt
     }) do
         for k in pairs(t) do
             t[k] = nil
         end
     end
 end
---- The row is switched on for this lane's puller (Ours.Team scopes it, so the other team's puller is shadowed). A hero a drill
--- benches or stands as a statue is the drill's: the chooser never asked its jobs, and the row is not asked either.
-local function rowOn(bot, camp)
-    return Ours.On("SupportPull") and camp.IsPuller(bot) and not Drill.Held(bot)
+--- The row is for this lane's puller (the decider checks Ours.SupportPull, and Ours.Team scopes it, so the other team's puller is
+-- shadowed). A hero a drill benches or stands as a statue is the drill's: the chooser never asked its jobs, and the row is not asked either.
+local function rowWho(bot, reads)
+    return reads.camp.IsPuller(bot) and not Drill.Held(bot)
+end
+--- A slot's key for the decider (`Decider.Line`): the wave it pulls, as `SameWave` compares slots.
+local function slotKey(slot)
+    return tostring(____exports.PulledSpawn(slot))
 end
 --- The next hit second at or after `from` among `seconds` of each minute (camp_jobs' NextAggroTime).
 function ____exports.NextSlot(from, seconds, period)
@@ -749,24 +712,24 @@ local function bailPoint(bot)
     local k = 0
     for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps)) do
         do
-            local __continue26
+            local __continue27
             repeat
                 if not u:IsAlive() or u:GetAttackTarget() ~= bot or GetUnitToUnitDistance(u, bot) > ____exports.SETTINGS.BailScan then
-                    __continue26 = true
+                    __continue27 = true
                     break
                 end
                 local l = u:GetLocation()
                 if l == nil or l == nil then
-                    __continue26 = true
+                    __continue27 = true
                     break
                 end
                 dps = dps + u:GetEstimatedDamageToTarget(true, bot, 1, DamageType.All)
                 cx = cx + l.x
                 cy = cy + l.y
                 k = k + 1
-                __continue26 = true
+                __continue27 = true
             until true
-            if not __continue26 then
+            if not __continue27 then
                 break
             end
         end
@@ -808,15 +771,15 @@ local function shedPoint(bot, pull)
     local range = 0
     for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps)) do
         do
-            local __continue36
+            local __continue37
             repeat
                 if not u:IsAlive() or u:GetAttackTarget() ~= bot or GetUnitToUnitDistance(u, bot) > ____exports.SETTINGS.BailScan then
-                    __continue36 = true
+                    __continue37 = true
                     break
                 end
                 local l = u:GetLocation()
                 if l == nil or l == nil then
-                    __continue36 = true
+                    __continue37 = true
                     break
                 end
                 cx = cx + l.x
@@ -826,9 +789,9 @@ local function shedPoint(bot, pull)
                     range,
                     u:GetAttackRange()
                 )
-                __continue36 = true
+                __continue37 = true
             until true
-            if not __continue36 then
+            if not __continue37 then
                 break
             end
         end
@@ -887,15 +850,15 @@ local function freed(bot, pull)
     local idle = __TS__New(Map)
     for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps)) do
         do
-            local __continue49
+            local __continue50
             repeat
                 if not u:IsAlive() then
-                    __continue49 = true
+                    __continue50 = true
                     break
                 end
                 local d = GetUnitToUnitDistance(u, bot)
                 if d > ____exports.SETTINGS.BailScan then
-                    __continue49 = true
+                    __continue50 = true
                     break
                 end
                 local t = u:GetAttackTarget()
@@ -920,9 +883,9 @@ local function freed(bot, pull)
                         end
                     end
                 end
-                __continue49 = true
+                __continue50 = true
             until true
-            if not __continue49 then
+            if not __continue50 then
                 break
             end
         end
@@ -962,10 +925,10 @@ local function siteEnemy(p)
     local near
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes)) do
         do
-            local __continue69
+            local __continue70
             repeat
                 if not e:IsAlive() or e:IsIllusion() then
-                    __continue69 = true
+                    __continue70 = true
                     break
                 end
                 local d = math.min(
@@ -975,9 +938,9 @@ local function siteEnemy(p)
                 if near == nil or d < near then
                     near = d
                 end
-                __continue69 = true
+                __continue70 = true
             until true
-            if not __continue69 then
+            if not __continue70 then
                 break
             end
         end
@@ -1029,32 +992,20 @@ local function campFields(s)
     __TS__SparseArrayPush(____array_10, {"rh", ____opt_8 and ____opt_8.held})
     return {__TS__SparseArraySpread(____array_10)}
 end
---- `slot` the plan's hit second, so the line joins its `pull_job` line.
-local function choiceLine(bot, d, slot, go, why, camp, src, aid)
-    if src == nil then
-        src = "own"
-    end
+--- The slot's decision line for the decider to write (`Decider.Line`; its `slot` is the plan's hit second, so the line joins its
+-- `pull_job` line). `close`, `late`, `hold`: as the decider reads them.
+local function lineOf(bot, d, slot, camp, close, late, hold)
     local r = d.reading
     local function r1(x)
         return x ~= nil and math.floor(x + 0.5) or nil
     end
-    local ____Telemetry_Event_28 = Telemetry.Event
+    local ____slotKey_result_28 = slotKey(slot)
+    local ____slot_29 = slot
+    local ____d_want_30 = d.want
+    local ____close_31 = close
+    local ____late_32 = late
+    local ____hold_33 = hold
     local ____array_27 = __TS__SparseArrayNew(
-        {
-            "pid",
-            bot:GetPlayerID()
-        },
-        {"kind", "pull"},
-        {"aid", aid},
-        {"go", go and 1 or 0},
-        {"want", d.want and 1 or 0},
-        {"why", why},
-        {"src", src},
-        {
-            "lane",
-            bot:GetAssignedLane()
-        },
-        {"slot", slot},
         {"st", r and r.state},
         {
             "q",
@@ -1106,14 +1057,20 @@ local function choiceLine(bot, d, slot, go, why, camp, src, aid)
         {"ms", r and r.ms},
         unpack(campFields(camp))
     )
-    ____Telemetry_Event_28(
-        "choice",
-        {__TS__SparseArraySpread(____array_27)}
-    )
+    return {
+        kind = "pull",
+        key = ____slotKey_result_28,
+        slot = ____slot_29,
+        want = ____d_want_30,
+        close = ____close_31,
+        late = ____late_32,
+        hold = ____hold_33,
+        fields = {__TS__SparseArraySpread(____array_27)}
+    }
 end
 local function jobLine(bot, p, phase, why, cut)
-    local ____Telemetry_Event_30 = Telemetry.Event
-    local ____array_29 = __TS__SparseArrayNew(
+    local ____Telemetry_Event_35 = Telemetry.Event
+    local ____array_34 = __TS__SparseArrayNew(
         {
             "pid",
             bot:GetPlayerID()
@@ -1130,7 +1087,7 @@ local function jobLine(bot, p, phase, why, cut)
         unpack(phase == "end" and ({{"hit", p.hit == true and 1 or 0}}) or ({}))
     )
     __TS__SparseArrayPush(
-        ____array_29,
+        ____array_34,
         {"cut", cut},
         {
             "hp",
@@ -1140,9 +1097,9 @@ local function jobLine(bot, p, phase, why, cut)
             ) * 100 + 0.5) / 100 or nil
         }
     )
-    ____Telemetry_Event_30(
+    ____Telemetry_Event_35(
         "job",
-        {__TS__SparseArraySpread(____array_29)}
+        {__TS__SparseArraySpread(____array_34)}
     )
 end
 --- Plan s4 step 8: the decider does not tell a row it was cut off, so a pull the engine ends because the host mode lost the
@@ -1173,7 +1130,7 @@ local function finish(bot, p, ____end, label)
     local function r1(x)
         return math.floor(x * 10) / 10
     end
-    local ____array_32 = __TS__SparseArrayNew(
+    local ____array_37 = __TS__SparseArrayNew(
         {
             "pid",
             bot:GetPlayerID()
@@ -1219,7 +1176,7 @@ local function finish(bot, p, ____end, label)
         unpack(campFields(p.start))
     )
     __TS__SparseArrayPush(
-        ____array_32,
+        ____array_37,
         {
             "sh",
             math.floor((p.hitAt - p.plan.slot) * 10 + 0.5) / 10
@@ -1247,14 +1204,14 @@ local function finish(bot, p, ____end, label)
             p.shh ~= nil and math.floor(p.shh * 100 + 0.5) / 100 or nil
         }
     )
-    local ____r_success_31
+    local ____r_success_36
     if r.success then
-        ____r_success_31 = r.message == "done" and "free" or (r.message == "timer" and "timer" or nil)
+        ____r_success_36 = r.message == "done" and "free" or (r.message == "timer" and "timer" or nil)
     else
-        ____r_success_31 = nil
+        ____r_success_36 = nil
     end
-    __TS__SparseArrayPush(____array_32, {"we", ____r_success_31})
-    local fields = {__TS__SparseArraySpread(____array_32)}
+    __TS__SparseArrayPush(____array_37, {"we", ____r_success_36})
+    local fields = {__TS__SparseArraySpread(____array_37)}
     if not r.success then
         Telemetry.Event("pull_job", fields)
         return
@@ -1284,10 +1241,10 @@ local function trail(bot, flush)
     end
     trailing[pid] = nil
     local p = tr.pull
-    local ____Telemetry_Event_34 = Telemetry.Event
-    local ____array_33 = __TS__SparseArrayNew(unpack(tr.fields))
+    local ____Telemetry_Event_39 = Telemetry.Event
+    local ____array_38 = __TS__SparseArrayNew(unpack(tr.fields))
     __TS__SparseArrayPush(
-        ____array_33,
+        ____array_38,
         {
             "dt",
             share(p)
@@ -1296,9 +1253,9 @@ local function trail(bot, flush)
         {"ft", p.ft},
         {"wb", p.wb}
     )
-    ____Telemetry_Event_34(
+    ____Telemetry_Event_39(
         "pull_job",
-        {__TS__SparseArraySpread(____array_33)}
+        {__TS__SparseArraySpread(____array_38)}
     )
 end
 local function verbCamp(p)
@@ -1370,7 +1327,11 @@ end)
 local function dueSlot(bot, now, camp)
     local pid = bot:GetPlayerID()
     local p = planFor(bot, now, camp)
-    if p == nil or ____exports.SameWave(handled[pid], p.slot) then
+    if p == nil or Decider.Closed(
+        bot,
+        "pull",
+        slotKey(p.slot)
+    ) then
         return nil
     end
     local walk = travel(bot, p)
@@ -1424,7 +1385,6 @@ local function dueSlot(bot, now, camp)
             }
         end
         decided[pid] = d
-        gateWhy[pid] = nil
     end
     return {
         p = p,
@@ -1434,41 +1394,27 @@ local function dueSlot(bot, now, camp)
         d = d
     }
 end
---- Plan s5's denominator in the arm that does not pull: for a lane's puller whose pull is switched off, the same read of each
--- slot at the same leave time, written as the line the row writes (`go=0 why=off src=shadow`). It reads and logs; nothing is
--- ordered or started. A shadowed slot is where a puller standing where stock left it would have had to leave; the on arm's
--- puller may stand elsewhere, so the two arms' slots match by wave, not by second.
-function ____exports.Shadow(bot)
-    logSeeds()
-    if not Telemetry.IsEnabled() or not CampRead.IsPuller(bot) or rowOn(bot, CampRead) or Drill.Held(bot) then
+HOST = BotMode.Farm
+--- The record's look at the lane's camp while no pull of this hero runs (a running pull's walk looks in Step; after its hit
+-- the neutrals are out of the box). Full when the hero stands within CampReadNear of the camp's origin. Both arms, so the
+-- shadow line carries the same record.
+local function watch(bot, read)
+    local pid = bot:GetPlayerID()
+    local now = DotaTime()
+    if running[pid] ~= nil or now - (watchedAt[pid] or -math.huge) < ____exports.SETTINGS.RecordEvery then
         return
     end
-    if not LaneConfig.InLaningPhase() or not bot:IsAlive() then
+    watchedAt[pid] = now
+    local sp = read.SpawnerFor(bot)
+    if sp == nil then
         return
     end
-    watch(bot, CampRead)
-    local due = dueSlot(
-        bot,
-        DotaTime(),
-        CampRead
-    )
-    if due == nil then
-        return
-    end
-    handled[bot:GetPlayerID()] = due.p.slot
-    local camp = CampRead.CampStateOf(due.p.spawner)
-    camp.known = CampRead.Known(due.p.spawner)
-    choiceLine(
-        bot,
-        due.d,
-        due.p.slot,
-        false,
-        "off",
-        camp,
-        "shadow"
+    read.NoteSighting(
+        sp,
+        read.CampStateOf(sp),
+        bot:IsAlive() and GetUnitToLocationDistance(bot, sp.location) <= ____exports.SETTINGS.CampReadNear
     )
 end
-HOST = BotMode.Farm
 --- Why a wanted pull may not start now. Danger is the shared read's answer where the hero stands; a hero Valve's attack or a
 -- retreat holds is left to it. The camp's damage is the pull's own check, since the shared read prices no neutral damage.
 -- The old job's HP floor, hero-hit check, enemy-site rule and partner check are gone: once started, stopping is the
@@ -1495,52 +1441,67 @@ local function startBlock(bot, camp, now, hitAt, read)
     end
     return campDmgGate(bot, camp.dmg) or (own and Decider.Acting(bot) and "acting" or nil)
 end
-seedsLogged = false
---- The decision line of a slot, which marks it handled.
-local function decide(bot, d, slot, camp, go, why, aid)
-    local pid = bot:GetPlayerID()
-    handled[pid] = slot
-    gateWhy[pid] = nil
-    choiceLine(
-        bot,
-        d,
-        slot,
-        go,
-        why,
-        camp,
-        "own",
-        aid
-    )
+local seedsLogged = false
+--- Once a game, the seeded pull camps' resolution (`ev=pull_camp_seed`), once the spawner list is in.
+function ____exports.LogSeeds()
+    if seedsLogged or not Telemetry.IsEnabled() then
+        return
+    end
+    local reads = Camps.SeedReads()
+    if #reads == 0 then
+        return
+    end
+    seedsLogged = true
+    for ____, r in ipairs(reads) do
+        Telemetry.Event("pull_camp_seed", {
+            {"key", r.key},
+            {"idx", r.idx},
+            {"td", r.td},
+            {"ld", r.ld},
+            {"ok", r.ok and 1 or 0}
+        })
+    end
 end
---- The row's `wants`, asked every scoring round: an offer while a pull runs or when one should start now. The lane is read once
--- per slot at the leave time; a wanted pull then waits on `startBlock` until it could no longer reach the camp by the hit's late
--- limit. A pull the decider let go of (stock's retreat) or another mode took is ended by the engine once the host has been
--- without the hero for `preemptAfter`; its wave is handled, so it does not start again.
-local function rowWants(bot, reads)
-    logSeeds()
-    local pid = bot:GetPlayerID()
-    pending[pid] = nil
-    local refused = Decider.Refusal(bot, "pull")
-    if refused ~= nil then
-        gateWhy[pid] = refused
-    end
-    local read = reads.camp
-    if not rowOn(bot, read) then
-        return nil
-    end
-    Tasks.Tick(bot)
-    local cur = running[pid]
-    if cur ~= nil then
-        if bot:WasRecentlyDamagedByAnyHero(HERO_HIT_WITHIN) then
-            cur.hit = true
+--- The row's upkeep each decider round, for the lane's puller (`rowWho`), before `wants` (the seed line is `LogSeeds`, from the tick): the runner's tick, the hero-hit mark on a
+-- running pull, the trail of the last one, and the record's look at the camp. Switched off (`on` false) only the look, and only with
+-- telemetry on, so the shadow line carries the same record.
+local function rowTick(bot, reads, on)
+    if on then
+        Tasks.Tick(bot)
+        local cur = running[bot:GetPlayerID()]
+        if cur ~= nil then
+            if bot:WasRecentlyDamagedByAnyHero(HERO_HIT_WITHIN) then
+                cur.hit = true
+            end
+            return
         end
+        trail(bot, false)
+        if Tasks.Jobs() == nil then
+            return
+        end
+    elseif not Telemetry.IsEnabled() then
+        return
+    end
+    if not LaneConfig.InLaningPhase() or not bot:IsAlive() then
+        return
+    end
+    watch(bot, reads.camp)
+end
+--- The row's `wants`, asked every scoring round, with no side effects: an offer while a pull runs, or the slot due now with its line
+-- (`Decider.Line`). The lane is read once per slot at the leave time; a wanted pull then is held back (`hold`) by `startBlock`
+-- until it could no longer reach the camp by the hit's late limit (`close`, `late`). A pull the decider let go of (stock's retreat)
+-- or another mode took is ended by the engine once the host has been without the hero for `preemptAfter`; its slot is closed, so it
+-- does not start again. As a shadow (`shadow`, the switch off): the slot's line at the leave time, without the start checks; a
+-- shadowed slot is where a puller standing where stock left it would have had to leave, so the two arms' slots match by wave.
+local function rowWants(bot, reads, shadow)
+    local read = reads.camp
+    local cur = running[bot:GetPlayerID()]
+    if cur ~= nil then
         return {tgt = "camp:" .. tostring(cur.plan.camp.campIdx)}
     end
-    trail(bot, false)
-    if Tasks.Jobs() == nil or not LaneConfig.InLaningPhase() or not bot:IsAlive() then
+    if shadow ~= true and Tasks.Jobs() == nil or not LaneConfig.InLaningPhase() or not bot:IsAlive() then
         return nil
     end
-    watch(bot, read)
     local now = DotaTime()
     local due = dueSlot(bot, now, read)
     if due == nil then
@@ -1553,23 +1514,26 @@ local function rowWants(bot, reads)
     local d = due.d
     local camp = read.CampStateOf(p.spawner)
     camp.known = read.Known(p.spawner)
-    local function done(go, why)
-        return decide(
+    if shadow == true then
+        return {line = lineOf(bot, d, p.slot, camp)}
+    end
+    if not d.want then
+        return {line = lineOf(
             bot,
             d,
             p.slot,
             camp,
-            go,
-            why
-        )
-    end
-    if not d.want then
-        done(false, d.drill == true and "drill" or (d.reading == nil and "no-read" or "lane"))
-        return nil
+            d.drill == true and "drill" or (d.reading == nil and "no-read" or "lane")
+        )}
     end
     if camp.known.n < read.SETTINGS.StrongAt and read.CampGate(camp, now, hitAt) == nil then
-        done(false, "weak")
-        return nil
+        return {line = lineOf(
+            bot,
+            d,
+            p.slot,
+            camp,
+            "weak"
+        )}
     end
     camp.dmg = ____exports.CampDamage(bot, camp, p.spawner.type)
     camp.php = bot:GetHealth()
@@ -1583,14 +1547,26 @@ local function rowWants(bot, reads)
     )
     local late = hitAt + LaneConfig.Settings().Timing.JobStartLate
     if now + walk > late then
-        done(false, gateWhy[pid] or why or "late")
-        return nil
+        return {line = lineOf(
+            bot,
+            d,
+            p.slot,
+            camp,
+            why or "late",
+            true
+        )}
     end
     if why ~= nil then
-        gateWhy[pid] = why
-        return nil
+        return {line = lineOf(
+            bot,
+            d,
+            p.slot,
+            camp,
+            nil,
+            nil,
+            why
+        )}
     end
-    trail(bot, true)
     local pull = {
         plan = p,
         left = now,
@@ -1602,26 +1578,26 @@ local function rowWants(bot, reads)
         timer = timer,
         start = camp
     }
-    pending[pid] = {pull = pull, aggroAt = hitAt, d = d, camp = camp}
+    local data = {pull = pull, aggroAt = hitAt}
     return {
         tgt = "camp:" .. tostring(p.camp.campIdx),
         by = late - walk,
         at = p.stand,
-        secs = hitAt - now + walk
+        secs = hitAt - now + walk,
+        line = lineOf(bot, d, p.slot, camp),
+        data = data
     }
 end
---- The row's `begin`: starts the pull `rowWants` decided this round.
-local function rowBegin(bot)
+--- The row's `begin`: starts the pull its offer carries; the decider writes the slot's line, with the attempt id set here.
+local function rowBegin(bot, offer)
     local pid = bot:GetPlayerID()
-    local pd = pending[pid]
-    pending[pid] = nil
+    local pd = offer.data
     if pd == nil then
         return false
     end
     local pull = pd.pull
     local aggroAt = pd.aggroAt
-    local d = pd.d
-    local camp = pd.camp
+    trail(bot, true)
     local ok = Tasks.Start(
         bot,
         {
@@ -1634,26 +1610,10 @@ local function rowBegin(bot)
         function(ctx) return body(bot, pull, aggroAt, ctx) end
     )
     if not ok then
-        decide(
-            bot,
-            d,
-            pull.plan.slot,
-            camp,
-            false,
-            "refused"
-        )
         return false
     end
     pull.aid = Telemetry.NextAid(pid)
-    decide(
-        bot,
-        d,
-        pull.plan.slot,
-        camp,
-        true,
-        nil,
-        pull.aid
-    )
+    offer.aid = pull.aid
     running[pid] = pull
     jobLine(bot, pull, "start", "trigger")
     return true
@@ -1670,6 +1630,9 @@ local function rowSoft(bot)
 end
 ____exports.ROW = {
     name = "pull",
+    switch = "SupportPull",
+    who = rowWho,
+    tick = rowTick,
     wants = rowWants,
     begin = rowBegin,
     step = rowStep,

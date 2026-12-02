@@ -89,7 +89,7 @@ export const DEFAULTS = {
     LaneHarass: true,
     /** Slice oha-no-start-over-fight (offers-and-the-decider s10, slice A), a flag between two versions of our code: on, the decider
      *  refuses to begin any row while Valve has the hero in attack, roam or team roam (fights stay Valve's; a row already holding is not
-     *  cut), and the row reads the refusal (`Decider.Refusal`: the creep row notes `fight`, the pull and stack take it as the slot's
+     *  cut), and the refusal is the row's reason (the creep row reads `Decider.Refusal` and notes `fight`; for the pull and stack the decider keeps it as the slot's
      *  reason). Off: a row begins from any mode. On: provisional (user 27/11/2026: the check before the batch could not read its
      *  line at 6 pairs); read at the next checkpoint batch against ckpt3, and the flag deleted there either way. */
     FightFirst: true,

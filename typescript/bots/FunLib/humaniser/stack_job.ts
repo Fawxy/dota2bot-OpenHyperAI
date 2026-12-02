@@ -314,9 +314,6 @@ export function Stand(sp: Camps.Spawner, data: Camps.CampJobData): Vector {
     if (Ours.On("StackLate")) return Camps.StandPoint(sp, side, LaneConfig.Settings().Radii.StandOffset, math.huge);
     return Camps.StandPoint(sp, side, LaneConfig.Settings().Radii.StandOffset);
 }
-/** The stack row's minutes decided (by player, then minute) and why its start is held this minute. */
-const rowMinutes: Record<number, Record<number, boolean>> = {};
-const rowGate: Record<number, string | undefined> = {};
 const running: Record<number, Attempt | undefined> = {};
 
 type Hold = "hard" | "soft";
@@ -348,15 +345,16 @@ function notePhase(bot: Unit, a: Attempt, l: string): void {
         ["hold", holdOf(l)],
     ]);
 }
-/** A stack the row's `wants` decided to start this round, for its `begin`. */
-const rowPending: Record<number, { slot: RowSlot; known: CampRead.CampKnown; a: Attempt; plan: JobVerbs.StackPlan } | undefined> = {};
+/** The stack an offer carries for `rowBegin` (`Decider.Offer.data`). */
+interface Pending {
+    slot: RowSlot;
+    a: Attempt;
+    plan: JobVerbs.StackPlan;
+}
 export function ResetCache(): void {
     for (const k in running) delete running[k];
     for (const k in settling) delete settling[k];
     for (const k in exits) delete exits[k];
-    for (const k in rowMinutes) delete rowMinutes[k];
-    for (const k in rowGate) delete rowGate[k];
-    for (const k in rowPending) delete rowPending[k];
 }
 
 /** Own-side, not ancient, with a Valve stack window: the camps this job may stack. */
@@ -835,12 +833,13 @@ export function NoteIdleHeld(bot: Unit): void {
 }
 
 /**
- * The stack row (families proposal s5, lanecamp's stack-then-pull group; switch Ours.SupportPull, the pull's: one group, one switch):
- * the lane's puller stacks its pull camp whenever its record of the camp (CampRead Known) is under the pull's bar, so the
- * pull, which starts only into a strong camp, takes the wave. One `ev=choice kind=stack` line per minute from the first spawn's, at the leave time (want: the camp holds neutrals, under the bar).
+ * The stack row (families proposal s5, lanecamp's stack-then-pull group; switch Ours.SupportPull, the pull's: one group, one switch,
+ * checked by the decider): the lane's puller stacks its pull camp whenever its record of the camp (CampRead Known) is under the
+ * pull's bar, so the pull, which starts only into a strong camp, takes the wave. One `ev=choice kind=stack` line per minute from the
+ * first spawn's, at the leave time (want: the camp holds neutrals, under the bar), written by the decider.
  */
-function rowOn(bot: Unit, camp: Camp): boolean {
-    return Ours.On("SupportPull") && camp.IsPuller(bot) && !Drill.Held(bot);
+function rowWho(bot: Unit, reads: Reads): boolean {
+    return reads.camp.IsPuller(bot) && !Drill.Held(bot);
 }
 
 const ROW_HOST = BotMode.Farm;
@@ -861,7 +860,7 @@ function rowSlot(bot: Unit, now: number, camp: Camp): RowSlot | undefined {
     const minute = math.floor(now / GameRules.NEUTRAL_EVERY);
     // Before the first spawn's minute the camp holds nothing to stack (pullstackrow1: pregame lines at minutes -2 and -1).
     if (minute * GameRules.NEUTRAL_EVERY < GameRules.NEUTRAL_FIRST) return undefined;
-    if (rowMinutes[bot.GetPlayerID()]?.[minute] === true || now < minute * GameRules.NEUTRAL_EVERY + SETTINGS.LookFrom) return undefined;
+    if (Decider.Closed(bot, "stack", tostring(minute)) || now < minute * GameRules.NEUTRAL_EVERY + SETTINGS.LookFrom) return undefined;
     const sp = camp.SpawnerFor(bot);
     const data = sp !== undefined ? Candidates(bot.GetTeam()).find((d) => d.campIdx === sp.idx) : undefined;
     if (sp === undefined || data === undefined) return undefined;
@@ -873,24 +872,23 @@ function rowSlot(bot: Unit, now: number, camp: Camp): RowSlot | undefined {
     return { minute, data, sp, stand, aggroAt, walk };
 }
 
-function rowLine(bot: Unit, slot: RowSlot, go: boolean, want: boolean, why: string | undefined, known: CampRead.CampKnown, src = "own", aid?: number): void {
-    (rowMinutes[bot.GetPlayerID()] ??= {})[slot.minute] = true;
-    rowGate[bot.GetPlayerID()] = undefined;
-    Telemetry.Event("choice", [
-        ["pid", bot.GetPlayerID()],
-        ["kind", "stack"],
-        ["aid", aid],
-        ["go", go ? 1 : 0],
-        ["want", want ? 1 : 0],
-        ["why", why],
-        ["src", src],
-        ["lane", bot.GetAssignedLane()],
-        ["slot", math.floor(slot.aggroAt * 10) / 10],
-        ["rn", known.n],
-        ["rsrc", known.src],
-        ["rage", known.age],
-        ["rh", known.held],
-    ]);
+/** The minute's decision line for the decider to write (`Decider.Line`); `close`, `late`, `hold` as the decider reads them. */
+function lineOf(slot: RowSlot, want: boolean, known: CampRead.CampKnown, close?: string, late?: boolean, hold?: string): Decider.Line {
+    return {
+        kind: "stack",
+        key: tostring(slot.minute),
+        slot: math.floor(slot.aggroAt * 10) / 10,
+        want,
+        close,
+        late,
+        hold,
+        fields: [
+            ["rn", known.n],
+            ["rsrc", known.src],
+            ["rage", known.age],
+            ["rh", known.held],
+        ],
+    };
 }
 
 /** Why the row may not start now: the shared danger read, a hero Valve's attack or a retreat holds, low HP, a cast, channel or queued action. */
@@ -912,82 +910,63 @@ function rowWants(k: CampRead.CampKnown, camp: Camp): boolean {
     return k.n > 0 && k.n < camp.SETTINGS.StrongAt;
 }
 
-/** Plan s5's denominator where the row is off: the same minute's read at the same leave time, `go=0 why=off src=shadow`. */
-export function Shadow(bot: Unit): void {
-    if (!Telemetry.IsEnabled() || !CampRead.IsPuller(bot) || rowOn(bot, CampRead) || Drill.Held(bot)) return;
-    if (!LaneConfig.InLaningPhase() || !bot.IsAlive()) return;
-    const slot = rowSlot(bot, DotaTime(), CampRead);
-    if (slot === undefined) return;
-    const known = CampRead.Known(slot.sp);
-    rowLine(bot, slot, false, rowWants(known, CampRead), "off", known, "shadow");
-}
-
-/** The row's `wants`: an offer while a stack runs for the hero, or when this minute's stack should start now. */
-function rowOffer(bot: Unit, reads: Reads): Decider.Offer | undefined {
-    const pid = bot.GetPlayerID();
-    rowPending[pid] = undefined;
-    // Last round's offer refused by the decider (`fight`, Ours.FightFirst; `retreat`, `acting`, Ours.BusyFirst): the minute's reason
-    // until another holds it back, so a minute that runs out ends `late` with that why.
-    const refused = Decider.Refusal(bot, "stack");
-    if (refused !== undefined) rowGate[pid] = refused;
-    const camp = reads.camp;
-    if (!rowOn(bot, camp)) return undefined;
+/** The row's upkeep each decider round, for the lane's puller, before `wants`: the outcome read, the runner's tick and the running stack's track. Nothing switched off. */
+function rowTick(bot: Unit, _reads: Reads, on: boolean): void {
+    if (!on) return;
     readOutcome(bot);
     Tasks.Tick(bot);
-    const cur = running[pid];
-    if (cur !== undefined) {
-        if (bot.WasRecentlyDamagedByAnyHero(3)) cur.hit = true;
-        track(bot, cur);
-        return { tgt: `camp:${cur.campIdx}` };
-    }
-    if (Tasks.Jobs() === undefined || !LaneConfig.InLaningPhase() || !bot.IsAlive()) return undefined;
+    const cur = running[bot.GetPlayerID()];
+    if (cur === undefined) return;
+    if (bot.WasRecentlyDamagedByAnyHero(3)) cur.hit = true;
+    track(bot, cur);
+}
+
+/**
+ * The row's `wants`, with no side effects: an offer while a stack runs for the hero, or this minute's stack due now with its line
+ * (`Decider.Line`): held back (`hold`) by `rowBlock`, closed when unwanted or too late. As a shadow (the switch off): the minute's
+ * line at the leave time, without the start checks.
+ */
+function rowOffer(bot: Unit, reads: Reads, shadow?: boolean): Decider.Offer | undefined {
+    const camp = reads.camp;
+    const cur = running[bot.GetPlayerID()];
+    if (cur !== undefined) return { tgt: `camp:${cur.campIdx}` };
+    if ((shadow !== true && Tasks.Jobs() === undefined) || !LaneConfig.InLaningPhase() || !bot.IsAlive()) return undefined;
     const now = DotaTime();
     const slot = rowSlot(bot, now, camp);
     if (slot === undefined) return undefined;
     const known = camp.Known(slot.sp);
-    if (!rowWants(known, camp)) {
-        rowLine(bot, slot, false, false, known.n > 0 ? "strong" : "empty", known);
-        return undefined;
-    }
+    const want = rowWants(known, camp);
+    if (shadow === true) return { line: lineOf(slot, want, known) };
+    if (!want) return { line: lineOf(slot, false, known, known.n > 0 ? "strong" : "empty") };
     const why = rowBlock(bot);
     const by = slot.aggroAt - slot.walk - (Ours.On("StackLate") ? SETTINGS.LateSlack : SETTINGS.MinSlack);
-    if (now > by) {
-        rowLine(bot, slot, false, true, rowGate[pid] ?? why ?? "late", known);
-        return undefined;
-    }
-    if (why !== undefined) {
-        rowGate[pid] = why;
-        return undefined;
-    }
+    if (now > by) return { line: lineOf(slot, true, known, why ?? "late", true) };
+    if (why !== undefined) return { line: lineOf(slot, true, known, undefined, undefined, why) };
+    const a: Attempt = { minute: slot.minute, campIdx: slot.data.campIdx, type: slot.data.type, startedAt: now, host: ROW_HOST, eta: math.floor(Walk.Eta(bot, slot.stand) * 10) / 10 };
+    const data: Pending = { slot, a, plan: Plan(bot, slot.data, slot.stand, slot.minute, a) };
+    // Held from the go to the aggro, then the walk back (about the walk out): the seconds the danger at the stand is asked for.
+    return { tgt: `camp:${slot.data.campIdx}`, by, at: slot.stand, secs: slot.aggroAt - now + slot.walk, line: lineOf(slot, true, known), data };
+}
+
+/** The row's `begin`: starts the stack its offer carries; the decider writes the minute's line, with the attempt id set here. */
+function rowBegin(bot: Unit, offer: Decider.Offer): boolean {
+    const pid = bot.GetPlayerID();
+    const pd = offer.data as Pending | undefined;
+    if (pd === undefined) return false;
+    const { slot, a, plan } = pd;
+    // A new stack's start writes the last one's outcome line first.
     if (settling[pid] !== undefined) {
         report(bot, settling[pid]!);
         settling[pid] = undefined;
     }
-    const a: Attempt = { minute: slot.minute, campIdx: slot.data.campIdx, type: slot.data.type, startedAt: now, host: ROW_HOST, eta: math.floor(Walk.Eta(bot, slot.stand) * 10) / 10 };
-    const plan = Plan(bot, slot.data, slot.stand, slot.minute, a);
-    rowPending[pid] = { slot, known, a, plan };
-    // Held from the go to the aggro, then the walk back (about the walk out): the seconds the danger at the stand is asked for.
-    return { tgt: `camp:${slot.data.campIdx}`, by, at: slot.stand, secs: slot.aggroAt - now + slot.walk };
-}
-
-/** The row's `begin`: starts the stack `rowOffer` decided this round. */
-function rowBegin(bot: Unit): boolean {
-    const pid = bot.GetPlayerID();
-    const pd = rowPending[pid];
-    rowPending[pid] = undefined;
-    if (pd === undefined) return false;
-    const { slot, known, a, plan } = pd;
     const ok = Tasks.Start(bot, { name: "stack", host: ROW_HOST, preemptAfter: SETTINGS.PreemptAfter, stallAfter: SETTINGS.StallAfter, onEnd: (result) => finish(bot, a, result) }, (ctx: Lib.Ctx) =>
         body(bot, plan, a, ctx)
     );
-    if (!ok) {
-        rowLine(bot, slot, false, true, "refused", known);
-        return false;
-    }
+    if (!ok) return false;
     // Until the outcome read ends: the pulled set stands outside the box, so no look may count the camp.
     CampRead.Hold(slot.sp, (slot.minute + 1) * 60 + SETTINGS.ReadUntil + 1);
     a.aid = Telemetry.NextAid(pid);
-    rowLine(bot, slot, true, true, undefined, known, "own", a.aid);
+    offer.aid = a.aid;
     running[pid] = a;
     jobLine(bot, a, "start", "trigger");
     return true;
@@ -1005,4 +984,4 @@ function rowSoft(bot: Unit): boolean {
 }
 
 /** The decider's row (registered in index.ts after the pull's). */
-export const ROW: Decider.Row = { name: "stack", wants: rowOffer, begin: rowBegin, step: rowStep, soft: rowSoft };
+export const ROW: Decider.Row = { name: "stack", switch: "SupportPull", who: rowWho, tick: rowTick, wants: rowOffer, begin: rowBegin, step: rowStep, soft: rowSoft };

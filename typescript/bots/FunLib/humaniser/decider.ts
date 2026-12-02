@@ -22,6 +22,7 @@ import * as Claims from "bots/FunLib/humaniser/claims";
 import * as Danger from "bots/FunLib/humaniser/danger";
 import * as HDebug from "bots/FunLib/humaniser/debug";
 import { On as OursOn } from "bots/FunLib/humaniser/ours";
+import type { Feature } from "bots/FunLib/humaniser/ours";
 import { READS } from "bots/FunLib/humaniser/reads";
 import type { Reads } from "bots/FunLib/humaniser/reads";
 import * as Tasks from "bots/FunLib/humaniser/tasks";
@@ -43,19 +44,59 @@ export interface Offer {
     secs?: number;
     /** The offer asks acceptance for the danger check (`dangerWhy`): with Ours.DangerStart the start is refused on it. */
     guard?: boolean;
+    /** A converted row's slot and its decision line (`Line`), which the decider writes. */
+    line?: Line;
+    /** A converted row's plan for `begin`, handed back to it with the offer. */
+    data?: unknown;
+    /** Set by the row's `begin` once its task started: the attempt id the decider's go line carries. */
+    aid?: number;
+}
+
+/**
+ * A converted row's slot (offers proposal s9, the converted shape): one opportunity, one `ev=choice` line (ARCHITECTURE rule 7),
+ * written by the decider, never by the row, so the row's `wants` can be asked again or as a shadow. An offer that carries a line
+ * and neither `close` nor `hold` is a start.
+ */
+export interface Line {
+    /** The line's `kind`. */
+    kind: string;
+    /** The slot's identity: one line per key; once written the slot is closed (`Closed`) and its answers are ignored. */
+    key: string;
+    /** The slot's own time (`slot` on the line). */
+    slot: number;
+    want: boolean;
+    /** The row's own fields, after `slot`. */
+    fields: Telemetry.Fields<"choice">;
+    /** The slot closes unstarted with this reason (unwanted, a camp under the bar, too late to arrive). */
+    close?: string;
+    /** With `close`: the reason the slot was last held back (`hold`, or a refusal by acceptance) is logged in its place. */
+    late?: boolean;
+    /** Wanted and held back this round by the row's own start check; the slot stays open. */
+    hold?: string;
 }
 
 export interface Row {
     /** Logged as `held`; also the name of the row's task, which is how the decider sees that the row's task runs. */
     name: string;
     /**
-     * Cheap; asked every scoring round in doctrine order, until a row answers. An offer while the row's task runs (it holds) or
-     * when it would start one now. It may keep the row's memo and write the row's own decision line; it starts, cancels and
-     * orders nothing. What it decided for a start is kept for `begin`. Facts of the lane, camp or team come from `reads` (reads.ts), not from another row's file.
+     * The row's `Ours` switch, checked by the decider (a converted row, offers proposal s9): off, the row is asked as a shadow
+     * and never begun. Absent: the row checks its own switch in `wants`.
      */
-    wants(this: void, bot: Unit, reads: Reads): Offer | undefined;
-    /** Starts the row's task as `wants` decided it; false when the runner refused. Called only by the decider. */
-    begin(this: void, bot: Unit): boolean;
+    switch?: Feature;
+    /** Whom the row is for (switch aside): false and the row is not asked, nor shadowed. Absent: every hero. */
+    who?(this: void, bot: Unit, reads: Reads): boolean;
+    /** Per round, before `wants`, for a hero the row is for: the row's own upkeep (its runner's tick, its records); `on` is the switch. */
+    tick?(this: void, bot: Unit, reads: Reads, on: boolean): void;
+    /**
+     * Cheap; asked every scoring round in doctrine order, until a row answers. An offer while the row's task runs (it holds) or
+     * when it would start one now. It starts, cancels and orders nothing. A converted row's `wants` has no side effects (a memo of a
+     * read that gives the same answer when asked again is allowed): its slot's line is the decider's, and `shadow` asks for the
+     * slot's line alone, without the start checks. A row not yet converted may keep its memo and write its own line. Facts of the
+     * lane, camp or team come from `reads` (reads.ts), not from another row's file.
+     */
+    wants(this: void, bot: Unit, reads: Reads, shadow?: boolean): Offer | undefined;
+    /** Starts the row's task as `wants` decided it (the offer it made); false when the runner refused. Called only by the decider. */
+    begin(this: void, bot: Unit, offer: Offer): boolean;
     /** One frame of the row's verb, from farm's Think while the row holds; true when the row is finished. */
     step(this: void, bot: Unit): boolean;
     /**
@@ -163,6 +204,8 @@ interface HeroState {
     refused: Record<string, Refused | undefined>;
     /** The rows and targets refused since the hero was last out of a fight, so each refusal is logged once while it repeats. */
     refLines?: Record<string, boolean>;
+    /** Per converted row, its slots (`Line`): the last one closed, and why the open one was last held back. */
+    slots: Record<string, Slots | undefined>;
     /** Set when a row wanted the hero but stock would retreat: the retreat file's value that led. */
     letAt?: number;
     /** Whether the held row's hold is soft, as `Host` asked it this round; `Cap` and the line read this. */
@@ -176,13 +219,21 @@ interface HeroState {
     lineSoft?: boolean;
 }
 
+/** A converted row's slots for one hero: slot keys rise, so the last one closed is enough. */
+interface Slots {
+    closed?: string;
+    /** The open slot `why` belongs to. */
+    key?: string;
+    why?: string;
+}
+
 const heroes: Record<number, HeroState> = {};
 
 function stateOf(bot: Unit): HeroState {
     const pid = bot.GetPlayerID();
     let s = heroes[pid];
     if (s === undefined) {
-        s = { seen: {}, refused: {} };
+        s = { seen: {}, refused: {}, slots: {} };
         heroes[pid] = s;
     }
     return s;
@@ -283,15 +334,18 @@ function accept(bot: Unit, offer: Offer, mode: number): Verdict {
     return { would, others };
 }
 
-/** The one place a row's task starts: acceptance (`accept`), then the row's own begin; the decider takes the offer's target as the hero's claim. */
-function begin(bot: Unit, s: HeroState, row: Row, offer: Offer): boolean {
+/**
+ * The one place a row's task starts: acceptance (`accept`), then the row's own begin; the decider takes the offer's target as the
+ * hero's claim. True when begun; acceptance's reason when it refused; false when the row's begin did not start its task.
+ */
+function begin(bot: Unit, s: HeroState, row: Row, offer: Offer): true | string | false {
     const over = runningTask(bot);
     const mode = bot.GetActiveMode();
     const from = HDebug.ModeName(mode);
     const v = accept(bot, offer, mode);
     if (v.no !== undefined) {
         refuse(bot, s, { row: row.name, tgt: offer.tgt, why: v.no, mode: from });
-        return false;
+        return v.no;
     }
     // Asked before the begin when it can refuse it, else after the begin and for the log only; a fault never blocks or refuses a begin.
     const guarded = offer.guard === true && OursOn("DangerStart");
@@ -307,10 +361,10 @@ function begin(bot: Unit, s: HeroState, row: Row, offer: Offer): boolean {
     const dg = asked ? dangerWhy(bot, d) : undefined;
     if (guarded && dg !== undefined) {
         refuse(bot, s, { row: row.name, tgt: offer.tgt, why: dg, mode: from });
-        return false;
+        return dg;
     }
     s.refLines = undefined;
-    const [ok, res] = pcall(() => Tasks.Begin(row.name, () => row.begin(bot)));
+    const [ok, res] = pcall(() => Tasks.Begin(row.name, () => row.begin(bot, offer)));
     // Taken after the begin, so a task the begin replaced has released its own (its end runs inside the start); only while the
     // row's task runs, so a task that ended inside its begin leaves none behind. A begin that threw after its task started still
     // holds the claim, as when the row took it itself; the error is raised again after.
@@ -367,12 +421,95 @@ export function Refusal(bot: Unit, row: string): string | undefined {
     return r.why;
 }
 
-/** One row's turn: its offer, and its begin when its task does not run. Undefined when it does not want the hero or the begin was refused. */
+function slotsOf(s: HeroState, row: Row): Slots {
+    let t = s.slots[row.name];
+    if (t === undefined) {
+        t = {};
+        s.slots[row.name] = t;
+    }
+    return t;
+}
+
+/** Whether a converted row's slot `key` has had its line for this hero (the row stops offering it). */
+export function Closed(bot: Unit, row: string, key: string): boolean {
+    return heroes[bot.GetPlayerID()]?.slots[row]?.closed === key;
+}
+
+/** Keeps why the open slot `key` was held back this round (the row's own check, or acceptance's refusal). */
+function heldBack(s: HeroState, row: Row, key: string, why: string): void {
+    const t = slotsOf(s, row);
+    t.key = key;
+    t.why = why;
+}
+
+/** Writes a converted row's slot line and closes the slot (ARCHITECTURE rule 7: one line per opportunity, wanted or not). */
+function slotLine(bot: Unit, s: HeroState, row: Row, ln: Line, go: boolean, why: string | undefined, src: string, aid?: number): void {
+    const t = slotsOf(s, row);
+    t.closed = ln.key;
+    t.key = undefined;
+    t.why = undefined;
+    Telemetry.Event("choice", [
+        ["pid", bot.GetPlayerID()],
+        ["kind", ln.kind],
+        ["aid", aid],
+        ["go", go ? 1 : 0],
+        ["want", ln.want ? 1 : 0],
+        ["why", why],
+        ["src", src],
+        ["lane", bot.GetAssignedLane()],
+        ["slot", ln.slot],
+        ...ln.fields,
+    ]);
+}
+
+/**
+ * A converted row switched off (plan s5's denominator, ARCHITECTURE rule 7): the row's slot read without its start checks, logged once
+ * per slot as `go=0 why=off src=shadow` with the row's `want`. It reads and logs; nothing is begun.
+ */
+function shadow(bot: Unit, s: HeroState, row: Row): void {
+    if (!Telemetry.IsEnabled()) return;
+    const ln = row.wants(bot, READS, true)?.line;
+    if (ln === undefined || slotsOf(s, row).closed === ln.key) return;
+    slotLine(bot, s, row, ln, false, "off", "shadow");
+}
+
+/**
+ * One row's turn: its offer, and its begin when its task does not run. Undefined when it does not want the hero or the begin was
+ * refused. A converted row (`switch`, `Line`) is shadowed when switched off; its slot's line is written here, once.
+ */
 function turn(bot: Unit, s: HeroState, row: Row): Offer | undefined {
+    if (row.who !== undefined && !row.who(bot, READS)) return undefined;
+    const on = row.switch === undefined || OursOn(row.switch);
+    if (row.tick !== undefined) row.tick(bot, READS, on);
+    if (!on) {
+        shadow(bot, s, row);
+        return undefined;
+    }
     const offer = row.wants(bot, READS);
     if (offer === undefined) return undefined;
-    if (runningTask(bot) === row.name || begin(bot, s, row, offer)) return offer;
-    return undefined;
+    if (runningTask(bot) === row.name) return offer;
+    const ln = offer.line;
+    if (ln !== undefined) {
+        const t = slotsOf(s, row);
+        if (t.closed === ln.key) return undefined;
+        if (ln.close !== undefined) {
+            slotLine(bot, s, row, ln, false, (ln.late === true && t.key === ln.key ? t.why : undefined) ?? ln.close, "own");
+            return undefined;
+        }
+        if (ln.hold !== undefined) {
+            heldBack(s, row, ln.key, ln.hold);
+            return undefined;
+        }
+    }
+    let r = begin(bot, s, row, offer);
+    // A guarded begin that threw after its task started returns false: the task runs, so the slot was begun (its line says go).
+    if (r === false && runningTask(bot) === row.name) r = true;
+    if (ln !== undefined) {
+        if (r === true) slotLine(bot, s, row, ln, true, undefined, "own", offer.aid);
+        else if (r === false) slotLine(bot, s, row, ln, false, "refused", "own");
+        else heldBack(s, row, ln.key, r);
+    }
+    return r === true ? offer : undefined;
 }
 
 /**
@@ -521,7 +658,7 @@ export function Offer(bot: Unit, row: Row): boolean {
     const cur = runningTask(bot);
     for (let i = 0; i < at; i++) if (cur === ROWS[i].name) return false;
     const offer = row.wants(bot, READS);
-    if (offer === undefined || cur === row.name || !begin(bot, s, row, offer)) return false;
+    if (offer === undefined || cur === row.name || begin(bot, s, row, offer) !== true) return false;
     pcall(() => note(bot, s, row, isSoft(row, bot)));
     return true;
 }
