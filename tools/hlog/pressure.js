@@ -1,7 +1,7 @@
 // The pressure a row took (master docs/proposals/2026-12-02-what-a-row-takes.md s3 item 1): the per-game rows of query
 // pressure_games, paired on against off by lineup, seat and rep, as on minus off a team-game with a 95% t interval.
 // Usage: node pressure.js <run>[,<run>...] [--arm A] [--ref off] [--from 0 --to 600] [--group run=run,...] [--rep run=+N,...]
-//        [--bar 0.87] [--json] [--no-ingest] [--db <store>]
+//        [--bar 0.87] [--no-gold] [--json] [--no-ingest] [--db <store>]
 //   A pair is a game of --arm (default: every arm but the reference) and the --ref game (default off) with the same group,
 //   lineup, seat and rep. The group is the run name unless --group maps it (`--group nopull1=ckpt3`: nopull1's games pair
 //   with ckpt3's), and --rep shifts a run's rep before matching (`--rep nopull1t=+7`: its rep 1 is the group's rep 8). A
@@ -11,11 +11,17 @@
 //   supports' seconds attacking a hero on the test side, the arm's pooled mean over the reference's; under --bar it prints
 //   TRIPPED and exits 4. Under 12 pairs it says thin. Both seats should be in the read: Radiant supports attack about half
 //   again as long as Dire's in every off arm.
+//   A second block, headed `gain`, reads what the row won on the same pairs, at the last snapshot at or before --to (a total
+//   from the start of the game: --from does not cut it): the team's net worth, last hits, denies and deaths, the net worth and
+//   last hits of each position (pos 1..5, one hero a side), and the gold from lane creeps (gold.js's ledger, line lane_creep:
+//   its per-hero income from creeps the hero last-hit). A game gold.js skips drops out of that row only. --no-gold leaves the
+//   lane-creep row out (about 1 s a game). The tripwire reads the pressure rows only.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const { Store, DB, LOGS, JOBS } = require('./store');
 const { t975 } = require('./nf');
+const gold = require('./gold');
 
 const SQL = fs.readFileSync(path.join(__dirname, 'queries', 'pressure_games.sql'), 'utf8');
 // The share of stock's support pressure an arm must keep: 1 - 3 sd of the all-off arms' own spread (judgement, 02/12/2026:
@@ -40,6 +46,17 @@ const MEASURES = [
     ['ka_core', '  a core took part', r => Number(r.ka_core)],
     ['ka_killed', '  killed', r => Number(r.ka_killed)],
     ['kills', 'kills (the counter)', r => Number(r.kills)],
+];
+// What the row won (query columns nw .. lh_p5, and lane_gold from gold.js): NULL where a game logs no such snapshot.
+const num = k => r => (r[k] === null || r[k] === undefined ? NaN : Number(r[k]));
+const GAIN = [
+    ['nw', 'net worth', num('nw')],
+    ['lh', 'last hits', num('lh')],
+    ['dn', 'denies', num('dn')],
+    ['deaths', 'deaths', num('deaths')],
+    ...[1, 2, 3, 4, 5].flatMap(p => [[`nw_p${p}`, `  net worth, pos ${p}`, num(`nw_p${p}`)]]),
+    ...[1, 2, 3, 4, 5].flatMap(p => [[`lh_p${p}`, `  last hits, pos ${p}`, num(`lh_p${p}`)]]),
+    ['lane_gold', 'gold from lane creeps', num('lane_gold')],
 ];
 
 /** `a=b,c=d` into { a: 'b', c: 'd' }. */
@@ -105,7 +122,7 @@ function summarise(pairs, bar = BAR, ref = 'off') {
     return arms.map(arm => {
         const ps = pairs.filter(p => p.arm === arm);
         const cells = { rad: ps.filter(p => p.seat === 2), dire: ps.filter(p => p.seat === 3), test: ps, opp: ps };
-        const rows = MEASURES.map(([key, name, f]) => {
+        const read = ([key, name, f]) => {
             const out = { key, name };
             for (const [cell, cps] of Object.entries(cells)) {
                 const side = cell === 'opp' ? 'opp' : 'test';
@@ -114,11 +131,13 @@ function summarise(pairs, bar = BAR, ref = 'off') {
                 out[cell] = { ...d, ref: lv.length ? lv.reduce((a, b) => a + b, 0) / lv.length : NaN };
             }
             return out;
-        });
+        };
+        const rows = MEASURES.map(read);
+        const gain = GAIN.filter(m => m[0] !== 'lane_gold' || ps.some(p => p.onRows.test && p.onRows.test.lane_gold !== undefined)).map(read);
         const sup = rows.find(r => r.key === 'sup_atk').test;
         const share = sup.ref > 0 ? (sup.ref + sup.mean) / sup.ref : NaN;
         const tripwire = ref === 'off' ? { share, bar, tripped: share < bar, thin: ps.length < THIN } : null;
-        return { arm, pairs: ps.length, rad: cells.rad.length, dire: cells.dire.length, rows, tripwire };
+        return { arm, pairs: ps.length, rad: cells.rad.length, dire: cells.dire.length, rows, gain, tripwire };
     });
 }
 
@@ -131,7 +150,8 @@ function text(arms, o) {
     for (const a of arms) {
         out.push('', `arm ${a.arm} against ${o.ref}: ${a.pairs} pairs (Radiant ${a.rad}, Dire ${a.dire})`);
         const lines = [['measure', 'test Radiant', 'test Dire', 'test pooled', 'ref', 'other side pooled', 'ref']];
-        for (const r of a.rows) lines.push([r.name, cellText(r.rad), cellText(r.dire), cellText(r.test), f0(r.test.ref), cellText(r.opp), f0(r.opp.ref)]);
+        const block = [...a.rows, { gain: true }, ...a.gain];
+        for (const r of block) if (r.gain) lines.push(['gain', '', '', '', '', '', '']); else lines.push([r.name, cellText(r.rad), cellText(r.dire), cellText(r.test), f0(r.test.ref), cellText(r.opp), f0(r.opp.ref)]);
         const w = lines[0].map((_, i) => Math.max(...lines.map(l => l[i].length)));
         for (const l of lines) out.push(l.map((c, i) => (i === 0 ? c.padEnd(w[i]) : c.padStart(w[i]))).join(' | '));
         const t = a.tripwire;
@@ -142,12 +162,23 @@ function text(arms, o) {
     return out.join('\n');
 }
 
+/** Sets lane_gold on each row: the team's gold from lane creeps to `at` by gold.js's ledger; null for a game it skips. */
+function addLaneGold(store, rows, at) {
+    for (const game of new Set(rows.map(r => r.game_id))) {
+        const a = gold.analyseGame(store, { game_id: game }, at);
+        for (const r of rows.filter(x => x.game_id === game)) {
+            r.lane_gold = a.skip ? null : a.heroes.filter(h => h.hero.team === r.team).reduce((s, h) => s + h.rec.lines.lane_creep, 0);
+        }
+    }
+}
+
 /** Reads the runs from the store, one run at a time: `like` names the run's files, so hero_sec is filled for them first. */
 function read(store, runs, o) {
     const rows = [];
     for (const run of runs) {
         const got = store.query(SQL, { like: `%-${run}_%`, batch: run, from: o.from, to: o.to });
         if (!got.length) throw new Error(`no games of ${run} (an exact run name: base1 is not h2hbase1)`);
+        if (o.gold !== false) addLaneGold(store, got, o.to);
         rows.push(...got);
     }
     return rows;
@@ -164,7 +195,7 @@ if (require.main === module) {
     }
     const o = {
         runs, arm: opt('arm', null), ref: opt('ref', 'off'), from: Number(opt('from', 0)), to: Number(opt('to', 600)),
-        group: mapOpt(opt('group')), rep: mapOpt(opt('rep')), bar: Number(opt('bar', BAR)),
+        group: mapOpt(opt('group')), rep: mapOpt(opt('rep')), bar: Number(opt('bar', BAR)), gold: !argv.includes('--no-gold'),
     };
     const store = new Store(opt('db', DB));
     if (!argv.includes('--no-ingest')) for (const f of store.ingestAll([LOGS, JOBS].filter(d => fs.existsSync(d))).failed) console.error(`not ingested: ${f.file}: ${f.error}`);
@@ -176,4 +207,4 @@ if (require.main === module) {
     process.exit(arms.some(a => a.tripwire && a.tripwire.tripped) ? 4 : 0);
 }
 
-module.exports = { pairUp, paired, summarise, text, mapOpt, MEASURES, BAR, THIN };
+module.exports = { pairUp, paired, summarise, text, mapOpt, MEASURES, GAIN, BAR, THIN };
