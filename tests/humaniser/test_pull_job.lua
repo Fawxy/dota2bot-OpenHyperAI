@@ -836,13 +836,12 @@ do
 	check("drill pull: a benched puller is not asked", puller and role == "bench" and choice == nil and job == nil, tostring(role) .. " " .. tostring(choice))
 end
 
--- The shadow (plan s5): a puller whose pull is switched off logs the slot the on arm's puller decides, with the same want,
+-- The shadow (plan s5), written by the decider for a row with `switch`: a puller whose pull is switched off logs the slot the on arm's puller decides, with the same want,
 -- once per wave, and nothing is ordered. The on arm's own line is the comparison, from the same world.
 do
 	local function shadowed(w, untilT)
 		return capture(function()
 			while T < untilT do
-				w.H.PullJob.Shadow(w.sup)
 				frame(w)
 			end
 		end)
@@ -867,6 +866,29 @@ do
 	w = world({ reading = OUT, on = false })
 	w.sup.pos = 3
 	check("shadow: silent for a hero that is not the lane's puller", #lines(shadowed(w, 75), "choice") == 0)
+end
+
+-- The row's `wants` has no side effects (offers proposal s9, slice oha-row-pure): asked outside the decider, at every frame to the
+-- leave time and twice in the frame, it writes no line, starts nothing, and gives the same slot and target each time.
+do
+	local w = world({ reading = OUT })
+	local R = require("bots/FunLib/humaniser/reads").READS
+	local first, second
+	local printed = capture(function()
+		while T < 75 and first == nil do
+			local o = w.H.PullJob.ROW.wants(w.sup, R)
+			if o ~= nil and o.tgt ~= nil then
+				first = o
+				second = w.H.PullJob.ROW.wants(w.sup, R)
+			end
+			T = T + 0.1
+		end
+	end)
+	check("pure wants: a start offered with its line, and the same answer asked again", first ~= nil and second ~= nil and first.tgt == second.tgt
+		and first.line ~= nil and second.line ~= nil and first.line.key == second.line.key and first.line.close == nil and first.line.hold == nil
+		and first.data ~= nil, first and first.tgt)
+	check("pure wants: no line written, nothing started", #lines(printed, "choice") == 0 and #lines(printed, "job") == 0 and not w.H.PullJob.Running(w.sup), #printed)
+	check("pure wants: the lane read once for the slot", w.reads == 1, w.reads)
 end
 
 

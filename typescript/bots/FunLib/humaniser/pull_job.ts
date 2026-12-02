@@ -1,9 +1,10 @@
 /**
  * The whole-wave pull (doctrine D17, switch Ours.SupportPull), a row of the decider (plan s3): a pos4/pos5 takes our wave
  * into its lane's first pull camp when the pull's own forecast of the lane wants it, then the decider yields it back to
- * stock. This module reads the lane once per pull slot (`ev=choice kind=pull`), plans the pull from the camp data (`camps`,
- * `pull_timing`), walks it with the job verb `pull` and logs one `ev=pull_job` line per started pull. With the switch off
- * the same read is logged as a shadow and nothing else runs.
+ * stock. This module reads the lane once per pull slot (the decider writes its `ev=choice kind=pull` line from the offer, a
+ * converted row: offers proposal s9), plans the pull from the camp data (`camps`, `pull_timing`), walks it with the job verb
+ * `pull` and logs one `ev=pull_job` line per started pull. With the switch off the decider logs the same read as a shadow and
+ * nothing else runs.
  */
 import * as GameRules from "bots/FunLib/humaniser/game_rules";
 import type * as Lib from "bots/FunLib/engine/tasks";
@@ -205,29 +206,29 @@ interface Trail {
 
 const running: Record<number, Pull | undefined> = {};
 const trailing: Record<number, Trail | undefined> = {};
-const handled: Record<number, number | undefined> = {};
+/** Memos of reads, keyed by the wave (`SameWave`): asked again, they give the same answer. */
 const decided: Record<number, Decision | undefined> = {};
 const timers: Record<number, PullTiming.CreepTimer | undefined> = {};
-const gateWhy: Record<number, string | undefined> = {};
 const watchedAt: Record<number, number | undefined> = {};
-/** A pull `rowWants` decided to start, for `rowBegin`. */
+/** The pull an offer carries for `rowBegin` (`Decider.Offer.data`). */
 interface Pending {
     pull: Pull;
     aggroAt: number;
-    d: Decision;
-    camp: CampState;
 }
-
-const pending: Record<number, Pending | undefined> = {};
 
 export function ResetCache(): void {
-    for (const t of [running, trailing, handled, decided, gateWhy, timers, watchedAt, pending] as Record<number, unknown>[]) for (const [k] of pairs(t)) t[k as number] = undefined;
+    for (const t of [running, trailing, decided, timers, watchedAt] as Record<number, unknown>[]) for (const [k] of pairs(t)) t[k as number] = undefined;
 }
 
-/** The row is switched on for this lane's puller (Ours.Team scopes it, so the other team's puller is shadowed). A hero a drill
- *  benches or stands as a statue is the drill's: the chooser never asked its jobs, and the row is not asked either. */
-function rowOn(bot: Unit, camp: Camp): boolean {
-    return Ours.On("SupportPull") && camp.IsPuller(bot) && !Drill.Held(bot);
+/** The row is for this lane's puller (the decider checks Ours.SupportPull, and Ours.Team scopes it, so the other team's puller is
+ *  shadowed). A hero a drill benches or stands as a statue is the drill's: the chooser never asked its jobs, and the row is not asked either. */
+function rowWho(bot: Unit, reads: Reads): boolean {
+    return reads.camp.IsPuller(bot) && !Drill.Held(bot);
+}
+
+/** A slot's key for the decider (`Decider.Line`): the wave it pulls, as `SameWave` compares slots. */
+function slotKey(slot: number): string {
+    return tostring(PulledSpawn(slot));
 }
 
 /** The next hit second at or after `from` among `seconds` of each minute (camp_jobs' NextAggroTime). */
@@ -444,20 +445,14 @@ function campFields(s: CampState): Telemetry.Fields<"choice" | "pull_job"> {
     ];
 }
 
-/** `slot` the plan's hit second, so the line joins its `pull_job` line. */
-function choiceLine(bot: Unit, d: Decision, slot: number, go: boolean, why: string | undefined, camp: CampState, src = "own", aid?: number): void {
+/**
+ * The slot's decision line for the decider to write (`Decider.Line`; its `slot` is the plan's hit second, so the line joins its
+ * `pull_job` line). `close`, `late`, `hold`: as the decider reads them.
+ */
+function lineOf(bot: Unit, d: Decision, slot: number, camp: CampState, close?: string, late?: boolean, hold?: string): Decider.Line {
     const r = d.reading;
     const r1 = (x: number | undefined) => (x !== undefined ? math.floor(x + 0.5) : undefined);
-    Telemetry.Event("choice", [
-        ["pid", bot.GetPlayerID()],
-        ["kind", "pull"],
-        ["aid", aid],
-        ["go", go ? 1 : 0],
-        ["want", d.want ? 1 : 0],
-        ["why", why],
-        ["src", src],
-        ["lane", bot.GetAssignedLane()],
-        ["slot", slot],
+    return { kind: "pull", key: slotKey(slot), slot, want: d.want, close, late, hold, fields: [
         ["st", r?.state],
         ["q", r !== undefined ? math.floor(r.q * 100 + 0.5) / 100 : undefined],
         ["mv", r1(r?.move)],
@@ -471,7 +466,7 @@ function choiceLine(bot: Unit, d: Decision, slot: number, go: boolean, why: stri
         ["rule", d.rule],
         ["ms", r?.ms],
         ...campFields(camp),
-    ]);
+    ] };
 }
 
 function jobLine(bot: Unit, p: Pull, phase: string, why: string, cut?: string): void {
@@ -732,7 +727,7 @@ interface Due {
 function dueSlot(bot: Unit, now: number, camp: Camp): Due | undefined {
     const pid = bot.GetPlayerID();
     const p = planFor(bot, now, camp);
-    if (p === undefined || SameWave(handled[pid], p.slot)) return undefined;
+    if (p === undefined || Decider.Closed(bot, "pull", slotKey(p.slot))) return undefined;
     const walk = travel(bot, p);
     // Once our wave is out its creeps time the hit (pull_timing's CreepTimer); the leave time, the late check and the hit all
     // use that second (pw2: 12 starts planned against the slot failed `late` while still walking, the wave being early).
@@ -757,28 +752,8 @@ function dueSlot(bot: Unit, now: number, camp: Camp): Due | undefined {
             d = { slot: p.slot, want: byNew, reading, gone, rule: byNew ? "new" : undefined };
         }
         decided[pid] = d;
-        gateWhy[pid] = undefined;
     }
     return { p, timer, hitAt, walk, d };
-}
-
-/**
- * Plan s5's denominator in the arm that does not pull: for a lane's puller whose pull is switched off, the same read of each
- * slot at the same leave time, written as the line the row writes (`go=0 why=off src=shadow`). It reads and logs; nothing is
- * ordered or started. A shadowed slot is where a puller standing where stock left it would have had to leave; the on arm's
- * puller may stand elsewhere, so the two arms' slots match by wave, not by second.
- */
-export function Shadow(bot: Unit): void {
-    logSeeds();
-    if (!Telemetry.IsEnabled() || !CampRead.IsPuller(bot) || rowOn(bot, CampRead) || Drill.Held(bot)) return;
-    if (!LaneConfig.InLaningPhase() || !bot.IsAlive()) return;
-    watch(bot, CampRead);
-    const due = dueSlot(bot, DotaTime(), CampRead);
-    if (due === undefined) return;
-    handled[bot.GetPlayerID()] = due.p.slot;
-    const camp = CampRead.CampStateOf(due.p.spawner);
-    camp.known = CampRead.Known(due.p.spawner);
-    choiceLine(bot, due.d, due.p.slot, false, "off", camp, "shadow");
 }
 
 /** The mode the decider hosts its rows in: the engine steps the pull's task under it. */
@@ -830,92 +805,78 @@ function logSeeds(): void {
     for (const r of reads) Telemetry.Event("pull_camp_seed", [["key", r.key], ["idx", r.idx], ["td", r.td], ["ld", r.ld], ["ok", r.ok ? 1 : 0]]);
 }
 
-/** The decision line of a slot, which marks it handled. */
-function decide(bot: Unit, d: Decision, slot: number, camp: CampState, go: boolean, why: string | undefined, aid?: number): void {
-    const pid = bot.GetPlayerID();
-    handled[pid] = slot;
-    gateWhy[pid] = undefined;
-    choiceLine(bot, d, slot, go, why, camp, "own", aid);
+/**
+ * The row's upkeep each decider round, for the lane's puller (`rowWho`), before `wants`: the runner's tick, the hero-hit mark on a
+ * running pull, the trail of the last one, and the record's look at the camp. Switched off (`on` false) only the look, and only with
+ * telemetry on, so the shadow line carries the same record.
+ */
+function rowTick(bot: Unit, reads: Reads, on: boolean): void {
+    logSeeds();
+    if (on) {
+        Tasks.Tick(bot);
+        const cur = running[bot.GetPlayerID()];
+        if (cur !== undefined) {
+            if (bot.WasRecentlyDamagedByAnyHero(HERO_HIT_WITHIN)) cur.hit = true;
+            return;
+        }
+        trail(bot, false);
+        if (Tasks.Jobs() === undefined) return;
+    } else if (!Telemetry.IsEnabled()) return;
+    if (!LaneConfig.InLaningPhase() || !bot.IsAlive()) return;
+    watch(bot, reads.camp);
 }
 
 /**
- * The row's `wants`, asked every scoring round: an offer while a pull runs or when one should start now. The lane is read once
- * per slot at the leave time; a wanted pull then waits on `startBlock` until it could no longer reach the camp by the hit's late
- * limit. A pull the decider let go of (stock's retreat) or another mode took is ended by the engine once the host has been
- * without the hero for `preemptAfter`; its wave is handled, so it does not start again.
+ * The row's `wants`, asked every scoring round, with no side effects: an offer while a pull runs, or the slot due now with its line
+ * (`Decider.Line`). The lane is read once per slot at the leave time; a wanted pull then is held back (`hold`) by `startBlock`
+ * until it could no longer reach the camp by the hit's late limit (`close`, `late`). A pull the decider let go of (stock's retreat)
+ * or another mode took is ended by the engine once the host has been without the hero for `preemptAfter`; its slot is closed, so it
+ * does not start again. As a shadow (`shadow`, the switch off): the slot's line at the leave time, without the start checks; a
+ * shadowed slot is where a puller standing where stock left it would have had to leave, so the two arms' slots match by wave.
  */
-function rowWants(bot: Unit, reads: Reads): Decider.Offer | undefined {
-    logSeeds();
-    const pid = bot.GetPlayerID();
-    pending[pid] = undefined;
-    // Last round's offer refused by the decider (`fight`, Ours.FightFirst; `retreat`, `acting`, Ours.BusyFirst): the slot's reason
-    // until another holds it back, so a slot that runs out ends `late` with that why (a new slot forgets it, dueSlot).
-    const refused = Decider.Refusal(bot, "pull");
-    if (refused !== undefined) gateWhy[pid] = refused;
+function rowWants(bot: Unit, reads: Reads, shadow?: boolean): Decider.Offer | undefined {
     const read = reads.camp;
-    if (!rowOn(bot, read)) return undefined;
-    Tasks.Tick(bot);
-    const cur = running[pid];
-    if (cur !== undefined) {
-        if (bot.WasRecentlyDamagedByAnyHero(HERO_HIT_WITHIN)) cur.hit = true;
-        return { tgt: `camp:${cur.plan.camp.campIdx}` };
-    }
-    trail(bot, false);
-    if (Tasks.Jobs() === undefined || !LaneConfig.InLaningPhase() || !bot.IsAlive()) return undefined;
-    watch(bot, read);
+    const cur = running[bot.GetPlayerID()];
+    if (cur !== undefined) return { tgt: `camp:${cur.plan.camp.campIdx}` };
+    if ((shadow !== true && Tasks.Jobs() === undefined) || !LaneConfig.InLaningPhase() || !bot.IsAlive()) return undefined;
     const now = DotaTime();
     const due = dueSlot(bot, now, read);
     if (due === undefined) return undefined;
     const { p, timer, hitAt, walk, d } = due;
     const camp = read.CampStateOf(p.spawner);
     camp.known = read.Known(p.spawner);
-    const done = (go: boolean, why: string | undefined) => decide(bot, d, p.slot, camp, go, why);
-    if (!d.want) {
-        done(false, d.drill === true ? "drill" : d.reading === undefined ? "no-read" : "lane");
-        return undefined;
-    }
+    if (shadow === true) return { line: lineOf(bot, d, p.slot, camp) };
+    if (!d.want) return { line: lineOf(bot, d, p.slot, camp, d.drill === true ? "drill" : d.reading === undefined ? "no-read" : "lane") };
     // Only a strong camp takes the wave (families proposal s5); under the bar the stack row builds it. A camp seen empty or
     // with one neutral says so (CampGate, in the start check).
-    if (camp.known.n < read.SETTINGS.StrongAt && read.CampGate(camp, now, hitAt) === undefined) {
-        done(false, "weak");
-        return undefined;
-    }
+    if (camp.known.n < read.SETTINGS.StrongAt && read.CampGate(camp, now, hitAt) === undefined) return { line: lineOf(bot, d, p.slot, camp, "weak") };
     camp.dmg = CampDamage(bot, camp, p.spawner.type);
     camp.php = bot.GetHealth();
     camp.se = siteEnemy(p);
     const why = startBlock(bot, camp, now, hitAt, read);
     const late = hitAt + LaneConfig.Settings().Timing.JobStartLate;
-    if (now + walk > late) {
-        done(false, gateWhy[pid] ?? why ?? "late");
-        return undefined;
-    }
-    if (why !== undefined) {
-        gateWhy[pid] = why;
-        return undefined;
-    }
-    trail(bot, true);
+    if (now + walk > late) return { line: lineOf(bot, d, p.slot, camp, why ?? "late", true) };
+    if (why !== undefined) return { line: lineOf(bot, d, p.slot, camp, undefined, undefined, why) };
     const pull: Pull = { plan: p, left: now, host: HOST, wave: 0, peak: 0, neutrals: 0, hitAt, timer, start: camp };
-    pending[pid] = { pull, aggroAt: hitAt, d, camp };
+    const data: Pending = { pull, aggroAt: hitAt };
     // Held from the go to the aggro hit, then the walk back (about the walk out): the seconds the danger at the stand is asked for.
-    return { tgt: `camp:${p.camp.campIdx}`, by: late - walk, at: p.stand, secs: hitAt - now + walk };
+    return { tgt: `camp:${p.camp.campIdx}`, by: late - walk, at: p.stand, secs: hitAt - now + walk, line: lineOf(bot, d, p.slot, camp), data };
 }
 
-/** The row's `begin`: starts the pull `rowWants` decided this round. */
-function rowBegin(bot: Unit): boolean {
+/** The row's `begin`: starts the pull its offer carries; the decider writes the slot's line, with the attempt id set here. */
+function rowBegin(bot: Unit, offer: Decider.Offer): boolean {
     const pid = bot.GetPlayerID();
-    const pd = pending[pid];
-    pending[pid] = undefined;
+    const pd = offer.data as Pending | undefined;
     if (pd === undefined) return false;
-    const { pull, aggroAt, d, camp } = pd;
+    const { pull, aggroAt } = pd;
+    // A new pull's start writes the last one's trailing line first.
+    trail(bot, true);
     const ok = Tasks.Start(bot, { name: "pull", host: HOST, preemptAfter: 1, stallAfter: 4, onEnd: (r, info) => finish(bot, pull, r, info.label) }, (ctx: Lib.Ctx) =>
         body(bot, pull, aggroAt, ctx)
     );
-    if (!ok) {
-        decide(bot, d, pull.plan.slot, camp, false, "refused");
-        return false;
-    }
+    if (!ok) return false;
     pull.aid = Telemetry.NextAid(pid);
-    decide(bot, d, pull.plan.slot, camp, true, undefined, pull.aid);
+    offer.aid = pull.aid;
     running[pid] = pull;
     jobLine(bot, pull, "start", "trigger");
     return true;
@@ -934,7 +895,7 @@ function rowSoft(bot: Unit): boolean {
     return p !== undefined && holdOf(p.phase) === "soft";
 }
 
-export const ROW: Decider.Row = { name: "pull", wants: rowWants, begin: rowBegin, step: rowStep, soft: rowSoft };
+export const ROW: Decider.Row = { name: "pull", switch: "SupportPull", who: rowWho, tick: rowTick, wants: rowWants, begin: rowBegin, step: rowStep, soft: rowSoft };
 
 function Step(bot: Unit): boolean {
     const p = running[bot.GetPlayerID()];

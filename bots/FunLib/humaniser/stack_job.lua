@@ -777,10 +777,10 @@ function follow(bot, a, trk, units, campIdx)
     end
     for ____, n in ipairs(units or ({})) do
         do
-            local __continue88
+            local __continue82
             repeat
                 if n:IsNull() or not n:IsAlive() or not n:CanBeSeen() then
-                    __continue88 = true
+                    __continue82 = true
                     break
                 end
                 local t = out:get(n) or ({max = 0, aggro = false})
@@ -794,9 +794,9 @@ function follow(bot, a, trk, units, campIdx)
                     t.drop = sec(a)
                 end
                 out:set(n, t)
-                __continue88 = true
+                __continue82 = true
             until true
-            if not __continue88 then
+            if not __continue82 then
                 break
             end
         end
@@ -893,11 +893,11 @@ function describe(bot, units, campIdx)
     local parts = {}
     for ____, n in ipairs(units or ({})) do
         do
-            local __continue117
+            local __continue111
             repeat
                 if n:IsNull() or not n:IsAlive() then
                     parts[#parts + 1] = "dead"
-                    __continue117 = true
+                    __continue111 = true
                     break
                 end
                 local name = (string.gsub(
@@ -907,7 +907,7 @@ function describe(bot, units, campIdx)
                 ))
                 if sp == nil or not n:CanBeSeen() then
                     parts[#parts + 1] = name .. ":?"
-                    __continue117 = true
+                    __continue111 = true
                     break
                 end
                 local d = math.floor(GetUnitToLocationDistance(n, sp.location))
@@ -917,9 +917,9 @@ function describe(bot, units, campIdx)
                     0
                 ) and "in" or "out"
                 parts[#parts + 1] = (((((name .. ":") .. tostring(d)) .. ":") .. inBox) .. ":") .. (n:GetAttackTarget() == bot and "a" or "-")
-                __continue117 = true
+                __continue111 = true
             until true
-            if not __continue117 then
+            if not __continue111 then
                 break
             end
         end
@@ -1279,9 +1279,6 @@ function ____exports.Stand(sp, data)
         LaneConfig.Settings().Radii.StandOffset
     )
 end
---- The stack row's minutes decided (by player, then minute) and why its start is held this minute.
-local rowMinutes = {}
-local rowGate = {}
 local running = {}
 --- The stack's phases and each one's hold (offers proposal s6 and s9 step 3f, ARCHITECTURE rule 8), read by the row's `soft`
 -- each decider round. They are the verb's labels (job_verbs.ts `aggroCamp`, `stack`): `travel` the walk to the stand point,
@@ -1317,8 +1314,6 @@ local function notePhase(bot, a, l)
         }
     )
 end
---- A stack the row's `wants` decided to start this round, for its `begin`.
-local rowPending = {}
 function ____exports.ResetCache()
     for k in pairs(running) do
         __TS__Delete(running, k)
@@ -1329,34 +1324,25 @@ function ____exports.ResetCache()
     for k in pairs(exits) do
         __TS__Delete(exits, k)
     end
-    for k in pairs(rowMinutes) do
-        __TS__Delete(rowMinutes, k)
-    end
-    for k in pairs(rowGate) do
-        __TS__Delete(rowGate, k)
-    end
-    for k in pairs(rowPending) do
-        __TS__Delete(rowPending, k)
-    end
 end
 --- Own-side, not ancient, with a Valve stack window: the camps this job may stack.
 function ____exports.Candidates(team)
     local out = {}
     for ____, s in ipairs(Camps.Spawners()) do
         do
-            local __continue46
+            local __continue40
             repeat
                 if s.team ~= team or s.type == "ancient" or (Stacking.Window(s.idx)) == nil then
-                    __continue46 = true
+                    __continue40 = true
                     break
                 end
                 local data = Camps.ByIdx(s.idx, team)
                 if data ~= nil and data.stack ~= nil then
                     out[#out + 1] = data
                 end
-                __continue46 = true
+                __continue40 = true
             until true
-            if not __continue46 then
+            if not __continue40 then
                 break
             end
         end
@@ -1627,11 +1613,12 @@ function ____exports.NoteIdleHeld(bot)
         a.idle = (a.idle or 0) + 1
     end
 end
---- The stack row (families proposal s5, lanecamp's stack-then-pull group; switch Ours.SupportPull, the pull's: one group, one switch):
--- the lane's puller stacks its pull camp whenever its record of the camp (CampRead Known) is under the pull's bar, so the
--- pull, which starts only into a strong camp, takes the wave. One `ev=choice kind=stack` line per minute from the first spawn's, at the leave time (want: the camp holds neutrals, under the bar).
-local function rowOn(bot, camp)
-    return Ours.On("SupportPull") and camp.IsPuller(bot) and not Drill.Held(bot)
+--- The stack row (families proposal s5, lanecamp's stack-then-pull group; switch Ours.SupportPull, the pull's: one group, one switch,
+-- checked by the decider): the lane's puller stacks its pull camp whenever its record of the camp (CampRead Known) is under the
+-- pull's bar, so the pull, which starts only into a strong camp, takes the wave. One `ev=choice kind=stack` line per minute from the
+-- first spawn's, at the leave time (want: the camp holds neutrals, under the bar), written by the decider.
+local function rowWho(bot, reads)
+    return reads.camp.IsPuller(bot) and not Drill.Held(bot)
 end
 ROW_HOST = BotMode.Farm
 --- This minute's stack of the lane's pull camp, once the leave time is reached; undefined before it or once decided.
@@ -1640,21 +1627,24 @@ local function rowSlot(bot, now, camp)
     if minute * GameRules.NEUTRAL_EVERY < GameRules.NEUTRAL_FIRST then
         return nil
     end
-    local ____opt_18 = rowMinutes[bot:GetPlayerID()]
-    if (____opt_18 and ____opt_18[minute]) == true or now < minute * GameRules.NEUTRAL_EVERY + ____exports.SETTINGS.LookFrom then
+    if Decider.Closed(
+        bot,
+        "stack",
+        tostring(minute)
+    ) or now < minute * GameRules.NEUTRAL_EVERY + ____exports.SETTINGS.LookFrom then
         return nil
     end
     local sp = camp.SpawnerFor(bot)
-    local ____temp_20
+    local ____temp_18
     if sp ~= nil then
-        ____temp_20 = __TS__ArrayFind(
+        ____temp_18 = __TS__ArrayFind(
             ____exports.Candidates(bot:GetTeam()),
             function(____, d) return d.campIdx == sp.idx end
         )
     else
-        ____temp_20 = nil
+        ____temp_18 = nil
     end
-    local data = ____temp_20
+    local data = ____temp_18
     if sp == nil or data == nil then
         return nil
     end
@@ -1674,43 +1664,18 @@ local function rowSlot(bot, now, camp)
         walk = walk
     }
 end
-local function rowLine(bot, slot, go, want, why, known, src, aid)
-    if src == nil then
-        src = "own"
-    end
-    local ____rowMinutes_21, ____temp_22 = rowMinutes, bot:GetPlayerID()
-    if ____rowMinutes_21[____temp_22] == nil then
-        ____rowMinutes_21[____temp_22] = {}
-    end
-    rowMinutes[bot:GetPlayerID()][slot.minute] = true
-    rowGate[bot:GetPlayerID()] = nil
-    Telemetry.Event(
-        "choice",
-        {
-            {
-                "pid",
-                bot:GetPlayerID()
-            },
-            {"kind", "stack"},
-            {"aid", aid},
-            {"go", go and 1 or 0},
-            {"want", want and 1 or 0},
-            {"why", why},
-            {"src", src},
-            {
-                "lane",
-                bot:GetAssignedLane()
-            },
-            {
-                "slot",
-                math.floor(slot.aggroAt * 10) / 10
-            },
-            {"rn", known.n},
-            {"rsrc", known.src},
-            {"rage", known.age},
-            {"rh", known.held}
-        }
-    )
+--- The minute's decision line for the decider to write (`Decider.Line`); `close`, `late`, `hold` as the decider reads them.
+local function lineOf(slot, want, known, close, late, hold)
+    return {
+        kind = "stack",
+        key = tostring(slot.minute),
+        slot = math.floor(slot.aggroAt * 10) / 10,
+        want = want,
+        close = close,
+        late = late,
+        hold = hold,
+        fields = {{"rn", known.n}, {"rsrc", known.src}, {"rage", known.age}, {"rh", known.held}}
+    }
 end
 --- Why the row may not start now: the shared danger read, a hero Valve's attack or a retreat holds, low HP, a cast, channel or queued action.
 local function rowBlock(bot)
@@ -1741,56 +1706,32 @@ end
 local function rowWants(k, camp)
     return k.n > 0 and k.n < camp.SETTINGS.StrongAt
 end
---- Plan s5's denominator where the row is off: the same minute's read at the same leave time, `go=0 why=off src=shadow`.
-function ____exports.Shadow(bot)
-    if not Telemetry.IsEnabled() or not CampRead.IsPuller(bot) or rowOn(bot, CampRead) or Drill.Held(bot) then
+--- The row's upkeep each decider round, for the lane's puller, before `wants`: the outcome read, the runner's tick and the running stack's track. Nothing switched off.
+local function rowTick(bot, _reads, on)
+    if not on then
         return
-    end
-    if not LaneConfig.InLaningPhase() or not bot:IsAlive() then
-        return
-    end
-    local slot = rowSlot(
-        bot,
-        DotaTime(),
-        CampRead
-    )
-    if slot == nil then
-        return
-    end
-    local known = CampRead.Known(slot.sp)
-    rowLine(
-        bot,
-        slot,
-        false,
-        rowWants(known, CampRead),
-        "off",
-        known,
-        "shadow"
-    )
-end
---- The row's `wants`: an offer while a stack runs for the hero, or when this minute's stack should start now.
-local function rowOffer(bot, reads)
-    local pid = bot:GetPlayerID()
-    rowPending[pid] = nil
-    local refused = Decider.Refusal(bot, "stack")
-    if refused ~= nil then
-        rowGate[pid] = refused
-    end
-    local camp = reads.camp
-    if not rowOn(bot, camp) then
-        return nil
     end
     readOutcome(bot)
     Tasks.Tick(bot)
-    local cur = running[pid]
+    local cur = running[bot:GetPlayerID()]
+    if cur == nil then
+        return
+    end
+    if bot:WasRecentlyDamagedByAnyHero(3) then
+        cur.hit = true
+    end
+    track(bot, cur)
+end
+--- The row's `wants`, with no side effects: an offer while a stack runs for the hero, or this minute's stack due now with its line
+-- (`Decider.Line`): held back (`hold`) by `rowBlock`, closed when unwanted or too late. As a shadow (the switch off): the minute's
+-- line at the leave time, without the start checks.
+local function rowOffer(bot, reads, shadow)
+    local camp = reads.camp
+    local cur = running[bot:GetPlayerID()]
     if cur ~= nil then
-        if bot:WasRecentlyDamagedByAnyHero(3) then
-            cur.hit = true
-        end
-        track(bot, cur)
         return {tgt = "camp:" .. tostring(cur.campIdx)}
     end
-    if Tasks.Jobs() == nil or not LaneConfig.InLaningPhase() or not bot:IsAlive() then
+    if shadow ~= true and Tasks.Jobs() == nil or not LaneConfig.InLaningPhase() or not bot:IsAlive() then
         return nil
     end
     local now = DotaTime()
@@ -1799,37 +1740,33 @@ local function rowOffer(bot, reads)
         return nil
     end
     local known = camp.Known(slot.sp)
-    if not rowWants(known, camp) then
-        rowLine(
-            bot,
-            slot,
-            false,
-            false,
-            known.n > 0 and "strong" or "empty",
-            known
-        )
-        return nil
+    local want = rowWants(known, camp)
+    if shadow == true then
+        return {line = lineOf(slot, want, known)}
+    end
+    if not want then
+        return {line = lineOf(slot, false, known, known.n > 0 and "strong" or "empty")}
     end
     local why = rowBlock(bot)
     local by = slot.aggroAt - slot.walk - (Ours.On("StackLate") and ____exports.SETTINGS.LateSlack or ____exports.SETTINGS.MinSlack)
     if now > by then
-        rowLine(
-            bot,
+        return {line = lineOf(
             slot,
-            false,
             true,
-            rowGate[pid] or why or "late",
-            known
-        )
-        return nil
+            known,
+            why or "late",
+            true
+        )}
     end
     if why ~= nil then
-        rowGate[pid] = why
-        return nil
-    end
-    if settling[pid] ~= nil then
-        report(bot, settling[pid])
-        settling[pid] = nil
+        return {line = lineOf(
+            slot,
+            true,
+            known,
+            nil,
+            nil,
+            why
+        )}
     end
     local a = {
         minute = slot.minute,
@@ -1839,33 +1776,40 @@ local function rowOffer(bot, reads)
         host = ROW_HOST,
         eta = math.floor(Walk.Eta(bot, slot.stand) * 10) / 10
     }
-    local plan = ____exports.Plan(
-        bot,
-        slot.data,
-        slot.stand,
-        slot.minute,
-        a
-    )
-    rowPending[pid] = {slot = slot, known = known, a = a, plan = plan}
+    local data = {
+        slot = slot,
+        a = a,
+        plan = ____exports.Plan(
+            bot,
+            slot.data,
+            slot.stand,
+            slot.minute,
+            a
+        )
+    }
     return {
         tgt = "camp:" .. tostring(slot.data.campIdx),
         by = by,
         at = slot.stand,
-        secs = slot.aggroAt - now + slot.walk
+        secs = slot.aggroAt - now + slot.walk,
+        line = lineOf(slot, true, known),
+        data = data
     }
 end
---- The row's `begin`: starts the stack `rowOffer` decided this round.
-local function rowBegin(bot)
+--- The row's `begin`: starts the stack its offer carries; the decider writes the minute's line, with the attempt id set here.
+local function rowBegin(bot, offer)
     local pid = bot:GetPlayerID()
-    local pd = rowPending[pid]
-    rowPending[pid] = nil
+    local pd = offer.data
     if pd == nil then
         return false
     end
     local slot = pd.slot
-    local known = pd.known
     local a = pd.a
     local plan = pd.plan
+    if settling[pid] ~= nil then
+        report(bot, settling[pid])
+        settling[pid] = nil
+    end
     local ok = Tasks.Start(
         bot,
         {
@@ -1878,28 +1822,11 @@ local function rowBegin(bot)
         function(ctx) return body(bot, plan, a, ctx) end
     )
     if not ok then
-        rowLine(
-            bot,
-            slot,
-            false,
-            true,
-            "refused",
-            known
-        )
         return false
     end
     CampRead.Hold(slot.sp, (slot.minute + 1) * 60 + ____exports.SETTINGS.ReadUntil + 1)
     a.aid = Telemetry.NextAid(pid)
-    rowLine(
-        bot,
-        slot,
-        true,
-        true,
-        nil,
-        known,
-        "own",
-        a.aid
-    )
+    offer.aid = a.aid
     running[pid] = a
     jobLine(bot, a, "start", "trigger")
     return true
@@ -1916,6 +1843,9 @@ end
 --- The decider's row (registered in index.ts after the pull's).
 ____exports.ROW = {
     name = "stack",
+    switch = "SupportPull",
+    who = rowWho,
+    tick = rowTick,
     wants = rowOffer,
     begin = rowBegin,
     step = rowStep,

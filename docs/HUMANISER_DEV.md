@@ -129,8 +129,18 @@ task the hero has (the runner's `replaced`), so the order among rows is the deci
 - `wants(bot, reads)`: asked every desire round in doctrine order until a row answers. Returns an `Offer` (`tgt`, the target;
   `by`, the game time it must go by; `way`, how it is taken where a row has more than one; `claim`, what the claim carries;
   all optional) while its task runs or when it would start one now, else undefined.
-  It checks its own `Ours.<Name>` switch, may keep its memo and write its own decision line (`ev=choice`), and keeps what
-  it decided for `begin`; it starts, cancels and orders nothing.
+  It starts, cancels and orders nothing. A row not yet converted checks its own `Ours.<Name>` switch, may keep its memo,
+  writes its own decision line (`ev=choice`) and keeps what it decided for `begin`, and steps a hand-built `Shadow` from
+  `index.ts`.
+- **A converted row** (offers proposal s9; the pull and the stack, slice `oha-row-pure`) names its switch (`switch`), whom it
+  is for (`who`) and its per-round upkeep (`tick(bot, reads, on)`: its runner's tick, its records), and its `wants(bot,
+  reads, shadow)` has no side effects (a memo of a read that answers the same when asked again is allowed). Its offer
+  carries the slot's line (`line`: `kind`, `key`, `slot`, `want`, its fields; `close` with a reason when the slot ends
+  unstarted, `late` to log the reason it last waited instead, `hold` when held back this round) and the plan for `begin`
+  (`data`). The decider writes the line once per key (go, unwanted, `refused`, or a late close naming why it waited: the
+  row's `hold` or acceptance's refusal), keeps the slot closed (`Decider.Closed`, which the row reads to stop offering it),
+  and, with the switch off, asks `wants` with `shadow` (the slot's line at the leave time, without the start checks) and
+  writes it `go=0 why=off src=shadow`.
 - Facts: a fact of the lane, the camp or the team that more than one row asks is a read, passed to `wants` as its second
   argument (`Reads` and its one instance `READS` in `reads.ts`; the decider passes it in `turn`, `Offer` and `Ask`). Today
   there are three members. `reads.camp`, `camp_read.ts`: the lane camp's look (`CampStateOf`), the record of its strength
@@ -154,12 +164,13 @@ task the hero has (the runner's `replaced`), so the order among rows is the deci
   that frame, keyed by `DotaTime()` and the camp (`CampStateOf`), and hands each asker its own copy, since askers write
   their decision's fields onto it. Stored knowledge (the record, holds, stacks) is stored, not memoised, and nothing is
   kept across frames. A read asked once a frame adds no memo.
-- `begin(bot)`: starts the task as `wants` decided it (the aid, the go line, the job line); false when the runner
-  refused (it writes the `refused` line). Called only by the decider, which then passes the turn to the next row.
+- `begin(bot, offer)`: starts the task as `wants` decided it (a converted row: from `offer.data`, and it sets `offer.aid`
+  for the decider's go line; a row not yet converted writes the aid, the go line and the job line itself); false when the
+  runner refused. Called only by the decider, which then passes the turn to the next row.
 - `step(bot)`: one frame of the verb from farm's Think while the row holds; true when finished. `soft` as before.
 - Registration: `Decider.Add(row)` in `index.ts`, in doctrine order, and nothing else: it appends the row to
-  `Decider.ROWS` and guards its task name in `tasks.ts`. `index.ts` also wraps `wants`, `begin` and `step` in guards (an
-  error: no offer, not begun, finished).
+  `Decider.ROWS` and guards its task name in `tasks.ts`. `index.ts` also wraps `wants`, `begin`, `step`, `who` and `tick` in
+  guards (an error: no offer, not begun, finished, not asked, no upkeep that round).
 
 The decider begins the first row that wants the hero when its task is not running. A higher row begun while a lower row's
 task runs takes the hero from it; the decider's `ev=choice kind=decider` line then carries `beg`, the offer (`btgt`,

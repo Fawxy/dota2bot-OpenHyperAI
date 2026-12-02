@@ -2973,7 +2973,7 @@ export const EVENTS = {
         why: "str",
         /** `kind=creep`, `go=0`, `src=own`: the creep row's latest reason as given at its last read of the creep (the set of `why`, `early` and `kind` too), so `notime_held`, `notime_acting`, `notime_row`, `notime_fight`, `notime_alone`, `notime_hit`, `notime_alone+hit` and `notime`, which `why` overwrites with an earlier one, can be counted. */
         lw: "str",
-        /** Who decided: `own` or `ping`; `shadow` for a puller whose pull is switched off (PullJob.Shadow: `go=0 why=off`, the slot and `want` as the pull would have read them). */
+        /** Who decided: `own` or `ping`; `shadow` for a converted row switched off, written by the decider (the pull, the stack: `go=0 why=off`, the slot and `want` as the pull would have read them). */
         src: "str",
         /** The lane. */
         lane: "num",
