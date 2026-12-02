@@ -797,7 +797,7 @@ function startBlock(bot: Unit, camp: CampState, now: number, hitAt: number, read
 let seedsLogged = false;
 
 /** Once a game, the seeded pull camps' resolution (`ev=pull_camp_seed`), once the spawner list is in. */
-function logSeeds(): void {
+export function LogSeeds(): void {
     if (seedsLogged || !Telemetry.IsEnabled()) return;
     const reads = Camps.SeedReads();
     if (reads.length === 0) return;
@@ -806,12 +806,11 @@ function logSeeds(): void {
 }
 
 /**
- * The row's upkeep each decider round, for the lane's puller (`rowWho`), before `wants`: the runner's tick, the hero-hit mark on a
+ * The row's upkeep each decider round, for the lane's puller (`rowWho`), before `wants` (the seed line is `LogSeeds`, from the tick): the runner's tick, the hero-hit mark on a
  * running pull, the trail of the last one, and the record's look at the camp. Switched off (`on` false) only the look, and only with
  * telemetry on, so the shadow line carries the same record.
  */
 function rowTick(bot: Unit, reads: Reads, on: boolean): void {
-    logSeeds();
     if (on) {
         Tasks.Tick(bot);
         const cur = running[bot.GetPlayerID()];

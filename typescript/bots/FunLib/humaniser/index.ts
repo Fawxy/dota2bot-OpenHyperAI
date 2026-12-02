@@ -73,6 +73,7 @@ const steps = {
         if (!SustainAct.Holds(bot)) SustainGather.Tick(bot);
     },
     landing: SafeGather.Tick,
+    pullSeeds: (_bot: Unit) => PullJob.LogSeeds(),
     creepOfferShadow: CreepOffer.Shadow,
     aggroShadow: AggroOffer.Shadow,
     harassShadow: HarassOffer.Shadow,
@@ -148,7 +149,9 @@ function tick(this: void, bot: Unit): void {
     pcall(steps.regen, bot);
     // Sustain: the decision in shadow (ev=cut kind=sustain) for a hero sustain_act.ts does not carry; reads and logs, no order.
     pcall(steps.sustain, bot);
-    // The pull's and the stack's shadows are the decider's (a row with `switch`, offers proposal s9).
+    // The pull's and the stack's shadows are the decider's (a row with `switch`, offers proposal s9). The seeded pull camps'
+    // line, once a game, from any hero (ev=pull_camp_seed): reads and logs, no order.
+    pcall(steps.pullSeeds, bot);
     // The lane creep offers of the cores (ev=choice kind=creep src=shadow): the offer's answers, one line a creep when it leaves the lists; reads and logs, no order.
     pcall(steps.creepOfferShadow, bot);
     // The draw's chance for the cores (ev=choice kind=aggro src=shadow, no-creep-unpaid s6b): reads and logs, no order.

@@ -1443,7 +1443,7 @@ local function startBlock(bot, camp, now, hitAt, read)
 end
 local seedsLogged = false
 --- Once a game, the seeded pull camps' resolution (`ev=pull_camp_seed`), once the spawner list is in.
-local function logSeeds()
+function ____exports.LogSeeds()
     if seedsLogged or not Telemetry.IsEnabled() then
         return
     end
@@ -1462,11 +1462,10 @@ local function logSeeds()
         })
     end
 end
---- The row's upkeep each decider round, for the lane's puller (`rowWho`), before `wants`: the runner's tick, the hero-hit mark on a
+--- The row's upkeep each decider round, for the lane's puller (`rowWho`), before `wants` (the seed line is `LogSeeds`, from the tick): the runner's tick, the hero-hit mark on a
 -- running pull, the trail of the last one, and the record's look at the camp. Switched off (`on` false) only the look, and only with
 -- telemetry on, so the shadow line carries the same record.
 local function rowTick(bot, reads, on)
-    logSeeds()
     if on then
         Tasks.Tick(bot)
         local cur = running[bot:GetPlayerID()]

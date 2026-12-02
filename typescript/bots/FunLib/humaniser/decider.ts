@@ -501,7 +501,9 @@ function turn(bot: Unit, s: HeroState, row: Row): Offer | undefined {
             return undefined;
         }
     }
-    const r = begin(bot, s, row, offer);
+    let r = begin(bot, s, row, offer);
+    // A guarded begin that threw after its task started returns false: the task runs, so the slot was begun (its line says go).
+    if (r === false && runningTask(bot) === row.name) r = true;
     if (ln !== undefined) {
         if (r === true) slotLine(bot, s, row, ln, true, undefined, "own", offer.aid);
         else if (r === false) slotLine(bot, s, row, ln, false, "refused", "own");

@@ -889,6 +889,24 @@ do
 		and first.data ~= nil, first and first.tgt)
 	check("pure wants: no line written, nothing started", #lines(printed, "choice") == 0 and #lines(printed, "job") == 0 and not w.H.PullJob.Running(w.sup), #printed)
 	check("pure wants: the lane read once for the slot", w.reads == 1, w.reads)
+	-- A closing answer (the lane coming in) and the shadow's, asked twice each: the same line, nothing written.
+	w = world({ reading = { state = "IN", clash = 7000, move = -500, q = 0.3, own = 500, tower = false } })
+	local c1, c2, s1
+	printed = capture(function()
+		while T < 75 and c1 == nil do
+			local o = w.H.PullJob.ROW.wants(w.sup, R)
+			if o ~= nil then
+				c1 = o
+				c2 = w.H.PullJob.ROW.wants(w.sup, R)
+				s1 = w.H.PullJob.ROW.wants(w.sup, R, true)
+			end
+			T = T + 0.1
+		end
+	end)
+	check("pure wants: a closing answer, the same when asked again, and as a shadow", c1 ~= nil and c1.tgt == nil and c1.line.close == "lane" and not c1.line.want
+		and c2 ~= nil and c2.line.close == "lane" and c2.line.key == c1.line.key and s1 ~= nil and s1.line.close == nil and s1.line.key == c1.line.key and s1.tgt == nil,
+		c1 and c1.line.close)
+	check("pure wants: a closing answer writes nothing", #lines(printed, "choice") == 0, #printed)
 end
 
 

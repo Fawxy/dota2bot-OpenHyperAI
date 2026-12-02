@@ -468,6 +468,9 @@ local function turn(bot, s, row)
         end
     end
     local r = begin(bot, s, row, offer)
+    if r == false and runningTask(bot) == row.name then
+        r = true
+    end
     if ln ~= nil then
         if r == true then
             slotLine(
@@ -543,18 +546,18 @@ local function retreatLeads(s)
     end
     for mode, n in pairs(s.seen) do
         do
-            local __continue78
+            local __continue79
             repeat
                 if mode == "retreat" or mode == HOST or now - n.t > FRESH then
-                    __continue78 = true
+                    __continue79 = true
                     break
                 end
                 if n.v > r.v then
                     return nil
                 end
-                __continue78 = true
+                __continue79 = true
             until true
-            if not __continue78 then
+            if not __continue79 then
                 break
             end
         end

@@ -115,6 +115,7 @@ local steps = {
         end
     end,
     landing = SafeGather.Tick,
+    pullSeeds = function(_bot) return PullJob.LogSeeds() end,
     creepOfferShadow = CreepOffer.Shadow,
     aggroShadow = AggroOffer.Shadow,
     harassShadow = HarassOffer.Shadow,
@@ -178,6 +179,7 @@ local function tick(bot)
     pcall(CastLog.Tick, bot)
     pcall(steps.regen, bot)
     pcall(steps.sustain, bot)
+    pcall(steps.pullSeeds, bot)
     pcall(steps.creepOfferShadow, bot)
     pcall(steps.aggroShadow, bot)
     pcall(steps.harassShadow, bot)
