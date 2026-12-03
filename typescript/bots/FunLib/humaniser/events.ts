@@ -1367,6 +1367,8 @@ export const EVENTS = {
         nw: "num",
         /** `job=creep` start: the lead in force at the go (s): the creep was about to come due within the walk plus this, one own attack cycle or `CreepRow.SETTINGS.EarlyLead` when that is longer. */
         ld: "num",
+        /** `job=creep` start: the margin in force at the start (s): the spare a reserved start keeps past the walk, `CreepRow.SETTINGS.Margin` or a core's attack cycle with Ours.CoreCreeps (`StartMargin`). */
+        mg: "num",
         /** `job=creep` end: seconds the attempt spent in each phase of the engine's lastHit (`onPhase`): `pw` walk (outside reach), `pq` wait (in reach, no swing ordered), `ps` swing (ordered, up to the end); 0 for a phase never entered. */
         pw: "num",
         pq: "num",

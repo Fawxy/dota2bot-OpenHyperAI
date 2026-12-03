@@ -856,6 +856,7 @@ ____exports.EVENTS = {
         sa = "num",
         nw = "num",
         ld = "num",
+        mg = "num",
         pw = "num",
         pq = "num",
         ps = "num",
