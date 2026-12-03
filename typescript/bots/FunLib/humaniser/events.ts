@@ -2921,7 +2921,7 @@ export const EVENTS = {
         let: "str",
         /** kind=decider: the row the decider began (started its task) since its last line; a begin always writes a line. Present with `let` when the row was begun in the round the decider let go (its task is then cut by the runner's preemptAfter). */
         beg: "str",
-        /** kind=decider: the row whose begin the decider refused, with `btgt` its offer's target, `bfrom` the mode and `why` the reason: `fight` (Ours.FightFirst: the hero was in attack, roam or team roam), `retreat` (stock's retreat mode had the hero) `acting` (a queued order, channel or cast; both Ours.BusyFirst), or `alone`, `hit`, `alone+hit` (the danger check on a guarded offer: see `bdg`); no `held`, `win` or `beg` on that line. Logged once per hero, row and target while the refusal repeats. */
+        /** kind=decider: the row whose begin the decider refused, with `btgt` its offer's target, `bfrom` the mode and `why` the reason: `fight` (Ours.FightFirst: the hero was in attack, roam or team roam), `chance` (Ours.ChanceFirst: a kill chance was on, see `bce`), `retreat` (stock's retreat mode had the hero) `acting` (a queued order, channel or cast; both Ours.BusyFirst), or `alone`, `hit`, `alone+hit` (the danger check on a guarded offer: see `bdg`); no `held`, `win` or `beg` on that line. Logged once per hero, row and target while the refusal repeats. */
         ref: "str",
         /** kind=decider, with `beg` (or `ref`): the row's offer, its target (`camp:<idx>`, `rune:<rune>`, `creep:<cid>`, `draw:<cid>`) and the game time it had to go by (absent where the row has no such limit: the rune detour). */
         btgt: "str",
@@ -2935,7 +2935,7 @@ export const EVENTS = {
         /**
          * kind=decider, with `beg`: the first of the decider's acceptance checks that would have refused the begin had it been allowed
          * to (offers-and-the-decider s4; it refuses nothing yet): `claim` (another hero of ours holds the offer's target, at a cell at
-         * or under this one's, or with none), `late` (the offer's go-by time had passed). Absent when every check passes, and on logs
+         * or under this one's, or with none), `late` (the offer's go-by time had passed), `chance` (a kill chance was on and Ours.ChanceFirst was off, so nothing refused; it is asked first). Absent when every check passes, and on logs
          * before oha-offer-accept.
          */
         bacc: "str",
@@ -2943,6 +2943,14 @@ export const EVENTS = {
         bcl: "num",
         /** kind=decider, with `beg`: what the danger check said at the begin (`alone`: no ally reaches the place and `dbu` is 0.3 or more; `hit`: an enemy hero damaged the hero in the last second; `alone+hit`), on an unguarded offer's begin (a guarded offer is refused on any answer); absent when the check passes or the read was not made (telemetry off), and on logs before oha-danger-start. A refused start has no begin line: its `ref` line carries the same words as `why`. */
         bdg: "str",
+        /**
+         * kind=decider, with `ref` (`why=chance`) or `beg` (`bacc=chance`, the switch off): the kill chance the refusal rests on, the enemy hero at
+         * 40% of its HP or less that the hero sees within 1,000 while at 40% or more itself (tools/hlog/queries/kill_chances.sql): `bce` its
+         * player id, `bch` its HP in whole percent, `bcd` its distance in whole units (the lowest-HP one when several qualify). Absent on logs before oha-chance-first.
+         */
+        bce: "num",
+        bch: "num",
+        bcd: "num",
         /** kind=decider, with `beg`: where the offer says the hero stands to act (`Decider.Offer.at`), rounded down; absent where the row names no place, and on logs before oha-offer-danger. */
         bpx: "num",
         bpy: "num",

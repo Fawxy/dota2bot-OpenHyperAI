@@ -1045,4 +1045,82 @@ do
 	package.loaded["bots/FunLib/custom_loader"].Ours.FightFirst = nil
 end
 
+-- Ours.ChanceFirst (slice oha-chance-first): no row begins while a kill chance is on for the hero.
+local function chanceWorld(flag, o)
+	o = o or {}
+	local H, bot, F = runnerWorld()
+	package.loaded["bots/FunLib/custom_loader"].Ours.ChanceFirst = flag
+	bot.hp = o.self or 80
+	local e = MakeUnit({ pid = 9, team = 3, hp = o.hp or 40, maxhp = 100, loc = Vector(o.dist or 900, 0, 0), alive = o.alive })
+	if o.unseen then e.CanBeSeen = function() return false end end
+	if o.illusion then e.IsIllusion = function() return true end end
+	local on = { want = true }
+	local row = taskRow(F, "hi", on)
+	H.Decider.Add(row)
+	return H, bot, F, row, on
+end
+
+do -- a seen enemy at 40% within 1,000 while the hero is at 80%: the round and an offer both refuse with `chance` and the line carries the facts
+	local H, bot, F, row = chanceWorld(true)
+	local lines = capture(function() H.Decider.Host(bot, function() return 0.4 end)() end)
+	check("chance: the round does not begin the row", row.begun == 0 and F.Running(bot) == nil, tostring(row.begun))
+	local ref, refs = "", 0
+	for _, l in ipairs(lines) do if l:find("ref=", 1, true) then ref = l refs = refs + 1 end end
+	check("chance: the refusal line names the reason and the low enemy's pid, HP percent and distance", refs == 1 and ref:find("why=chance", 1, true)
+		and ref:find("bce=9", 1, true) and ref:find("bch=40", 1, true) and ref:find("bcd=900", 1, true) and not ref:find("beg=", 1, true), table.concat(lines, " | "))
+	check("chance: the refusal is kept for the row, once", H.Decider.Refusal(bot, "hi") == "chance" and H.Decider.Refusal(bot, "hi") == nil)
+	local H2, bot2, _, row2 = chanceWorld(true)
+	local offered
+	capture(function() offered = H2.Decider.Offer(bot2, row2) end)
+	check("chance: an offer is not begun and its refusal is `chance`", offered == false and row2.begun == 0 and H2.Decider.Refusal(bot2, "hi") == "chance", tostring(offered))
+end
+
+for _, c in ipairs({
+	{ "the enemy at 41%", { hp = 41 } },
+	{ "the enemy at 1,001 units", { dist = 1001 } },
+	{ "the enemy unseen", { unseen = true } },
+	{ "the enemy an illusion", { illusion = true } },
+	{ "the enemy dead", { alive = false } },
+	{ "our hero at 39%", { self = 39 } },
+}) do
+	local H, bot, _, row = chanceWorld(true, c[2])
+	local lines = capture(function() H.Decider.Host(bot, function() return 0.4 end)() end)
+	check("chance control, " .. c[1] .. ": the row is begun", row.begun == 1 and H.Decider.Refusal(bot, "hi") == nil, table.concat(lines, " | "))
+end
+
+do -- the edge values are inside the chance: the enemy at exactly 40% and at exactly 1,000, the hero at exactly 40%
+	for _, o in ipairs({ { dist = 1000 }, { self = 40 } }) do
+		local H, bot, _, row = chanceWorld(true, o)
+		capture(function() H.Decider.Host(bot, function() return 0.4 end)() end)
+		check("chance edge: refused at the boundary", row.begun == 0 and H.Decider.Refusal(bot, "hi") == "chance")
+	end
+end
+
+do -- a row already holding the hero keeps it when a chance opens
+	local H, bot, F, row, on = chanceWorld(true, { dist = 2500 })
+	local desire = H.Decider.Host(bot, function() return 0.4 end)
+	capture(function() desire() end)
+	check("chance hold: begun while no chance", row.begun == 1 and F.Running(bot) ~= nil and F.Running(bot).name == "hi")
+	for _, u in ipairs(UNITS[3]) do u.loc = Vector(900, 0, 0) end
+	local lines = capture(function()
+		T = T + 0.3
+		desire()
+	end)
+	check("chance hold: the chance opening does not cut the running row", row.begun == 1 and #row.ends == 0 and F.Running(bot) ~= nil and F.Running(bot).name == "hi"
+		and H.Decider.Refusal(bot, "hi") == nil, table.concat(lines, " | "))
+end
+
+do -- the switch off: the row is begun and the line carries the would-be refusal and its facts
+	local H, bot, _, row = chanceWorld(false)
+	local lines = capture(function() H.Decider.Host(bot, function() return 0.4 end)() end)
+	local l = lines[1] or ""
+	check("chance off: the row is begun, nothing refused", row.begun == 1 and H.Decider.Refusal(bot, "hi") == nil and not l:find("ref=", 1, true), table.concat(lines, " | "))
+	check("chance off: the begin line reports the would-be refusal with the facts", l:find("beg=hi", 1, true) and l:find("bacc=chance", 1, true)
+		and l:find("bce=9", 1, true) and l:find("bch=40", 1, true) and l:find("bcd=900", 1, true), l)
+	local H2, bot2, _, row2 = chanceWorld(false, { hp = 41 })
+	local lines2 = capture(function() H2.Decider.Host(bot2, function() return 0.4 end)() end)
+	check("chance off, control: no chance, no would", row2.begun == 1 and not (lines2[1] or ""):find("bacc=", 1, true), table.concat(lines2, " | "))
+end
+package.loaded["bots/FunLib/custom_loader"].Ours.ChanceFirst = nil
+
 finish()

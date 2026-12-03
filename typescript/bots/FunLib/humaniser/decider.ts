@@ -17,7 +17,7 @@
  * chooser and the shadow line say nothing for that time. A row is re-picked every round and is not told when another mode
  * takes the hero, so its verb must cope with being cut off between any two steps.
  */
-import { BotMode, Unit, Vector } from "bots/ts_libs/dota";
+import { BotMode, Unit, UnitType, Vector } from "bots/ts_libs/dota";
 import * as Claims from "bots/FunLib/humaniser/claims";
 import * as Danger from "bots/FunLib/humaniser/danger";
 import * as HDebug from "bots/FunLib/humaniser/debug";
@@ -191,6 +191,7 @@ interface Refused {
     tgt?: string;
     why: string;
     mode: string;
+    chance?: Chance;
 }
 
 interface HeroState {
@@ -262,13 +263,53 @@ export function Acting(bot: Unit): boolean {
     return bot.NumQueuedActions() > 0 || bot.IsChanneling() || bot.IsUsingAbility() || bot.IsCastingAbility();
 }
 
+/** A kill chance's mirror of tools/hlog/queries/kill_chances.sql (judgement): the hero at `ChanceSelf` of its HP or more, an enemy hero it sees at `ChanceLow` or less within `ChanceRange`. */
+const ChanceSelf = 0.4;
+const ChanceLow = 0.4;
+const ChanceRange = 1000;
+
+/** The low enemy hero of a kill chance on: its player id, HP share in whole percent and distance in whole units. */
+interface Chance {
+    pid: number;
+    hp: number;
+    dist: number;
+}
+
+/** The kill chance on for this hero now (the lowest-HP qualifying enemy), or undefined. Each unit is read once. */
+function chanceNow(bot: Unit): Chance | undefined {
+    if (!bot.IsAlive()) return undefined;
+    const max = bot.GetMaxHealth();
+    if (max <= 0 || bot.GetHealth() / max < ChanceSelf) return undefined;
+    let best: Chance | undefined;
+    let bestShare = math.huge;
+    for (const e of GetUnitList(UnitType.EnemyHeroes) ?? []) {
+        if (!e.IsAlive() || e.IsIllusion() || !e.CanBeSeen()) continue;
+        const emax = e.GetMaxHealth();
+        if (emax <= 0) continue;
+        const share = e.GetHealth() / emax;
+        if (share > ChanceLow || share >= bestShare) continue;
+        const dist = GetUnitToUnitDistance(bot, e);
+        if (dist > ChanceRange) continue;
+        bestShare = share;
+        best = { pid: e.GetPlayerID(), hp: math.floor(share * 100 + 0.5), dist: math.floor(dist) };
+    }
+    return best;
+}
+
 /**
- * Why acceptance refuses any start for this hero now, before the offer is read: `fight` (Ours.FightFirst), `retreat` (stock's
- * retreat mode has the hero) or `acting` (Ours.BusyFirst, offers proposal s9 3d: a start would cut the hero's own action or be let
- * go at once). Undefined when nothing does.
+ * Why acceptance refuses any start for this hero now, before the offer is read: `fight` (Ours.FightFirst), `chance` (Ours.ChanceFirst: a
+ * kill chance is on for the hero, its facts left in `out`), `retreat` (stock's retreat mode has the hero) or `acting` (Ours.BusyFirst, offers
+ * proposal s9 3d: a start would cut the hero's own action or be let go at once). Undefined when nothing does.
  */
-function busyWhy(bot: Unit, mode: number): string | undefined {
+function busyWhy(bot: Unit, mode: number, out?: { chance?: Chance }): string | undefined {
     if (FIGHT[mode] === true && OursOn("FightFirst")) return "fight";
+    if (OursOn("ChanceFirst")) {
+        const c = chanceNow(bot);
+        if (c !== undefined) {
+            if (out !== undefined) out.chance = c;
+            return "chance";
+        }
+    }
     if (!OursOn("BusyFirst")) return undefined;
     if (mode === BotMode.Retreat) return "retreat";
     if (Acting(bot)) return "acting";
@@ -301,6 +342,8 @@ interface Verdict {
     no?: string;
     would?: string;
     others: number;
+    /** The kill chance behind a `chance` refusal, or behind a `chance` would-be refusal with the switch off. */
+    chance?: Chance;
 }
 
 /** Another hero's claim the offer may not take (s4 step 2): lower goes first, so one with no rank on either side, or a rank at or under this one's, holds. */
@@ -311,27 +354,33 @@ function holds(c: Claims.Claim, mine: Offer["claim"]): boolean {
 /**
  * Acceptance (offers-and-the-decider s4), the same for a polled row and an offered one, its checks in s4's order. Step 1 (a row
  * above holds the hero) is `Offer`'s, before the row's `wants` is asked; a polled row is asked only when no row above wanted the
- * hero. 1a, the fight (Ours.FightFirst), stock's retreat and the hero's own action (Ours.BusyFirst) refuse. 2, the claim (another hero holds the target, `holds`), and 3, the go-by (the
+ * hero. 1a, the fight (Ours.FightFirst), a kill chance (Ours.ChanceFirst), stock's retreat and the hero's own action (Ours.BusyFirst) refuse. 2, the claim (another hero holds the target, `holds`), and 3, the go-by (the
  * time to go by has passed), are asked and logged and refuse nothing: each still lives in its row (the creep row's `FreeFor`,
  * each row's own `by`) and refuses here once the conversion that removes the row's own check (route step 3) shows its shadow at 0.
  * 4, danger at the place (`dangerWhy`, `Danger.At`), is `begin`'s: it refuses an offer that asks for it (`guard`),
  * and is logged (`bdg`) for the rest; 5, the order, is `pick`'s.
  */
 function accept(bot: Unit, offer: Offer, mode: number): Verdict {
-    const busy = busyWhy(bot, mode);
-    if (busy !== undefined) return { no: busy, others: 0 };
+    const found: { chance?: Chance } = {};
+    const busy = busyWhy(bot, mode, found);
+    if (busy !== undefined) return { no: busy, others: 0, chance: found.chance };
     const pid = bot.GetPlayerID();
     let others = 0;
     let would: string | undefined;
+    // Switch off: the same test is asked so both arms log it, and refuses nothing.
+    if (!OursOn("ChanceFirst")) {
+        found.chance = chanceNow(bot);
+        if (found.chance !== undefined) would = "chance";
+    }
     if (offer.tgt !== undefined) {
         for (const c of Claims.ClaimsOn(offer.tgt)) {
             if (c.pid === pid) continue;
             others++;
-            if (holds(c, offer.claim)) would = "claim";
+            if (would === undefined && holds(c, offer.claim)) would = "claim";
         }
     }
     if (would === undefined && offer.by !== undefined && DotaTime() > offer.by) would = "late";
-    return { would, others };
+    return { would, others, chance: found.chance };
 }
 
 /**
@@ -344,7 +393,7 @@ function begin(bot: Unit, s: HeroState, row: Row, offer: Offer): true | string |
     const from = HDebug.ModeName(mode);
     const v = accept(bot, offer, mode);
     if (v.no !== undefined) {
-        refuse(bot, s, { row: row.name, tgt: offer.tgt, why: v.no, mode: from });
+        refuse(bot, s, { row: row.name, tgt: offer.tgt, why: v.no, mode: from, chance: v.chance });
         return v.no;
     }
     // Asked before the begin when it can refuse it, else after the begin and for the log only; a fault never blocks or refuses a begin.
@@ -406,6 +455,9 @@ function refuse(bot: Unit, s: HeroState, r: Refused): void {
         ["btgt", r.tgt],
         ["bfrom", r.mode],
         ["why", r.why],
+        ["bce", r.chance?.pid],
+        ["bch", r.chance?.hp],
+        ["bcd", r.chance?.dist],
     ]);
 }
 
@@ -587,7 +639,7 @@ function note(bot: Unit, s: HeroState, heldRow = s.held, softNow = s.soft): void
     if (heldRow !== undefined) fields.push(["hs", soft ? "soft" : "hard"]);
     if (s.letAt !== undefined) fields.push(["let", "retreat"], ["d_retreat", s.letAt]);
     if (b !== undefined) {
-        fields.push(["beg", b.row.name], ["btgt", b.offer.tgt], ["bby", b.offer.by !== undefined ? math.floor(b.offer.by * 10 + 0.5) / 10 : undefined], ["over", b.over], ["bfrom", b.from], ["bway", b.offer.way], ["bacc", b.v.would], ["bcl", b.v.others > 0 ? b.v.others : undefined], ["bdg", b.dg]);
+        fields.push(["beg", b.row.name], ["btgt", b.offer.tgt], ["bby", b.offer.by !== undefined ? math.floor(b.offer.by * 10 + 0.5) / 10 : undefined], ["over", b.over], ["bfrom", b.from], ["bway", b.offer.way], ["bacc", b.v.would], ["bcl", b.v.others > 0 ? b.v.others : undefined], ["bdg", b.dg], ["bce", b.v.chance?.pid], ["bch", b.v.chance?.hp], ["bcd", b.v.chance?.dist]);
         if (b.offer.at !== undefined) fields.push(["bpx", math.floor(b.offer.at.x)], ["bpy", math.floor(b.offer.at.y)]);
         if (b.d !== undefined) for (const f of Danger.Fields(b.d)) fields.push(f);
         if (b.dfail === true) fields.push(["dfail", 1]);
@@ -679,7 +731,7 @@ export function Reserve(bot: Unit, row: Row, offer: Offer): boolean {
     const mode = bot.GetActiveMode();
     const v = accept(bot, offer, mode);
     if (v.no !== undefined) {
-        refuse(bot, s, { row: row.name, tgt: offer.tgt, why: v.no, mode: HDebug.ModeName(mode) });
+        refuse(bot, s, { row: row.name, tgt: offer.tgt, why: v.no, mode: HDebug.ModeName(mode), chance: v.chance });
         return false;
     }
     const c = offer.claim;

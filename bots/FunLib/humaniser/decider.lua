@@ -64,6 +64,7 @@ local ____exports = {}
 local refuse
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
+local UnitType = ____dota.UnitType
 local Claims = require(GetScriptDirectory().."/FunLib/humaniser/claims")
 local Danger = require(GetScriptDirectory().."/FunLib/humaniser/danger")
 local HDebug = require(GetScriptDirectory().."/FunLib/humaniser/debug")
@@ -88,19 +89,27 @@ function refuse(bot, s, r)
     if not Telemetry.IsEnabled() then
         return
     end
-    Telemetry.Event(
-        "choice",
+    local ____Telemetry_Event_25 = Telemetry.Event
+    local ____array_24 = __TS__SparseArrayNew(
         {
-            {
-                "pid",
-                bot:GetPlayerID()
-            },
-            {"kind", "decider"},
-            {"ref", r.row},
-            {"btgt", r.tgt},
-            {"bfrom", r.mode},
-            {"why", r.why}
-        }
+            "pid",
+            bot:GetPlayerID()
+        },
+        {"kind", "decider"},
+        {"ref", r.row},
+        {"btgt", r.tgt},
+        {"bfrom", r.mode},
+        {"why", r.why}
+    )
+    local ____opt_18 = r.chance
+    __TS__SparseArrayPush(____array_24, {"bce", ____opt_18 and ____opt_18.pid})
+    local ____opt_20 = r.chance
+    __TS__SparseArrayPush(____array_24, {"bch", ____opt_20 and ____opt_20.hp})
+    local ____opt_22 = r.chance
+    __TS__SparseArrayPush(____array_24, {"bcd", ____opt_22 and ____opt_22.dist})
+    ____Telemetry_Event_25(
+        "choice",
+        {__TS__SparseArraySpread(____array_24)}
     )
 end
 --- Plan s3: above 0.95, the most Valve's attack showed, and at most 1.0, since above it J.IsRetreating reads a farm-mode
@@ -170,12 +179,74 @@ local FIGHT = {[BotMode.Attack] = true, [BotMode.Roam] = true, [BotMode.TeamRoam
 function ____exports.Acting(bot)
     return bot:NumQueuedActions() > 0 or bot:IsChanneling() or bot:IsUsingAbility() or bot:IsCastingAbility()
 end
---- Why acceptance refuses any start for this hero now, before the offer is read: `fight` (Ours.FightFirst), `retreat` (stock's
--- retreat mode has the hero) or `acting` (Ours.BusyFirst, offers proposal s9 3d: a start would cut the hero's own action or be let
--- go at once). Undefined when nothing does.
-local function busyWhy(bot, mode)
+--- A kill chance's mirror of tools/hlog/queries/kill_chances.sql (judgement): the hero at `ChanceSelf` of its HP or more, an enemy hero it sees at `ChanceLow` or less within `ChanceRange`.
+local ChanceSelf = 0.4
+local ChanceLow = 0.4
+local ChanceRange = 1000
+--- The kill chance on for this hero now (the lowest-HP qualifying enemy), or undefined. Each unit is read once.
+local function chanceNow(bot)
+    if not bot:IsAlive() then
+        return nil
+    end
+    local max = bot:GetMaxHealth()
+    if max <= 0 or bot:GetHealth() / max < ChanceSelf then
+        return nil
+    end
+    local best
+    local bestShare = math.huge
+    for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
+        do
+            local __continue12
+            repeat
+                if not e:IsAlive() or e:IsIllusion() or not e:CanBeSeen() then
+                    __continue12 = true
+                    break
+                end
+                local emax = e:GetMaxHealth()
+                if emax <= 0 then
+                    __continue12 = true
+                    break
+                end
+                local share = e:GetHealth() / emax
+                if share > ChanceLow or share >= bestShare then
+                    __continue12 = true
+                    break
+                end
+                local dist = GetUnitToUnitDistance(bot, e)
+                if dist > ChanceRange then
+                    __continue12 = true
+                    break
+                end
+                bestShare = share
+                best = {
+                    pid = e:GetPlayerID(),
+                    hp = math.floor(share * 100 + 0.5),
+                    dist = math.floor(dist)
+                }
+                __continue12 = true
+            until true
+            if not __continue12 then
+                break
+            end
+        end
+    end
+    return best
+end
+--- Why acceptance refuses any start for this hero now, before the offer is read: `fight` (Ours.FightFirst), `chance` (Ours.ChanceFirst: a
+-- kill chance is on for the hero, its facts left in `out`), `retreat` (stock's retreat mode has the hero) or `acting` (Ours.BusyFirst, offers
+-- proposal s9 3d: a start would cut the hero's own action or be let go at once). Undefined when nothing does.
+local function busyWhy(bot, mode, out)
     if FIGHT[mode] == true and OursOn("FightFirst") then
         return "fight"
+    end
+    if OursOn("ChanceFirst") then
+        local c = chanceNow(bot)
+        if c ~= nil then
+            if out ~= nil then
+                out.chance = c
+            end
+            return "chance"
+        end
     end
     if not OursOn("BusyFirst") then
         return nil
@@ -212,35 +283,42 @@ local function holds(c, mine)
 end
 --- Acceptance (offers-and-the-decider s4), the same for a polled row and an offered one, its checks in s4's order. Step 1 (a row
 -- above holds the hero) is `Offer`'s, before the row's `wants` is asked; a polled row is asked only when no row above wanted the
--- hero. 1a, the fight (Ours.FightFirst), stock's retreat and the hero's own action (Ours.BusyFirst) refuse. 2, the claim (another hero holds the target, `holds`), and 3, the go-by (the
+-- hero. 1a, the fight (Ours.FightFirst), a kill chance (Ours.ChanceFirst), stock's retreat and the hero's own action (Ours.BusyFirst) refuse. 2, the claim (another hero holds the target, `holds`), and 3, the go-by (the
 -- time to go by has passed), are asked and logged and refuse nothing: each still lives in its row (the creep row's `FreeFor`,
 -- each row's own `by`) and refuses here once the conversion that removes the row's own check (route step 3) shows its shadow at 0.
 -- 4, danger at the place (`dangerWhy`, `Danger.At`), is `begin`'s: it refuses an offer that asks for it (`guard`),
 -- and is logged (`bdg`) for the rest; 5, the order, is `pick`'s.
 local function accept(bot, offer, mode)
-    local busy = busyWhy(bot, mode)
+    local found = {}
+    local busy = busyWhy(bot, mode, found)
     if busy ~= nil then
-        return {no = busy, others = 0}
+        return {no = busy, others = 0, chance = found.chance}
     end
     local pid = bot:GetPlayerID()
     local others = 0
     local would
+    if not OursOn("ChanceFirst") then
+        found.chance = chanceNow(bot)
+        if found.chance ~= nil then
+            would = "chance"
+        end
+    end
     if offer.tgt ~= nil then
         for ____, c in ipairs(Claims.ClaimsOn(offer.tgt)) do
             do
-                local __continue21
+                local __continue35
                 repeat
                     if c.pid == pid then
-                        __continue21 = true
+                        __continue35 = true
                         break
                     end
                     others = others + 1
-                    if holds(c, offer.claim) then
+                    if would == nil and holds(c, offer.claim) then
                         would = "claim"
                     end
-                    __continue21 = true
+                    __continue35 = true
                 until true
-                if not __continue21 then
+                if not __continue35 then
                     break
                 end
             end
@@ -249,7 +327,7 @@ local function accept(bot, offer, mode)
     if would == nil and offer.by ~= nil and DotaTime() > offer.by then
         would = "late"
     end
-    return {would = would, others = others}
+    return {would = would, others = others, chance = found.chance}
 end
 --- The one place a row's task starts: acceptance (`accept`), then the row's own begin; the decider takes the offer's target as the
 -- hero's claim. True when begun; acceptance's reason when it refused; false when the row's begin did not start its task.
@@ -259,7 +337,13 @@ local function begin(bot, s, row, offer)
     local from = HDebug.ModeName(mode)
     local v = accept(bot, offer, mode)
     if v.no ~= nil then
-        refuse(bot, s, {row = row.name, tgt = offer.tgt, why = v.no, mode = from})
+        refuse(bot, s, {
+            row = row.name,
+            tgt = offer.tgt,
+            why = v.no,
+            mode = from,
+            chance = v.chance
+        })
         return v.no
     end
     local guarded = offer.guard == true
@@ -357,9 +441,9 @@ local function slotsOf(s, row)
 end
 --- Whether a converted row's slot `key` has had its line for this hero (the row stops offering it).
 function ____exports.Closed(bot, row, key)
-    local ____opt_22 = heroes[bot:GetPlayerID()]
-    local ____opt_20 = ____opt_22 and ____opt_22.slots[row]
-    return (____opt_20 and ____opt_20.closed) == key
+    local ____opt_30 = heroes[bot:GetPlayerID()]
+    local ____opt_28 = ____opt_30 and ____opt_30.slots[row]
+    return (____opt_28 and ____opt_28.closed) == key
 end
 --- Keeps why the open slot `key` was held back this round (the row's own check, or acceptance's refusal).
 local function heldBack(s, row, key, why)
@@ -401,8 +485,8 @@ local function shadow(bot, s, row)
     if not Telemetry.IsEnabled() then
         return
     end
-    local ____opt_24 = row.wants(bot, READS, true)
-    local ln = ____opt_24 and ____opt_24.line
+    local ____opt_32 = row.wants(bot, READS, true)
+    local ln = ____opt_32 and ____opt_32.line
     if ln == nil or slotsOf(s, row).closed == ln.key then
         return
     end
@@ -444,22 +528,22 @@ local function turn(bot, s, row)
             return nil
         end
         if ln.close ~= nil then
-            local ____slotLine_28 = slotLine
-            local ____array_27 = __TS__SparseArrayNew(
+            local ____slotLine_36 = slotLine
+            local ____array_35 = __TS__SparseArrayNew(
                 bot,
                 s,
                 row,
                 ln,
                 false
             )
-            local ____temp_26
+            local ____temp_34
             if ln.late == true and t.key == ln.key then
-                ____temp_26 = t.why
+                ____temp_34 = t.why
             else
-                ____temp_26 = nil
+                ____temp_34 = nil
             end
-            __TS__SparseArrayPush(____array_27, ____temp_26 or ln.close, "own")
-            ____slotLine_28(__TS__SparseArraySpread(____array_27))
+            __TS__SparseArrayPush(____array_35, ____temp_34 or ln.close, "own")
+            ____slotLine_36(__TS__SparseArraySpread(____array_35))
             return nil
         end
         if ln.hold ~= nil then
@@ -502,8 +586,8 @@ end
 --- A refused begin passes the turn to the next row. A reservation stops the turns at its row: a row below would take the hero and
 -- the reserved claim before the start it is waiting for.
 local function pick(bot, s)
-    local ____opt_29 = s.reserved
-    local rv = ____opt_29 and ____opt_29.row
+    local ____opt_37 = s.reserved
+    local rv = ____opt_37 and ____opt_37.row
     for ____, row in ipairs(____exports.ROWS) do
         if turn(bot, s, row) ~= nil then
             return row
@@ -546,18 +630,18 @@ local function retreatLeads(s)
     end
     for mode, n in pairs(s.seen) do
         do
-            local __continue79
+            local __continue93
             repeat
                 if mode == "retreat" or mode == HOST or now - n.t > FRESH then
-                    __continue79 = true
+                    __continue93 = true
                     break
                 end
                 if n.v > r.v then
                     return nil
                 end
-                __continue79 = true
+                __continue93 = true
             until true
-            if not __continue79 then
+            if not __continue93 then
                 break
             end
         end
@@ -605,8 +689,7 @@ local function note(bot, s, heldRow, softNow)
         __TS__ArrayPush(fields, {"let", "retreat"}, {"d_retreat", s.letAt})
     end
     if b ~= nil then
-        __TS__ArrayPush(
-            fields,
+        local ____array_47 = __TS__SparseArrayNew(
             {"beg", b.row.name},
             {"btgt", b.offer.tgt},
             {
@@ -619,6 +702,16 @@ local function note(bot, s, heldRow, softNow)
             {"bacc", b.v.would},
             {"bcl", b.v.others > 0 and b.v.others or nil},
             {"bdg", b.dg}
+        )
+        local ____opt_41 = b.v.chance
+        __TS__SparseArrayPush(____array_47, {"bce", ____opt_41 and ____opt_41.pid})
+        local ____opt_43 = b.v.chance
+        __TS__SparseArrayPush(____array_47, {"bch", ____opt_43 and ____opt_43.hp})
+        local ____opt_45 = b.v.chance
+        __TS__SparseArrayPush(____array_47, {"bcd", ____opt_45 and ____opt_45.dist})
+        __TS__ArrayPush(
+            fields,
+            __TS__SparseArraySpread(____array_47)
         )
         if b.offer.at ~= nil then
             __TS__ArrayPush(
@@ -655,20 +748,20 @@ function ____exports.Host(bot, inner)
             s.refLines = nil
         end
         local row = pick(bot, s)
-        local ____temp_33
+        local ____temp_48
         if row ~= nil then
-            ____temp_33 = retreatLeads(s)
+            ____temp_48 = retreatLeads(s)
         else
-            ____temp_33 = nil
+            ____temp_48 = nil
         end
-        s.letAt = ____temp_33
-        local ____temp_34
+        s.letAt = ____temp_48
+        local ____temp_49
         if s.letAt == nil then
-            ____temp_34 = row
+            ____temp_49 = row
         else
-            ____temp_34 = nil
+            ____temp_49 = nil
         end
-        s.held = ____temp_34
+        s.held = ____temp_49
         s.soft = s.held ~= nil and isSoft(s.held, bot)
         pcall(function() return note(bot, s) end)
         if s.held == nil then
@@ -783,7 +876,8 @@ function ____exports.Reserve(bot, row, offer)
                 row = row.name,
                 tgt = offer.tgt,
                 why = v.no,
-                mode = HDebug.ModeName(mode)
+                mode = HDebug.ModeName(mode),
+                chance = v.chance
             }
         )
         return false
@@ -846,13 +940,13 @@ function ____exports.LetGo(bot)
 end
 --- Whether the held row's hold was soft at this hero's last farm desire round (the overlay; the answer `Host` got, so a function-valued `Row.soft` counts).
 function ____exports.Soft(bot)
-    local ____opt_45 = heroes[bot:GetPlayerID()]
-    return (____opt_45 and ____opt_45.soft) == true
+    local ____opt_60 = heroes[bot:GetPlayerID()]
+    return (____opt_60 and ____opt_60.soft) == true
 end
 --- The row that held this hero at its last farm desire round, if any (the overlay).
 function ____exports.Held(bot)
-    local ____opt_47 = heroes[bot:GetPlayerID()]
-    return ____opt_47 and ____opt_47.held
+    local ____opt_62 = heroes[bot:GetPlayerID()]
+    return ____opt_62 and ____opt_62.held
 end
 --- Tests: forget every hero.
 function ____exports.Reset()
