@@ -42,7 +42,7 @@ export interface Offer {
     claim?: Omit<Claims.Claim, "pid">;
     at?: Vector;
     secs?: number;
-    /** The offer asks acceptance for the danger check (`dangerWhy`): with Ours.DangerStart the start is refused on it. */
+    /** The offer asks acceptance for the danger check (`dangerWhy`): the start is refused on it. */
     guard?: boolean;
     /** A converted row's slot and its decision line (`Line`), which the decider writes. */
     line?: Line;
@@ -181,7 +181,7 @@ interface Begun {
     d?: Danger.Parts;
     /** `Danger.At` raised an error at this begin (logged as `dfail`). */
     dfail?: boolean;
-    /** What the danger check said at this begin (`dangerWhy`), logged as `bdg` whether or not it could refuse. */
+    /** What the danger check said at this begin (`dangerWhy`), logged as `bdg` on an unguarded offer's begin (a guarded offer is refused on any answer). */
     dg?: string;
 }
 
@@ -314,8 +314,8 @@ function holds(c: Claims.Claim, mine: Offer["claim"]): boolean {
  * hero. 1a, the fight (Ours.FightFirst), stock's retreat and the hero's own action (Ours.BusyFirst) refuse. 2, the claim (another hero holds the target, `holds`), and 3, the go-by (the
  * time to go by has passed), are asked and logged and refuse nothing: each still lives in its row (the creep row's `FreeFor`,
  * each row's own `by`) and refuses here once the conversion that removes the row's own check (route step 3) shows its shadow at 0.
- * 4, danger at the place (`dangerWhy`, `Danger.At`), is `begin`'s: it refuses an offer that asks for it (`guard`) under
- * Ours.DangerStart, and is logged (`bdg`) for the rest; 5, the order, is `pick`'s.
+ * 4, danger at the place (`dangerWhy`, `Danger.At`), is `begin`'s: it refuses an offer that asks for it (`guard`),
+ * and is logged (`bdg`) for the rest; 5, the order, is `pick`'s.
  */
 function accept(bot: Unit, offer: Offer, mode: number): Verdict {
     const busy = busyWhy(bot, mode);
@@ -348,7 +348,7 @@ function begin(bot: Unit, s: HeroState, row: Row, offer: Offer): true | string |
         return v.no;
     }
     // Asked before the begin when it can refuse it, else after the begin and for the log only; a fault never blocks or refuses a begin.
-    const guarded = offer.guard === true && OursOn("DangerStart");
+    const guarded = offer.guard === true;
     const asked = guarded || Telemetry.IsEnabled();
     let d: Danger.Parts | undefined;
     let dfail: boolean | undefined;
@@ -411,7 +411,7 @@ function refuse(bot: Unit, s: HeroState, r: Refused): void {
 
 /**
  * Why the decider last refused to begin `row` for this hero, once (it is forgotten on reading): `fight` (the hero was in attack,
- * roam or team roam, Ours.FightFirst), `retreat` or `acting` (Ours.BusyFirst), `alone`, `hit` or `alone+hit` (Ours.DangerStart, a guarded offer). A row reads it after a begin it asked for did not happen. Undefined when none is kept.
+ * roam or team roam, Ours.FightFirst), `retreat` or `acting` (Ours.BusyFirst), `alone`, `hit` or `alone+hit` (the danger check, a guarded offer). A row reads it after a begin it asked for did not happen. Undefined when none is kept.
  */
 export function Refusal(bot: Unit, row: string): string | undefined {
     const s = heroes[bot.GetPlayerID()];

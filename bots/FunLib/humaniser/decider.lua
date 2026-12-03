@@ -215,8 +215,8 @@ end
 -- hero. 1a, the fight (Ours.FightFirst), stock's retreat and the hero's own action (Ours.BusyFirst) refuse. 2, the claim (another hero holds the target, `holds`), and 3, the go-by (the
 -- time to go by has passed), are asked and logged and refuse nothing: each still lives in its row (the creep row's `FreeFor`,
 -- each row's own `by`) and refuses here once the conversion that removes the row's own check (route step 3) shows its shadow at 0.
--- 4, danger at the place (`dangerWhy`, `Danger.At`), is `begin`'s: it refuses an offer that asks for it (`guard`) under
--- Ours.DangerStart, and is logged (`bdg`) for the rest; 5, the order, is `pick`'s.
+-- 4, danger at the place (`dangerWhy`, `Danger.At`), is `begin`'s: it refuses an offer that asks for it (`guard`),
+-- and is logged (`bdg`) for the rest; 5, the order, is `pick`'s.
 local function accept(bot, offer, mode)
     local busy = busyWhy(bot, mode)
     if busy ~= nil then
@@ -262,7 +262,7 @@ local function begin(bot, s, row, offer)
         refuse(bot, s, {row = row.name, tgt = offer.tgt, why = v.no, mode = from})
         return v.no
     end
-    local guarded = offer.guard == true and OursOn("DangerStart")
+    local guarded = offer.guard == true
     local asked = guarded or Telemetry.IsEnabled()
     local d
     local dfail
@@ -337,7 +337,7 @@ local function rowEnded(bot, name)
 end
 Tasks.OnRowEnd(rowEnded)
 --- Why the decider last refused to begin `row` for this hero, once (it is forgotten on reading): `fight` (the hero was in attack,
--- roam or team roam, Ours.FightFirst), `retreat` or `acting` (Ours.BusyFirst), `alone`, `hit` or `alone+hit` (Ours.DangerStart, a guarded offer). A row reads it after a begin it asked for did not happen. Undefined when none is kept.
+-- roam or team roam, Ours.FightFirst), `retreat` or `acting` (Ours.BusyFirst), `alone`, `hit` or `alone+hit` (the danger check, a guarded offer). A row reads it after a begin it asked for did not happen. Undefined when none is kept.
 function ____exports.Refusal(bot, row)
     local s = heroes[bot:GetPlayerID()]
     local r = s and s.refused[row]

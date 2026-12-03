@@ -34,11 +34,6 @@ export const DEFAULTS = {
      *  and stands StandOffset past the box without the StandReach cap. Off: today's timing, step-in and stand. Judged in
      *  the step-3 batch; the flag is deleted then. */
     StackLate: false,
-    /** Slice oha-danger-start (doctrine D27), a flag between two versions of our code: on, the decider refuses the start of an offer
-     *  that asks for the danger check (`guard`: the creep row's denies) while the hero is alone at the place and the enemy heroes in
-     *  reach can deal 0.3 of its HP (`alone`), or an enemy hero damaged it in the last second (`hit`). Off: the check's answer is
-     *  logged on the begin line (`bdg`) and nothing is refused. Judged in the what-a-row-takes subtraction batch; the flag is deleted then. */
-    DangerStart: false,
     /** The lane's creeps, first group, a hard row of the decider (creep_row.ts, doctrine D11; no-creep-unpaid proposal s5): a core
      *  (pos 1 to 3) last-hits their ranged creep in the claimed cells (near, or a longer walk no enemy hero covers) once it is
      *  about to come due, whether or not stock is attacking it. Off: the read logs every offer as a shadow and stock plays.

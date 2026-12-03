@@ -67,7 +67,6 @@ ____exports.DEFAULTS = {
     SupportPull = false,
     StackSight = false,
     StackLate = false,
-    DangerStart = false,
     LaneCreeps = true,
     CreepDeny = true,
     TowerCreeps = true,
