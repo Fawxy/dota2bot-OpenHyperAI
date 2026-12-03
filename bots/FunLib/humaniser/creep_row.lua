@@ -894,7 +894,7 @@ local function touch(pid, cands, now)
     end
     return CreepClaim.Touch(pid, cids, now)
 end
---- The decider's refusals of a start that a later read may clear: a fight (Ours.FightFirst) and danger at the place (Ours.DangerStart).
+--- The decider's refusals of a start that a later read may clear: a fight (Ours.FightFirst) and danger at the place (a guarded offer).
 local REFUSED_START = {fight = true, alone = true, hit = true, ["alone+hit"] = true}
 --- Why the on-time check refused: at the creep's first read about to come due, after a refusal on time for `held` or `acting`, or neither.
 local function noTime(r, first)
