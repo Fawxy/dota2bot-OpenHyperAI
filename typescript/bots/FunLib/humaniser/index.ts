@@ -27,6 +27,7 @@ import * as CampRead from "bots/FunLib/humaniser/camp_read";
 import * as CreepOffer from "bots/FunLib/humaniser/creep_offer";
 import * as CampTake from "bots/FunLib/humaniser/camp_take";
 import * as HarassOffer from "bots/FunLib/humaniser/harass_offer";
+import * as AssistOffer from "bots/FunLib/humaniser/assist_offer";
 import * as CreepRow from "bots/FunLib/humaniser/creep_row";
 import * as HarassRow from "bots/FunLib/humaniser/harass_row";
 import * as Chooser from "bots/FunLib/humaniser/chooser";
@@ -74,6 +75,7 @@ const steps = {
     pullSeeds: (_bot: Unit) => PullJob.LogSeeds(),
     creepOfferShadow: CreepOffer.Shadow,
     harassShadow: HarassOffer.Shadow,
+    assistShadow: AssistOffer.Shadow,
     campTakeShadow: CampTake.Shadow,
     probe: ApiProbe.Tick,
     tasks: Tasks.Tick,
@@ -153,6 +155,8 @@ function tick(this: void, bot: Unit): void {
     pcall(steps.creepOfferShadow, bot);
     // The primed harass cycle for every bot hero (ev=choice kind=harass src=shadow, slice oha-harass-shadow): reads and logs, no order.
     pcall(steps.harassShadow, bot);
+    // The chance to add a spell to a partner's attack on an enemy hero (ev=choice kind=assist src=shadow, slice oha-assist-shadow): reads and logs, no order.
+    pcall(steps.assistShadow, bot);
     // The camp take for the cores (ev=choice kind=camptake src=shadow, slice oha-camp-take-shadow): reads and logs, no order.
     pcall(steps.campTakeShadow, bot);
     pcall(steps.probe, bot);
@@ -186,6 +190,7 @@ if (Telemetry.GuardsEnabled()) {
     // The creep offer shadow's own error is logged (ev=lua_error where=CreepOffer.Shadow) and the step does nothing that call.
     steps.creepOfferShadow = Telemetry.Guard("CreepOffer.Shadow", steps.creepOfferShadow);
     steps.harassShadow = Telemetry.Guard("HarassOffer.Shadow", steps.harassShadow);
+    steps.assistShadow = Telemetry.Guard("AssistOffer.Shadow", steps.assistShadow);
     steps.campTakeShadow = Telemetry.Guard("CampTake.Shadow", steps.campTakeShadow);
 }
 if (Telemetry.GuardsEnabled()) {

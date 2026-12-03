@@ -184,19 +184,20 @@ export function ReadySpells(bot: Unit): ReadySpell[] {
  * `added` at its SPELL_ADDED key (the spells Valve's estimate leaves out, whose GetAbilityDamage reads 0: Earth Spike, Meat Hook),
  * else GetAbilityDamage. ReadySpells passes `added` false, as the chase's catch read was built on.
  */
-function readyOf(a: CastHandle, added: boolean): ReadySpell | undefined {
+function readyOf(a: CastHandle, added: boolean, zeroOk = false): ReadySpell | undefined {
     if (a.GetLevel() <= 0 || a.IsHidden() || !a.IsFullyCastable()) return undefined;
     const name = a.GetName();
     const row = SPELL_DAMAGE[name] ?? (added ? SPELL_ADDED[name] : undefined);
     const dmg = row !== undefined ? a.GetSpecialValueFloat(row[0]) : a.GetAbilityDamage();
-    if (type(dmg) !== "number" || !(dmg > 0)) return undefined;
+    const damages = type(dmg) === "number" && dmg > 0;
+    if (!damages && !zeroOk) return undefined;
     let range = a.GetCastRange();
     if (!(range > 0)) {
         const r = a.GetSpecialValueFloat("radius");
         range = type(r) === "number" && r > 0 ? r : 0;
     }
     const dt = row !== undefined ? row[2] : a.GetDamageType !== undefined ? a.GetDamageType() : DamageType.Magical;
-    return { name, range, cp: a.GetCastPoint(), behavior: a.GetBehavior(), dmg, dtype: dt > 0 ? dt : DamageType.Magical };
+    return { name, range, cp: a.GetCastPoint(), behavior: a.GetBehavior(), dmg: damages ? dmg : 0, dtype: dt > 0 ? dt : DamageType.Magical };
 }
 
 /**
@@ -216,6 +217,7 @@ const B_CHANNELLED = BotScriptEnums.ABILITY_BEHAVIOR_CHANNELLED ?? 128;
 const B_TOGGLE = BotScriptEnums.ABILITY_BEHAVIOR_TOGGLE ?? 512;
 const T_CREEP = BotScriptEnums.ABILITY_TARGET_TYPE_CREEP ?? 2;
 const T_ENEMY = BotScriptEnums.ABILITY_TARGET_TEAM_ENEMY ?? 2;
+const T_HERO = BotScriptEnums.ABILITY_TARGET_TYPE_HERO ?? 1;
 
 /** Whether the power-of-two `flag` is set in `bits` (the build targets Lua 5.1, which has no bitwise operators). */
 function has(bits: number, flag: number): boolean {
@@ -285,8 +287,12 @@ export interface CreepSpells {
     keys: Record<string, number>;
 }
 
-let creepAt = -1;
-let creepBy: Record<number, CreepSpells> = {};
+interface SpellCache {
+    at: number;
+    by: Record<number, CreepSpells>;
+}
+const creepCache: SpellCache = { at: -1, by: {} };
+const heroCache: SpellCache = { at: -1, by: {} };
 
 /**
  * The spells `bot` can cast now that could take a lane creep in one cast (slice oha-creep-spell-shadow): ReadySpells' list with
@@ -294,13 +300,26 @@ let creepBy: Record<number, CreepSpells> = {};
  * radius; with each one's mana, cooldown, class, radius, line width and speed. Read once a frame per hero.
  */
 export function CreepSpellsOf(bot: Unit): CreepSpells {
+    return spellsOf(bot, false, creepCache);
+}
+
+/**
+ * The same read for an enemy hero as the target (slice oha-assist-shadow): a unit-target spell must be able to target an enemy hero
+ * rather than a creep, a per-second spell stays (its `dmg` is a per-second figure), and a key spell with no damage stays: the creep
+ * read drops it, a disable on a hero is the point. Ultimates, channelled and toggled spells stay out as in the creep read.
+ */
+export function HeroSpellsOf(bot: Unit): CreepSpells {
+    return spellsOf(bot, true, heroCache);
+}
+
+function spellsOf(bot: Unit, hero: boolean, cache: SpellCache): CreepSpells {
     const now = DotaTime();
-    if (now !== creepAt) {
-        creepAt = now;
-        creepBy = {};
+    if (now !== cache.at) {
+        cache.at = now;
+        cache.by = {};
     }
     const pid = bot.GetPlayerID();
-    const cached = creepBy[pid];
+    const cached = cache.by[pid];
     if (cached !== undefined) return cached;
     const keys: Record<string, number> = {};
     const learned: CreepCastHandle[] = [];
@@ -312,17 +331,17 @@ export function CreepSpellsOf(bot: Unit): CreepSpells {
     }
     const spells: CreepSpell[] = [];
     for (const a of learned) {
-        const r = readyOf(a, true);
+        const r = readyOf(a, true, hero && keys[a.GetName()] !== undefined);
         if (r === undefined) continue;
         const row = SPELL_DAMAGE[r.name] ?? SPELL_ADDED[r.name];
-        if (row !== undefined && row[1]) continue;
+        if (row !== undefined && row[1] && !hero) continue;
         if (has(r.behavior, B_CHANNELLED) || has(r.behavior, B_TOGGLE)) continue;
         const geo = SPELL_SHAPE[r.name];
         const geoRadius = geo?.radius !== undefined ? valueAt(a, geo.radius) : 0;
         let shape: "u" | "p" | "n";
         if (has(r.behavior, B_UNIT)) {
             const tt = a.GetTargetType?.();
-            if (tt !== undefined && tt > 0 && !has(tt, T_CREEP)) continue;
+            if (tt !== undefined && tt > 0 && !has(tt, hero ? T_HERO : T_CREEP)) continue;
             // An ally's spell (Frost Shield) can name creeps among its targets: only one that may target an enemy is cast on their creep.
             const team = a.GetTargetTeam?.();
             if (team !== undefined && team > 0 && !has(team, T_ENEMY)) continue;
@@ -376,7 +395,7 @@ export function CreepSpellsOf(bot: Unit): CreepSpells {
         });
     }
     const out = { spells, keys };
-    creepBy[pid] = out;
+    cache.by[pid] = out;
     return out;
 }
 

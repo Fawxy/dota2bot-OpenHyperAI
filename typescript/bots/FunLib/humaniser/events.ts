@@ -3358,6 +3358,39 @@ export const EVENTS = {
         hmv: "num",
         hlen: "num",
         /**
+         * kind=assist (assist_offer.ts, slice oha-assist-shadow): one line per hero H and enemy hero E while an allied hero P attacks E
+         * within H's reach, in the laning phase; always `src=shadow go=0`, `slot` the second the situation first held, `lane` H's, `hep`
+         * E's pid, `mode` H's mode, `hhp` H's HP share. `want=1 why=off` at the first read where some spell is ready, in range and paid
+         * for; else `want=0` at the slot's close (5 s without the situation) with the last read's `why`: `nospell` (no ready spell that
+         * can target a hero), `range` (ready, none in range), `mana` (in range, none paid for), `disabled` (a ready, paid disable only,
+         * E already disabled). `apid` P's pid. `aehp` E's HP share. `ahd` / `apd` H's / P's distance to E. `amn` / `amx` H's mana and
+         * max mana. `asl` the ready spells (escapes left out, at most 6) as `name:kind:cost:gap;...`: kind `k` (a disable or other key
+         * spell) or `d` (damage), gap the distance past cast range (0 in range; a no-target spell, past its radius). The pick, with
+         * `want=1`: `asp` its name, `ask` its kind, `asc` its mana cost, `asd` its damage (0 for a disable); `aov` / `aoe` / `aon` the mana
+         * left after the cast over the creep rule's reserve (the dearest other learned key spell), over the dearest other learned escape
+         * spell, and over none. `aet` 1 when E stands in a tower's reach (that of E's team). `aen` enemy heroes seen within 1,000 of H,
+         * `aal` allied heroes alive within 1,000 of E (H and P counted). `adis` 1 when E is stunned, rooted or hexed now. The hero's
+         * casts and E's fate are joined from `ev=cast` and the death ledger.
+         */
+        apid: "num",
+        aehp: "num",
+        ahd: "num",
+        apd: "num",
+        amn: "num",
+        amx: "num",
+        asl: "str",
+        asp: "str",
+        ask: "str",
+        asc: "num",
+        asd: "num",
+        aov: "num",
+        aoe: "num",
+        aon: "num",
+        aet: "num",
+        aen: "num",
+        aal: "num",
+        adis: "num",
+        /**
          * kind=camptake (camp_take.ts, slice oha-camp-take-shadow): the core's camp take priced, one line per hero and camp within 2,400
          * each time `go` or `why` changes; always `src=shadow`, `want` = `go`, `slot` the second. `why` is the first failing part: `stack`
          * (no neutral on the record), `weak` (under the record's bar of 6), `far` (over 1,800), `quiet` (an enemy lane creep within 1,200),
