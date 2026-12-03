@@ -11,19 +11,17 @@
  *   `deny`): their rows say only which positions the read covers and the row lets act, `creep` (last hits, Ours.LaneCreeps)
  *   and `deny` (our own creeps, Ours.CreepDeny). The `creep` cell also orders heroes on one creep, lower first (claims.ts, the decider's claim by target
  *   `FreeFor`, creep_row's yield); a hero whose cell is above the lowest one (`Outranked`) needs Ours.SupportCreeps too.
- * - The draw (`aggro`, no-creep-unpaid s6b) is no chooser job either: its row says which positions the draw's shadow read
- *   (aggro_offer) covers, cores only for now.
  * - The primed harass (`harass`, slice oha-harass) is no chooser job either: its row says which positions the harass row acts for
  *   (harass_row, Ours.LaneHarass), mid and the supports first; the shadow (harass_offer) reads every bot hero where the row is off.
  * - The camp take (`camp_take`, proposal 2026-12-01-core-takes-the-stack, slice oha-camp-take-shadow): a core walks to a neutral camp beside its
  *   lane, clears it and returns. No chooser job; its row says which positions the take's shadow (camp_take.ts) reads, cores only. Its cell sits
- *   directly below `creep` (60) and above the draw (65) and the harass (75), as the decider will order it.
+ *   directly below `creep` (60) and above the harass (75), as the decider will order it.
  * - A job's own situation (a claim open, a window due) decides whether it wants the hero now; the table only orders the
  *   jobs that apply.
  */
 export type Pos = 1 | 2 | 3 | 4 | 5;
 /** The chooser's job names; logs and other modules read them. */
-export type TripKind = "rune" | "pull" | "creep" | "deny" | "aggro" | "harass" | "camp_take";
+export type TripKind = "rune" | "pull" | "creep" | "deny" | "harass" | "camp_take";
 
 export interface TripRow {
     kind: TripKind;
@@ -41,7 +39,6 @@ export const TRIPS: TripRow[] = [
     { kind: "creep", rank: by(60, 60, 60, 70, 70) },
     { kind: "deny", rank: by(undefined, undefined, undefined, 60, 60) },
     { kind: "camp_take", rank: by(62, 62, 62, undefined, undefined) },
-    { kind: "aggro", rank: by(65, 65, 65, undefined, undefined) },
     { kind: "harass", rank: by(undefined, 75, undefined, 75, 75) },
 ];
 

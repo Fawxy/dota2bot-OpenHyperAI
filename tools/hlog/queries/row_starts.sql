@@ -7,9 +7,9 @@
 --           takes the rows' own go lines (`src=own go=1`) instead: creep at `slot + gat` (the read that started the attempt),
 --           pull, stack and rune_detour at the line's time (written at the begin)
 --   shadow  a shadow line that wanted the start (`src=shadow want=1`), at the moment the row would have begun:
---             creep, aggro  `slot + wo` (the first read where arriving was possible; aggro: the first read failing no check).
+--             creep, aggro  `slot + wo` (the first read where arriving was possible; aggro, a deleted row, on logs before oha-aggro-delete: the first read failing no check).
 --                           Never the line's own time: these lines are written when the opportunity closes
---                           (creep_offer.ts closeAll and its unlisted-creep loop, aggro_offer.ts close). A creep shadow
+--                           (creep_offer.ts closeAll and its unlisted-creep loop). A creep shadow
 --                           wants every creep the hero could reach in time; the row's go also asks its claim, kind and
 --                           timing rules, so a creep shadow start too is an upper bound on the row's
 --             harass        `slot`, the cycle's start: a cycle opens on the read that would begin the row (harass_row.ts)

@@ -1,7 +1,7 @@
 /**
  * The primed harass cycle, read and logged as a shadow (slice oha-harass-shadow; doctrine D18, docs/reference/theory/creep-aggro.md):
  * no row acts on it. An attack order on an enemy hero draws their lane creeps near the attacker and starts a per-hero cooldown
- * (`AggroOffer.SETTINGS.Cooldown`, 3 s) in which further attack orders draw nothing; given from a spot their creeps would not answer,
+ * (`SETTINGS.Cooldown`, 3 s) in which further attack orders draw nothing; given from a spot their creeps would not answer,
  * the order primes the cooldown, and the hero walks in and hits for free until it ends. The question the shadow answers: does the bot,
  * at its own think rate and with its own sight, see such a window before the fact?
  *
@@ -21,7 +21,6 @@
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
 import { BotMode, Unit, UnitType } from "bots/ts_libs/dota";
-import * as AggroOffer from "bots/FunLib/humaniser/aggro_offer";
 import { AttackCycle } from "bots/FunLib/humaniser/creep_offer";
 import * as Drill from "bots/FunLib/humaniser/drill";
 import * as HDebug from "bots/FunLib/humaniser/debug";
@@ -37,7 +36,19 @@ import * as TripTable from "bots/FunLib/humaniser/states/trip_table";
 import * as WorldFacts from "bots/FunLib/humaniser/world_facts";
 
 export const SETTINGS = {
-    /** Seconds between stage-1 reads per hero, offset by player id (judgement: as the draw's offer). */
+    /** The per-hero cooldown of the creeps' draw after an attack on a hero (s; Lane_Creeps, Type 1). */
+    Cooldown: 3,
+    /**
+     * Creeps within this of the attacker (centre) are drawn. Made idle creeps were drawn to 500 (probe 3: 490 melee 4 of 4, none at 510);
+     * fighting wave creeps much less far (oha-lane-aggro rig r1, 27/11/2026, the bot API's order, which the probe did not use: with the
+     * nearest at 250 or less, 36 of 37 orders drew; 250 to 350, 7 of 50).
+     */
+    Drawn: 250,
+    /** Their creeps not fighting are drawn to this of the attacker (centre; probe 3: idle creeps drawn to 490, none at 510). */
+    DrawnIdle: 500,
+    /** Towers are read this far from the hero. */
+    TowerRadius: 2500,
+    /** Seconds between stage-1 reads per hero, offset by player id (judgement: as the creep offer's). */
     Every: 0.2,
     /** The longest step to the spot (world units; judgement: one second's walk). */
     Step: 300,
@@ -50,13 +61,13 @@ export const SETTINGS = {
     Safe: 100,
     /** A creep of ours within this of the spot (judgement: the hero stays with its wave). */
     OwnNear: 800,
-    /** The spot is this far outside an enemy tower's reach (as the draw's `TowerMargin`). */
+    /** The spot is this far outside an enemy tower's reach (judgement: as the creep offer's). */
     TowerMargin: 100,
     /**
-     * Their fighting creeps beyond the draw's `Drawn` plus this of the spot are not drawn. The draw's rig (oha-lane-aggro r1: nearest
+     * Their fighting creeps beyond `Drawn` plus this of the spot are not drawn. The draw's rig (oha-lane-aggro r1: nearest
      * at 250 or less drew 36 of 37, 250 to 350 7 of 50) measured a draw meant to take creeps; an attack on a hero the hero then walks in
      * on draws farther (harass smoke2, seed 8, the nearest fighting creep at the prime: 350 to 450 drew 11 of 17, 450 to 550 10 of 19,
-     * 550 to 700 2 of 27, beyond 700 0 of 10), so 550. Idle ones: beyond the draw's `DrawnIdle`.
+     * 550 to 700 2 of 27, beyond 700 0 of 10), so 550. Idle ones: beyond `DrawnIdle`.
      */
     FightMargin: 300,
     /**
@@ -76,7 +87,7 @@ export const SETTINGS = {
     Radius: 1600,
 };
 
-/** The modes a cycle may start from (as the draw's row): laning, farm or idle. */
+/** The modes a cycle may start from (judgement): laning, farm or idle. */
 const FROM: Record<number, boolean> = { [BotMode.None]: true, [BotMode.Laning]: true, [BotMode.Farm]: true };
 
 export interface Vec {
@@ -119,7 +130,7 @@ export function Nearest(this: void, p: Vec, creeps: Creep[]): { fight: number; i
 export function Clear(this: void, p: Vec, creeps: Creep[], margin?: number): boolean {
     const n = Nearest(p, creeps);
     const m = margin ?? 0;
-    return n.fight > AggroOffer.SETTINGS.Drawn + SETTINGS.FightMargin + m && n.idle > AggroOffer.SETTINGS.DrawnIdle + m;
+    return n.fight > SETTINGS.Drawn + SETTINGS.FightMargin + m && n.idle > SETTINGS.DrawnIdle + m;
 }
 
 export interface SpotIn {
@@ -400,7 +411,7 @@ function start(bot: Unit, now: number): Cycle | undefined {
     }
     const hull = bot.GetBoundingRadius();
     const towers: Tower[] = [];
-    for (const t of bot.GetNearbyTowers(AggroOffer.SETTINGS.TowerRadius, true) ?? []) {
+    for (const t of bot.GetNearbyTowers(SETTINGS.TowerRadius, true) ?? []) {
         const at = t.GetLocation();
         if (at === null || at === undefined) continue;
         towers.push({ x: at.x, y: at.y, reach: WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull });
@@ -482,7 +493,7 @@ function advance(bot: Unit, pid: number, c: Cycle, now: number): void {
             c.nextSwing = now + c.cycle;
         }
     }
-    if (now >= c.primeAt + AggroOffer.SETTINGS.Cooldown) close(bot, pid, c.hits > 0 ? "ok" : "noreach");
+    if (now >= c.primeAt + SETTINGS.Cooldown) close(bot, pid, c.hits > 0 ? "ok" : "noreach");
 }
 
 /**

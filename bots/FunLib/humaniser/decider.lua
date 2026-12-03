@@ -122,7 +122,7 @@ ____exports.CAP = 0.44
 -- (OHA's override of Valve's attack for a few heroes: the mode a soft hold gives way to; beyond plan s3's "retreat
 -- excepted", decided 24/11/2026). `farm` is a guard only: while a row holds, Host never calls farm's gated desire.
 local UNCAPPED = {retreat = true, attack = true, farm = true}
---- Doctrine order: the first row that wants the hero holds it. index.ts fills it through `Add` with the pull, stack, rune detour, creep, harass and draw (aggro) rows (in that order), so no row is imported here; with none registered the decider is a pass-through.
+--- Doctrine order: the first row that wants the hero holds it. index.ts fills it through `Add` with the pull, stack, rune detour, creep and harass rows (in that order), so no row is imported here; with none registered the decider is a pass-through.
 ____exports.ROWS = {}
 --- The one way to add a row: appends it to ROWS (once) and guards its task name, so only the decider's begin starts that task.
 function ____exports.Add(row)

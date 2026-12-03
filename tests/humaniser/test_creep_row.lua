@@ -1467,11 +1467,11 @@ do -- controls: the cast waits while the attack can still take the creep, and ke
 	out = castRead(w, c)
 	check("control: another task runs for the hero (a pull): no cast, cw=row", w.starts == 0 and field(lines(out, "kind=creep")[1], "cw") == "row", table.concat(out, " | "))
 
-	-- The draw's row is below the creep row: its task is the cast's to take, as the attack's.
+	-- The harass row is below the creep row: its task is the cast's to take, as the attack's.
 	w, c = castWorld()
-	w.running = { name = "aggro" }
+	w.running = { name = "harass" }
 	out = castRead(w, c)
-	check("over the draw: a lower row's task does not hold the cast back", w.starts == 1 and w.running.name == "creep", table.concat(out, " | "))
+	check("over the harass: a lower row's task does not hold the cast back", w.starts == 1 and w.running.name == "creep", table.concat(out, " | "))
 
 	-- A support's cast and the core of its lane (pid 1) that has the creep on offer: still going for it, or refusing it for the creep's sake.
 	for _, case in ipairs({ { why = "acting", casts = false }, { why = "covered", casts = true }, { why = "held", casts = true } }) do
@@ -1673,23 +1673,23 @@ do -- The reservation: the creep is reserved at the go (claim, no hold) and star
 	check("reserve: the verb's wait counts from the start: the eta aged plus the slack", near(lastHitOpts(w).maxWait, 0.9 + 1.5), tostring(lastHitOpts(w).maxWait))
 	check("reserve: the claim is the started attempt's", claimApi().HeldBy(1) == w.cid)
 
-	-- The draw (a row below) asked at each round: a reservation keeps it from beginning, which would take the hero and the claim.
-	local function drawAsked(w)
+	-- The harass (a row below) asked at each round: a reservation keeps it from beginning, which would take the hero and the claim.
+	local function lowerAsked(w)
 		local n = 0
 		for _, r in ipairs(decider().ROWS) do
-			if r.name == "aggro" then r.wants = function() n = n + 1 return nil end end
+			if r.name == "harass" then r.wants = function() n = n + 1 return nil end end
 		end
 		host(w)
 		return n
 	end
 	w = reserveWorld()
-	check("reserve: while it stands a lower row (the draw) is not asked at the round", drawAsked(w) == 0 and claimApi().HeldBy(1) == w.cid)
+	check("reserve: while it stands a lower row (the harass) is not asked at the round", lowerAsked(w) == 0 and claimApi().HeldBy(1) == w.cid)
 	w = world({ reserve = true })
 	capture(function() w.CO.Shadow(w.core) end)
-	check("control: with no reservation the draw is asked at the round", drawAsked(w) == 1)
+	check("control: with no reservation the harass is asked at the round", lowerAsked(w) == 1)
 
-	w = reserveWorld({ running = { name = "aggro" } })
-	check("reserve: over a lower row's task (the draw) the attempt goes at once and takes the hero, no reservation", w.starts == 1 and w.running.name == "creep" and #lines(w.out, "phase=reserve") == 0, table.concat(w.out, " | "))
+	w = reserveWorld({ running = { name = "harass" } })
+	check("reserve: over a lower row's task (the harass) the attempt goes at once and takes the hero, no reservation", w.starts == 1 and w.running.name == "creep" and #lines(w.out, "phase=reserve") == 0, table.concat(w.out, " | "))
 
 	w = reserveWorld({ due = 0.8 })
 	local first = lines(w.out, "job=creep")[1]

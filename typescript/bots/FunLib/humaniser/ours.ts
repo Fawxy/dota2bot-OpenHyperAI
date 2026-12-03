@@ -70,13 +70,6 @@ export const DEFAULTS = {
      *  attempt there. Both log the rule's first refusal mid-attempt (`tl`, `tlt`, `tlc`). On: provisional (plan s5's small row); read at
      *  the next checkpoint batch against an arm with it off and every other switch on, and the flag deleted there either way. */
     TowerStay: true,
-    /** The draw (protective aggro), a decider row (aggro_row.ts, slice oha-lane-aggro; no-creep-unpaid proposal s6b): a core (pos 1 to 3)
-     *  beside our ranged creep while their lane creeps fight ours gives one attack order on the nearest enemy hero our team sees and walks
-     *  back past our ranged creep, so the drawn creeps take it when the draw lets go. Off: the read logs every chance as a shadow and
-     *  stock plays. On: provisional (user
-     *  27/11/2026, after batch lagg1 did not show its line at 6 pairs); read at the next checkpoint batch against an arm with it off
-     *  and every other switch on, and deleted there if its line is not above zero. */
-    LaneAggro: true,
     /** The primed harass, a decider row (harass_row.ts, slice oha-harass; doctrine D18): mid and the supports (trip table `harass`)
      *  step to a spot clear of their creeps' draw, give the attack order on the nearest enemy hero there (it primes the 3 s draw
      *  cooldown), hit it inside the cooldown and step back out. Off: the read logs every cycle as a shadow (harass_offer.ts) and

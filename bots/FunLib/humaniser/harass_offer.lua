@@ -30,7 +30,6 @@ local dist, reachOn, onHero, seen, theirCreeps, start, FROM, wins
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local UnitType = ____dota.UnitType
-local AggroOffer = require(GetScriptDirectory().."/FunLib/humaniser/aggro_offer")
 local ____creep_offer = require(GetScriptDirectory().."/FunLib/humaniser/creep_offer")
 local AttackCycle = ____creep_offer.AttackCycle
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
@@ -69,7 +68,7 @@ end
 function ____exports.Clear(p, creeps, margin)
     local n = ____exports.Nearest(p, creeps)
     local m = margin or 0
-    return n.fight > AggroOffer.SETTINGS.Drawn + ____exports.SETTINGS.FightMargin + m and n.idle > AggroOffer.SETTINGS.DrawnIdle + m
+    return n.fight > ____exports.SETTINGS.Drawn + ____exports.SETTINGS.FightMargin + m and n.idle > ____exports.SETTINGS.DrawnIdle + m
 end
 --- Stage 1's spot: the nearest candidate within `Step` that passes every place check, then the one nearest the enemy; undefined for none.
 function ____exports.PickSpot(s)
@@ -254,7 +253,7 @@ function start(bot, now)
     end
     local hull = bot:GetBoundingRadius()
     local towers = {}
-    for ____, t in ipairs(bot:GetNearbyTowers(AggroOffer.SETTINGS.TowerRadius, true) or ({})) do
+    for ____, t in ipairs(bot:GetNearbyTowers(____exports.SETTINGS.TowerRadius, true) or ({})) do
         do
             local __continue73
             repeat
@@ -362,6 +361,10 @@ function start(bot, now)
     }
 end
 ____exports.SETTINGS = {
+    Cooldown = 3,
+    Drawn = 250,
+    DrawnIdle = 500,
+    TowerRadius = 2500,
     Every = 0.2,
     Step = 300,
     Ring = 100,
@@ -661,7 +664,7 @@ local function advance(bot, pid, c, now)
             c.nextSwing = now + c.cycle
         end
     end
-    if now >= c.primeAt + AggroOffer.SETTINGS.Cooldown then
+    if now >= c.primeAt + ____exports.SETTINGS.Cooldown then
         close(bot, pid, c.hits > 0 and "ok" or "noreach")
     end
 end

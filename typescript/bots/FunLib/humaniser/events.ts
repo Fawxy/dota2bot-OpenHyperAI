@@ -1281,7 +1281,7 @@ export const EVENTS = {
         aid: "num",
         /** On `start`: what the attempt acts on, `<kind>:<id>`: `camp:<spawner index>` (`job=pull`, `job=stack`: as the result line's `camp`) or `rune:<rune id>` (`job=rune_detour`: as its `ev=choice` `rune`) or `creep:<cid>` (`job=aggro`: our ranged creep the draw is for; its claim is keyed `draw:<cid>`). Absent for `job=rune`, whose lines log no rune id, and on `end`. */
         tgt: "str",
-        /** `stack`, `rune`, `pull`, `rune_detour`, `creep` (creep_row.ts: one attempt on a creep, its end `why` the engine lastHit's reason) or `aggro` (aggro_row.ts: one draw, its phases `start`, `order`, `resume`, `end`). */
+        /** `stack`, `rune`, `pull`, `rune_detour`, `creep` (creep_row.ts: one attempt on a creep, its end `why` the engine lastHit's reason) or `aggro` (the draw, a deleted row: logs before its deletion, oha-aggro-delete; its phases `start`, `order`, `resume`, `end`). */
         job: "str",
         /** `start` (`why=trigger`) or `end`; `reserve` and `drop` (`job=creep`, a reserved right-click): the creep reserved at the go, and a reservation ended with no start. `job=pull`: also each phase as it begins (pull_job.ts `PHASES`: `travel`, `wait`, `aggro`, `lead`, `shed`, `watch`, `bail`), with `hold`; `job=stack` likewise (stack_job.ts `PHASES`: `travel`, `wait`, `aggro`, `exit`; older logs' double stacks wrote travel, wait and aggro for camp A, then again for camp B, told apart only by order); a phase ends where the next line or the `end` line begins. */
         phase: "str",
@@ -1389,13 +1389,13 @@ export const EVENTS = {
         /** `job=creep` end: the hero's HP (absolute) at the start and at the end. */
         hp0: "num",
         hp1: "num",
-        /** `job=creep` end: the verb's result message (engine docs/API.md "Message": what the swing was based on, or what held it); the runner's on a cut. `job=aggro` end: `nodraw` (`why=missed`: no drawn creep ever had the hero as its target), `replaced` (`why=cancelled`: the creep row began over the draw), or what cancelled the order after the walk-in (`why=cancelled`: `noclash`, `unseen`, `acting` or a check of `ev=choice kind=aggro` `arf`). */
+        /** `job=creep` end: the verb's result message (engine docs/API.md "Message": what the swing was based on, or what held it); the runner's on a cut. `job=aggro` (deleted row, older logs) end: `nodraw` (`why=missed`: no drawn creep ever had the hero as its target), `replaced` (`why=cancelled`: the creep row began over the draw), or what cancelled the order after the walk-in (`why=cancelled`: `noclash`, `unseen`, `acting` or a check of `ev=choice kind=aggro` `arf`). */
         msg: "str",
-        /** `job=aggro` (aggro_row.ts, the draw): on `order` and `end`, seconds from the start to the attack order on the enemy hero (the commit point, the hold hard from the next round); -1 on an end with no order. */
+        /** `job=aggro` (the draw, a deleted row: logs before oha-aggro-delete): on `order` and `end`, seconds from the start to the attack order on the enemy hero (the commit point, the hold hard from the next round); -1 on an end with no order. */
         ot: "num",
         /** `job=aggro` end: seconds from the order to the draw's end (no drawn creep on the hero any more), or to the attempt's end when it ended otherwise. */
         lt: "num",
-        /** `job=aggro`: on `start` the creeps the read would draw (within AggroOffer Drawn of the draw spot), on `order` and `end` those of the read at the order. */
+        /** `job=aggro`: on `start` the creeps the read would draw (within 250 of the draw spot), on `order` and `end` those of the read at the order. */
         an: "num",
         /** `job=aggro`: on `end` the most drawn creeps on the hero at one step; on `resume` those on it then. */
         ah: "num",
@@ -1411,7 +1411,7 @@ export const EVENTS = {
         td: "num",
         rh: "num",
         nd: "num",
-        /** `job=aggro` end, with an order: seconds from the order to the first step where the hero's current action was the attack (`GetCurrentActionType`); -1 when it never was within AggroRow OrderCap. Logs of builds before the draw's merge into team-bots name this `aw`, which on `job=creep` is the aimed cast's slack. */
+        /** `job=aggro` end, with an order: seconds from the order to the first step where the hero's current action was the attack (`GetCurrentActionType`); -1 when it never was within the row's order cap. Logs of builds before the draw's merge into team-bots name this `aw`, which on `job=creep` is the aimed cast's slack. */
         ow: "num",
         /**
          * `job=harass` end, with a prime (harass_row.ts): `xat` the attacks the hero began after the prime (`GetLastAttackTime`
@@ -2993,11 +2993,11 @@ export const EVENTS = {
         who: "str",
         /** `kind=creep`: seconds from `slot` (floored to 0.1 s) to the first read where arriving was possible; absent when it never was. `kind=aggro`: to the first read that failed no check. */
         wo: "num",
-        // kind=aggro (aggro_offer.ts, the draw's read, no-creep-unpaid s6b): `src=shadow go=0 why=off` with Ours.LaneAggro off, else `src=own` (aggro_row.ts: `go` 1 with `aid` when the row started on the chance, else `why` the first failed check or `nogo`); one line per core of the trip table's `aggro` row and
-        // our ranged creep (`cid`), while their creeps fight ours within AggroOffer Clash of it; `slot` the first such read, `want` 1
+        // kind=aggro (the draw's read, a deleted row: logs before oha-aggro-delete, which removed the row, its read and Ours.LaneAggro): `src=shadow go=0 why=off` with the switch off, else `src=own` (`go` 1 with `aid` when the row started on the chance, else `why` the first failed check or `nogo`); one line per core of the trip table's `aggro` row (gone) and
+        // our ranged creep (`cid`), while their creeps fight ours within 1,200 of it; `slot` the first such read, `want` 1
         // when some read failed no check. The fields hold the read with the fewest failed checks (`walk` the walk to the draw spot,
         // `eh` the enemy heroes covering it).
-        /** `kind=aggro`: the case, `hg` (their fighting creeps on average higher than our ranged creep, by more than half a step: location z, AggroOffer Step) or `dn`. */
+        /** `kind=aggro`: the case, `hg` (their fighting creeps on average higher than our ranged creep, by more than half a step: location z, 64) or `dn`. */
         ak: "str",
         /** `kind=aggro`: the failed checks, comma-joined (`-` none): onr (dn and their creeps already on our ranged creep), due (ag1 > 0), far, unseen (no enemy hero our team sees), etower, covered, danger (deadly at the draw spot), up (our ranged creep higher than their fighting creeps by more than half a step), cd (the hero attacked a hero within 3 s). */
         arf: "str",
