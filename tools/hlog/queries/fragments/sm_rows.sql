@@ -7,7 +7,7 @@
 -- of the creep's death spot (experience range: docs/reference/specifics/lane-creeps-and-bounties.md). sx per creep: xs (the core in range), xn (the other allies in range), xp (a lane partner in range).
 -- Whether the creep pays experience at all is not read (a deny pays none): the set is the creeps the core could have had.
 -- mm: the rows with the facts. Ends with a comma.
-mtl(team, lane, x, y) AS (VALUES (2, 'top', -6336, 1856), (2, 'bot', 4860, -6379), (3, 'top', -5275, 6036), (3, 'bot', 6269, -2240)),
+-- include: lane_t1
 mb AS MATERIALIZED (
     SELECT * FROM (
         SELECT c.*,

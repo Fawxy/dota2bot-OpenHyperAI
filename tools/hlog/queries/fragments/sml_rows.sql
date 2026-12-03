@@ -11,7 +11,7 @@
 -- ensure: ev_job(pid, job, phase, why, cid, so, ps, k)
 -- ensure: ev_bot(pid, team, pos, hero)
 -- include: creep_offer_rows
-mtl(team, lane, x, y) AS (VALUES (2, 'top', -6336, 1856), (2, 'bot', 4860, -6379), (3, 'top', -5275, 6036), (3, 'bot', 6269, -2240)),
+-- include: lane_t1
 ml_fo(team, x, y) AS (VALUES (2, -7200, -6700), (3, 7000, 6600)),
 ml_b AS MATERIALIZED (
     SELECT game_id, pid, max(team) AS team, max(pos) AS pos, max(hero) AS hero FROM ev_bot
