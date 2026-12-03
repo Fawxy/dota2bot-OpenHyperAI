@@ -1068,11 +1068,11 @@ do -- a deny's start is refused while a hero hit the hero in the last second; th
 	local w, starts0, out, held = read({ pos = 5, deny = true })
 	local ref = lines(out, "ref=creep")
 	local start = lines(out, "phase=start")[1]
-	check("dangerstart: a hit deny is not started; it goes at the read after the second", starts0 == 0 and w.starts == 1, starts0 .. " " .. w.starts)
-	check("dangerstart: the start line says the hit held it, and no claim was left", start ~= nil and field(start, "hw") == "hit" and held == nil, tostring(start))
-	check("dangerstart: one refusal line, `hit`", #ref == 1 and field(ref[1], "why") == "hit", table.concat(ref, " | "))
+	check("guard: a hit deny is not started; it goes at the read after the second", starts0 == 0 and w.starts == 1, starts0 .. " " .. w.starts)
+	check("guard: the start line says the hit held it, and no claim was left", start ~= nil and field(start, "hw") == "hit" and held == nil, tostring(start))
+	check("guard: one refusal line, `hit`", #ref == 1 and field(ref[1], "why") == "hit", table.concat(ref, " | "))
 	local w3, starts3 = read({ pos = 2, deny = false })
-	check("dangerstart: a last hit is not guarded and starts under the same hit", starts3 == 1, tostring(starts3))
+	check("guard: a last hit is not guarded and starts under the same hit", starts3 == 1, tostring(starts3))
 end
 
 -- The creep claim (claims.ts, Reads.claims): the decider takes it after the row's begin and releases it at every end of the task.
@@ -1888,14 +1888,14 @@ do -- A guarded start on the reserved path: a pos-5 deny is reserved at the read
 	end
 
 	local w = denyWorld()
-	check("dangerstart reserved: the deny is reserved at the read", w.starts == 0 and claimApi().HeldBy(1) == w.cid, w.starts .. " " .. tostring(claimApi().HeldBy(1)))
+	check("guard reserved: the deny is reserved at the read", w.starts == 0 and claimApi().HeldBy(1) == w.cid, w.starts .. " " .. tostring(claimApi().HeldBy(1)))
 	round(w, 1.0, false)
 	local out = round(w, 1.7, true)
 	local refs = lines(out, "ref=creep")
-	check("dangerstart reserved: the round that would start it is refused on the hit, once", w.starts == 0 and #refs == 1 and field(refs[1], "why") == "hit", table.concat(out, " | "))
-	check("dangerstart reserved: the reservation's claim is still held", claimApi().HeldBy(1) == w.cid, tostring(claimApi().HeldBy(1)))
+	check("guard reserved: the round that would start it is refused on the hit, once", w.starts == 0 and #refs == 1 and field(refs[1], "why") == "hit", table.concat(out, " | "))
+	check("guard reserved: the reservation's claim is still held", claimApi().HeldBy(1) == w.cid, tostring(claimApi().HeldBy(1)))
 	round(w, 2.6, false)
-	check("dangerstart reserved (a): the hit aged past a second, the start goes at a later round", w.starts == 1, tostring(w.starts))
+	check("guard reserved (a): the hit aged past a second, the start goes at a later round", w.starts == 1, tostring(w.starts))
 
 	w = denyWorld()
 	round(w, 1.7, true)
@@ -1903,7 +1903,7 @@ do -- A guarded start on the reserved path: a pos-5 deny is reserved at the read
 	for _, at in ipairs({ 2.0, 2.4, 2.8, 3.2 }) do
 		for _, l in ipairs(lines(round(w, at, true), "phase=drop")) do drops[#drops + 1] = l end
 	end
-	check("dangerstart reserved (b): a hit that stays fresh to the creep's death drops the reservation late, nothing started", w.starts == 0 and #drops == 1
+	check("guard reserved (b): a hit that stays fresh to the creep's death drops the reservation late, nothing started", w.starts == 0 and #drops == 1
 		and field(drops[1], "why") == "late" and claimApi().HeldBy(1) == nil, w.starts .. " " .. table.concat(drops, " | "))
 
 end

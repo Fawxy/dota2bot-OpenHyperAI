@@ -181,7 +181,7 @@ interface Begun {
     d?: Danger.Parts;
     /** `Danger.At` raised an error at this begin (logged as `dfail`). */
     dfail?: boolean;
-    /** What the danger check said at this begin (`dangerWhy`), logged as `bdg` whether or not it could refuse. */
+    /** What the danger check said at this begin (`dangerWhy`), logged as `bdg` on an unguarded offer's begin (a guarded offer is refused on any answer). */
     dg?: string;
 }
 

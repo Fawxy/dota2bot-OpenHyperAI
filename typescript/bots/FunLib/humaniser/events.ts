@@ -2941,7 +2941,7 @@ export const EVENTS = {
         bacc: "str",
         /** kind=decider, with `beg`: how many other heroes of ours held a claim on the offer's target at the begin; absent when none. */
         bcl: "num",
-        /** kind=decider, with `beg`: what the danger check said at the begin (`alone`: no ally reaches the place and `dbu` is 0.3 or more; `hit`: an enemy hero damaged the hero in the last second; `alone+hit`), whether or not the offer is guarded; absent when the check passes or the read was not made (telemetry off), and on logs before oha-danger-start. A refused start has no begin line: its `ref` line carries the same words as `why`. */
+        /** kind=decider, with `beg`: what the danger check said at the begin (`alone`: no ally reaches the place and `dbu` is 0.3 or more; `hit`: an enemy hero damaged the hero in the last second; `alone+hit`), on an unguarded offer's begin (a guarded offer is refused on any answer); absent when the check passes or the read was not made (telemetry off), and on logs before oha-danger-start. A refused start has no begin line: its `ref` line carries the same words as `why`. */
         bdg: "str",
         /** kind=decider, with `beg`: where the offer says the hero stands to act (`Decider.Offer.at`), rounded down; absent where the row names no place, and on logs before oha-offer-danger. */
         bpx: "num",
