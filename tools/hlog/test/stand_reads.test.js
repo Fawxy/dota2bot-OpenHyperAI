@@ -67,11 +67,11 @@ function build() {
     for (let s = 101; s <= 106; s++) upos.run(g, 'G', s, 400, 300);
     hit.run(g, 97.5, 'hero', 6, 'hero', 0, 2, 'npc_dota_hero_sven', 50, 'sniper_assassinate');
     hit.run(g, 98.5, 'lane', null, 'hero', 0, 2, 'npc_dota_hero_sven', 20, '');
-    const hp = db.prepare('INSERT INTO hero_pos (game_id, t, pid, x, y, hp, maxhp, alive, v2, v3, act, lat) VALUES (?, ?, ?, ?, ?, ?, 100, 1, 1, 1, 1500, NULL)');
+    const hp = db.prepare('INSERT INTO hero_pos (game_id, t, pid, x, y, hp, maxhp, alive, v2, v3, act, lat) VALUES (?, ?, ?, ?, ?, ?, 100, 1, 1, ?, 1500, NULL)');
     const rs = db.prepare('INSERT INTO rs_hero (game_id, t, pid, team, lane, x, y, hp, mhp, tw_en, ec500, c_deaths) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 100, ?, 0, ?)');
     for (let i = 56 * 5; i <= 176 * 5; i++) {
         const t = Number((i / 5).toFixed(1));
-        for (const p of players) if (alive(p.pid, t)) { const [x, y] = pos(p.pid, t); hp.run(g, t, p.pid, x, y, p.pid === 0 && t >= 140 ? 50 : 100); }
+        for (const p of players) if (alive(p.pid, t)) { const [x, y] = pos(p.pid, t); hp.run(g, t, p.pid, x, y, p.pid === 0 && t >= 140 ? 50 : 100, p.pid === 0 && t >= 100.5 && t <= 102 ? 0 : 1); }
         if (i % 5 === 0) for (const p of players) if (alive(p.pid, t)) {
             const [x, y] = pos(p.pid, t);
             rs.run(g, t, p.pid, p.team, p.pid === 0 || p.pid === 6 ? 'bot' : 'mid', x, y, p.pid === 0 && t >= 140 ? 50 : 100, p.pid === 0 && t >= 151 && t <= 155 ? 500 : 2000, p.pid === 0 && t > 157.5 ? 1 : 0);
@@ -82,7 +82,7 @@ function build() {
 
 const store = build();
 function run(file, p = {}) {
-    const params = { like: null, game: null, arm: null, pid: null, rg_max: null, from: null, until: null, by: null, ...p };
+    const params = { like: null, game: null, arm: null, grp: null, pid: null, rg_max: null, from: null, until: null, by: null, ...p };
     for (;;) {
         try { return store.query(read(file), params).map(r => ({ ...r })); } catch (e) {
             const unknown = (e.message.match(/Unknown named parameter '(\w+)'/) || [])[1];
@@ -140,6 +140,13 @@ test('class rows: HP lost over the next five seconds, deaths within eight, the e
     assert.strictEqual(sec(rows, 149).died, 0);
     assert.deepStrictEqual([150, 151, 155, 156].map(s => sec(rows, s).tw_in), [0, 1, 1, 0]);
     assert.strictEqual(sec(rows, 160), undefined);
+});
+
+test('class rows: unseen is the enemy team\'s visibility of the hero, from hero_pos v3 for a Radiant hero', () => {
+    const rows = run('stand_class_rows.sql', { pid: 0, from: 60, until: 175 });
+    assert.deepStrictEqual([99, 100, 101, 102, 103].map(s => sec(rows, s).unseen), [0, 0, 1, 1, 0]);
+    const c = run('stand_class.sql', { arm: 'pro', pid: 0, from: 99, until: 102, by: 'all' }).find(r => r.grp === 'melee' && r.hpb === 'all');
+    assert.deepStrictEqual([c.unseen, c.unseen_n], [0.5, 4]);
 });
 
 test('class cells: share of seconds by exposure and the hero-game count', () => {
