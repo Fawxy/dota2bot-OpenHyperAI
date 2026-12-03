@@ -398,8 +398,8 @@ function touch(pid: number, cands: CreepOffer.Candidate[], now: number): Record<
     return CreepClaim.Touch(pid, cids, now);
 }
 
-/** The decider's refusals of a start that a later read may clear: a fight (Ours.FightFirst), a kill chance (Ours.ChanceFirst) and danger at the place (a guarded offer). */
-const REFUSED_START: Record<string, boolean> = { fight: true, chance: true, alone: true, hit: true, "alone+hit": true };
+/** The decider's refusals of a start that a later read may clear: a fight (Ours.FightFirst) and danger at the place (a guarded offer). */
+const REFUSED_START: Record<string, boolean> = { fight: true, alone: true, hit: true, "alone+hit": true };
 
 /** Why the on-time check refused: at the creep's first read about to come due, after a refusal on time for `held` or `acting`, or neither. */
 function noTime(r: Seen, first: boolean): string {
@@ -1074,8 +1074,7 @@ function castPass(bot: Unit, cands: CreepOffer.Candidate[], whys: Record<number,
     Decider.Offer(bot, ROW);
     if (pending[pid] === undefined) return;
     pending[pid] = undefined;
-    const why = Decider.Refusal(bot, ROW.name);
-    best.noteCast(false, why === "fight" || why === "chance" ? why : "refused");
+    best.noteCast(false, Decider.Refusal(bot, ROW.name) === "fight" ? "fight" : "refused");
 }
 
 function killsAny(as: SpellSecure.Answer[]): boolean {

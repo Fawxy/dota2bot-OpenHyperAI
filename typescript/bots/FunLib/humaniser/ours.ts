@@ -4,7 +4,7 @@
  * Every default is off (plan s7, agreed 23/11/2026): none of these has beaten the reference arm, so the default build is
  * the reference arm and a batch arm, drill or test that wants one names it. The exception is a small row (plan s5) merged on
  * as provisional after its audit; its own line is read at the next checkpoint batch and it is deleted there if not above zero:
- * TowerStay, CreepSpells, FightFirst, BusyFirst, ChanceFirst. A widening (plan s5: more heroes run a behaviour merged on) is merged on the same way after its firing audit, and is
+ * TowerStay, CreepSpells, FightFirst, BusyFirst. A widening (plan s5: more heroes run a behaviour merged on) is merged on the same way after its firing audit, and is
  * deleted at that checkpoint if the behaviour's line or guards fall: SupportCreeps, AimedCasts.
  */
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -86,11 +86,6 @@ export const DEFAULTS = {
      *  order, channel or cast), and the pull and stack drop their own copies of those checks. Off: the pull and stack check them
      *  as before and the other rows begin from either. On: provisional, read at the next checkpoint batch; the flag deleted there. */
     BusyFirst: true,
-    /** Slice oha-chance-first (decider's refusal beside FightFirst and BusyFirst, doctrine D19), a flag between two versions of our code: on, the
-     *  decider refuses to begin any row while a kill chance is on for the hero (it is at 40% HP or more and sees an enemy hero at 40% or
-     *  less within 1,000; the chance of tools/hlog/queries/kill_chances.sql): the hero stays with stock's attack, and a row already holding is
-     *  not cut. Off: rows begin as before and the same test is logged as `bacc=chance`. On: provisional, read at the next checkpoint batch. */
-    ChanceFirst: true,
     /** The camp take (camp_take.ts, slice oha-camp-take-shadow; docs/proposals/2026-12-01-core-takes-the-stack.md): a core (pos 1 to 3) walks
      *  to a neutral camp beside its lane in the gap between waves, clears it and goes back when its gold beats the lane creeps it misses.
      *  Nothing reads the switch yet: the rule is computed and logged for every core in the laning stage (`ev=choice kind=camptake src=shadow`)

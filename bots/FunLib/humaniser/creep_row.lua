@@ -648,8 +648,10 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
         return
     end
     pending[pid] = nil
-    local why = Decider.Refusal(bot, ____exports.ROW.name)
-    best.noteCast(false, (why == "fight" or why == "chance") and why or "refused")
+    best.noteCast(
+        false,
+        Decider.Refusal(bot, ____exports.ROW.name) == "fight" and "fight" or "refused"
+    )
 end
 function killsAny(as)
     for ____, a in ipairs(as) do
@@ -892,14 +894,8 @@ local function touch(pid, cands, now)
     end
     return CreepClaim.Touch(pid, cids, now)
 end
---- The decider's refusals of a start that a later read may clear: a fight (Ours.FightFirst), a kill chance (Ours.ChanceFirst) and danger at the place (a guarded offer).
-local REFUSED_START = {
-    fight = true,
-    chance = true,
-    alone = true,
-    hit = true,
-    ["alone+hit"] = true
-}
+--- The decider's refusals of a start that a later read may clear: a fight (Ours.FightFirst) and danger at the place (a guarded offer).
+local REFUSED_START = {fight = true, alone = true, hit = true, ["alone+hit"] = true}
 --- Why the on-time check refused: at the creep's first read about to come due, after a refusal on time for `held` or `acting`, or neither.
 local function noTime(r, first)
     if first then
