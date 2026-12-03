@@ -1,7 +1,9 @@
 -- The assist shadow counted (assist_offer.ts `ev=choice kind=assist`; rows: @assist_rows, fragment assist_rows). Per arm (the run
 -- label's arm part, else the file), side and group (cores pos 1-3, supports pos 4-5), per game:
 --   n        situations (a hero with a partner attacking an enemy hero in its reach)
---   want     those with a spell ready, in range and paid for; nospell, range, mana, disabled: the others by `why`
+--   want     those with a spell ready, in range and paid for; the others by `why`: range (ready, out of range), mana (off cooldown,
+--            too dear), cooldown, block (off cooldown and paid for, not castable: silenced or stunned), nospell (none learned),
+--            disabled (only a disable ready and the enemy already disabled)
 -- Of the wanted ones, as shares:
 --   cast     the hero cast a spell within 3 s (any spell: the cast log names no target); same: it cast the pick
 --   key      the pick is a disable or other key spell
@@ -19,9 +21,11 @@ a AS (
 SELECT a.arm, a.team, a.grp, g.games,
     round(count(*) * 1.0 / g.games, 1) AS n,
     round(sum(a.want = 1) * 1.0 / g.games, 1) AS want,
-    round(sum(a.why = 'nospell') * 1.0 / g.games, 1) AS nospell,
     round(sum(a.why = 'range') * 1.0 / g.games, 1) AS range,
     round(sum(a.why = 'mana') * 1.0 / g.games, 1) AS mana,
+    round(sum(a.why = 'cooldown') * 1.0 / g.games, 1) AS cooldown,
+    round(sum(a.why = 'block') * 1.0 / g.games, 1) AS block,
+    round(sum(a.why = 'nospell') * 1.0 / g.games, 1) AS nospell,
     round(sum(a.why = 'disabled') * 1.0 / g.games, 1) AS disabled,
     round(sum(a.want = 1 AND a.cast3 IS NOT NULL) * 1.0 / max(1, sum(a.want = 1)), 2) AS "cast",
     round(sum(a.want = 1 AND a.same) * 1.0 / max(1, sum(a.want = 1)), 2) AS same,

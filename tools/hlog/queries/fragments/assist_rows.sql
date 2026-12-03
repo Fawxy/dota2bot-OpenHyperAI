@@ -9,7 +9,7 @@
 --   pcast3  the partner's first cast of a spell in the same window
 --   died    1 when the enemy hero has a death (fragment ep_death) in [t0, t0 + 8]
 -- Ends with a comma.
--- ensure: ev_choice(pid, kind, slot, want, why, lane, mode, apid, hep, aehp, ahd, apd, hhp, amn, amx, asl, asp, ask, asc, asd, aov, aoe, aon, aet, aen, aal, adis)
+-- ensure: ev_choice(pid, kind, slot, want, why, lane, mode, apid, hep, aehp, ahd, apd, hhp, amn, amx, asl, asp, ask, asc, asd, aov, aoe, aon, aet, aen, aal, adis, acd, acr, amc)
 -- ensure: ev_cast(pid, ab)
 -- include: ep_death
 assist_line AS MATERIALIZED (
@@ -19,7 +19,7 @@ assist_line AS MATERIALIZED (
 ),
 assist_rows AS (
     SELECT c.game_id, c.pid, l.team, l.pos, c.t0, c.slot, c.lane, c.want, c.why, c.mode, c.apid, c.hep, c.aehp, c.ahd, c.apd, c.hhp,
-        c.amn, c.amx, c.asl, c.asp, c.ask, c.asc, c.asd, c.aov, c.aoe, c.aon, c.aet, c.aen, c.aal, c.adis,
+        c.amn, c.amx, c.asl, c.asp, c.ask, c.asc, c.asd, c.aov, c.aoe, c.aon, c.aet, c.aen, c.aal, c.adis, c.acd, c.acr, c.amc,
         (SELECT k.ab FROM ev_cast k WHERE k.game_id = c.game_id AND k.pid = c.pid AND k.t >= c.t0 AND k.t <= c.t0 + 3
             AND k.ab NOT LIKE 'item_%' ORDER BY k.t LIMIT 1) AS cast3,
         EXISTS (SELECT 1 FROM ev_cast k WHERE k.game_id = c.game_id AND k.pid = c.pid AND k.t >= c.t0 AND k.t <= c.t0 + 3

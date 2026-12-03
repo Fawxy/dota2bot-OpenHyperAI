@@ -46,7 +46,9 @@ function lines() {
     out.push(cast(304, 3, 'h3_nuke'));
     // 415: pid 2's unwanted line for the slot at 400, written at its close: the joins start at the slot, so the cast at 401 and
     // enemy 7's death at 407 count, neither of which is within reach of the line's own time.
-    out.push(assist(415, 2, 400, 0, 'mana', 7, ' asl=lion_impale:k:100:0'));
+    out.push(assist(415, 2, 400, 0, 'mana', 7, ' acd=1 acr=6.5 amc=100'));
+    // 430: pid 3's unwanted line, its spell on cooldown.
+    out.push(assist(436, 3, 430, 0, 'cooldown', 6, ' acd=1 acr=3'));
     out.push(cast(401, 2, 'lion_mana_drain'));
     out.push(...dies(7, 290, 407));
     for (const t of [95, 300, 400, 450]) for (const pid of [1, 2, 3]) out.push(snap(t, pid, { x: 500 }));
@@ -57,10 +59,11 @@ test('assist rows: casts and the death are joined from the line when wanted and 
     const s = store(lines());
     const rows = s.query(read('assist_rows'), { like: '%', batch: null, pid: null });
     s.db.close();
-    assert.deepStrictEqual(rows.map((r) => [r.pid, r.pos, r.t0, r.want, r.why, r.hep, r.cast3, r.same, r.pcast3, r.died]), [
-        [2, 4, 105, 1, 'off', 6, 'lion_impale', 1, 'h1_spell', 1],
-        [3, 5, 300, 1, 'off', 7, null, 0, null, 0],
-        [2, 4, 400, 0, 'mana', 7, 'lion_mana_drain', 0, null, 1],
+    assert.deepStrictEqual(rows.map((r) => [r.pid, r.pos, r.t0, r.want, r.why, r.hep, r.cast3, r.same, r.pcast3, r.died, r.amc]), [
+        [2, 4, 105, 1, 'off', 6, 'lion_impale', 1, 'h1_spell', 1, null],
+        [3, 5, 300, 1, 'off', 7, null, 0, null, 0, null],
+        [2, 4, 400, 0, 'mana', 7, 'lion_mana_drain', 0, null, 1, 100],
+        [3, 5, 430, 0, 'cooldown', 6, null, 0, null, 0, null],
     ]);
 });
 
@@ -70,6 +73,6 @@ test('assist shadow: per game counts by why, and the wanted ones as shares', () 
     s.db.close();
     assert.strictEqual(out.length, 1);
     const r = out[0];
-    assert.deepStrictEqual([r.team, r.grp, r.games, r.n, r.want, r.nospell, r.range, r.mana, r.disabled], [2, 'supports', 1, 3, 2, 0, 0, 1, 0]);
+    assert.deepStrictEqual([r.team, r.grp, r.games, r.n, r.want, r.range, r.mana, r.cooldown, r.block, r.nospell, r.disabled], [2, 'supports', 1, 4, 2, 0, 1, 1, 0, 0, 0]);
     assert.deepStrictEqual([r.cast, r.same, r.key, r.over_c, r.over_e, r.died, r.died_cast, r.died_nocast], [0.5, 0.5, 0.5, 0.5, 1, 0.5, 1, 0]);
 });
