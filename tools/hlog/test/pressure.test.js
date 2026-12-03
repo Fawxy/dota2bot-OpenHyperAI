@@ -2,7 +2,7 @@
 // pressure.js: pairing pressure_games rows on against off, and the paired read with its tripwire.
 const test = require('node:test');
 const assert = require('node:assert');
-const { pairUp, summarise } = require('../pressure');
+const { pairUp, summarise, text } = require('../pressure');
 
 const ZERO = { hp: 0, hp_top: 0, hp_mid: 0, hp_bot: 0, hp_away: 0, hp_pct: 0, atk_p1: 0, atk_p2: 0, atk_p3: 0, atk_p4: 0, atk_p5: 0,
     ka: 0, ka_killed: 0, ka_p1: 0, ka_p2: 0, ka_p3: 0, ka_p4: 0, ka_p5: 0, ka_core: 0, ka_sup: 0, kills: 0 };
@@ -89,4 +89,61 @@ test('summarise: the gain block pairs team and position measures like the pressu
     assert.deepStrictEqual([g('lane_gold').test.n, g('lane_gold').test.mean, g('nw_p2').test.n, g('nw_p2').test.mean], [1, 200, 1, 500]);
     // The pressure rows and tripwire are untouched by the gain block.
     assert.strictEqual(a.rows.some(r => r.key === 'nw'), false);
+});
+
+/** One on-arm game and three reference games in each of two cells (lineups A and B); B has only one reference. */
+function pooled() {
+    const nw = (arm, lineup, mine, theirs) => game('b', lineup, arm, 2, 1, { nw: mine, nw_p3: mine / 10, deaths_p4: mine / 1000 }, { nw: theirs });
+    return [
+        ...nw('on', 'A', 10000, 7000),
+        ...nw('r1', 'A', 9000, 7000), ...nw('r2', 'A', 8000, 8000), ...nw('r3', 'A', 5000, 8000),
+        ...nw('on', 'B', 6000, 6000), ...nw('r1', 'B', 9000, 6000),
+    ];
+}
+const POOL = { ...O, ref: ['r1', 'r2', 'r3'] };
+
+test('pairUp: a pooled reference holds every reference game of the cell; a cell short of --min-refs is dropped and counted', () => {
+    const { pairs, unpaired, dropped } = pairUp(pooled(), POOL);
+    assert.deepStrictEqual(pairs.map(p => [p.on, p.offs]), [['b_A_onrad_1.log', ['b_A_r1rad_1.log', 'b_A_r2rad_1.log', 'b_A_r3rad_1.log']]]);
+    assert.deepStrictEqual([unpaired, dropped], [[], ['b_B_onrad_1.log']]);
+    // Lowering the minimum to 1 brings the one-reference cell back; raising it to 3 is the same as the default here.
+    assert.deepStrictEqual(pairUp(pooled(), { ...POOL, minRefs: 1 }).pairs.map(p => p.offs.length), [3, 1]);
+    assert.strictEqual(pairUp(pooled(), { ...POOL, minRefs: 4 }).pairs.length, 0);
+});
+
+test('summarise: against a pooled reference the on game reads minus the mean of the reference games, not any one of them', () => {
+    const [a] = summarise(pairUp(pooled(), { ...POOL, minRefs: 1 }).pairs, undefined, 'r1,r2,r3');
+    const g = k => a.gain.find(r => r.key === k);
+    // Cell A: 10000 - mean(9000, 8000, 5000) = 10000 - 7333.33; cell B has the one reference 9000: 6000 - 9000.
+    assert.ok(Math.abs(g('nw').test.mean - ((10000 - 22000 / 3) + (6000 - 9000)) / 2) < 1e-9);
+    assert.ok(Math.abs(g('nw').test.ref - (22000 / 3 + 9000) / 2) < 1e-9);
+    // The other side: 7000 less mean(7000, 8000, 8000) in A, 6000 less 6000 in B.
+    assert.ok(Math.abs(g('nw').opp.mean - (7000 - 23000 / 3) / 2) < 1e-9);
+    assert.strictEqual(a.tripwire, null);
+});
+
+test('summarise: a single reference arm reads as before (pooling of one is that game)', () => {
+    const rows = pooled();
+    const one = summarise(pairUp(rows, { ...O, ref: 'r1' }).pairs, undefined, 'r1')[0];
+    const list = summarise(pairUp(rows, { ...O, ref: ['r1'] }).pairs, undefined, 'r1')[0];
+    assert.deepStrictEqual(one, list);
+    assert.deepStrictEqual(one.gain.find(r => r.key === 'nw').test.mean, ((10000 - 9000) + (6000 - 9000)) / 2);
+});
+
+test('summarise: net worth lead is the team less the other team, read in the test cell only; deaths and nw by position carry their own values', () => {
+    const [a] = summarise(pairUp(pooled(), POOL).pairs, undefined, 'r1,r2,r3');
+    const g = k => a.gain.find(r => r.key === k);
+    // Lead on: 10000 - 7000 = 3000. References: 2000, 0, -3000, mean -333.33.
+    assert.ok(Math.abs(g('nw_lead').test.mean - (3000 + 1000 / 3)) < 1e-9);
+    assert.ok(Math.abs(g('nw_lead').test.ref + 1000 / 3) < 1e-9);
+    assert.strictEqual(g('nw_lead').opp.n, 0);
+    assert.ok(Math.abs(g('deaths_p4').test.mean - (10 - 22 / 3)) < 1e-9);
+    assert.ok(Math.abs(g('nw_p3').test.mean - (1000 - 2200 / 3)) < 1e-9);
+});
+
+test('text: the header names the reference arms and the cells dropped', () => {
+    const { pairs, dropped } = pairUp(pooled(), POOL);
+    const out = text(summarise(pairs, undefined, 'r1,r2,r3'), { runs: ['b'], from: 0, to: 600, ref: 'r1,r2,r3', minRefs: 2, dropped: dropped.length });
+    assert.match(out, /reference arms r1,r2,r3, a cell needing 2 of 3: 1 cells dropped for too few/);
+    assert.match(out, /net worth lead\s+\| \+3333 ± - \(1\/1\)\s+\|/);
 });

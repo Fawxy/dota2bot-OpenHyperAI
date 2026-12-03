@@ -14,7 +14,8 @@
 --   kills                                 the team's kill counter (ev_snap kills) at the last snapshot at or before :to
 --   nw, lh, dn, deaths                    the team's net worth, last hits, denies and deaths (ev_snap), each hero's last snapshot
 --                                         at or before :to summed; a total from the start of the game, :from does not cut it
---   nw_p1 .. nw_p5, lh_p1 .. lh_p5        the same net worth and last hits of the hero at that lineup position (ev=bot pos)
+--   nw_p1 .. nw_p5, lh_p1 .. lh_p5,       the same net worth, last hits and deaths of the hero at that lineup position (ev=bot pos)
+--   deaths_p1 .. deaths_p5
 -- A spell names no target in the logs, so seconds and attempts count attacks only; HP lost to a spell alone is in hp only when
 -- the damage flag set (`hit`). Params: batch (one run name or several, comma separated), from, to. Reads hero_sec as it is: fill it
 -- first (store.fillHeroSec; with `q`, also pass --p like=<a fragment of the batch's files>).
@@ -86,7 +87,9 @@ gn AS (
         sum(CASE WHEN pos = 1 THEN nw END) AS nw_p1, sum(CASE WHEN pos = 2 THEN nw END) AS nw_p2, sum(CASE WHEN pos = 3 THEN nw END) AS nw_p3,
         sum(CASE WHEN pos = 4 THEN nw END) AS nw_p4, sum(CASE WHEN pos = 5 THEN nw END) AS nw_p5,
         sum(CASE WHEN pos = 1 THEN lh END) AS lh_p1, sum(CASE WHEN pos = 2 THEN lh END) AS lh_p2, sum(CASE WHEN pos = 3 THEN lh END) AS lh_p3,
-        sum(CASE WHEN pos = 4 THEN lh END) AS lh_p4, sum(CASE WHEN pos = 5 THEN lh END) AS lh_p5
+        sum(CASE WHEN pos = 4 THEN lh END) AS lh_p4, sum(CASE WHEN pos = 5 THEN lh END) AS lh_p5,
+        sum(CASE WHEN pos = 1 THEN deaths END) AS deaths_p1, sum(CASE WHEN pos = 2 THEN deaths END) AS deaths_p2, sum(CASE WHEN pos = 3 THEN deaths END) AS deaths_p3,
+        sum(CASE WHEN pos = 4 THEN deaths END) AS deaths_p4, sum(CASE WHEN pos = 5 THEN deaths END) AS deaths_p5
     FROM hero_gain GROUP BY game_id, team
 )
 SELECT t.game_id, t.file, t.batch, t.lineup, t.arm, t.seat_team, t.rep, t.team,
@@ -98,7 +101,8 @@ SELECT t.game_id, t.file, t.batch, t.lineup, t.arm, t.seat_team, t.rep, t.team,
     coalesce(ka.ka, 0) AS ka, coalesce(ka.ka_killed, 0) AS ka_killed, coalesce(ka.ka_p1, 0) AS ka_p1, coalesce(ka.ka_p2, 0) AS ka_p2,
     coalesce(ka.ka_p3, 0) AS ka_p3, coalesce(ka.ka_p4, 0) AS ka_p4, coalesce(ka.ka_p5, 0) AS ka_p5,
     coalesce(ka.ka_core, 0) AS ka_core, coalesce(ka.ka_sup, 0) AS ka_sup, coalesce(kl.kills, 0) AS kills,
-    gn.nw, gn.lh, gn.dn, gn.deaths, gn.nw_p1, gn.nw_p2, gn.nw_p3, gn.nw_p4, gn.nw_p5, gn.lh_p1, gn.lh_p2, gn.lh_p3, gn.lh_p4, gn.lh_p5
+    gn.nw, gn.lh, gn.dn, gn.deaths, gn.nw_p1, gn.nw_p2, gn.nw_p3, gn.nw_p4, gn.nw_p5, gn.lh_p1, gn.lh_p2, gn.lh_p3, gn.lh_p4, gn.lh_p5,
+    gn.deaths_p1, gn.deaths_p2, gn.deaths_p3, gn.deaths_p4, gn.deaths_p5
 FROM teams t
 LEFT JOIN sec s ON s.game_id = t.game_id AND s.team = t.team
 LEFT JOIN hp ON hp.game_id = t.game_id AND hp.team = t.team
