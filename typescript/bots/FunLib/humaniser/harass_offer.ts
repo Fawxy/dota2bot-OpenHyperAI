@@ -61,10 +61,10 @@ export const SETTINGS = {
     Safe: 100,
     /** A creep of ours within this of the spot (judgement: the hero stays with its wave). */
     OwnNear: 800,
-    /** The spot is this far outside an enemy tower's reach (judgement: as the creep offer's). */
+    /** The spot is this far outside an enemy tower's reach (judgement). */
     TowerMargin: 100,
     /**
-     * Their fighting creeps beyond `Drawn` plus this of the spot are not drawn. The draw's rig (oha-lane-aggro r1: nearest
+     * Their fighting creeps beyond `Drawn` plus this of the spot are not drawn. The rig of the deleted draw (oha-lane-aggro r1: nearest
      * at 250 or less drew 36 of 37, 250 to 350 7 of 50) measured a draw meant to take creeps; an attack on a hero the hero then walks in
      * on draws farther (harass smoke2, seed 8, the nearest fighting creep at the prime: 350 to 450 drew 11 of 17, 450 to 550 10 of 19,
      * 550 to 700 2 of 27, beyond 700 0 of 10), so 550. Idle ones: beyond `DrawnIdle`.

@@ -256,7 +256,7 @@ const FIGHT: Record<number, boolean> = { [BotMode.Attack]: true, [BotMode.Roam]:
 
 /**
  * The hero's own action is under way: a queued order (a TP), a channel or a cast (OHA's). The decider's copy of this test; the rows'
- * copies (creep_row, rune_job, the draw's and harass's mid-run cancels, chooser's `busy`) move here as each row converts (rule 1).
+ * copies (creep_row, rune_job, the harass's mid-run cancels, chooser's `busy`) move here as each row converts (rule 1).
  */
 export function Acting(bot: Unit): boolean {
     return bot.NumQueuedActions() > 0 || bot.IsChanneling() || bot.IsUsingAbility() || bot.IsCastingAbility();

@@ -166,7 +166,7 @@ end
 -- fights stay Valve's). A row already holding the hero when a fight starts is not cut by this.
 local FIGHT = {[BotMode.Attack] = true, [BotMode.Roam] = true, [BotMode.TeamRoam] = true}
 --- The hero's own action is under way: a queued order (a TP), a channel or a cast (OHA's). The decider's copy of this test; the rows'
--- copies (creep_row, rune_job, the draw's and harass's mid-run cancels, chooser's `busy`) move here as each row converts (rule 1).
+-- copies (creep_row, rune_job, the harass's mid-run cancels, chooser's `busy`) move here as each row converts (rule 1).
 function ____exports.Acting(bot)
     return bot:NumQueuedActions() > 0 or bot:IsChanneling() or bot:IsUsingAbility() or bot:IsCastingAbility()
 end
