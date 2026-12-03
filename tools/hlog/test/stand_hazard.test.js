@@ -4,7 +4,8 @@
 // in the bot lane is at x = 2400.
 //   pid 5  Dire sven pos 1, bot lane: x 2800 (front 400 away) to 99, 2500 (100) 100-129, 2800 130-149, 3300 (900) 150-169;
 //          takes 20 points from a hero at 115 and 25 from a creep at 140; dies at 170 (last living snapshot 169.2)
-//   pid 0  Radiant sven pos 1, bot lane: next to pid 5 (200 away) at 110-119 and 156-165, 800+ away otherwise
+//   pid 0  Radiant sven pos 1, bot lane: next to pid 5 (200 away) at 110-119 and 156-165, 800+ away otherwise except 134-143, when it
+//          stands on the front (400 from pid 5, 150 from the default spot at x 2550)
 //   pid 7  Dire sven pos 5, bot lane, 200-500 from pid 5 through 140, then at the Dire fountain: pid 5's lane partner until then
 //   pid 6  Dire sniper pos 3 alone in the top lane (range 550)
 const test = require('node:test');
@@ -19,7 +20,7 @@ const HEROES = [[0, 'sven', 2, 1], [5, 'sven', 3, 1], [6, 'sniper', 3, 3], [7, '
 
 function at(pid, s) {
     const st = { x: 0, y: -6200, hp: 100, hit: 0, hc: 0, deaths: 0 };
-    if (pid === 0) st.x = (s >= 110 && s < 120) ? 2300 : (s >= 156 && s < 166) ? 3100 : 1700;
+    if (pid === 0) st.x = (s >= 110 && s < 120) ? 2300 : (s >= 134 && s < 144) ? 2400 : (s >= 156 && s < 166) ? 3100 : 1700;
     if (pid === 5) {
         st.x = s < 100 ? 2800 : s < 130 ? 2500 : s < 150 ? 2800 : 3300;
         st.hp = s < 115 ? 100 : s < 140 ? 80 : 55;
@@ -118,11 +119,59 @@ test('stand_hazard: cells group by band, partner, reach and HP, with the means a
     assert.strictEqual(all.reduce((n, c) => n + c.n, 0), 55);
     const cell = (band, partner, e_reach, hpb) => all.find(c => c.band === band && c.partner === partner && c.e_reach === e_reach && c.hpb === hpb);
     // seconds 110-118 beside pid 0: five, two of them with the 200 HP hero hit inside the window
-    assert.deepStrictEqual({ ...cell('a <300', 1, 1, 'hi') }, { band: 'a <300', partner: 1, e_reach: 1, hpb: 'hi', n: 5, games: 1, heroes: 1,
+    assert.deepStrictEqual({ ...cell('a <300', 1, 1, 'hi') }, { band: 'a <300', partner: 1, e_reach: 1, e_spot: null, hpb: 'hi', n: 5, games: 1, heroes: 1,
         hpl_h: 80, hpl: 80, hit_share: 0.4, died: 0, died_k: 0 });
     // seconds 156-164 at the far band with no partner: 162 and 164 are followed by the death
     const d = cell('d 800+', 0, 1, 'mid');
     assert.deepStrictEqual([d.n, d.died, d.died_k], [5, 2, 400]);
     assert.deepStrictEqual([cell('d 800+', 0, 0, 'mid').n, cell('d 800+', 0, 0, 'mid').died], [5, 2]);
     assert.deepStrictEqual(all.map(c => c.band), [...all.map(c => c.band)].sort());
+    assert.ok(all.every(c => c.e_spot === null));
+});
+
+test('stand_hazard: e_spot counts the enemies reaching the spot, apart from those reaching the hero', () => {
+    const rs = rows({});
+    const both = secs(rs, r => r.e_reach === 1 && r.e_spot === 1);
+    const spotOnly = secs(rs, r => r.e_reach === 0 && r.e_spot === 1);
+    const heroOnly = secs(rs, r => r.e_reach === 1 && r.e_spot === 0);
+    // 110-118: the hero is nearer the front than the spot, so the spot is where it stands. 134-142: pid 0 is 400 from the hero but
+    // 150 from the spot. 156-164: pid 0 is 200 from the hero and 550 from the spot.
+    assert.deepStrictEqual(both, range(110, 118));
+    assert.deepStrictEqual(spotOnly, range(134, 142));
+    assert.deepStrictEqual(heroOnly, range(156, 164));
+    // the hero's distance to the spot: 0 inside the spot's radius of the front, else front_d less the spot
+    assert.deepStrictEqual([100, 130, 150].map(sec => rs.find(r => r.sec === sec).spot_d), [0, 250, 750]);
+    // a spot 300 out is beyond pid 0's reach at 134-142; 700 out puts the far hero's spot at pid 0's x at 156-164, and the
+    // near hero's spot where it stands
+    assert.deepStrictEqual(secs(rows({ spot: 300 }), r => r.e_spot === 1), range(110, 118));
+    assert.deepStrictEqual(secs(rows({ spot: 700 }), r => r.e_spot === 1), [...range(110, 118), ...range(156, 164)]);
+});
+
+test('stand_hazard: by=spot groups the same seconds by band, e_spot and HP', () => {
+    const c = cells({ by: 'spot' });
+    assert.deepStrictEqual(c.map(r => [r.band, r.partner, r.e_reach, r.e_spot, r.hpb, r.n, r.games, r.heroes]), [
+        ['a <300', null, null, 0, 'hi', 10, 1, 1],
+        ['a <300', null, null, 1, 'hi', 5, 1, 1],
+        ['b 300-499', null, null, 0, 'hi', 22, 1, 1],
+        ['b 300-499', null, null, 0, 'mid', 3, 1, 1],
+        ['b 300-499', null, null, 1, 'hi', 3, 1, 1],
+        ['b 300-499', null, null, 1, 'mid', 2, 1, 1],
+        ['d 800+', null, null, 0, 'mid', 10, 1, 1],
+    ]);
+    assert.strictEqual(c[1].hpl_h, 80);
+});
+
+test('stand_spot_time: shares of the seconds with the spot clear, the hero near it, and both', () => {
+    const SPOT = fs.readFileSync(path.join(QUERIES, 'stand_spot_time.sql'), 'utf8');
+    const t = p => store.query(SPOT, { like: '%sh1%', ...p }).map(r => ({ ...r }));
+    // 55 seconds; e_spot 1 in 10 (110-118, 134-142); the spot within 300 in 45 (all but the 10 at 150-168), the 10 covered ones among them
+    assert.deepStrictEqual(t({}).map(r => [r.batch, r.lineup, r.lane, r.team, r.hero, r.n, r.clear, r.near, r.clear_near]), [
+        ['sh1', 'A', 'bot', 3, 'sven', 55, 0.818, 0.818, 0.636],
+        ['sh1', null, null, null, 'all', 55, 0.818, 0.818, 0.636],
+    ]);
+    // a 300 spot moves the covered seconds to 110-118 only
+    assert.strictEqual(t({ spot: 300 })[0].clear, 0.909);
+    // both sides: pid 0 adds its 78 seconds (60-214) and the pooled row is their sum
+    const both = t({ side: 'both' });
+    assert.deepStrictEqual(both.map(r => [r.hero, r.team, r.n]), [['sven', 2, 78], ['sven', 3, 55], ['all', null, 133]]);
 });
