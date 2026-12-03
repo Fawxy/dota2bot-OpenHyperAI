@@ -38,6 +38,7 @@ local RegenObs = require(GetScriptDirectory().."/FunLib/humaniser/regen_obs")
 local ApiProbe = require(GetScriptDirectory().."/FunLib/humaniser/api_probe")
 local SwingProbe = require(GetScriptDirectory().."/FunLib/humaniser/swing_probe")
 local LaneHitsProbe = require(GetScriptDirectory().."/FunLib/humaniser/lane_hits_probe")
+local WalkProbe = require(GetScriptDirectory().."/FunLib/humaniser/walk_probe")
 local VisionMap = require(GetScriptDirectory().."/FunLib/humaniser/vision_map")
 local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local StackJob = require(GetScriptDirectory().."/FunLib/humaniser/stack_job")
@@ -161,6 +162,7 @@ local function tick(bot)
     if not bot:IsHero() or bot:IsIllusion() then
         return
     end
+    pcall(WalkProbe.Tick, bot)
     if not all then
         frameSteps(bot)
         return

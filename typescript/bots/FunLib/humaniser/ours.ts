@@ -131,6 +131,8 @@ export const DEFAULTS = {
      *  active mode: each OHA mode's own desire as the one real call returned it, OHA's argmax, the mode Valve picked and the module of
      *  ours that made the difference. Logging only: the gate's return values and OHA's calls are unchanged. Off: no line. */
     ChoiceShadow: false,
+    /** Throwaway probe (walk_probe.ts, slice oha-walkin-probe), never merged: walks a laning hero to the swing point of an enemy lane creep about to come due, or not (drawn at random), then lets go, sampled for the offline read. Off: nothing runs and nothing is logged. */
+    WalkProbe: false,
 };
 
 export type Feature = keyof typeof DEFAULTS;

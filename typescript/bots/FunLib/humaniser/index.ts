@@ -15,6 +15,7 @@ import * as RegenObs from "bots/FunLib/humaniser/regen_obs";
 import * as ApiProbe from "bots/FunLib/humaniser/api_probe";
 import * as SwingProbe from "bots/FunLib/humaniser/swing_probe";
 import * as LaneHitsProbe from "bots/FunLib/humaniser/lane_hits_probe";
+import * as WalkProbe from "bots/FunLib/humaniser/walk_probe";
 import * as VisionMap from "bots/FunLib/humaniser/vision_map";
 import * as Ours from "bots/FunLib/humaniser/ours";
 import * as StackJob from "bots/FunLib/humaniser/stack_job";
@@ -128,6 +129,8 @@ function tick(this: void, bot: Unit): void {
         return;
     }
     if (!bot.IsHero() || bot.IsIllusion()) return;
+    // The probe orders every frame: the question is whether stock's laning re-orders over it each frame.
+    pcall(WalkProbe.Tick, bot);
     if (!all) {
         frameSteps(bot);
         return;
