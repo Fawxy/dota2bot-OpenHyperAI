@@ -1121,28 +1121,6 @@ do -- the switch off: the row is begun and the line carries the would-be refusal
 	local lines2 = capture(function() H2.Decider.Host(bot2, function() return 0.4 end)() end)
 	check("chance off, control: no chance, no would", row2.begun == 1 and not (lines2[1] or ""):find("bacc=", 1, true), table.concat(lines2, " | "))
 end
-do -- the chance read is reused for 0.1 s: a chance that opens is refused once the window has passed, and one that closes is begun again
-	local H, bot, F, row = chanceWorld(true, { dist = 2500 })
-	local enemy = UNITS[3][1]
-	local function probe()
-		local began
-		capture(function() began = H.Decider.Offer(bot, row) end)
-		H.Decider.Refusal(bot, "hi")
-		if began then F.Cancel(bot, "cancelled", "test") end
-		return began
-	end
-	check("chance memo: no chance far away, begun", probe() == true)
-	enemy.loc = Vector(900, 0, 0)
-	T = T + 0.05
-	check("chance memo: inside the window the earlier read stands", probe() == true)
-	T = T + 0.1
-	check("chance memo: past the window the chance that opened is refused", probe() == false)
-	enemy.hp = 80
-	T = T + 0.05
-	check("chance memo: inside the window the refusal stands", probe() == false)
-	T = T + 0.1
-	check("chance memo: past the window the enemy above 40% no longer refuses", probe() == true)
-end
 package.loaded["bots/FunLib/custom_loader"].Ours.ChanceFirst = nil
 
 finish()

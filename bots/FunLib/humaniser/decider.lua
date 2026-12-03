@@ -61,7 +61,7 @@ local function __TS__ArrayPush(self, ...)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local chanceRead, refuse, ChanceSelf, ChanceLow, ChanceRange
+local refuse
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local UnitType = ____dota.UnitType
@@ -74,54 +74,6 @@ local ____reads = require(GetScriptDirectory().."/FunLib/humaniser/reads")
 local READS = ____reads.READS
 local Tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
-function chanceRead(bot)
-    if not bot:IsAlive() then
-        return nil
-    end
-    local max = bot:GetMaxHealth()
-    if max <= 0 or bot:GetHealth() / max < ChanceSelf then
-        return nil
-    end
-    local best
-    local bestShare = math.huge
-    for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
-        do
-            local __continue14
-            repeat
-                if not e:IsAlive() or e:IsIllusion() or not e:CanBeSeen() then
-                    __continue14 = true
-                    break
-                end
-                local emax = e:GetMaxHealth()
-                if emax <= 0 then
-                    __continue14 = true
-                    break
-                end
-                local share = e:GetHealth() / emax
-                if share > ChanceLow or share >= bestShare then
-                    __continue14 = true
-                    break
-                end
-                local dist = GetUnitToUnitDistance(bot, e)
-                if dist > ChanceRange then
-                    __continue14 = true
-                    break
-                end
-                bestShare = share
-                best = {
-                    pid = e:GetPlayerID(),
-                    hp = math.floor(share * 100 + 0.5),
-                    dist = math.floor(dist)
-                }
-                __continue14 = true
-            until true
-            if not __continue14 then
-                break
-            end
-        end
-    end
-    return best
-end
 function refuse(bot, s, r)
     s.refused[r.row] = r
     local key = (((r.row .. "|") .. (r.tgt or "")) .. "|") .. r.why
@@ -227,23 +179,58 @@ local FIGHT = {[BotMode.Attack] = true, [BotMode.Roam] = true, [BotMode.TeamRoam
 function ____exports.Acting(bot)
     return bot:NumQueuedActions() > 0 or bot:IsChanneling() or bot:IsUsingAbility() or bot:IsCastingAbility()
 end
-ChanceSelf = 0.4
-ChanceLow = 0.4
-ChanceRange = 1000
---- How long a hero's chance read is reused: the desire wrapper asks every frame and the tick is 10 Hz.
-local ChanceMemo = 0.1
-local chanceMemo = {}
---- The kill chance on for this hero now (the lowest-HP qualifying enemy), or undefined; read at most once per `ChanceMemo`.
+--- A kill chance's mirror of tools/hlog/queries/kill_chances.sql (judgement): the hero at `ChanceSelf` of its HP or more, an enemy hero it sees at `ChanceLow` or less within `ChanceRange`.
+local ChanceSelf = 0.4
+local ChanceLow = 0.4
+local ChanceRange = 1000
+--- The kill chance on for this hero now (the lowest-HP qualifying enemy), or undefined. Each unit is read once.
 local function chanceNow(bot)
-    local pid = bot:GetPlayerID()
-    local now = DotaTime()
-    local m = chanceMemo[pid]
-    if m ~= nil and now >= m.t and now - m.t < ChanceMemo then
-        return m.c
+    if not bot:IsAlive() then
+        return nil
     end
-    local c = chanceRead(bot)
-    chanceMemo[pid] = {t = now, c = c}
-    return c
+    local max = bot:GetMaxHealth()
+    if max <= 0 or bot:GetHealth() / max < ChanceSelf then
+        return nil
+    end
+    local best
+    local bestShare = math.huge
+    for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
+        do
+            local __continue12
+            repeat
+                if not e:IsAlive() or e:IsIllusion() or not e:CanBeSeen() then
+                    __continue12 = true
+                    break
+                end
+                local emax = e:GetMaxHealth()
+                if emax <= 0 then
+                    __continue12 = true
+                    break
+                end
+                local share = e:GetHealth() / emax
+                if share > ChanceLow or share >= bestShare then
+                    __continue12 = true
+                    break
+                end
+                local dist = GetUnitToUnitDistance(bot, e)
+                if dist > ChanceRange then
+                    __continue12 = true
+                    break
+                end
+                bestShare = share
+                best = {
+                    pid = e:GetPlayerID(),
+                    hp = math.floor(share * 100 + 0.5),
+                    dist = math.floor(dist)
+                }
+                __continue12 = true
+            until true
+            if not __continue12 then
+                break
+            end
+        end
+    end
+    return best
 end
 --- Why acceptance refuses any start for this hero now, before the offer is read: `fight` (Ours.FightFirst), `chance` (Ours.ChanceFirst: a
 -- kill chance is on for the hero, its facts left in `out`), `retreat` (stock's retreat mode has the hero) or `acting` (Ours.BusyFirst, offers
@@ -319,19 +306,19 @@ local function accept(bot, offer, mode)
     if offer.tgt ~= nil then
         for ____, c in ipairs(Claims.ClaimsOn(offer.tgt)) do
             do
-                local __continue37
+                local __continue35
                 repeat
                     if c.pid == pid then
-                        __continue37 = true
+                        __continue35 = true
                         break
                     end
                     others = others + 1
                     if would == nil and holds(c, offer.claim) then
                         would = "claim"
                     end
-                    __continue37 = true
+                    __continue35 = true
                 until true
-                if not __continue37 then
+                if not __continue35 then
                     break
                 end
             end
@@ -643,18 +630,18 @@ local function retreatLeads(s)
     end
     for mode, n in pairs(s.seen) do
         do
-            local __continue95
+            local __continue93
             repeat
                 if mode == "retreat" or mode == HOST or now - n.t > FRESH then
-                    __continue95 = true
+                    __continue93 = true
                     break
                 end
                 if n.v > r.v then
                     return nil
                 end
-                __continue95 = true
+                __continue93 = true
             until true
-            if not __continue95 then
+            if not __continue93 then
                 break
             end
         end
@@ -965,9 +952,6 @@ end
 function ____exports.Reset()
     for k in pairs(heroes) do
         heroes[k] = nil
-    end
-    for k in pairs(chanceMemo) do
-        chanceMemo[k] = nil
     end
     Claims.ResetCache()
 end
