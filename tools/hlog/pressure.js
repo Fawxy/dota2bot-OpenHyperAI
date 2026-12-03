@@ -1,9 +1,12 @@
 // The pressure a row took (master docs/proposals/2026-12-02-what-a-row-takes.md s3 item 1): the per-game rows of query
 // pressure_games, paired on against off by lineup, seat and rep, as on minus off a team-game with a 95% t interval.
-// Usage: node pressure.js <run>[,<run>...] [--arm A] [--ref off] [--from 0 --to 600] [--group run=run,...] [--rep run=+N,...]
-//        [--bar 0.87] [--no-gold] [--json] [--no-ingest] [--db <store>]
+// Usage: node pressure.js <run>[,<run>...] [--arm A] [--ref off] [--min-refs N] [--from 0 --to 600] [--group run=run,...]
+//        [--rep run=+N,...] [--bar 0.87] [--no-gold] [--json] [--no-ingest] [--db <store>]
 //   A pair is a game of --arm (default: every arm but the reference) and the --ref game (default off) with the same group,
-//   lineup, seat and rep. The group is the run name unless --group maps it (`--group nopull1=ckpt3`: nopull1's games pair
+//   lineup, seat and rep. --ref takes a comma list (`--ref base,gdeny,nospell`): the reference value of a measure is then the
+//   mean over those arms' games in the cell, and the cell counts only when at least --min-refs of them have a game there
+//   (default: the number listed less one, at least 1); the header says how many cells were dropped for too few. Use it in a
+//   leave-one-out batch, where one arm's own games can be unusual by chance. The group is the run name unless --group maps it (`--group nopull1=ckpt3`: nopull1's games pair
 //   with ckpt3's), and --rep shifts a run's rep before matching (`--rep nopull1t=+7`: its rep 1 is the group's rep 8). A
 //   reference game with no seat (an all-off arm) pairs on lineup and rep, its test team being the on game's seat.
 //   Rows: the test side (the seat the label names) by seat and pooled, and the other side pooled: the pressure taken on us.
@@ -12,8 +15,9 @@
 //   TRIPPED and exits 4. Under 12 pairs it says thin. Both seats should be in the read: Radiant supports attack about half
 //   again as long as Dire's in every off arm.
 //   A second block, headed `gain`, reads what the row won on the same pairs, at the last snapshot at or before --to (a total
-//   from the start of the game: --from does not cut it): the team's net worth, last hits, denies and deaths, the net worth and
-//   last hits of each position (pos 1..5, one hero a side), and the gold from lane creeps (gold.js's ledger, line lane_creep:
+//   from the start of the game: --from does not cut it): the team's net worth, last hits, denies and deaths, the net worth
+//   lead (the team's less the other team's; the test cell only, so the other side reads -), the net worth, last hits and
+//   deaths of each position (pos 1..5, one hero a side), and the gold from lane creeps (gold.js's ledger, line lane_creep:
 //   its per-hero income from creeps the hero last-hit). A game gold.js skips drops out of that row only. --no-gold leaves the
 //   lane-creep row out (about 1 s a game). The tripwire reads the pressure rows only.
 'use strict';
@@ -54,8 +58,10 @@ const GAIN = [
     ['lh', 'last hits', num('lh')],
     ['dn', 'denies', num('dn')],
     ['deaths', 'deaths', num('deaths')],
+    { key: 'nw_lead', name: 'net worth lead', pair: (t, o) => num('nw')(t) - num('nw')(o) },
     ...[1, 2, 3, 4, 5].flatMap(p => [[`nw_p${p}`, `  net worth, pos ${p}`, num(`nw_p${p}`)]]),
     ...[1, 2, 3, 4, 5].flatMap(p => [[`lh_p${p}`, `  last hits, pos ${p}`, num(`lh_p${p}`)]]),
+    ...[1, 2, 3, 4, 5].flatMap(p => [[`deaths_p${p}`, `  deaths, pos ${p}`, num(`deaths_p${p}`)]]),
     ['lane_gold', 'gold from lane creeps', num('lane_gold')],
 ];
 
@@ -71,40 +77,51 @@ function mapOpt(s) {
 }
 
 /**
- * The pairs of the rows: [{ on, off, seat, onRows: {test, opp}, offRows: {test, opp} }]. rows: pressure_games rows.
- * o: { arm (null: every arm but ref), ref, group: {run: group}, rep: {run: shift} }. Returns { pairs, unpaired }.
+ * The pairs of the rows: [{ on, off, offs, seat, onRows: {test, opp}, offRows: {test, opp}, offPool: [{test, opp}] }].
+ * rows: pressure_games rows. o: { arm (null: every arm but the reference), ref (an arm or a list of arms), minRefs (default
+ * the number of reference arms less one, at least 1), group: {run: group}, rep: {run: shift} }. off and offRows are the
+ * first reference game's; offPool holds every reference game of the cell. A cell with some reference games but fewer than
+ * minRefs is counted in `dropped`, one with none is in `unpaired`. Returns { pairs, unpaired, dropped }.
  */
 function pairUp(rows, o) {
+    const refArms = [].concat(o.ref);
+    const minRefs = o.minRefs ?? Math.max(1, refArms.length - 1);
     const games = new Map();
     for (const r of rows) {
         if (!games.has(r.file)) games.set(r.file, { file: r.file, batch: r.batch, lineup: r.lineup, arm: r.arm, seat: r.seat_team, rep: r.rep, teams: {} });
         games.get(r.file).teams[r.team] = r;
     }
     const key = (g, seat) => `${o.group[g.batch] || g.batch}|${g.lineup}|${seat ?? '-'}|${Number(g.rep) + Number(o.rep[g.batch] || 0)}`;
-    const refs = new Map();
-    for (const g of games.values()) if (g.arm === o.ref) {
+    const refs = new Map(refArms.map(a => [a, new Map()]));
+    for (const g of games.values()) if (refs.has(g.arm)) {
+        const m = refs.get(g.arm);
         const k = key(g, g.seat);
-        if (refs.has(k)) throw new Error(`two ${o.ref} games share ${k}: ${refs.get(k).file} and ${g.file}`);
-        refs.set(k, g);
+        if (m.has(k)) throw new Error(`two ${g.arm} games share ${k}: ${m.get(k).file} and ${g.file}`);
+        m.set(k, g);
     }
     const pairs = [];
     const unpaired = [];
+    const dropped = [];
     const used = new Set();
     for (const g of games.values()) {
-        if (g.arm === o.ref || (o.arm && g.arm !== o.arm) || g.seat === null) continue;
-        const off = refs.get(key(g, g.seat)) || refs.get(key(g, null));
-        if (!off) { unpaired.push(g.file); continue; }
+        if (refs.has(g.arm) || (o.arm && g.arm !== o.arm) || g.seat === null) continue;
+        const offs = refArms.map(a => refs.get(a).get(key(g, g.seat)) || refs.get(a).get(key(g, null))).filter(Boolean);
+        if (!offs.length) { unpaired.push(g.file); continue; }
+        if (offs.length < minRefs) { dropped.push(g.file); continue; }
         // A reference with no seat is the reference of both seats.
-        const both = `${off.file}|${g.arm}|${g.seat}`;
-        if (used.has(both)) throw new Error(`${off.file} pairs twice with arm ${g.arm} on one seat: name the arm (--arm) or the group`);
-        used.add(both);
+        for (const off of offs) {
+            const both = `${off.file}|${g.arm}|${g.seat}`;
+            if (used.has(both)) throw new Error(`${off.file} pairs twice with arm ${g.arm} on one seat: name the arm (--arm) or the group`);
+            used.add(both);
+        }
         const other = 5 - g.seat;
+        const sides = off => ({ test: off.teams[g.seat], opp: off.teams[other] });
         pairs.push({
-            on: g.file, off: off.file, arm: g.arm, seat: g.seat,
-            onRows: { test: g.teams[g.seat], opp: g.teams[other] }, offRows: { test: off.teams[g.seat], opp: off.teams[other] },
+            on: g.file, off: offs[0].file, offs: offs.map(x => x.file), arm: g.arm, seat: g.seat,
+            onRows: { test: g.teams[g.seat], opp: g.teams[other] }, offRows: sides(offs[0]), offPool: offs.map(sides),
         });
     }
-    return { pairs, unpaired };
+    return { pairs, unpaired, dropped };
 }
 
 /** Mean, 95% t half-width and pairs up of a list of paired differences (NaN entries dropped). */
@@ -122,13 +139,18 @@ function summarise(pairs, bar = BAR, ref = 'off') {
     return arms.map(arm => {
         const ps = pairs.filter(p => p.arm === arm);
         const cells = { rad: ps.filter(p => p.seat === 2), dire: ps.filter(p => p.seat === 3), test: ps, opp: ps };
-        const read = ([key, name, f]) => {
+        const mean = xs => { const v = xs.filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN; };
+        const read = m => {
+            const [key, name, f] = Array.isArray(m) ? m : [m.key, m.name];
             const out = { key, name };
             for (const [cell, cps] of Object.entries(cells)) {
                 const side = cell === 'opp' ? 'opp' : 'test';
-                const d = paired(cps.map(p => (p.onRows[side] && p.offRows[side] ? f(p.onRows[side]) - f(p.offRows[side]) : NaN)));
-                const lv = cps.map(p => (p.offRows[side] ? f(p.offRows[side]) : NaN)).filter(Number.isFinite);
-                out[cell] = { ...d, ref: lv.length ? lv.reduce((a, b) => a + b, 0) / lv.length : NaN };
+                // A pair measure (the lead) reads both teams of a game and has no other-side cell.
+                const val = rs => (m.pair ? (side === 'test' && rs.test && rs.opp ? m.pair(rs.test, rs.opp) : NaN) : rs[side] ? f(rs[side]) : NaN);
+                // A reference game with no value for the measure leaves that game out of the cell's mean.
+                const refVal = p => mean(p.offPool.map(val));
+                const d = paired(cps.map(p => val(p.onRows) - refVal(p)));
+                out[cell] = { ...d, ref: mean(cps.map(refVal)) };
             }
             return out;
         };
@@ -147,6 +169,10 @@ const cellText = c => (c.n ? `${c.mean >= 0 ? '+' : ''}${f0(c.mean)} ± ${f0(c.c
 function text(arms, o) {
     const out = [`${o.runs.join(',')}: on minus off a team-game, ${o.from} to ${o.to} s; ± is the 95% t interval of the paired differences, `
         + `* marks one that excludes 0, (k/n) the pairs up; ref is the reference arm's mean`];
+    if (o.ref.includes(',')) {
+        out[0] += ` (the mean of the reference arms' games in the cell)`;
+        out.push(`reference arms ${o.ref}, a cell needing ${o.minRefs} of ${o.ref.split(',').length}: ${o.dropped ?? 0} cells dropped for too few`);
+    }
     for (const a of arms) {
         out.push('', `arm ${a.arm} against ${o.ref}: ${a.pairs} pairs (Radiant ${a.rad}, Dire ${a.dire})`);
         const lines = [['measure', 'test Radiant', 'test Dire', 'test pooled', 'ref', 'other side pooled', 'ref']];
@@ -187,19 +213,22 @@ function read(store, runs, o) {
 if (require.main === module) {
     const argv = process.argv.slice(2);
     const opt = (k, d) => (argv.includes(`--${k}`) ? argv[argv.indexOf(`--${k}`) + 1] : d);
-    const valued = ['--db', '--arm', '--ref', '--from', '--to', '--group', '--rep', '--bar'];
+    const valued = ['--db', '--arm', '--ref', '--from', '--to', '--group', '--rep', '--bar', '--min-refs'];
     const runs = argv.filter((a, i) => !a.startsWith('--') && !valued.includes(argv[i - 1])).flatMap(a => a.split(','));
     if (!runs.length || argv.includes('--help')) {
         console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter(l => l.startsWith('//')).map(l => l.slice(3)).join('\n'));
         process.exit(runs.length ? 0 : 2);
     }
+    const ref = opt('ref', 'off');
+    const nRefs = ref.split(',').length;
     const o = {
-        runs, arm: opt('arm', null), ref: opt('ref', 'off'), from: Number(opt('from', 0)), to: Number(opt('to', 600)),
+        runs, arm: opt('arm', null), ref, minRefs: Number(opt('min-refs', Math.max(1, nRefs - 1))), from: Number(opt('from', 0)), to: Number(opt('to', 600)),
         group: mapOpt(opt('group')), rep: mapOpt(opt('rep')), bar: Number(opt('bar', BAR)), gold: !argv.includes('--no-gold'),
     };
     const store = new Store(opt('db', DB));
     if (!argv.includes('--no-ingest')) for (const f of store.ingestAll([LOGS, JOBS].filter(d => fs.existsSync(d))).failed) console.error(`not ingested: ${f.file}: ${f.error}`);
-    const { pairs, unpaired } = pairUp(read(store, runs, o), o);
+    const { pairs, unpaired, dropped } = pairUp(read(store, runs, o), { ...o, ref: ref.split(',') });
+    o.dropped = dropped.length;
     if (unpaired.length) console.error(`${unpaired.length} games with no ${o.ref} game to pair: ${unpaired.map(f => path.basename(f)).join(', ')}`);
     const arms = summarise(pairs, o.bar, o.ref);
     if (!arms.length) { console.error('no pairs'); process.exit(1); }

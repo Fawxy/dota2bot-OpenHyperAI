@@ -104,6 +104,9 @@ test('pressure_games: a team\'s net worth, last hits, denies and deaths at :to, 
     // Deaths (game C): pid 4's from 300 are in at 600, pid 6's two from 700 only at 700.
     const dies = to => [2, 3].map(t => store.query(SQL, { like: '%pg1%', batch: 'pg1', from: 0, to }).find(r => r.lineup === 'C' && r.team === t).deaths);
     assert.deepStrictEqual([dies(600), dies(700)], [[1, 0], [1, 2]]);
+    // By position: pid 4 (Radiant pos 5) died once, pid 6 (Dire pos 2) twice from 700; no other position died.
+    const byPos = (to, t) => { const r = store.query(SQL, { like: '%pg1%', batch: 'pg1', from: 0, to }).find(x => x.lineup === 'C' && x.team === t); return [1, 2, 3, 4, 5].map(p => r[`deaths_p${p}`]); };
+    assert.deepStrictEqual([byPos(700, 2), byPos(700, 3)], [[0, null, null, 0, 1], [0, 2, null, null, null]]);
     // Before 300 s the totals are the early ones: the window ends the sum, :from never starts it.
     assert.deepStrictEqual([at(250).find(r => r.team === 2).nw, store.query(SQL, { like: '%pg1%', batch: 'pg1', from: 200, to: 250 }).find(r => r.lineup === 'A' && r.team === 2).nw], [4500, 4500]);
     const old = store.query(SQL, { like: '%pg1%', batch: 'pg1', from: 0, to: 600 }).find(r => r.lineup === 'B' && r.team === 2);
