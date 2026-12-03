@@ -50,6 +50,7 @@ local CampRead = require(GetScriptDirectory().."/FunLib/humaniser/camp_read")
 local CreepOffer = require(GetScriptDirectory().."/FunLib/humaniser/creep_offer")
 local CampTake = require(GetScriptDirectory().."/FunLib/humaniser/camp_take")
 local HarassOffer = require(GetScriptDirectory().."/FunLib/humaniser/harass_offer")
+local AssistOffer = require(GetScriptDirectory().."/FunLib/humaniser/assist_offer")
 local CreepRow = require(GetScriptDirectory().."/FunLib/humaniser/creep_row")
 local HarassRow = require(GetScriptDirectory().."/FunLib/humaniser/harass_row")
 local Chooser = require(GetScriptDirectory().."/FunLib/humaniser/chooser")
@@ -115,6 +116,7 @@ local steps = {
     pullSeeds = function(_bot) return PullJob.LogSeeds() end,
     creepOfferShadow = CreepOffer.Shadow,
     harassShadow = HarassOffer.Shadow,
+    assistShadow = AssistOffer.Shadow,
     campTakeShadow = CampTake.Shadow,
     probe = ApiProbe.Tick,
     tasks = Tasks.Tick
@@ -178,6 +180,7 @@ local function tick(bot)
     pcall(steps.pullSeeds, bot)
     pcall(steps.creepOfferShadow, bot)
     pcall(steps.harassShadow, bot)
+    pcall(steps.assistShadow, bot)
     pcall(steps.campTakeShadow, bot)
     pcall(steps.probe, bot)
     pcall(VisionMap.Tick, bot)
@@ -259,6 +262,7 @@ end
 if Telemetry.GuardsEnabled() then
     steps.creepOfferShadow = Telemetry.Guard("CreepOffer.Shadow", steps.creepOfferShadow)
     steps.harassShadow = Telemetry.Guard("HarassOffer.Shadow", steps.harassShadow)
+    steps.assistShadow = Telemetry.Guard("AssistOffer.Shadow", steps.assistShadow)
     steps.campTakeShadow = Telemetry.Guard("CampTake.Shadow", steps.campTakeShadow)
 end
 if Telemetry.GuardsEnabled() then

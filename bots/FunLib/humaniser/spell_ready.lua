@@ -1,6 +1,6 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 local ____exports = {}
-local readyOf
+local readyOf, has, valueAt, firstKey, spellsOf, SLOTS, RADIUS_KEYS, WIDTH_KEYS, SPEED_KEYS, B_NO_TARGET, B_UNIT, B_POINT, B_CHANNELLED, B_TOGGLE, T_CREEP, T_ENEMY, T_HERO
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotScriptEnums = ____dota.BotScriptEnums
 local DamageType = ____dota.DamageType
@@ -10,14 +10,21 @@ local ____spell_damage_data = require(GetScriptDirectory().."/FunLib/humaniser/s
 local SPELL_ADDED = ____spell_damage_data.SPELL_ADDED
 local SPELL_DAMAGE = ____spell_damage_data.SPELL_DAMAGE
 local SPELL_SHAPE = ____spell_damage_data.SPELL_SHAPE
-function readyOf(a, added)
-    if a:GetLevel() <= 0 or a:IsHidden() or not a:IsFullyCastable() then
+function readyOf(a, added, zeroOk, waiting)
+    if zeroOk == nil then
+        zeroOk = false
+    end
+    if waiting == nil then
+        waiting = false
+    end
+    if a:GetLevel() <= 0 or a:IsHidden() or not waiting and not a:IsFullyCastable() then
         return nil
     end
     local name = a:GetName()
     local row = SPELL_DAMAGE[name] or (added and SPELL_ADDED[name] or nil)
     local dmg = row ~= nil and a:GetSpecialValueFloat(row[1]) or a:GetAbilityDamage()
-    if type(dmg) ~= "number" or not (dmg > 0) then
+    local damages = type(dmg) == "number" and dmg > 0
+    if not damages and not zeroOk then
         return nil
     end
     local range = a:GetCastRange()
@@ -31,11 +38,189 @@ function readyOf(a, added)
         range = range,
         cp = a:GetCastPoint(),
         behavior = a:GetBehavior(),
-        dmg = dmg,
+        dmg = damages and dmg or 0,
         dtype = dt > 0 and dt or DamageType.Magical
     }
 end
-local SLOTS = 6
+function has(bits, flag)
+    return flag > 0 and math.floor(bits / flag) % 2 == 1
+end
+function valueAt(a, key)
+    local v = a:GetSpecialValueFloat(key)
+    return type(v) == "number" and v > 0 and v or 0
+end
+function firstKey(a, keys)
+    for ____, k in ipairs(keys) do
+        local v = a:GetSpecialValueFloat(k)
+        if type(v) == "number" and v > 0 then
+            return v
+        end
+    end
+    return 0
+end
+function spellsOf(bot, hero, cache)
+    local now = DotaTime()
+    if now ~= cache.at then
+        cache.at = now
+        cache.by = {}
+    end
+    local pid = bot:GetPlayerID()
+    local cached = cache.by[pid]
+    if cached ~= nil then
+        return cached
+    end
+    local keys = {}
+    local learned = {}
+    do
+        local slot = 0
+        while slot < SLOTS do
+            do
+                local __continue50
+                repeat
+                    local a = bot:GetAbilityInSlot(slot)
+                    if a == nil or a == nil or a:IsNull() or a:GetLevel() <= 0 or a:IsHidden() or a:IsPassive() or a:IsUltimate() then
+                        __continue50 = true
+                        break
+                    end
+                    if AbilityClasses.Classify(
+                        a:GetName(),
+                        false
+                    ) == "key" then
+                        keys[a:GetName()] = a:GetManaCost()
+                    end
+                    learned[#learned + 1] = a
+                    __continue50 = true
+                until true
+                if not __continue50 then
+                    break
+                end
+            end
+            slot = slot + 1
+        end
+    end
+    local spells = {}
+    local notCastable = {}
+    for ____, a in ipairs(learned) do
+        do
+            local __continue53
+            repeat
+                local r = readyOf(
+                    a,
+                    true,
+                    hero and keys[a:GetName()] ~= nil,
+                    hero
+                )
+                if r == nil then
+                    __continue53 = true
+                    break
+                end
+                if hero and not a:IsFullyCastable() then
+                    local ____opt_4 = a.GetCooldownTimeRemaining
+                    local left = ____opt_4 and ____opt_4(a) or 0
+                    notCastable[r.name] = left > 0 and left or 0
+                end
+                local row = SPELL_DAMAGE[r.name] or SPELL_ADDED[r.name]
+                if row ~= nil and row[2] and not hero then
+                    __continue53 = true
+                    break
+                end
+                if has(r.behavior, B_CHANNELLED) or has(r.behavior, B_TOGGLE) then
+                    __continue53 = true
+                    break
+                end
+                local geo = SPELL_SHAPE[r.name]
+                local geoRadius = (geo and geo.radius) ~= nil and valueAt(a, geo.radius) or 0
+                local shape
+                if has(r.behavior, B_UNIT) then
+                    local ____opt_8 = a.GetTargetType
+                    local tt = ____opt_8 and ____opt_8(a)
+                    if tt ~= nil and tt > 0 and not has(tt, hero and T_HERO or T_CREEP) then
+                        __continue53 = true
+                        break
+                    end
+                    local ____opt_10 = a.GetTargetTeam
+                    local team = ____opt_10 and ____opt_10(a)
+                    if team ~= nil and team > 0 and not has(team, T_ENEMY) then
+                        __continue53 = true
+                        break
+                    end
+                    shape = "u"
+                elseif has(r.behavior, B_POINT) then
+                    shape = "p"
+                elseif has(r.behavior, B_NO_TARGET) and (r.range > 0 or geoRadius > 0) then
+                    shape = "n"
+                else
+                    __continue53 = true
+                    break
+                end
+                if shape ~= "u" and geo ~= nil then
+                    local half = geo.width ~= nil and valueAt(a, geo.width) / 2 or (geo.half ~= nil and valueAt(a, geo.half) or 0)
+                    local radius = geo.k == "l" and 0 or (geoRadius > 0 and geoRadius or (shape == "n" and r.range or 0))
+                    spells[#spells + 1] = {
+                        name = r.name,
+                        shape = shape,
+                        range = shape == "n" and geo.k == "s" and radius or r.range,
+                        cp = r.cp,
+                        dmg = r.dmg,
+                        dtype = r.dtype,
+                        mana = a:GetManaCost(),
+                        cd = a:GetCooldown(),
+                        key = keys[r.name] ~= nil,
+                        radius = radius,
+                        half = geo.k == "l" and half or 0,
+                        speed = geo.speed ~= nil and valueAt(a, geo.speed) or 0,
+                        geom = geo.k,
+                        length = geo.k == "l" and math.max(
+                            r.range,
+                            geo.length ~= nil and valueAt(a, geo.length) or 0
+                        ) or 0,
+                        delay = geo.delay ~= nil and valueAt(a, geo.delay) or 0,
+                        offset = geo.k == "r" and geo.offset ~= nil and valueAt(a, geo.offset) or 0
+                    }
+                    __continue53 = true
+                    break
+                end
+                local width = firstKey(a, WIDTH_KEYS)
+                local half = width > 0 and width / 2 or (firstKey(a, {"start_radius"}) > 0 and firstKey(a, {"end_radius"}) or 0)
+                spells[#spells + 1] = {
+                    name = r.name,
+                    shape = shape,
+                    range = r.range,
+                    cp = r.cp,
+                    dmg = r.dmg,
+                    dtype = r.dtype,
+                    mana = a:GetManaCost(),
+                    cd = a:GetCooldown(),
+                    key = keys[r.name] ~= nil,
+                    radius = shape == "n" and r.range or firstKey(a, RADIUS_KEYS),
+                    half = shape == "n" and 0 or half,
+                    speed = shape == "n" and 0 or firstKey(a, SPEED_KEYS),
+                    length = 0,
+                    delay = 0,
+                    offset = 0
+                }
+                __continue53 = true
+            until true
+            if not __continue53 then
+                break
+            end
+        end
+    end
+    local ready = {}
+    local waiting = {}
+    for ____, sp in ipairs(spells) do
+        local left = notCastable[sp.name]
+        if left == nil then
+            ready[#ready + 1] = sp
+        else
+            waiting[#waiting + 1] = {name = sp.name, mana = sp.mana, cd = left}
+        end
+    end
+    local out = {spells = ready, keys = keys, waiting = waiting}
+    cache.by[pid] = out
+    return out
+end
+SLOTS = 6
 local spentAt = -1
 local spentBy = {}
 local function spentOf(e)
@@ -227,10 +412,7 @@ function ____exports.ReadySpells(bot)
     end
     return out
 end
---- Special-value keys an ability's numbers are found under, tried in order; GetSpecialValueFloat reads 0 for a key the ability lacks.
--- Key names, not heroes: the commonest in OHA's hero files (bots/BotLib) for a radius, a line's width and a projectile's speed.
--- `judgement`: a spell whose number sits under another key reads 0 (a radius of 0 hits only its target; a speed of 0 lands at once).
-local RADIUS_KEYS = {
+RADIUS_KEYS = {
     "radius",
     "aoe",
     "area_of_effect",
@@ -239,14 +421,14 @@ local RADIUS_KEYS = {
     "bolt_aoe",
     "jump_radius"
 }
-local WIDTH_KEYS = {
+WIDTH_KEYS = {
     "width",
     "wave_width",
     "arrow_width",
     "burrow_width",
     "end_width"
 }
-local SPEED_KEYS = {
+SPEED_KEYS = {
     "speed",
     "projectile_speed",
     "bolt_speed",
@@ -256,177 +438,27 @@ local SPEED_KEYS = {
     "travel_speed",
     "missile_speed"
 }
---- Valve's ability behaviour and target-type flags; the numbers after `??` are their values, for a test run with no game globals.
-local B_NO_TARGET = ABILITY_BEHAVIOR_NO_TARGET or 4
-local B_UNIT = ABILITY_BEHAVIOR_UNIT_TARGET or 8
-local B_POINT = ABILITY_BEHAVIOR_POINT or 16
-local B_CHANNELLED = ABILITY_BEHAVIOR_CHANNELLED or 128
-local B_TOGGLE = ABILITY_BEHAVIOR_TOGGLE or 512
-local T_CREEP = ABILITY_TARGET_TYPE_CREEP or 2
-local T_ENEMY = ABILITY_TARGET_TEAM_ENEMY or 2
---- Whether the power-of-two `flag` is set in `bits` (the build targets Lua 5.1, which has no bitwise operators).
-local function has(bits, flag)
-    return flag > 0 and math.floor(bits / flag) % 2 == 1
-end
---- The special value at `key`, 0 when it reads as no positive number.
-local function valueAt(a, key)
-    local v = a:GetSpecialValueFloat(key)
-    return type(v) == "number" and v > 0 and v or 0
-end
-local function firstKey(a, keys)
-    for ____, k in ipairs(keys) do
-        local v = a:GetSpecialValueFloat(k)
-        if type(v) == "number" and v > 0 then
-            return v
-        end
-    end
-    return 0
-end
-local creepAt = -1
-local creepBy = {}
+B_NO_TARGET = ABILITY_BEHAVIOR_NO_TARGET or 4
+B_UNIT = ABILITY_BEHAVIOR_UNIT_TARGET or 8
+B_POINT = ABILITY_BEHAVIOR_POINT or 16
+B_CHANNELLED = ABILITY_BEHAVIOR_CHANNELLED or 128
+B_TOGGLE = ABILITY_BEHAVIOR_TOGGLE or 512
+T_CREEP = ABILITY_TARGET_TYPE_CREEP or 2
+T_ENEMY = ABILITY_TARGET_TEAM_ENEMY or 2
+T_HERO = ABILITY_TARGET_TYPE_HERO or 1
+local creepCache = {at = -1, by = {}}
+local heroCache = {at = -1, by = {}}
 --- The spells `bot` can cast now that could take a lane creep in one cast (slice oha-creep-spell-shadow): ReadySpells' list with
 -- the SPELL_ADDED spells too, less ultimates, channelled, toggled and per-second spells, a unit-target spell that cannot target creeps, and a no-target one with no
 -- radius; with each one's mana, cooldown, class, radius, line width and speed. Read once a frame per hero.
 function ____exports.CreepSpellsOf(bot)
-    local now = DotaTime()
-    if now ~= creepAt then
-        creepAt = now
-        creepBy = {}
-    end
-    local pid = bot:GetPlayerID()
-    local cached = creepBy[pid]
-    if cached ~= nil then
-        return cached
-    end
-    local keys = {}
-    local learned = {}
-    do
-        local slot = 0
-        while slot < SLOTS do
-            do
-                local __continue48
-                repeat
-                    local a = bot:GetAbilityInSlot(slot)
-                    if a == nil or a == nil or a:IsNull() or a:GetLevel() <= 0 or a:IsHidden() or a:IsPassive() or a:IsUltimate() then
-                        __continue48 = true
-                        break
-                    end
-                    if AbilityClasses.Classify(
-                        a:GetName(),
-                        false
-                    ) == "key" then
-                        keys[a:GetName()] = a:GetManaCost()
-                    end
-                    learned[#learned + 1] = a
-                    __continue48 = true
-                until true
-                if not __continue48 then
-                    break
-                end
-            end
-            slot = slot + 1
-        end
-    end
-    local spells = {}
-    for ____, a in ipairs(learned) do
-        do
-            local __continue51
-            repeat
-                local r = readyOf(a, true)
-                if r == nil then
-                    __continue51 = true
-                    break
-                end
-                local row = SPELL_DAMAGE[r.name] or SPELL_ADDED[r.name]
-                if row ~= nil and row[2] then
-                    __continue51 = true
-                    break
-                end
-                if has(r.behavior, B_CHANNELLED) or has(r.behavior, B_TOGGLE) then
-                    __continue51 = true
-                    break
-                end
-                local geo = SPELL_SHAPE[r.name]
-                local geoRadius = (geo and geo.radius) ~= nil and valueAt(a, geo.radius) or 0
-                local shape
-                if has(r.behavior, B_UNIT) then
-                    local ____opt_6 = a.GetTargetType
-                    local tt = ____opt_6 and ____opt_6(a)
-                    if tt ~= nil and tt > 0 and not has(tt, T_CREEP) then
-                        __continue51 = true
-                        break
-                    end
-                    local ____opt_8 = a.GetTargetTeam
-                    local team = ____opt_8 and ____opt_8(a)
-                    if team ~= nil and team > 0 and not has(team, T_ENEMY) then
-                        __continue51 = true
-                        break
-                    end
-                    shape = "u"
-                elseif has(r.behavior, B_POINT) then
-                    shape = "p"
-                elseif has(r.behavior, B_NO_TARGET) and (r.range > 0 or geoRadius > 0) then
-                    shape = "n"
-                else
-                    __continue51 = true
-                    break
-                end
-                if shape ~= "u" and geo ~= nil then
-                    local half = geo.width ~= nil and valueAt(a, geo.width) / 2 or (geo.half ~= nil and valueAt(a, geo.half) or 0)
-                    local radius = geo.k == "l" and 0 or (geoRadius > 0 and geoRadius or (shape == "n" and r.range or 0))
-                    spells[#spells + 1] = {
-                        name = r.name,
-                        shape = shape,
-                        range = shape == "n" and geo.k == "s" and radius or r.range,
-                        cp = r.cp,
-                        dmg = r.dmg,
-                        dtype = r.dtype,
-                        mana = a:GetManaCost(),
-                        cd = a:GetCooldown(),
-                        key = keys[r.name] ~= nil,
-                        radius = radius,
-                        half = geo.k == "l" and half or 0,
-                        speed = geo.speed ~= nil and valueAt(a, geo.speed) or 0,
-                        geom = geo.k,
-                        length = geo.k == "l" and math.max(
-                            r.range,
-                            geo.length ~= nil and valueAt(a, geo.length) or 0
-                        ) or 0,
-                        delay = geo.delay ~= nil and valueAt(a, geo.delay) or 0,
-                        offset = geo.k == "r" and geo.offset ~= nil and valueAt(a, geo.offset) or 0
-                    }
-                    __continue51 = true
-                    break
-                end
-                local width = firstKey(a, WIDTH_KEYS)
-                local half = width > 0 and width / 2 or (firstKey(a, {"start_radius"}) > 0 and firstKey(a, {"end_radius"}) or 0)
-                spells[#spells + 1] = {
-                    name = r.name,
-                    shape = shape,
-                    range = r.range,
-                    cp = r.cp,
-                    dmg = r.dmg,
-                    dtype = r.dtype,
-                    mana = a:GetManaCost(),
-                    cd = a:GetCooldown(),
-                    key = keys[r.name] ~= nil,
-                    radius = shape == "n" and r.range or firstKey(a, RADIUS_KEYS),
-                    half = shape == "n" and 0 or half,
-                    speed = shape == "n" and 0 or firstKey(a, SPEED_KEYS),
-                    length = 0,
-                    delay = 0,
-                    offset = 0
-                }
-                __continue51 = true
-            until true
-            if not __continue51 then
-                break
-            end
-        end
-    end
-    local out = {spells = spells, keys = keys}
-    creepBy[pid] = out
-    return out
+    return spellsOf(bot, false, creepCache)
+end
+--- The same read for an enemy hero as the target (slice oha-assist-shadow): a unit-target spell must be able to target an enemy hero
+-- rather than a creep, a per-second spell stays (its `dmg` is a per-second figure), and a key spell with no damage stays: the creep
+-- read drops it, a disable on a hero is the point. Ultimates, channelled and toggled spells stay out as in the creep read.
+function ____exports.HeroSpellsOf(bot)
+    return spellsOf(bot, true, heroCache)
 end
 --- Slice chase-log: the damage spells `bot` can cast now (ReadySpells), as `;`-joined records of name,cast range,cast point
 -- (s, two places),behaviour bits (GetBehavior),damage. Logged; the catch read reads the same list.
@@ -506,21 +538,21 @@ function ____exports.ReadyList(bot)
         local slot = 0
         while slot < SLOTS do
             do
-                local __continue78
+                local __continue85
                 repeat
                     local a = bot:GetAbilityInSlot(slot)
                     if a == nil or a == nil or a:IsNull() then
-                        __continue78 = true
+                        __continue85 = true
                         break
                     end
                     if a:GetLevel() <= 0 or a:IsHidden() or a:IsPassive() or not a:IsFullyCastable() then
-                        __continue78 = true
+                        __continue85 = true
                         break
                     end
                     out[#out + 1] = (a:GetName() .. ":") .. classOf(a)
-                    __continue78 = true
+                    __continue85 = true
                 until true
-                if not __continue78 then
+                if not __continue85 then
                     break
                 end
             end
