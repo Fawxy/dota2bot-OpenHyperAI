@@ -1,10 +1,11 @@
 -- Fragment (`-- include: stand_walk_rows`, after stand_heroes and lane_t1; params arm, pid): @stand_walk's rows, one per (hero of a group, enemy lane creep of its lane that died from 63 s to 600 s) with the hero alive, in its lane
 -- (rs_hero.lane) and within 1500 of the creep three seconds before the death (the whole second at or before td - 3 for the lane and life, the 5 Hz hero_pos sample nearest td - 3 for the distance).
--- sw(game_id, pid, arm, grp, hero, pos, lane, team, eteam, rg, uid, ctype, td, x1, y1, in_tw, lh, owned, kill, d3, g5, g4, g3, g2, g1, g0, reach_s, reach_cap, ec_in, hv3), distances in game units:
+-- sw(game_id, pid, arm, grp, hero, pos, lane, team, eteam, rg, uid, ctype, td, x1, y1, in_tw, lh, owned, kill, d3, g5, g4, g3, g2, g1, g0, pg2, reach_s, reach_cap, ec_in, hv3), distances in game units:
 --   lh: the hero's credit (by_own, or by_kind hero, as fragment sm_rows' `lh`); owned: by_own = pid (a unit of the hero took it); kill: for a lh not owned, the killing hit (the hero's unit_hit on a lane creep of the name and
 --   team within 0.06 s of the death, the latest): attack (no inflictor) or spell; NULL when no such row. in_tw: the death spot within 860 of the hero's own tier-1 tower of the lane (mtl).
 --   Gap gK = max(0, distance - base attack range - 98) at K s before the death (hero_pos at the 0.2 s sample nearest, the creep's position interpolated between unit_pos seconds and, past its last second, towards its death spot),
 --   NULL when the hero has no sample (dead) or the creep is not yet spawned.
+--   pg2: the proxy the bot logs allow (they hold no creep position before the death): max(0, the hero's distance 2 s before the death to the creep's DEATH SPOT - base attack range - 98), NULL when the hero has no sample.
 --   reach_s: for an attack last hit, the seconds before the death since which the gap was 0 at every 0.2 s sample up to the death (NULL when it was over 0 at the death's sample; 10 when it was 0 over the whole 10 s read,
 --   reach_cap = 1). ec_in: enemy heroes alive whose own base range + 98 covers the hero at the start of that stretch. hv3: the enemy team does not see the hero at the sample nearest td - 3 (1 unseen, 0 seen; hero_pos
 --   v2 and v3 are the visibility to Radiant and Dire; NULL when the hero has no sample).
@@ -41,6 +42,7 @@ swx AS MATERIALIZED (
 ),
 swa AS MATERIALIZED (
     SELECT game_id, pid, uid,
+        max(CASE WHEN j = 10 THEN hx END) AS hx2, max(CASE WHEN j = 10 THEN hy END) AS hy2,
         max(CASE WHEN j = 15 THEN d END) AS d3, max(CASE WHEN j = 25 THEN gap END) AS g5, max(CASE WHEN j = 20 THEN gap END) AS g4, max(CASE WHEN j = 15 THEN gap END) AS g3,
         max(CASE WHEN j = 10 THEN gap END) AS g2, max(CASE WHEN j = 5 THEN gap END) AS g1, max(CASE WHEN j = 0 THEN gap END) AS g0,
         max(CASE WHEN j = 15 THEN CASE WHEN v2 IS NULL THEN NULL ELSE 1 END END) AS has3, min(CASE WHEN gap IS NULL OR gap > 0 THEN j END) AS jstar
@@ -49,6 +51,7 @@ swa AS MATERIALIZED (
 sw AS MATERIALIZED (
     SELECT c.game_id, c.pid, c.arm, c.grp, c.hero, c.pos, c.lane, c.team, c.eteam, c.rg, c.uid, c.ctype, c.td, c.x1, c.y1,
         sqrt((c.x1 - o.x) * (c.x1 - o.x) + (c.y1 - o.y) * (c.y1 - o.y)) <= 860 AS in_tw, c.lh, c.owned, c.kill, a.d3, a.g5, a.g4, a.g3, a.g2, a.g1, a.g0,
+        CASE WHEN a.hx2 IS NULL THEN NULL ELSE max(0.0, sqrt((a.hx2 - c.x1) * (a.hx2 - c.x1) + (a.hy2 - c.y1) * (a.hy2 - c.y1)) - c.rg - 98) END AS pg2,
         CASE WHEN c.kill IS NOT 'attack' THEN NULL WHEN a.jstar IS NULL THEN 10.0 WHEN a.jstar = 0 THEN NULL ELSE 0.2 * (a.jstar - 1) END AS reach_s,
         coalesce(c.kill = 'attack' AND a.jstar IS NULL, 0) AS reach_cap,
         CASE WHEN c.kill IS 'attack' AND (a.jstar IS NULL OR a.jstar > 0) THEN

@@ -99,6 +99,7 @@ test('walk rows: gaps by seconds before the death, the credit and the killing hi
     const [a, b, c, d, f] = rows;
     assert.deepStrictEqual([a.g5, a.g4, a.g3, a.g2, a.g1, a.g0], [352, 352, 352, 52, 0, 0]);
     assert.deepStrictEqual([a.lh, a.kill, a.reach_s, a.reach_cap, a.ec_in, a.in_tw], [1, 'attack', 1.8, 0, 1, 0]);
+    assert.deepStrictEqual([a.pg2, b.pg2], [52, 552]);
     assert.strictEqual(b.g3, 552);
     assert.deepStrictEqual([b.lh, b.kill], [0, null]);
     assert.strictEqual(c.g3, 0);
@@ -115,6 +116,8 @@ test('walk cells: the last-hit rate by the gap three seconds before, and the cre
     assert.deepStrictEqual([get('lh_b3').n, get('lh_b3').mean], [1, 0]);
     assert.strictEqual(get('lh_att').mean, 0.4);
     assert.strictEqual(get('reach_s').median, 1.8);
+    const proxy = run('stand_walk.sql', { arm: 'pro' }).filter(r => r.grp === 'melee' && r.cls === 'all' && r.tw === 'all' && /^n_p/.test(r.cell)).map(r => [r.cell, r.n]);
+    assert.deepStrictEqual(proxy, [['n_p0', 3], ['n_p1', 1], ['n_p3', 1]]);
     const ranged = run('stand_walk.sql', { arm: 'pro' }).filter(r => r.grp === 'melee' && r.cls === 'r' && r.tw === 'all' && r.cell === 'lh');
     assert.deepStrictEqual([ranged[0].n, ranged[0].mean], [1, 0]);
     const inside = run('stand_walk.sql', { arm: 'pro' }).filter(r => r.grp === 'melee' && r.cls === 'all' && r.tw === 'in' && r.cell === 'lh');
