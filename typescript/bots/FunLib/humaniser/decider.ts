@@ -275,8 +275,23 @@ interface Chance {
     dist: number;
 }
 
-/** The kill chance on for this hero now (the lowest-HP qualifying enemy), or undefined. Each unit is read once. */
+/** How long a hero's chance read is reused: the desire wrapper asks every frame and the tick is 10 Hz. */
+const ChanceMemo = 0.1;
+const chanceMemo: Record<number, { t: number; c: Chance | undefined }> = {};
+
+/** The kill chance on for this hero now (the lowest-HP qualifying enemy), or undefined; read at most once per `ChanceMemo`. */
 function chanceNow(bot: Unit): Chance | undefined {
+    const pid = bot.GetPlayerID();
+    const now = DotaTime();
+    const m = chanceMemo[pid];
+    if (m !== undefined && now >= m.t && now - m.t < ChanceMemo) return m.c;
+    const c = chanceRead(bot);
+    chanceMemo[pid] = { t: now, c };
+    return c;
+}
+
+/** Each unit is read once. */
+function chanceRead(bot: Unit): Chance | undefined {
     if (!bot.IsAlive()) return undefined;
     const max = bot.GetMaxHealth();
     if (max <= 0 || bot.GetHealth() / max < ChanceSelf) return undefined;
@@ -786,5 +801,6 @@ export function Held(bot: Unit): Row | undefined {
 /** Tests: forget every hero. */
 export function Reset(): void {
     for (const [k] of pairs(heroes)) heroes[k] = undefined as any;
+    for (const [k] of pairs(chanceMemo)) chanceMemo[k] = undefined as any;
     Claims.ResetCache();
 }
