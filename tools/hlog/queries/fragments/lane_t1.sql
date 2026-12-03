@@ -1,0 +1,2 @@
+-- Fragment (`-- include: lane_t1`): the CTE `mtl(team, lane, x, y)`, each team's tier-1 tower of each lane (map_towers.json, 7.41 positions). A tower's reach is 860, centre to centre (700 and its hull). Ends with a comma.
+mtl(team, lane, x, y) AS (VALUES (2, 'top', -6336, 1856), (2, 'mid', -1544, -1408), (2, 'bot', 4860, -6379), (3, 'top', -5275, 6036), (3, 'mid', 524, 652), (3, 'bot', 6269, -2240)),
