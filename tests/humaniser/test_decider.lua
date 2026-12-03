@@ -530,8 +530,9 @@ do -- alone at the place with the burst at 0.3 or more: a guarded start is refus
 	check("dangerstart: one refusal line, no begin line", refs == 1 and begs == 0, table.concat(lines, " | "))
 end
 do -- controls: one ally able to reach the place, or the burst under 0.3, and it begins
-	local _, bot, F, row = danger({ guard = true, burst = 200, ally = true })
+	local _, bot, F, row, lines = danger({ guard = true, burst = 200, ally = true })
 	check("dangerstart: an ally at the place lets the start go", row.begun == 1 and F.Running(bot) ~= nil, tostring(row.begun))
+	check("dangerstart: a passing check logs no `bdg`", #lines > 0 and not (lines[1] or ""):find("bdg=", 1, true), table.concat(lines, " | "))
 	_, bot, F, row = danger({ guard = true, burst = 120 })
 	check("dangerstart: under 0.3 of HP in reach lets the start go", row.begun == 1 and F.Running(bot) ~= nil, tostring(row.begun))
 end
@@ -550,6 +551,8 @@ end
 do -- offer not guarded: begun, the line carries the check
 	local _, bot, F, row, lines = danger({ burst = 200 })
 	check("dangerstart: an unguarded offer begins and logs `bdg=alone`", row.begun == 1 and (lines[1] or ""):find("bdg=alone", 1, true) ~= nil, table.concat(lines, " | "))
+	_, bot, F, row, lines = danger({ hit = true, noPlace = true })
+	check("dangerstart: an unguarded hit begins and logs `bdg=hit`", row.begun == 1 and (lines[1] or ""):find("bdg=hit", 1, true) ~= nil, table.concat(lines, " | "))
 end
 do -- a Danger.At that raises: the guarded begin goes, the fault is logged, nothing is refused
 	local H, bot, F, row = dangerWorld({ guard = true })
