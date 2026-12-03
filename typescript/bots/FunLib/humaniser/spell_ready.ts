@@ -184,8 +184,8 @@ export function ReadySpells(bot: Unit): ReadySpell[] {
  * `added` at its SPELL_ADDED key (the spells Valve's estimate leaves out, whose GetAbilityDamage reads 0: Earth Spike, Meat Hook),
  * else GetAbilityDamage. ReadySpells passes `added` false, as the chase's catch read was built on.
  */
-function readyOf(a: CastHandle, added: boolean, zeroOk = false): ReadySpell | undefined {
-    if (a.GetLevel() <= 0 || a.IsHidden() || !a.IsFullyCastable()) return undefined;
+function readyOf(a: CastHandle, added: boolean, zeroOk = false, waiting = false): ReadySpell | undefined {
+    if (a.GetLevel() <= 0 || a.IsHidden() || (!waiting && !a.IsFullyCastable())) return undefined;
     const name = a.GetName();
     const row = SPELL_DAMAGE[name] ?? (added ? SPELL_ADDED[name] : undefined);
     const dmg = row !== undefined ? a.GetSpecialValueFloat(row[0]) : a.GetAbilityDamage();
@@ -245,6 +245,7 @@ interface CreepCastHandle extends CastHandle {
     GetCooldown(): number;
     GetTargetType?(): number;
     GetTargetTeam?(): number;
+    GetCooldownTimeRemaining?(): number;
 }
 
 /** A spell `bot` can cast now that can kill a lane creep in one cast (CreepSpells); the facts spell_secure.ts answers on. */
@@ -285,6 +286,15 @@ export interface CreepSpell {
 export interface CreepSpells {
     spells: CreepSpell[];
     keys: Record<string, number>;
+    /** The hero read only (HeroSpellsOf): spells that pass every filter but cannot be cast now; always empty for the creep read. */
+    waiting: WaitingSpell[];
+}
+
+/** A spell the hero read would list but for being uncastable now: its mana cost and the seconds of cooldown left (0: off cooldown). */
+export interface WaitingSpell {
+    name: string;
+    mana: number;
+    cd: number;
 }
 
 interface SpellCache {
@@ -330,9 +340,14 @@ function spellsOf(bot: Unit, hero: boolean, cache: SpellCache): CreepSpells {
         learned.push(a);
     }
     const spells: CreepSpell[] = [];
+    const notCastable: Record<string, number> = {};
     for (const a of learned) {
-        const r = readyOf(a, true, hero && keys[a.GetName()] !== undefined);
+        const r = readyOf(a, true, hero && keys[a.GetName()] !== undefined, hero);
         if (r === undefined) continue;
+        if (hero && !a.IsFullyCastable()) {
+            const left = a.GetCooldownTimeRemaining?.() ?? 0;
+            notCastable[r.name] = left > 0 ? left : 0;
+        }
         const row = SPELL_DAMAGE[r.name] ?? SPELL_ADDED[r.name];
         if (row !== undefined && row[1] && !hero) continue;
         if (has(r.behavior, B_CHANNELLED) || has(r.behavior, B_TOGGLE)) continue;
@@ -394,7 +409,14 @@ function spellsOf(bot: Unit, hero: boolean, cache: SpellCache): CreepSpells {
             offset: 0,
         });
     }
-    const out = { spells, keys };
+    const ready: CreepSpell[] = [];
+    const waiting: WaitingSpell[] = [];
+    for (const sp of spells) {
+        const left = notCastable[sp.name];
+        if (left === undefined) ready.push(sp);
+        else waiting.push({ name: sp.name, mana: sp.mana, cd: left });
+    }
+    const out = { spells: ready, keys, waiting };
     cache.by[pid] = out;
     return out;
 }

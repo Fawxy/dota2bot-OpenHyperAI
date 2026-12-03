@@ -10,11 +10,14 @@ local ____spell_damage_data = require(GetScriptDirectory().."/FunLib/humaniser/s
 local SPELL_ADDED = ____spell_damage_data.SPELL_ADDED
 local SPELL_DAMAGE = ____spell_damage_data.SPELL_DAMAGE
 local SPELL_SHAPE = ____spell_damage_data.SPELL_SHAPE
-function readyOf(a, added, zeroOk)
+function readyOf(a, added, zeroOk, waiting)
     if zeroOk == nil then
         zeroOk = false
     end
-    if a:GetLevel() <= 0 or a:IsHidden() or not a:IsFullyCastable() then
+    if waiting == nil then
+        waiting = false
+    end
+    if a:GetLevel() <= 0 or a:IsHidden() or not waiting and not a:IsFullyCastable() then
         return nil
     end
     local name = a:GetName()
@@ -96,6 +99,7 @@ function spellsOf(bot, hero, cache)
         end
     end
     local spells = {}
+    local notCastable = {}
     for ____, a in ipairs(learned) do
         do
             local __continue53
@@ -103,11 +107,17 @@ function spellsOf(bot, hero, cache)
                 local r = readyOf(
                     a,
                     true,
-                    hero and keys[a:GetName()] ~= nil
+                    hero and keys[a:GetName()] ~= nil,
+                    hero
                 )
                 if r == nil then
                     __continue53 = true
                     break
+                end
+                if hero and not a:IsFullyCastable() then
+                    local ____opt_4 = a.GetCooldownTimeRemaining
+                    local left = ____opt_4 and ____opt_4(a) or 0
+                    notCastable[r.name] = left > 0 and left or 0
                 end
                 local row = SPELL_DAMAGE[r.name] or SPELL_ADDED[r.name]
                 if row ~= nil and row[2] and not hero then
@@ -122,14 +132,14 @@ function spellsOf(bot, hero, cache)
                 local geoRadius = (geo and geo.radius) ~= nil and valueAt(a, geo.radius) or 0
                 local shape
                 if has(r.behavior, B_UNIT) then
-                    local ____opt_6 = a.GetTargetType
-                    local tt = ____opt_6 and ____opt_6(a)
+                    local ____opt_8 = a.GetTargetType
+                    local tt = ____opt_8 and ____opt_8(a)
                     if tt ~= nil and tt > 0 and not has(tt, hero and T_HERO or T_CREEP) then
                         __continue53 = true
                         break
                     end
-                    local ____opt_8 = a.GetTargetTeam
-                    local team = ____opt_8 and ____opt_8(a)
+                    local ____opt_10 = a.GetTargetTeam
+                    local team = ____opt_10 and ____opt_10(a)
                     if team ~= nil and team > 0 and not has(team, T_ENEMY) then
                         __continue53 = true
                         break
@@ -196,7 +206,17 @@ function spellsOf(bot, hero, cache)
             end
         end
     end
-    local out = {spells = spells, keys = keys}
+    local ready = {}
+    local waiting = {}
+    for ____, sp in ipairs(spells) do
+        local left = notCastable[sp.name]
+        if left == nil then
+            ready[#ready + 1] = sp
+        else
+            waiting[#waiting + 1] = {name = sp.name, mana = sp.mana, cd = left}
+        end
+    end
+    local out = {spells = ready, keys = keys, waiting = waiting}
     cache.by[pid] = out
     return out
 end
@@ -518,21 +538,21 @@ function ____exports.ReadyList(bot)
         local slot = 0
         while slot < SLOTS do
             do
-                local __continue80
+                local __continue85
                 repeat
                     local a = bot:GetAbilityInSlot(slot)
                     if a == nil or a == nil or a:IsNull() then
-                        __continue80 = true
+                        __continue85 = true
                         break
                     end
                     if a:GetLevel() <= 0 or a:IsHidden() or a:IsPassive() or not a:IsFullyCastable() then
-                        __continue80 = true
+                        __continue85 = true
                         break
                     end
                     out[#out + 1] = (a:GetName() .. ":") .. classOf(a)
-                    __continue80 = true
+                    __continue85 = true
                 until true
-                if not __continue80 then
+                if not __continue85 then
                     break
                 end
             end

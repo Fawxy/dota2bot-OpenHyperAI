@@ -129,8 +129,16 @@ export function DisabledNow(e: Unit): boolean {
 
 export interface Offer {
     want: boolean;
-    /** `off` when wanted, else `nospell`, `range`, `mana` or `disabled`. */
+    /**
+     * `off` when wanted, else: with a ready spell, `range`, `mana` or `disabled`; with none, `mana` (a waiting spell off cooldown costs
+     * more than the hero has), `cooldown`, `block` (a waiting spell off cooldown and paid for, yet not castable: silenced, stunned) or
+     * `nospell` (no eligible spell learned).
+     */
     why: string;
+    /** Waiting spells on cooldown, the shortest cooldown left among them, and the cheapest off cooldown and over the mana (absent: none). */
+    cdN?: number;
+    cdLeft?: number;
+    minCost?: number;
     /** The ready spells that can target a hero, escapes left out, as `name:kind:cost:gap`. */
     list: string | undefined;
     pick?: SpellReady.CreepSpell;
@@ -150,6 +158,19 @@ export function Offer(spells: SpellReady.CreepSpells, mana: number, d: number, d
         names.push(`${r.s.name}:${r.s.key ? "k" : "d"}:${whole(r.s.mana)}:${whole(r.gap)}`);
     }
     const list = names.length > 0 ? names.join(";") : undefined;
+    let cdN = 0;
+    let cdLeft: number | undefined;
+    let minCost: number | undefined;
+    let blocked = 0;
+    for (const w of spells.waiting) {
+        if (AbilityClasses.IsEscape(w.name)) continue;
+        if (w.cd > 0) {
+            cdN++;
+            if (cdLeft === undefined || w.cd < cdLeft) cdLeft = w.cd;
+        } else if (w.mana > mana) {
+            if (minCost === undefined || w.mana < minCost) minCost = w.mana;
+        } else blocked++;
+    }
     let inRange = 0;
     let paid = 0;
     let key: SpellReady.CreepSpell | undefined;
@@ -165,8 +186,13 @@ export function Offer(spells: SpellReady.CreepSpells, mana: number, d: number, d
     }
     const pick = key !== undefined && !disabled ? key : dmg;
     if (pick === undefined) {
-        const why = ready.length === 0 ? "nospell" : inRange === 0 ? "range" : paid === 0 ? "mana" : "disabled";
-        return { want: false, why, list };
+        let why: string;
+        if (ready.length > 0) why = inRange === 0 ? "range" : paid === 0 ? "mana" : "disabled";
+        else if (minCost !== undefined) why = "mana";
+        else if (cdN > 0) why = "cooldown";
+        else if (blocked > 0) why = "block";
+        else why = "nospell";
+        return { want: false, why, list, cdN: cdN > 0 ? cdN : undefined, cdLeft, minCost };
     }
     let escape = 0;
     for (const [name, cost] of pairs(spells.keys)) if (name !== pick.name && AbilityClasses.IsEscape(name) && cost > escape) escape = cost;
@@ -174,6 +200,9 @@ export function Offer(spells: SpellReady.CreepSpells, mana: number, d: number, d
         want: true,
         why: "off",
         list,
+        cdN: cdN > 0 ? cdN : undefined,
+        cdLeft,
+        minCost,
         pick,
         over: SpellSecure.OverReserve(mana, pick, spells.keys),
         overEscape: mana - pick.mana - escape,
@@ -241,6 +270,9 @@ function fieldsOf(bot: Unit, s: Pair, t0: number, lane: number): { fields: Telem
         ["aen", enemies],
         ["aal", allies],
         ["adis", DisabledNow(s.e) ? 1 : 0],
+        ["acd", o.cdN],
+        ["acr", o.cdLeft !== undefined ? r1(o.cdLeft) : undefined],
+        ["amc", o.minCost !== undefined ? whole(o.minCost) : undefined],
     ];
     return { fields, want: o.want };
 }
@@ -266,14 +298,18 @@ export function Shadow(bot: Unit): void {
     const epid = held.e.GetPlayerID();
     const all = mine ?? {};
     slots[pid] = all;
-    let slot = all[epid];
-    if (slot === undefined) {
-        slot = { t0: now, lastHeld: now, lane: bot.GetAssignedLane(), written: false, fields: [] };
-        all[epid] = slot;
+    const known = all[epid];
+    if (known !== undefined && known.written) {
+        known.lastHeld = now;
+        return;
     }
+    // The slot is stored only with its fields, so a close never writes an empty line (fieldsOf may throw).
+    const t0 = known !== undefined ? known.t0 : now;
+    const lane = known !== undefined ? known.lane : bot.GetAssignedLane();
+    const f = fieldsOf(bot, held, t0, lane);
+    const slot: Slot = known ?? { t0, lastHeld: now, lane, written: false, fields: f.fields };
+    all[epid] = slot;
     slot.lastHeld = now;
-    if (slot.written) return;
-    const f = fieldsOf(bot, held, slot.t0, slot.lane);
     slot.fields = f.fields;
     if (f.want) {
         slot.written = true;

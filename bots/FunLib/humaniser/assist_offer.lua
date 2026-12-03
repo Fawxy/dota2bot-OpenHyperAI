@@ -187,21 +187,52 @@ function ____exports.Offer(spells, mana, d, disabled)
         names[#names + 1] = (((((r.s.name .. ":") .. (r.s.key and "k" or "d")) .. ":") .. tostring(whole(r.s.mana))) .. ":") .. tostring(whole(r.gap))
     end
     local list = #names > 0 and table.concat(names, ";") or nil
+    local cdN = 0
+    local cdLeft
+    local minCost
+    local blocked = 0
+    for ____, w in ipairs(spells.waiting) do
+        do
+            local __continue35
+            repeat
+                if AbilityClasses.IsEscape(w.name) then
+                    __continue35 = true
+                    break
+                end
+                if w.cd > 0 then
+                    cdN = cdN + 1
+                    if cdLeft == nil or w.cd < cdLeft then
+                        cdLeft = w.cd
+                    end
+                elseif w.mana > mana then
+                    if minCost == nil or w.mana < minCost then
+                        minCost = w.mana
+                    end
+                else
+                    blocked = blocked + 1
+                end
+                __continue35 = true
+            until true
+            if not __continue35 then
+                break
+            end
+        end
+    end
     local inRange = 0
     local paid = 0
     local key
     local dmg
     for ____, r in ipairs(ready) do
         do
-            local __continue35
+            local __continue43
             repeat
                 if r.gap > 0 then
-                    __continue35 = true
+                    __continue43 = true
                     break
                 end
                 inRange = inRange + 1
                 if r.s.mana > mana then
-                    __continue35 = true
+                    __continue43 = true
                     break
                 end
                 paid = paid + 1
@@ -212,17 +243,35 @@ function ____exports.Offer(spells, mana, d, disabled)
                 elseif dmg == nil or r.s.dmg > dmg.dmg then
                     dmg = r.s
                 end
-                __continue35 = true
+                __continue43 = true
             until true
-            if not __continue35 then
+            if not __continue43 then
                 break
             end
         end
     end
     local pick = key ~= nil and not disabled and key or dmg
     if pick == nil then
-        local why = #ready == 0 and "nospell" or (inRange == 0 and "range" or (paid == 0 and "mana" or "disabled"))
-        return {want = false, why = why, list = list}
+        local why
+        if #ready > 0 then
+            why = inRange == 0 and "range" or (paid == 0 and "mana" or "disabled")
+        elseif minCost ~= nil then
+            why = "mana"
+        elseif cdN > 0 then
+            why = "cooldown"
+        elseif blocked > 0 then
+            why = "block"
+        else
+            why = "nospell"
+        end
+        return {
+            want = false,
+            why = why,
+            list = list,
+            cdN = cdN > 0 and cdN or nil,
+            cdLeft = cdLeft,
+            minCost = minCost
+        }
     end
     local escape = 0
     for name, cost in pairs(spells.keys) do
@@ -234,6 +283,9 @@ function ____exports.Offer(spells, mana, d, disabled)
         want = true,
         why = "off",
         list = list,
+        cdN = cdN > 0 and cdN or nil,
+        cdLeft = cdLeft,
+        minCost = minCost,
         pick = pick,
         over = SpellSecure.OverReserve(mana, pick, spells.keys),
         overEscape = mana - pick.mana - escape,
@@ -245,19 +297,19 @@ local function towerOn(bot, e)
     local hull = e:GetBoundingRadius()
     for ____, t in ipairs(bot:GetNearbyTowers(____exports.SETTINGS.TowerRadius, true) or ({})) do
         do
-            local __continue46
+            local __continue59
             repeat
                 local tl = t:GetLocation()
                 if tl == nil or tl == nil then
-                    __continue46 = true
+                    __continue59 = true
                     break
                 end
                 if dist(at, tl) <= WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull then
                     return true
                 end
-                __continue46 = true
+                __continue59 = true
             until true
-            if not __continue46 then
+            if not __continue59 then
                 break
             end
         end
@@ -279,10 +331,10 @@ local function fieldsOf(bot, s, t0, lane)
     local enemies = 0
     for ____, u in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue51
+            local __continue64
             repeat
                 if u:IsNull() or not u:IsAlive() or not u:CanBeSeen() or u:IsIllusion() or u:GetTeam() == team then
-                    __continue51 = true
+                    __continue64 = true
                     break
                 end
                 if dist(
@@ -291,9 +343,9 @@ local function fieldsOf(bot, s, t0, lane)
                 ) <= ____exports.SETTINGS.Near then
                     enemies = enemies + 1
                 end
-                __continue51 = true
+                __continue64 = true
             until true
-            if not __continue51 then
+            if not __continue64 then
                 break
             end
         end
@@ -303,11 +355,11 @@ local function fieldsOf(bot, s, t0, lane)
         local i = 1
         while i <= 5 do
             do
-                local __continue55
+                local __continue68
                 repeat
                     local m = GetTeamMember(i)
                     if m == nil or m == nil or m:IsNull() or not m:IsAlive() then
-                        __continue55 = true
+                        __continue68 = true
                         break
                     end
                     if dist(
@@ -316,9 +368,9 @@ local function fieldsOf(bot, s, t0, lane)
                     ) <= ____exports.SETTINGS.Near then
                         allies = allies + 1
                     end
-                    __continue55 = true
+                    __continue68 = true
                 until true
-                if not __continue55 then
+                if not __continue68 then
                     break
                 end
             end
@@ -418,6 +470,15 @@ local function fieldsOf(bot, s, t0, lane)
         {
             "adis",
             ____exports.DisabledNow(s.e) and 1 or 0
+        },
+        {"acd", o.cdN},
+        {
+            "acr",
+            o.cdLeft ~= nil and r1(o.cdLeft) or nil
+        },
+        {
+            "amc",
+            o.minCost ~= nil and whole(o.minCost) or nil
         }
     }
     return {fields = fields, want = o.want}
@@ -444,19 +505,19 @@ function ____exports.Shadow(bot)
     if mine ~= nil then
         for epid, slot in pairs(mine) do
             do
-                local __continue63
+                local __continue76
                 repeat
                     if slot == nil or now - slot.lastHeld < ____exports.SETTINGS.Gap then
-                        __continue63 = true
+                        __continue76 = true
                         break
                     end
                     mine[epid] = nil
                     if not slot.written then
                         Telemetry.Event("choice", slot.fields)
                     end
-                    __continue63 = true
+                    __continue76 = true
                 until true
-                if not __continue63 then
+                if not __continue76 then
                     break
                 end
             end
@@ -468,22 +529,23 @@ function ____exports.Shadow(bot)
     local epid = held.e:GetPlayerID()
     local all = mine or ({})
     slots[pid] = all
-    local slot = all[epid]
-    if slot == nil then
-        slot = {
-            t0 = now,
-            lastHeld = now,
-            lane = bot:GetAssignedLane(),
-            written = false,
-            fields = {}
-        }
-        all[epid] = slot
-    end
-    slot.lastHeld = now
-    if slot.written then
+    local known = all[epid]
+    if known ~= nil and known.written then
+        known.lastHeld = now
         return
     end
-    local f = fieldsOf(bot, held, slot.t0, slot.lane)
+    local t0 = known ~= nil and known.t0 or now
+    local lane = known ~= nil and known.lane or bot:GetAssignedLane()
+    local f = fieldsOf(bot, held, t0, lane)
+    local slot = known or ({
+        t0 = t0,
+        lastHeld = now,
+        lane = lane,
+        written = false,
+        fields = f.fields
+    })
+    all[epid] = slot
+    slot.lastHeld = now
     slot.fields = f.fields
     if f.want then
         slot.written = true

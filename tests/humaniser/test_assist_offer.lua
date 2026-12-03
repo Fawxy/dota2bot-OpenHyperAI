@@ -6,9 +6,9 @@ local function field(line, k) return line and line:match(" " .. k .. "=(%S+)") e
 local function spell(name, o)
 	o = o or {}
 	return {
-		IsNull = function() return false end, GetName = function() return name end, GetLevel = function() return 1 end,
+		IsNull = function() return false end, GetName = function() return name end, GetLevel = function() return o.level or 1 end,
 		IsHidden = function() return false end, IsPassive = function() return false end, IsUltimate = function() return false end,
-		IsFullyCastable = function() return o.castable ~= false end, GetAbilityDamage = function() return o.dmg or 0 end,
+		IsFullyCastable = function() return o.castable ~= false end, GetCooldownTimeRemaining = function() return o.cdLeft or 0 end, GetAbilityDamage = function() return o.dmg or 0 end,
 		GetSpecialValueFloat = function() return 0 end, GetBehavior = function() return o.behavior or 8 end,
 		GetCastRange = function() return o.range or 700 end, GetCastPoint = function() return 0.3 end,
 		GetManaCost = function() return o.mana or 100 end, GetCooldown = function() return 8 end,
@@ -110,7 +110,7 @@ do -- no spell to add: the line is the close's, want=0, with what was missing
 	local x = missing("range", "range", { ed = 1000, abilities = { [0] = nuke({ range = 700 }) } })
 	check("range: the gap is logged", field(x, "asl") == "test_nuke:d:100:300" and field(x, "asp") == nil, x)
 	missing("mana", "mana", { mana = 50 })
-	missing("nospell", "nospell", { abilities = { [0] = nuke({ castable = false }) } })
+	missing("nospell", "nospell", { abilities = {} })
 	missing("only an escape", "nospell", { abilities = { [0] = escape() } })
 	missing("only a disable on a disabled enemy", "disabled", { abilities = { [0] = disable() } }, function() E.IsStunned = function() return true end end)
 end
@@ -155,5 +155,51 @@ do -- the creep read is the same as before; the hero read differs on the target 
 	check("read: the creep read drops a disable with no damage and a hero-only spell", names(creep) == "creep_only,test_nuke", names(creep))
 	check("read: the hero read keeps the disable and drops the creep-only spell", names(hero) == "bane_nightmare,hero_only,test_nuke", names(hero))
 	check("read: both know the key spells' costs", creep.keys.bane_nightmare == 100 and hero.keys.bane_nightmare == 100)
+end
+
+do -- the spells that cannot be cast now, through the read
+	local function closed(o)
+		world(o)
+		run(1)
+		P.target = nil
+		run(5.2)
+		local l = assists()
+		check("waiting: one line at the close", #l == 1, #l)
+		return l[1]
+	end
+	local x = closed({ abilities = { [0] = nuke({ castable = false, cdLeft = 6.04 }) } })
+	check("cooldown: on cooldown reads cooldown, with its count and seconds left", field(x, "why") == "cooldown" and field(x, "acd") == "1" and field(x, "acr") == "6" and field(x, "amc") == nil, x)
+	x = closed({ mana = 50, abilities = { [0] = nuke({ castable = false, mana = 100 }) } })
+	check("mana: off cooldown and too dear reads mana, with the cheapest cost", field(x, "why") == "mana" and field(x, "amc") == "100" and field(x, "acd") == nil, x)
+	x = closed({ mana = 50, abilities = { [0] = nuke({ castable = false, mana = 100 }), [1] = nuke({ name = "dear", castable = false, mana = 200 }), [2] = nuke({ name = "cooling", castable = false, cdLeft = 3, mana = 10 }) } })
+	check("mana: before cooldown, the cheapest of the dear ones, the cooling one counted", field(x, "why") == "mana" and field(x, "amc") == "100" and field(x, "acd") == "1" and field(x, "acr") == "3", x)
+	x = closed({ abilities = { [0] = nuke({ castable = false }) } })
+	check("block: off cooldown, paid for, not castable reads block", field(x, "why") == "block", x)
+	x = closed({ abilities = { [0] = nuke({ castable = false, level = 0 }) } })
+	check("nospell: an unlearned spell is not waiting", field(x, "why") == "nospell" and field(x, "acd") == nil, x)
+	x = closed({ abilities = { [0] = escape({ castable = false, cdLeft = 5 }) } })
+	check("nospell: a waiting escape does not count", field(x, "why") == "nospell" and field(x, "acd") == nil, x)
+	x = closed({ ed = 1000, abilities = { [0] = nuke({ range = 700 }), [1] = nuke({ name = "cooling", castable = false, cdLeft = 2 }) } })
+	check("range: a ready spell out of range keeps its reason; the waiting one is counted", field(x, "why") == "range" and field(x, "acd") == "1", x)
+
+	world({ abilities = { [0] = nuke({ castable = false, cdLeft = 4 }), [1] = nuke({ name = "ready" }) } })
+	local before = SpellReady.CreepSpellsOf(H)
+	T = T + 1
+	SpellReady.HeroSpellsOf(H)
+	local after = SpellReady.CreepSpellsOf(H)
+	check("creep read: lists the ready spell only, before and after a hero read", #before.spells == 1 and before.spells[1].name == "ready" and #after.spells == 1 and #before.waiting == 0 and #after.waiting == 0)
+	check("hero read: the cooling spell waits", #SpellReady.HeroSpellsOf(H).waiting == 1)
+end
+
+do -- a read that fails writes no line, not an empty one
+	world()
+	H.GetMaxMana = function() error("boom") end
+	for _ = 1, 10 do T = T + 0.1 CURRENT_TEAM = 2 pcall(A.Shadow, H) end
+	P.target = nil
+	H.GetMaxMana = nil
+	run(6)
+	local bare = 0
+	for _, l in ipairs(lines) do if l:find("ev=choice", 1, true) and not l:find("kind=", 1, true) then bare = bare + 1 end end
+	check("failure: no empty line and no assist line from a slot never read", bare == 0 and #assists() == 0, bare .. " " .. #assists())
 end
 finish()

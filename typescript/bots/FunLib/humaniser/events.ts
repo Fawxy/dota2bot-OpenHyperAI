@@ -3360,17 +3360,24 @@ export const EVENTS = {
         /**
          * kind=assist (assist_offer.ts, slice oha-assist-shadow): one line per hero H and enemy hero E while an allied hero P attacks E
          * within H's reach, in the laning phase; always `src=shadow go=0`, `slot` the second the situation first held, `lane` H's, `hep`
-         * E's pid, `mode` H's mode, `hhp` H's HP share. `want=1 why=off` at the first read where some spell is ready, in range and paid
-         * for; else `want=0` at the slot's close (5 s without the situation) with the last read's `why`: `nospell` (no ready spell that
-         * can target a hero), `range` (ready, none in range), `mana` (in range, none paid for), `disabled` (a ready, paid disable only,
-         * E already disabled). `apid` P's pid. `aehp` E's HP share. `ahd` / `apd` H's / P's distance to E. `amn` / `amx` H's mana and
-         * max mana. `asl` the ready spells (escapes left out, at most 6) as `name:kind:cost:gap;...`: kind `k` (a disable or other key
-         * spell) or `d` (damage), gap the distance past cast range (0 in range; a no-target spell, past its radius). The pick, with
-         * `want=1`: `asp` its name, `ask` its kind, `asc` its mana cost, `asd` its damage (0 for a disable); `aov` / `aoe` / `aon` the mana
-         * left after the cast over the creep rule's reserve (the dearest other learned key spell), over the dearest other learned escape
-         * spell, and over none. `aet` 1 when E stands in a tower's reach (that of E's team). `aen` enemy heroes seen within 1,000 of H,
-         * `aal` allied heroes alive within 1,000 of E (H and P counted). `adis` 1 when E is stunned, rooted or hexed now. The hero's
-         * casts and E's fate are joined from `ev=cast` and the death ledger.
+         * E's pid, `mode` H's mode, `hhp` H's HP share. The slot is for the enemy nearest H of those under attack in reach: a second
+         * enemy attacked at the same time gets none. `want=1 why=off` at the first read where some spell is ready, in range and paid
+         * for; else `want=0` at the slot's close (5 s without the situation) with the last read's `why`. With a ready spell: `range`
+         * (none in range), `mana` (in range, none paid for), `disabled` (a ready, paid disable only, E already disabled). With none ready,
+         * by the spells that could target a hero but cannot be cast now (`acd`, `acr`, `amc`): `mana` (one is off cooldown and costs more
+         * than H's mana), `cooldown` (one has cooldown left), `block` (one is off cooldown and paid for, yet not castable: silenced,
+         * stunned), `nospell` (no such spell learned). A slot still open in the last 5 s of a run writes no `want=0` line, and the step
+         * runs only where the script is enabled: a game with `Customize.Enable = false` writes none. `apid` P's pid. `aehp` E's HP share.
+         * `ahd` / `apd` H's / P's distance to E. `amn` / `amx` H's mana and max mana. `asl` the ready spells (escapes left out, at most 6)
+         * as `name:kind:cost:gap;...`: kind `k` (a disable or other key spell) or `d` (damage), gap the distance less the cast range
+         * (0 in range; a no-target spell, less its radius; a spell that lands at an offset from the caster, Shadowraze, is read the same
+         * way and the offset is ignored). The pick, with `want=1`: `asp` its name, `ask` its kind, `asc` its mana cost, `asd` its damage
+         * (0 for a disable); `aov` / `aoe` / `aon` the mana left after the cast over the creep rule's reserve (the dearest other learned
+         * key spell), over the dearest other learned escape spell, and over none. `aet` 1 when E stands in a tower's reach (that of E's
+         * team). `aen` enemy heroes seen within 1,000 of H, `aal` allied heroes alive within 1,000 of E (H and P count only when they
+         * stand that near). `adis` 1 when E is stunned, rooted or hexed now. `acd` the waiting spells (escapes left out) on cooldown,
+         * `acr` the shortest cooldown left among them (s), `amc` the cheapest waiting spell's cost that is off cooldown and over H's
+         * mana; each absent when none. The hero's casts and E's fate are joined from `ev=cast` and the death ledger.
          */
         apid: "num",
         aehp: "num",
@@ -3390,6 +3397,9 @@ export const EVENTS = {
         aen: "num",
         aal: "num",
         adis: "num",
+        acd: "num",
+        acr: "num",
+        amc: "num",
         /**
          * kind=camptake (camp_take.ts, slice oha-camp-take-shadow): the core's camp take priced, one line per hero and camp within 2,400
          * each time `go` or `why` changes; always `src=shadow`, `want` = `go`, `slot` the second. `why` is the first failing part: `stack`
