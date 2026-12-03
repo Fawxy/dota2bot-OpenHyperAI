@@ -2,7 +2,7 @@
  * The lane's creeps (no-creep-unpaid proposal s5; doctrine D11), a hard row of the decider with two kinds and one hold, both merged on.
  * `lh` (switch Ours.LaneCreeps): a core takes their ranged creep by a right-click, in range with a swing to spare, and with Ours.TowerCreeps
  * (slice oha-tower-creeps) their creep of any kind inside our tower's range too; trip table row `creep`
- * (pos 1 to 3; with Ours.CoreCreeps, slice oha-core-creeps, a core also takes their creep of any kind outside our tower's range; a support too with Ours.SupportCreeps, slice oha-support-creeps, their ranged creep only: its cell is above the cores', so the
+ * (pos 1 to 3; a support too with Ours.SupportCreeps, slice oha-support-creeps, their ranged creep only: its cell is above the cores', so the
  * creep must be free for it, `FreeFor`, refusals `claimed`, `wait`, `human`, and its attempt yields, `yd=1` on the end line, to a
  * lower-cell hero that holds a claim on the creep before the support's swing is ordered). `dn` (switch Ours.CreepDeny, slice oha-creep-deny): a support denies our own lane creep of any kind; trip table row
  * `deny` (pos 4 and 5). `KindOf` is the one predicate per kind; the cells, the go and the hold are shared, a deny skipping the `tower`
@@ -23,8 +23,7 @@
  * The verb is the engine's `lastHit` (`lh`) or `deny` (`dn`) on that creep (it walks into range, waits and swings when its hit kills);
  * the attempt latches the hold until the task ends (the creep dies, the hit lands, the wait runs out), then the hero is stock's again.
  * Hard from the start: a right-click (a plain one, or a `wait` under our tower) is reserved at the go with no hold and starts at the
- * decider round leaving one round plus `Margin` (`reserves`, `startDue`), a core's plain one with Ours.CoreCreeps one own attack cycle when that is
- * longer (`StartMargin`); a cast or a pre-hit starts at the go. The hold is the decider's HARD, so Valve's attack, item, evasive and defend-ally do
+ * decider round leaving one round plus `Margin` (`reserves`, `startDue`); a cast or a pre-hit starts at the go. The hold is the decider's HARD, so Valve's attack, item, evasive and defend-ally do
  * not take the hero; stock's retreat lets go first (the decider's `retreatLeads`, which a hard hold is under too).
  *
  * The claim (`claims.ts`, `Reads.claims`): the decider takes it from the offer once `begin` returns and releases it when the task ends, after `finish`, whatever the end;
@@ -34,7 +33,7 @@
  * creep has at most one hit of HP (the hero's lowest roll) just before the killing shot. When it has up to two (or three) hits, the row goes at once,
  * orders one or two plain attacks (`towerAttempt`, the engine's `attackAndConfirm`, the order cancelled after each so the hero does not swing again),
  * then goes on with `lastHit` under the same hold and claim. Verdict `none` refuses (`nowindow`, or `mates` when our own creeps are attacking it) and ends a
- * running attempt whose swing is not yet ordered. A non-ranged creep in our tower's range that the tower is not attacking is refused `notarget`.
+ * running attempt whose swing is not yet ordered. A melee creep in our tower's range that the tower is not attacking is refused `notarget`.
  *
  * The cast (switch Ours.CreepSpells, slice oha-creep-spells; no-creep-unpaid proposal s6): when a read starts no attack, the row casts on
  * their lane creep of any kind that the attack cannot take (`AttackCannot`), when a unit-target spell kills it now with no walk, the reserve
@@ -80,12 +79,11 @@ export const SETTINGS = {
     Round: 0.4,
     /**
      * A decider round's length, farm's `GetDesire` for one hero (offers-and-the-decider s4, measured 27/11/2026:
-     * median 0.316 s). A reserved start is offered at the round after which one more would leave less than `StartMargin`.
+     * median 0.316 s). A reserved start is offered at the round after which one more would leave less than `Margin`.
      */
     DeciderRound: 0.32,
     /**
-     * Judgement: the spare (s) a reserved start keeps past the walk, a support's, a tower `wait`'s and with Ours.CoreCreeps off a core's; a core's with
-     * the switch on is one own attack cycle when that is longer (`StartMargin`). The walk's error once the wait between rounds is
+     * Judgement: the spare (s) a reserved start keeps past the walk. The walk's error once the wait between rounds is
      * taken out, 90th percentile 0.41 s (cores) and 0.51 s (supports), plus the start inside a round, about 0.1 s (`wt`'s 10th
      * percentile); read 27/11/2026 over the ckpt3 and ckpt3m on arms (2,157 attempts).
      */
@@ -411,13 +409,13 @@ function noTime(r: Seen, first: boolean): string {
 
 /**
  * The one predicate per kind, asked by Consider, Claim (through the facts) and dueNow alike. A last hit: their ranged creep, or with
- * Ours.TowerCreeps one of any kind inside our tower's range (`otw`), with Ours.CoreCreeps one of any kind outside it, for a hero whose
- * position does `creep` with Ours.LaneCreeps on; a hero whose cell is above the lowest (a support, with Ours.SupportCreeps) takes their ranged creep only, the case its widening was audited on.
+ * Ours.TowerCreeps one of any kind inside our tower's range (`otw`), for a hero whose position does `creep` with Ours.LaneCreeps on;
+ * a hero whose cell is above the lowest (a support, with Ours.SupportCreeps) takes their ranged creep only, the case its widening was audited on.
  * A deny: any of our creeps, for a hero whose position does `deny` with Ours.CreepDeny on.
  */
 export function KindOf(this: void, bot: Unit, kind: string, ck: string, otw: boolean): "lh" | "dn" | undefined {
     const pos = LaneConfig.PositionOf(bot);
-    if (kind === "lasthit" && lastHits(pos) && (ck === "r" || (otw ? underTower(pos) : coreOut(pos)))) return "lh";
+    if (kind === "lasthit" && lastHits(pos) && (ck === "r" || (otw && underTower(pos)))) return "lh";
     if (kind === "deny" && TripTable.Does("deny", pos) && Ours.On("CreepDeny")) return "dn";
     return undefined;
 }
@@ -432,17 +430,12 @@ function underTower(pos: number | undefined): boolean {
     return Ours.On("TowerCreeps") && !TripTable.Outranked("creep", pos);
 }
 
-/** Their creep of any kind outside our tower's range is a lowest-cell hero's (a core's) too, with Ours.CoreCreeps. */
-function coreOut(pos: number | undefined): boolean {
-    return Ours.On("CoreCreeps") && !TripTable.Outranked("creep", pos);
-}
-
 /**
  * `KindOf` for a candidate. Its `otw` is read from the read's fresh facts (cached for the read), and only for a last hit of a non-ranged
- * creep by a hero the under-tower or the outside-tower hit is for (`underTower`, `coreOut`), the one case the answer depends on it: the facts' snapshot costs more than the rest of the check.
+ * creep by a hero the under-tower hit is for (`underTower`), the one case the answer depends on it: the facts' snapshot costs more than the rest of the check.
  */
 function kindOf(bot: Unit, c: CreepOffer.Candidate): "lh" | "dn" | undefined {
-    const needsOtw = c.t.kind === "lasthit" && c.ck !== "r" && (underTower(LaneConfig.PositionOf(bot)) || coreOut(LaneConfig.PositionOf(bot)));
+    const needsOtw = c.t.kind === "lasthit" && c.ck !== "r" && underTower(LaneConfig.PositionOf(bot));
     return KindOf(bot, c.t.kind, c.ck, needsOtw && c.facts().otw);
 }
 
@@ -545,16 +538,6 @@ function reserves(k: Pending["k"], tr: TowerRead | undefined): boolean {
     return tr === undefined || tr.v.vd === "wait";
 }
 
-/**
- * The spare (s) a reserved start keeps past the walk: `Margin`, or with Ours.CoreCreeps a lowest-cell hero's plain last hit (no tower read)
- * one own attack cycle when that is longer, so no swing of stock's is in flight at the due.
- */
-export function StartMargin(this: void, bot: Unit, k: string, tr: TowerRead | undefined): number {
-    if (k !== "lh" || tr !== undefined || !Ours.On("CoreCreeps")) return SETTINGS.Margin;
-    if (TripTable.Outranked("creep", LaneConfig.PositionOf(bot))) return SETTINGS.Margin;
-    return math.max(SETTINGS.Margin, CreepOffer.AttackCycle(bot));
-}
-
 /** The spare (s) left now past the hero's walk to the reserved creep, from the latest read's need and its due (or `at`, its death). */
 function slackOf(pd: Pending, now: number, at: number = pd.best.t.due): number {
     return at - pd.need - (now - pd.now);
@@ -626,7 +609,7 @@ function startDue(bot: Unit, pid: number, rv: Reservation): Decider.Offer | unde
         drop(bot, pid, rv, "late");
         return undefined;
     }
-    if (slackOf(rv.pd, now) > SETTINGS.DeciderRound + StartMargin(bot, rv.pd.k, rv.pd.tr)) return undefined;
+    if (slackOf(rv.pd, now) > SETTINGS.DeciderRound + SETTINGS.Margin) return undefined;
     if (rv.why !== undefined) {
         if (WAITS[rv.why] !== true) drop(bot, pid, rv, rv.why);
         return undefined;
@@ -755,7 +738,6 @@ function startLine(bot: Unit, cid: number, aid: number, t: { walk: number; due: 
         ["sa", g.sa ? 1 : 0],
         ["nw", g.seen.first === g.now ? 1 : 0],
         ["ld", r2(g.lead)],
-        ["mg", r2(StartMargin(bot, g.k, g.tr))],
         ["oc", g.oc],
         ["lf", g.tr === undefined ? undefined : r2(g.tr.v.leftover)],
         ["tT", g.tr === undefined ? undefined : r2(g.tr.hit)],
@@ -922,8 +904,8 @@ export function Consider(this: void, bot: Unit, cands: CreepOffer.Candidate[]): 
             const tw = attackerOf(towers, c.creep);
             tr = tw === undefined ? undefined : towerRead(bot, c.creep, tw, 0);
             reads[c.cid] = tr;
-            // A last hit that is not ranged and inside our tower's range (`KindOf`) that the tower is not attacking.
-            notarget = tr === undefined && c.ck !== "r" && c.facts().otw;
+            // A last hit that is not ranged is inside our tower's range (`KindOf`), and the tower is not attacking it.
+            notarget = tr === undefined && c.ck !== "r";
         }
         // The verdict `prehit` goes before the creep comes due: the pre-hits are what make it killable then.
         const pre = tr?.v.vd === "prehit";
@@ -975,7 +957,7 @@ export function Consider(this: void, bot: Unit, cands: CreepOffer.Candidate[]): 
     const pd: Pending = { best, k: kindOf(bot, best)!, need: Need(bot, best.creep), lead, now, seen: recs[best.cid], tr: reads[best.cid] };
     // With a lower row's task running (the harass) the attempt goes now and takes the hero from it:
     // a reservation would leave that task holding the hero and its claim.
-    if (reserves(pd.k, pd.tr) && cur === undefined && slackOf(pd, now) > SETTINGS.DeciderRound + StartMargin(bot, pd.k, pd.tr)) {
+    if (reserves(pd.k, pd.tr) && cur === undefined && slackOf(pd, now) > SETTINGS.DeciderRound + SETTINGS.Margin) {
         if (Decider.Reserve(bot, ROW, offerOf(bot, pd))) {
             reserved[pid] = { cid: best.cid, pd, at: now };
             best.note(false, "reserved");

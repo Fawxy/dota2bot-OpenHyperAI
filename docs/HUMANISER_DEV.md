@@ -156,10 +156,7 @@ task the hero has (the runner's `replaced`), so the order among rows is the deci
   `FreeFor` says it is free: refusals `claimed` (a lower-cell hero holds a claim), `human` (a human of a lower cell in its assigned
   lane publishes no answers), `wait` (a lower-cell bot has it on offer and no refusal in its fresh answer yet); a core's answer is never
   asked. The support's attempt yields (`ev=job job=creep phase=end why=interrupted yd=1`) when a lower-cell hero takes a claim on its
-  creep before its swing is ordered. With Ours.CoreCreeps (off) a core (the lowest `creep` cell) also last-hits their melee and flag creeps
-  outside our tower's range (`KindOf`; inside it the under-tower hit's rules stand), with the same cell rule, on-time check and hold as for their
-  ranged creep, and starts its reserved plain right-click one own attack cycle ahead when that is longer than `Margin` (`StartMargin`; the start
-  line's `mg`); a support keeps their ranged creep only and `Margin`. A row takes
+  creep before its swing is ordered. A row takes
   facts in `wants`, and in code `wants` calls, from `reads`, never by importing another row's file (ARCHITECTURE rule 3);
   code outside `wants` (`begin`, the verb, shadows) may import the read module. A new shared read is a module like
   `camp_read.ts` with one member added to `Reads`; the row that first needs it passes it down.

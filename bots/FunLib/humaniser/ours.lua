@@ -71,7 +71,6 @@ ____exports.DEFAULTS = {
     CreepDeny = true,
     TowerCreeps = true,
     SupportCreeps = true,
-    CoreCreeps = false,
     CreepSpells = true,
     AimedCasts = true,
     TowerStay = true,

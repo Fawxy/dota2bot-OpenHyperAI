@@ -48,7 +48,6 @@ local function world(o)
 	package.loaded["bots/FunLib/custom_loader"].Ours.CreepDeny = o.deny == true
 	package.loaded["bots/FunLib/custom_loader"].Ours.SupportCreeps = o.support == true
 	package.loaded["bots/FunLib/custom_loader"].Ours.TowerCreeps = o.tower == true
-	package.loaded["bots/FunLib/custom_loader"].Ours.CoreCreeps = o.core == true
 	package.loaded["bots/FunLib/custom_loader"].Ours.CreepSpells = o.spells == true
 	package.loaded["bots/FunLib/custom_loader"].Ours.TowerStay = o.stay == true
 	package.loaded["bots/FunLib/custom_loader"].Ours.FightFirst = o.fight == true
@@ -1233,96 +1232,6 @@ do -- Ours.TowerCreeps on: the under-tower hit stays a core's; a support takes t
 	w.targets = { target(c, { walk = 0.3, due = 0.5 }) }
 	local ch = readOf(w, sup, c)
 	check("tower creeps on: a support's ranged creep inside our tower's range is still refused tower", w.starts == 0 and field(ch[1], "why") == "tower", table.concat(ch, " | "))
-end
-
-do -- a core's creeps of any kind outside our tower's range (Ours.CoreCreeps, slice oha-core-creeps)
-	local MELEE = "npc_dota_creep_badguys_melee"
-	-- tower: nil, or "under" (inside our tower's range, not attacked).
-	local function melee(o, name, tower)
-		local w = world(o)
-		local c = ranged(900)
-		c.name = name
-		if tower == "under" then
-			local tw = MakeLaneTowers()[2][dota.Tower.Bot1]
-			tw.loc = c.loc
-			TOWERS_W[2] = { [dota.Tower.Bot1] = tw }
-		end
-		w.targets = { target(c, { walk = 2.0, due = 2.2, dies = 4 }) }
-		local ch = lines(readThenClose(w, { c }), "kind=creep")
-		return w, field(ch[1], "why"), table.concat(ch, " | ")
-	end
-	local w, why, ch = melee({ core = true }, MELEE)
-	check("core creeps on: their melee creep outside our tower's range goes", w.starts == 1 and why == nil, tostring(w.starts) .. " | " .. ch)
-	w, why, ch = melee({ core = false }, MELEE)
-	check("core creeps off, control: the same creep is refused kind", w.starts == 0 and why == "kind", ch)
-	w, why, ch = melee({ core = true, tower = true }, MELEE)
-	check("core creeps and tower creeps on: a melee creep outside the tower's range is not notarget", w.starts == 1 and why == nil, tostring(w.starts) .. " | " .. ch)
-	w, why, ch = melee({ core = true, tower = true }, MELEE, "under")
-	check("core creeps and tower creeps on: inside our tower's range and not attacked is still notarget", w.starts == 0 and why == "notarget", ch)
-	w, why, ch = melee({ core = true, tower = false }, MELEE, "under")
-	check("core creeps on, tower creeps off: inside our tower's range is kind", w.starts == 0 and why == "kind", ch)
-
-	local KO = world({ core = true }).CR.KindOf
-	local core = world({ core = true }).core
-	check("core creeps on: a core's melee creep outside our tower is a last hit, with it off it is not",
-		KO(core, "lasthit", "m", false) == "lh" and world({ core = false }).CR.KindOf(core, "lasthit", "m", false) == nil)
-	local sup = addSupport({ pos = 5 })
-	local ws = world({ core = true, support = true })
-	check("core creeps on: a support never takes their melee creep, outside or inside our tower", ws.CR.KindOf(sup, "lasthit", "m", false) == nil and ws.CR.KindOf(sup, "lasthit", "m", true) == nil)
-	check("core creeps on, tower creeps off: a core's creep inside our tower's range is not a last hit", world({ core = true }).CR.KindOf(core, "lasthit", "m", true) == nil)
-	check("core creeps and tower creeps on: a core's creep inside our tower's range is a last hit as before", world({ core = true, tower = true }).CR.KindOf(core, "lasthit", "m", true) == "lh")
-end
-
-do -- the start margin (Ours.CoreCreeps, slice oha-core-creeps): a core's plain last hit starts a cycle ahead, the rest on Margin
-	local function decider() return package.loaded["bots/FunLib/humaniser/decider"] end
-	local function host(w) return decider().Host(w.core, function() return 0.123 end)() end
-	local function reserveWorld(o)
-		local w = world({ reserve = true, core = o.core, support = o.support })
-		w.core.range = 150
-		w.core.spa = o.spa or 1.7
-		w.c = ranged(100)
-		w.targets = { target(w.c, { walk = 0, due = o.due }) }
-		w.out = capture(function() w.CO.Shadow(w.core) end)
-		return w
-	end
-	local function sm(o, who, k, tr)
-		local w = world({ reserve = true, core = o.core, support = o.support })
-		local u = who == "support" and addSupport({ pos = 5 }) or w.core
-		u.spa = o.spa or 1.7
-		return w.CR.StartMargin(u, k, tr), w.CR.SETTINGS.Margin
-	end
-	local m, M = sm({ core = true }, "core", "lh", nil)
-	check("margin: a core's plain last hit with the switch on takes its attack cycle", near(m, 1.7), tostring(m))
-	m = sm({ core = false }, "core", "lh", nil)
-	check("margin: with the switch off the same core keeps Margin", near(m, M), tostring(m))
-	m = sm({ core = true, support = true }, "support", "lh", nil)
-	check("margin: a support with the switch on keeps Margin", near(m, M), tostring(m))
-	m = sm({ core = true }, "core", "lh", { v = { vd = "wait" } })
-	check("margin: a tower read (wait verdict) keeps Margin", near(m, M), tostring(m))
-	m = sm({ core = true }, "core", "dn", nil)
-	check("margin: a deny keeps Margin", near(m, M), tostring(m))
-	m = sm({ core = true, spa = 0.4 }, "core", "lh", nil)
-	check("margin: a cycle shorter than Margin leaves Margin", near(m, M), tostring(m))
-
-	-- 2.0 s spare at the go: more than a round plus Margin (0.92) but not more than a round plus the 1.7 s cycle (2.02).
-	local w = reserveWorld({ core = true, due = 2.0 })
-	check("margin on: a spare of 2.0 s is within a round plus the cycle, so the attempt starts at the go, not reserved", w.starts == 1, tostring(w.starts))
-	local st = lines(w.out, "job=creep")[1]
-	check("margin on: the start line carries mg 1.70", field(st, "mg") == "1.700", tostring(st))
-	w = reserveWorld({ core = false, due = 2.0 })
-	check("margin off, control: the same spare is reserved on Margin", w.starts == 0)
-
-	w = reserveWorld({ core = true, due = 3.0 })
-	check("margin on: a spare of 3.0 s is reserved, not started", w.starts == 0 and host(w) == 0.123)
-	T = T + 0.9
-	check("margin on: 2.1 s spare is more than a round plus the cycle: not yet started", host(w) == 0.123 and w.starts == 0)
-	T = T + 0.2
-	check("margin on: 1.9 s spare starts the attempt (with Margin it would still wait)", host(w) == decider().HARD and w.starts == 1, tostring(w.starts))
-	w = reserveWorld({ core = false, due = 3.0 })
-	T = T + 1.1
-	check("margin off, control: 1.9 s spare does not start", host(w) == 0.123 and w.starts == 0)
-	T = T + 1.0
-	check("margin off, control: 0.9 s spare starts on Margin", host(w) == decider().HARD and w.starts == 1)
 end
 
 do -- the yield: a lower-cell claim before the swing ends the attempt, with yd=1; after the swing order it does not
