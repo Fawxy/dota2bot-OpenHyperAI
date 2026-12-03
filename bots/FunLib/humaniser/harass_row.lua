@@ -100,7 +100,6 @@ end
 local ____exports = {}
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
-local AggroOffer = require(GetScriptDirectory().."/FunLib/humaniser/aggro_offer")
 local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
 local HarassOffer = require(GetScriptDirectory().."/FunLib/humaniser/harass_offer")
@@ -110,7 +109,7 @@ local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Tasks = ____tasks.ForOurs
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 ____exports.SETTINGS = {
-    Free = AggroOffer.SETTINGS.Cooldown - 0.3,
+    Free = HarassOffer.SETTINGS.Cooldown - 0.3,
     Reorder = 0.3,
     Flee = 300,
     Back = 100,
@@ -299,7 +298,6 @@ local cycle = __TS__Generator(function(ctx, bot, a)
     a.orders = 1
     a.ehp0 = p.enemy:GetHealth()
     a.ehp1 = a.ehp0
-    AggroOffer.NoteHeroHit(bot)
     jobLine(
         bot,
         a,
@@ -542,7 +540,7 @@ local function rowSoft(bot)
     local ____opt_2 = running[bot:GetPlayerID()]
     return (____opt_2 and ____opt_2.phase) ~= "hit"
 end
---- The decider's row (registered in index.ts, below the creep row and above the draw, so the decider imports no row).
+--- The decider's row (registered in index.ts, below the creep row, so the decider imports no row).
 ____exports.ROW = {
     name = "harass",
     wants = rowWants,

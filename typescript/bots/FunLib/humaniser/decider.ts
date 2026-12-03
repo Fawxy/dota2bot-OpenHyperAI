@@ -141,7 +141,7 @@ export const CAP = 0.44;
  */
 const UNCAPPED: Record<string, boolean> = { retreat: true, attack: true, farm: true };
 
-/** Doctrine order: the first row that wants the hero holds it. index.ts fills it through `Add` with the pull, stack, rune detour, creep, harass and draw (aggro) rows (in that order), so no row is imported here; with none registered the decider is a pass-through. */
+/** Doctrine order: the first row that wants the hero holds it. index.ts fills it through `Add` with the pull, stack, rune detour, creep and harass rows (in that order), so no row is imported here; with none registered the decider is a pass-through. */
 export const ROWS: Row[] = [];
 
 /** The one way to add a row: appends it to ROWS (once) and guards its task name, so only the decider's begin starts that task. */
@@ -256,7 +256,7 @@ const FIGHT: Record<number, boolean> = { [BotMode.Attack]: true, [BotMode.Roam]:
 
 /**
  * The hero's own action is under way: a queued order (a TP), a channel or a cast (OHA's). The decider's copy of this test; the rows'
- * copies (creep_row, rune_job, the draw's and harass's mid-run cancels, chooser's `busy`) move here as each row converts (rule 1).
+ * copies (creep_row, rune_job, the harass's mid-run cancels, chooser's `busy`) move here as each row converts (rule 1).
  */
 export function Acting(bot: Unit): boolean {
     return bot.NumQueuedActions() > 0 || bot.IsChanneling() || bot.IsUsingAbility() || bot.IsCastingAbility();

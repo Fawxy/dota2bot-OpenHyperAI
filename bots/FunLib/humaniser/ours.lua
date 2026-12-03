@@ -74,7 +74,6 @@ ____exports.DEFAULTS = {
     CreepSpells = true,
     AimedCasts = true,
     TowerStay = true,
-    LaneAggro = true,
     LaneHarass = true,
     FightFirst = true,
     BusyFirst = true,

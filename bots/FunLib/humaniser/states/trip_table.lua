@@ -61,16 +61,6 @@ ____exports.TRIPS = {
         )
     },
     {
-        kind = "aggro",
-        rank = by(
-            65,
-            65,
-            65,
-            nil,
-            nil
-        )
-    },
-    {
         kind = "harass",
         rank = by(
             nil,

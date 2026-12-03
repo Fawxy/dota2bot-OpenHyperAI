@@ -878,8 +878,8 @@ export function Consider(this: void, bot: Unit, cands: CreepOffer.Candidate[]): 
     const busy = acting(bot);
     // Starting a task replaces the hero's running one (the engine's `replaced`): a pull or stack in progress is not ours to take. The
     // runner's current task is asked, not the decider's Held: Held names the row that held the hero at its last round, while the runner's
-    // task is what Start would replace, whichever row or job started it. A lower row's task is the row's to take (the draw hands its
-    // drawn creeps over mid-walk: no-creep-unpaid s6b), as a round of the decider would.
+    // task is what Start would replace, whichever row or job started it. A lower row's task (the harass) is the row's to take, as a round
+    // of the decider would.
     const cur = Tasks.Running(bot)?.name;
     const other = cur !== undefined && !Decider.Below(ROW, cur);
     // An attempt started while stock's retreat holds the hero is cut before its first step and spends the creep's one try (rig ce1:
@@ -955,7 +955,7 @@ export function Consider(this: void, bot: Unit, cands: CreepOffer.Candidate[]): 
         recs[c.cid].ok = "other";
     }
     const pd: Pending = { best, k: kindOf(bot, best)!, need: Need(bot, best.creep), lead, now, seen: recs[best.cid], tr: reads[best.cid] };
-    // With a lower row's task running (the draw) the attempt goes now and takes the hero from it (no-creep-unpaid s6b's hand-over):
+    // With a lower row's task running (the harass) the attempt goes now and takes the hero from it:
     // a reservation would leave that task holding the hero and its claim.
     if (reserves(pd.k, pd.tr) && cur === undefined && slackOf(pd, now) > SETTINGS.DeciderRound + SETTINGS.Margin) {
         if (Decider.Reserve(bot, ROW, offerOf(bot, pd))) {

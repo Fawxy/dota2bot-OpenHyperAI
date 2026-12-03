@@ -1,8 +1,8 @@
 /**
- * The primed harass (doctrine D18; docs/reference/theory/creep-aggro.md), a decider row below the creep row and above the draw, switch Ours.LaneHarass. A hero the
+ * The primed harass (doctrine D18; docs/reference/theory/creep-aggro.md), a decider row below the creep row, switch Ours.LaneHarass. A hero the
  * trip table lets act on a `harass` row (mid and the supports), with no own last hit or deny due soon and the nearest enemy hero it sees
  * within reach of a spot clear of their creeps' draw, steps to that spot, gives the attack order on the enemy hero there (the order primes
- * the per-hero draw cooldown, `AggroOffer.SETTINGS.Cooldown`: further attack orders inside it draw nothing), hits it inside the cooldown
+ * the per-hero draw cooldown, `HarassOffer.SETTINGS.Cooldown`: further attack orders inside it draw nothing), hits it inside the cooldown
  * and steps back out of its reach. The read is harass_offer's (`ReadNow`, the go rule's first bound; `Recheck`, the second, at the spot).
  *
  * Phases and holds (ARCHITECTURE rules 8 to 10):
@@ -23,7 +23,6 @@
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
 import { BotMode, Unit } from "bots/ts_libs/dota";
-import * as AggroOffer from "bots/FunLib/humaniser/aggro_offer";
 import * as Decider from "bots/FunLib/humaniser/decider";
 import type { Reads } from "bots/FunLib/humaniser/reads";
 import * as Drill from "bots/FunLib/humaniser/drill";
@@ -35,18 +34,18 @@ import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 
 export const SETTINGS = {
     /** The last attack order goes this long after the prime: the cooldown less a margin for the order's queue (judgement). */
-    Free: AggroOffer.SETTINGS.Cooldown - 0.3,
-    /** Seconds between attack orders when the hero is not attacking the enemy (judgement: as the draw's OrderCap). */
+    Free: HarassOffer.SETTINGS.Cooldown - 0.3,
+    /** Seconds between attack orders when the hero is not attacking the enemy (judgement). */
     Reorder: 0.3,
     /** The enemy beyond our reach plus this ends the hit phase (`fled`; judgement: a second's chase). */
     Flee: 300,
     /** The back walk's spot: this far outside the enemy's reach on us (as the read's `Safe`), and its cap in seconds (judgement). */
     Back: 100,
     BackFor: 1.0,
-    /** The walk-in's tolerance (world units) and its slack past the read's walk (s; as the draw's). */
+    /** The walk-in's tolerance (world units) and its slack past the read's walk (s). */
     Tolerance: 50,
     WalkSlack: 0.5,
-    /** Seconds the row yields after an attempt ends before a new one may start (as the draw's Rest). */
+    /** Seconds the row yields after an attempt ends before a new one may start. */
     Rest: 0.5,
 };
 
@@ -214,8 +213,6 @@ function* cycle(ctx: Lib.Ctx, bot: Unit, a: Attempt): Lib.TaskBody {
     a.orders = 1;
     a.ehp0 = p.enemy.GetHealth();
     a.ehp1 = a.ehp0;
-    // The draw's cooldown clock is the hero's, read by the draw's go rule too.
-    AggroOffer.NoteHeroHit(bot);
     jobLine(bot, a, "order", "go", [
         ["ot", r1(a.primeAt - a.t0)],
         ["td", math.floor(GetUnitToUnitDistance(bot, p.enemy))],
@@ -337,5 +334,5 @@ function rowSoft(bot: Unit): boolean {
     return running[bot.GetPlayerID()]?.phase !== "hit";
 }
 
-/** The decider's row (registered in index.ts, below the creep row and above the draw, so the decider imports no row). */
+/** The decider's row (registered in index.ts, below the creep row, so the decider imports no row). */
 export const ROW: Decider.Row = { name: "harass", wants: rowWants, begin: rowBegin, step: rowStep, soft: rowSoft };

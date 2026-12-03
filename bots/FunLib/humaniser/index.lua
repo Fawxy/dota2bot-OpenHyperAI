@@ -48,11 +48,9 @@ local Plays = require(GetScriptDirectory().."/FunLib/humaniser/plays/plays")
 local PullJob = require(GetScriptDirectory().."/FunLib/humaniser/pull_job")
 local CampRead = require(GetScriptDirectory().."/FunLib/humaniser/camp_read")
 local CreepOffer = require(GetScriptDirectory().."/FunLib/humaniser/creep_offer")
-local AggroOffer = require(GetScriptDirectory().."/FunLib/humaniser/aggro_offer")
 local CampTake = require(GetScriptDirectory().."/FunLib/humaniser/camp_take")
 local HarassOffer = require(GetScriptDirectory().."/FunLib/humaniser/harass_offer")
 local CreepRow = require(GetScriptDirectory().."/FunLib/humaniser/creep_row")
-local AggroRow = require(GetScriptDirectory().."/FunLib/humaniser/aggro_row")
 local HarassRow = require(GetScriptDirectory().."/FunLib/humaniser/harass_row")
 local Chooser = require(GetScriptDirectory().."/FunLib/humaniser/chooser")
 local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
@@ -81,7 +79,6 @@ ____exports.PullJob = PullJob
 ____exports.CampRead = CampRead
 ____exports.CreepOffer = CreepOffer
 ____exports.CreepRow = CreepRow
-____exports.AggroRow = AggroRow
 ____exports.Chooser = Chooser
 ____exports.Decider = Decider
 ____exports.Overrides = Overrides
@@ -117,7 +114,6 @@ local steps = {
     landing = SafeGather.Tick,
     pullSeeds = function(_bot) return PullJob.LogSeeds() end,
     creepOfferShadow = CreepOffer.Shadow,
-    aggroShadow = AggroOffer.Shadow,
     harassShadow = HarassOffer.Shadow,
     campTakeShadow = CampTake.Shadow,
     probe = ApiProbe.Tick,
@@ -181,7 +177,6 @@ local function tick(bot)
     pcall(steps.sustain, bot)
     pcall(steps.pullSeeds, bot)
     pcall(steps.creepOfferShadow, bot)
-    pcall(steps.aggroShadow, bot)
     pcall(steps.harassShadow, bot)
     pcall(steps.campTakeShadow, bot)
     pcall(steps.probe, bot)
@@ -263,7 +258,6 @@ if Telemetry.GuardsEnabled() then
 end
 if Telemetry.GuardsEnabled() then
     steps.creepOfferShadow = Telemetry.Guard("CreepOffer.Shadow", steps.creepOfferShadow)
-    steps.aggroShadow = Telemetry.Guard("AggroOffer.Shadow", steps.aggroShadow)
     steps.harassShadow = Telemetry.Guard("HarassOffer.Shadow", steps.harassShadow)
     steps.campTakeShadow = Telemetry.Guard("CampTake.Shadow", steps.campTakeShadow)
 end
@@ -273,13 +267,7 @@ if Telemetry.GuardsEnabled() then
     end
 end
 Telemetry.PerfDeepInstall()
-local rows = {
-    {"PullRow", PullJob.ROW},
-    {"StackRow", StackJob.ROW},
-    {"CreepRow", CreepRow.ROW},
-    {"HarassRow", HarassRow.ROW},
-    {"AggroRow", AggroRow.ROW}
-}
+local rows = {{"PullRow", PullJob.ROW}, {"StackRow", StackJob.ROW}, {"CreepRow", CreepRow.ROW}, {"HarassRow", HarassRow.ROW}}
 if __TS__ArrayIndexOf(Decider.ROWS, PullJob.ROW) < 0 then
     for ____, ____value in ipairs(rows) do
         local where = ____value[1]
