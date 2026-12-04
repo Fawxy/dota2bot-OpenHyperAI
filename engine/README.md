@@ -126,6 +126,7 @@ erroring.
 | `holdAt(bot, point, opts)` | Never. A posture: it keeps the bot near `point()` (re-read every frame) until stopped. | `tolerance` 100, `repath` 1 s, `scatter` 50, `step` |
 | `retreatTo(bot, { safe, ... })` | Reached `safe` | Walk options with `tolerance` 300, `timeout` 20 s, `stuckSecs` 3 |
 | `attackAndConfirm(bot, pick, opts)` | A queued attack on `pick()` is seen to land. Fails `no_target` or `missed`. | `findFor`, `confirmFor` (required), `searchAt`, `confirmed()` |
+| `attackStep(bot, target, to, opts)` | One attack seen to fire, then a step toward the point `to(budget)` answers until the next attack can start. Fails `no_target`, `missed` or `unsupported`. | `confirmFor` (required), `maxStep`, `hold` |
 | `cast(bot, ability, opts)` | The cooldown or mana shows the cast went off. Fails `not_castable`, `no_target`, `interrupted` or `timeout`. | `target` (unit) or `at` (ground), `channel`, `timeout` (cast point + 1 s) |
 | `useItem(bot, itemName, opts)` | As `cast`, for an item in the six main slots. Fails `no_item`. | `cast` options |
 | `pickUpRune(bot, rune, opts)` | The rune leaves `RUNE_STATUS_AVAILABLE` with the bot on it. Fails `no_target`, `taken_by_other`, `missed` or `timeout`. | `tolerance` 150, `timeout` 15 s, `confirmed()` |

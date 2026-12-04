@@ -19,6 +19,12 @@ export function expired(deadline: number | undefined): boolean {
     return deadline !== undefined && now() >= deadline;
 }
 
+/** A point built through the adapter's `vector` when it has one. */
+export function vec(x: number, y: number, z: number | undefined): Vec {
+    const make = get()!.vector;
+    return make !== undefined ? make(x, y, z ?? 0) : { x, y, z };
+}
+
 export function dist(a: Vec, b: Vec): number {
     const dx = a.x - b.x;
     const dy = a.y - b.y;

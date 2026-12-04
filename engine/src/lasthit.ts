@@ -770,6 +770,34 @@ function turnAt(bot: TaskUnit, creep: TaskCreep, n: Nearby): number {
     return (0.03 * math.max(0, d - TURN_SLACK)) / TURN_RATE;
 }
 
+/** Walking speed in game units per second: the handle's current speed, at least 100 (the game's floor), 300 when it gives none. */
+function moveSpeed(bot: TaskUnit): number {
+    return math.max(100, bot.GetCurrentMovementSpeed?.() ?? 300);
+}
+
+/**
+ * Seconds for the bot to be in attack reach of `target` (`attackReach`) at its current speed and facing it (`turnTime`):
+ * the walk of the distance past the reach, plus the turn.
+ */
+export function returnTime(bot: TaskUnit, target: TaskCreep): number {
+    const n = nearby(bot);
+    const past = dist(locOf(n, bot)!, locOf(n, target)!) - attackReach(bot, target, ownRange(bot, n));
+    return math.max(0, past) / moveSpeed(bot) + turnAt(bot, target, n);
+}
+
+/**
+ * The farthest, in game units, the bot can walk from where it stands and still be back in attack reach of `target` facing it
+ * as its cooldown ends (0 when it cannot). Worst case, the walk goes straight away from the target: with W = speed *
+ * (`cooldownLeft` - `turnTime`) and `past` = the distance to the target less `attackReach` (negative inside it), the walk out
+ * d and back take (d + max(0, past + d)) / speed, so d <= min(W, (W - past) / 2), floored at 0.
+ */
+export function stepBudget(bot: TaskUnit, target: TaskCreep): number {
+    const n = nearby(bot);
+    const w = moveSpeed(bot) * (cooldownAt(bot, n) - turnAt(bot, target, n));
+    const past = dist(locOf(n, bot)!, locOf(n, target)!) - attackReach(bot, target, ownRange(bot, n));
+    return math.max(0, math.min(w, (w - past) / 2));
+}
+
 /** Seconds from an attack order now until the bot's attack point: wind-up, cooldown left and turn. */
 function ownCommitTime(bot: TaskUnit, creep: TaskCreep, n: Nearby): number {
     return ownWindup(bot, n) + cooldownAt(bot, n) + turnAt(bot, creep, n);
@@ -1082,7 +1110,7 @@ export function laneTargets(bot: TaskUnit, opts: LaneTargetsOpts = {}): LaneTarg
     const n = nearby(bot);
     const radius = opts.radius ?? math.max(800, ownRange(bot, n) + 400);
     const within = opts.within ?? 1;
-    const speed = math.max(100, bot.GetCurrentMovementSpeed?.() ?? 300);
+    const speed = moveSpeed(bot);
     const here = locOf(n, bot)!;
     const consider = (c: TaskCreep, kind: "lasthit" | "deny"): void => {
         if (listedGone(n, c) || dist(here, locOf(n, c)!) > radius) return;

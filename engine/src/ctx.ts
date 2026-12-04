@@ -37,6 +37,8 @@ export interface Ctx {
     laneFarm(this: void, ...a: Opt<typeof Verbs.laneFarm>): TaskBody;
     deny(this: void, ...a: Opt<typeof Verbs.deny>): TaskBody;
     attackAndConfirm(this: void, ...a: Opt<typeof Verbs.attackAndConfirm>): TaskBody;
+    /** One cycle of attack, then walk until the next attack can start; ends with the fields of `AttackStepResult`. */
+    attackStep(this: void, ...a: Opt<typeof Verbs.attackStep>): Generator<void, Verbs.AttackStepResult, unknown>;
     cast(this: void, ...a: Opt<typeof Verbs.cast>): TaskBody;
     useItem(this: void, ...a: Opt<typeof Verbs.useItem>): TaskBody;
     pickUpRune(this: void, ...a: Opt<typeof Verbs.pickUpRune>): TaskBody;
@@ -74,6 +76,7 @@ export function makeCtx(bot: TaskUnit, c: CtxControls): Ctx {
         laneFarm: (spot, opts) => Verbs.laneFarm(bot, spot, { label: c.label, ...opts }),
         deny: (opts) => Verbs.deny(bot, opts),
         attackAndConfirm: (pick, opts) => Verbs.attackAndConfirm(bot, pick, opts),
+        attackStep: (target, to, opts) => Verbs.attackStep(bot, target, to, opts),
         cast: (ability, opts) => Verbs.cast(bot, ability, opts),
         useItem: (name, opts) => Verbs.useItem(bot, name, opts),
         pickUpRune: (rune, opts) => Verbs.pickUpRune(bot, rune, opts),
