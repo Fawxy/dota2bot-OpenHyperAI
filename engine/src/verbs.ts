@@ -1,6 +1,7 @@
+import { get } from "./adapter";
 import { TaskBody, TaskTarget, TaskUnit, Vec } from "./types";
 import { random } from "./skill";
-import { dist, expired, fail, hold, now, ok, StopOpts, stopped, targetLost, vec } from "./verbs_util";
+import { dist, expired, fail, hold, now, ok, StopOpts, stopped, targetLost } from "./verbs_util";
 
 export type { StopOpts } from "./verbs_util";
 
@@ -184,6 +185,11 @@ export interface HoldOpts extends StopOpts {
     step?: [number, number];
     /** How far the point must move to force a new spot before `repath`. Default tolerance / 2. */
     follow?: number;
+}
+
+function vec(x: number, y: number, z: number | undefined): Vec {
+    const make = get()!.vector;
+    return make !== undefined ? make(x, y, z ?? 0) : { x, y, z };
 }
 
 function scattered(p: Vec, r: number): Vec {

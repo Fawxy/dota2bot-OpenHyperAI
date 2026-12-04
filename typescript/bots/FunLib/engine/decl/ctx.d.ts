@@ -32,8 +32,6 @@ export interface Ctx {
     laneFarm(this: void, ...a: Opt<typeof Verbs.laneFarm>): TaskBody;
     deny(this: void, ...a: Opt<typeof Verbs.deny>): TaskBody;
     attackAndConfirm(this: void, ...a: Opt<typeof Verbs.attackAndConfirm>): TaskBody;
-    /** One cycle of attack, then walk until the next attack can start; ends with the fields of `AttackStepResult`. */
-    attackStep(this: void, ...a: Opt<typeof Verbs.attackStep>): Generator<void, Verbs.AttackStepResult, unknown>;
     cast(this: void, ...a: Opt<typeof Verbs.cast>): TaskBody;
     useItem(this: void, ...a: Opt<typeof Verbs.useItem>): TaskBody;
     pickUpRune(this: void, ...a: Opt<typeof Verbs.pickUpRune>): TaskBody;

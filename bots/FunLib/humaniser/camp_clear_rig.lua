@@ -517,15 +517,6 @@ local function result(bot, run)
             },
             {"na", run.firstAt ~= nil and run.attacks or nil},
             {"stp", run.steps},
-            {"atn", run.engageAt ~= nil and run.engageAttacks or nil},
-            {
-                "ats",
-                run.engageAt ~= nil and r1(stop - run.engageAt) or nil
-            },
-            {
-                "stl",
-                run.kind == ____exports.SETTINGS.StepKind and run.lateN > 0 and r2(run.lateSum / run.lateN) or nil
-            },
             {
                 "lh",
                 bot:GetLastHits() - run.lh0
@@ -547,15 +538,6 @@ local body = __TS__Generator(function(bot, spawner, run)
             local ____run_steps_6 = ____run_4[____steps_5]
             ____run_4[____steps_5] = ____run_steps_6 + 1
             return ____run_steps_6
-        end,
-        onEngage = function(t)
-            local ____t_7 = t
-            run.engageAt = ____t_7
-            return ____t_7
-        end,
-        onCycle = function(r)
-            run.lateSum = run.lateSum + r.late
-            run.lateN = run.lateN + 1
         end
     }
     return __TS__DelegatedYield(Tasks.Jobs().clearCamp(bot, plan))
@@ -571,31 +553,31 @@ function ____exports.Release(bot, rep, kind)
     local stacks = math.max(0, #units / sets - 1)
     local a = bot
     local hp = share(bot)
-    local ____rep_12 = rep
-    local ____kind_13 = kind
-    local ____DotaTime_result_14 = DotaTime()
-    local ____units_15 = units
-    local ____temp_16 = #units
-    local ____CampClear_PlanPaths_result_17 = CampClear.PlanPaths(bot, sp, stacks)
-    local ____stacks_18 = stacks
-    local ____temp_19 = bot:GetLevel()
-    local ____temp_20 = bot:GetAttackDamage()
-    local ____opt_8 = a.GetSecondsPerAttack
-    local ____temp_21 = ____opt_8 and ____opt_8(a) or 0
-    local ____opt_10 = a.GetArmor
+    local ____rep_11 = rep
+    local ____kind_12 = kind
+    local ____DotaTime_result_13 = DotaTime()
+    local ____units_14 = units
+    local ____temp_15 = #units
+    local ____CampClear_PlanPaths_result_16 = CampClear.PlanPaths(bot, sp, stacks)
+    local ____stacks_17 = stacks
+    local ____temp_18 = bot:GetLevel()
+    local ____temp_19 = bot:GetAttackDamage()
+    local ____opt_7 = a.GetSecondsPerAttack
+    local ____temp_20 = ____opt_7 and ____opt_7(a) or 0
+    local ____opt_9 = a.GetArmor
     local run = {
-        rep = ____rep_12,
-        kind = ____kind_13,
-        released = ____DotaTime_result_14,
+        rep = ____rep_11,
+        kind = ____kind_12,
+        released = ____DotaTime_result_13,
         spawner = sp,
-        units = ____units_15,
-        n0 = ____temp_16,
-        paths = ____CampClear_PlanPaths_result_17,
-        stacks = ____stacks_18,
-        lvl0 = ____temp_19,
-        atk = ____temp_20,
-        spa = ____temp_21,
-        arm = ____opt_10 and ____opt_10(a) or 0,
+        units = ____units_14,
+        n0 = ____temp_15,
+        paths = ____CampClear_PlanPaths_result_16,
+        stacks = ____stacks_17,
+        lvl0 = ____temp_18,
+        atk = ____temp_19,
+        spa = ____temp_20,
+        arm = ____opt_9 and ____opt_9(a) or 0,
         hpMax = bot:GetMaxHealth(),
         regen = bot:GetHealthRegen(),
         lastAtk = bot:GetLastAttackTime(),
@@ -621,9 +603,6 @@ function ____exports.Release(bot, rep, kind)
         pos = bot:GetLocation(),
         attacks = 0,
         steps = 0,
-        engageAttacks = 0,
-        lateSum = 0,
-        lateN = 0,
         lh0 = bot:GetLastHits(),
         wv0 = 0,
         logged = false
@@ -631,10 +610,10 @@ function ____exports.Release(bot, rep, kind)
     do
         local i = 0
         while i < ____exports.SETTINGS.Slots do
-            local ____run_cdOn_24 = run.cdOn
-            local ____i_25 = i
-            local ____opt_22 = abilityAt(bot, i)
-            ____run_cdOn_24[____i_25] = (____opt_22 and ____opt_22:GetCooldownTimeRemaining() or 0) > 0
+            local ____run_cdOn_23 = run.cdOn
+            local ____i_24 = i
+            local ____opt_21 = abilityAt(bot, i)
+            ____run_cdOn_23[____i_24] = (____opt_21 and ____opt_21:GetCooldownTimeRemaining() or 0) > 0
             i = i + 1
         end
     end
@@ -719,9 +698,6 @@ function ____exports.Tick(bot, rep)
                     run.hitSecs[math.floor(DotaTime() - run.firstAt)] = true
                 end
             end
-        end
-        if run.engageAt ~= nil and at > run.lastAtk then
-            run.engageAttacks = run.engageAttacks + 1
         end
         if run.firstAt ~= nil and at > run.lastAtk then
             run.attacks = run.attacks + 1

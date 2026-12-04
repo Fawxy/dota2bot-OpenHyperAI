@@ -90,20 +90,6 @@ export declare function cooldownLeft(bot: TaskUnit): number;
 /** Seconds to turn to face the creep (0 without GetFacing). */
 export declare function turnTime(bot: TaskUnit, creep: TaskCreep): number;
 /**
- * Seconds for the bot to be in attack reach of `target` (`attackReach`) at its current speed and facing it (`turnTime`):
- * the walk of the distance past the reach, plus the turn.
- */
-export declare function returnTime(bot: TaskUnit, target: TaskCreep): number;
-/**
- * An upper bound, in game units, on a walk straight away from `target` that still gets back in attack reach as the cooldown
- * ends (0 when there is none). With W = speed * (`cooldownLeft` - `turnTime`) and `past` = the distance to the target less
- * `attackReach` (negative inside it), the walk out d and back take (d + max(0, past + d)) / speed, so d <= min(W, (W - past) / 2),
- * floored at 0. It reads the turn now (about 0 just after an attack) and leaves out the turn away and the turn back (about
- * 0.15 s each), so a caller that walks the whole budget out and back is late by about 0.3 s. It is exact only with a per-frame
- * check of `cooldownLeft` against `returnTime`, as `attackStep` does.
- */
-export declare function stepBudget(bot: TaskUnit, target: TaskCreep): number;
-/**
  * Seconds from an attack order now until the bot's hit lands: wind-up (attack point / attack speed), the
  * cooldown left from its last attack (only with the adapter's `attackClock`), and projectile travel for a
  * ranged bot, and the turn to face the creep (`turnTime`).

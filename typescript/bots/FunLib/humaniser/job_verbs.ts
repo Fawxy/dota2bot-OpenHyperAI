@@ -625,22 +625,21 @@ export interface ClearPlan {
     /** The current target left the camp (killed or lost): where it was last seen and how many of the camp are left. */
     onGone?: (this: void, n: TaskAttacker, at: Vec, left: number) => void;
     /**
-     * Step away between attacks (right-click clears): each attack is the engine's `attackStep`, which after the attack fired walks
-     * off the camp's neutrals while the cooldown left exceeds the way back, so the next attack fires as the cooldown ends. Needs
-     * `attackClock` in the adapter; without it the flag does nothing. Off, nothing about the verb changes.
+     * Step away between attacks (right-click clears): once an attack has fired the bot walks off the camp's neutrals and orders the
+     * next attack so that it fires as the cooldown ends. Needs `attackClock` in the adapter; without it the flag does nothing.
+     * Off, nothing about the verb changes.
      */
     step?: boolean;
     /** With `step`: never step farther than this from `at`; a step that would cross it goes sideways along the ring. Default 700. */
     stepRing?: number;
-    /** Called each time a step away is asked for (the engine's `to`). */
+    /** Called each time a step away is ordered. */
     onStep?: (this: void, t: number) => void;
-    /** With `step`: called after each attack-and-step cycle that ended `ok`, with the engine's result (`late`: how far past the cooldown the way back ran). */
-    onCycle?: (this: void, r: Lib.Verbs.AttackStepResult) => void;
 }
 
 const CLEAR_RADIUS = 700;
 const STEP_RING = 700;
 const STEP_MAX = 350;
+const STEP_MIN = 100;
 const CLEAR_ARRIVE = 300;
 const CLEAR_SEARCH = 1600;
 const CLEAR_EMPTY_AFTER = 0.5;
@@ -733,8 +732,9 @@ export function* clearCamp(bot: TaskUnit, p: ClearPlan, h: JobHooks = {}): TaskB
     let targetAt: Vec | undefined;
     // Neutrals whose lastHit could not run (etiquette, unsupported): plain attacks from then on.
     const plain: TaskAttacker[] = [];
-    // With `p.step`: set once the engine's attackStep answers `unsupported`, after which the plain orders below are used.
-    let stepUnsupported = false;
+    // With `p.step`: whether the bot is stepping away (one move order each step) and the last attack time that began the attack phase.
+    let stepping = false;
+    let fireBase = bot.GetLastAttackTime?.() ?? 0;
     h.label?.("go");
     while (true) {
         if (!bot.IsAlive()) return fail("dead");
@@ -798,6 +798,30 @@ export function* clearCamp(bot: TaskUnit, p: ClearPlan, h: JobHooks = {}): TaskB
             h.label?.("farm");
             p.onEngage?.(t);
         }
+        const last = p.step === true ? bot.GetLastAttackTime?.() : undefined;
+        if (last !== undefined && host!.attackClock !== undefined && engaged) {
+            if (!stepping && last > fireBase) {
+                stepping = true;
+                const speed = math.max(1, bot.GetCurrentMovementSpeed?.() ?? 300);
+                const len = math.min(STEP_MAX, math.max(STEP_MIN, (speed * E().Verbs.cooldownLeft(bot)) / 2));
+                // The target's death during a step is the plain path's: the next order below.
+                bot.Action_MoveToLocation(stepPoint(bot, camp, p.at, p.stepRing ?? STEP_RING, len));
+                p.onStep?.(t);
+            }
+            if (stepping) {
+                const speed = math.max(1, bot.GetCurrentMovementSpeed?.() ?? 300);
+                const reach = E().Verbs.attackReach(bot, next as TaskCreep);
+                const back = math.max(0, dist(bot.GetLocation(), next.GetLocation()) - reach) / speed + E().Verbs.turnTime(bot, next as TaskCreep);
+                if (E().Verbs.cooldownLeft(bot) > back) {
+                    hold(bot, "camp_step");
+                    yield;
+                    continue;
+                }
+                stepping = false;
+                fireBase = last;
+                orderedAt = -math.huge;
+            }
+        }
         if (p.lastHit !== undefined && plain.indexOf(next) < 0 && p.lastHit(next, camp)) {
             const campN = camp.length;
             const r = yield* E().Verbs.lastHit(bot, { target: next as TaskCreep, maxWait: CLEAR_LH_WAIT, deadline: p.deadline, hold: "camp_lasthit" });
@@ -806,23 +830,6 @@ export function* clearCamp(bot: TaskUnit, p: ClearPlan, h: JobHooks = {}): TaskB
             // The order on the target is the verb's own now: a plain attack on it is re-given at once.
             orderedAt = -math.huge;
             if (r.reason === "unsupported" || r.reason === "etiquette") yield;
-            continue;
-        }
-        if (p.step === true && engaged && !stepUnsupported && host!.attackClock !== undefined) {
-            const r = yield* E().Verbs.attackStep(
-                bot,
-                next as TaskCreep,
-                (budget) => {
-                    p.onStep?.(now());
-                    const near = camp.filter((n) => !(n.IsNull?.() ?? false) && n.IsAlive());
-                    return stepPoint(bot, near, p.at, p.stepRing ?? STEP_RING, math.min(STEP_MAX, budget));
-                },
-                { confirmFor: p.reorder ?? CLEAR_REORDER, maxStep: STEP_MAX, hold: "camp_step", deadline: p.deadline }
-            );
-            if (r.reason === "unsupported") stepUnsupported = true;
-            if (r.reason === "ok") p.onCycle?.(r);
-            // A cycle can end on its first resume (target gone, the deadline): never loop without a frame passing.
-            if (now() === t) yield;
             continue;
         }
         if (fresh || t - orderedAt >= (p.reorder ?? CLEAR_REORDER)) {

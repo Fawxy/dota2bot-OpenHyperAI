@@ -5,8 +5,6 @@ export declare function fail(reason: Reason, message?: string): Result;
 export declare function now(): number;
 /** True once game time has reached `deadline`; verbs then fail `timeout`. */
 export declare function expired(deadline: number | undefined): boolean;
-/** A point built through the adapter's `vector` when it has one. */
-export declare function vec(x: number, y: number, z: number | undefined): Vec;
 export declare function dist(a: Vec, b: Vec): number;
 /** Reports a deliberate stand-still to the adapter's `hold`; no tag, no report. */
 export declare function hold(bot: TaskUnit, tag: string | undefined): void;

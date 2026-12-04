@@ -241,26 +241,6 @@ landing rather than a projectile flight earlier, so it may rise at landing, not 
 resolution; without the method a creep alive at the predicted landing and gone later is still `missed`, only a
 creep gone at the landing with no attack seen to fire needs it to tell a miss from a kill during our wind-up).
 
-## attackStep (slice oha-attack-step)
-`attackStep(bot, target, to, opts)` is one cycle of attack, then walk until the next attack can start: it orders one attack
-on `target`, waits for the bot's last attack time to rise past its reading at the order (never a move order before that),
-and, if the cooldown left exceeds the way back (`returnTime`: the walk into `attackReach` at the current speed plus
-`turnTime`), asks `to(budget)` once for a point (nothing stands still), gives one move order toward it capped at
-min(`budget`, `opts.maxStep`) from the bot, and returns once `cooldownLeft` is no longer than `returnTime`, so the caller's
-next attack order fires as the cooldown ends. The caller chooses the target and the point. `stepBudget(bot, target)` is the
-`budget` (a fact, `returnTime(bot, target)` the other): an upper bound on a walk straight away from the target that still gets
-back in reach as the cooldown ends, max(0, min(W, (W - past) / 2)) with W = speed * (`cooldownLeft` - `turnTime`) and `past` the
-distance to the target less `attackReach`. It ignores the turn away and the turn back (about 0.15 s each), so a caller that walks
-the whole budget out and back is late by about 0.3 s; it is exact only with a per-frame check of `cooldownLeft` against
-`returnTime`, as `attackStep` does. Contracts: `docs/contracts/returnTime.md`, `docs/contracts/stepBudget.md`. Options: `confirmFor` (required, s to see the attack fire before `missed`), `maxStep`, `hold`, `deadline`,
-`interruptIf`. Needs `attackClock` in the adapter and `GetLastAttackTime` on the bot, else `unsupported` with no order given.
-Ends `ok` | `no_target` (the target dead, released or unseen: success once the attack had fired, else failure) | `missed` |
-`dead` | `interrupted` | `timeout` | `unsupported`; the result adds `fired`, `firedAt` (the last attack time at the fire),
-`stepped` (distance from where it fired to where the bot is at return) and `late` (after `ok`: seconds by which `returnTime`
-exceeds `cooldownLeft` at return, 0 on time). A verb that fails on its first resume returns without yielding (Hazard above).
-Contract: `docs/contracts/attackStep.md`. UNVERIFIED in-game: one turn rate for every hero (`turnTime`'s constants), that the bot's last attack time rises at the fire for ranged
-heroes (see the swing outcome above) and that a move order after the fire does not cancel the attack's backswing.
-
 ## Job verbs
 Moved to bot code in slice 0b: `typescript/bots/FunLib/humaniser/job_verbs.ts` (reference in the bot's
 `docs/HUMANISER_DEV.md`, "Job verbs"). They are built from the verbs, `ownHitTime` and `Skill` below.
@@ -280,7 +260,6 @@ Moved to bot code in slice 0b: `typescript/bots/FunLib/humaniser/job_verbs.ts` (
 |---|---|
 | `Tasks.task/Step/Tick/Cancel/Urgent/Label/Current/Last/Describe` | runner (unchanged signatures; bodies now receive `ctx`) |
 | `Verbs.walkTo/walkPath/wait/waitUntil/retreatTo/lastHit/deny/attackAndConfirm` | movement and combat verbs, all with `deadline` (`attackAndConfirm` confirms on the bot's last attack time rising, the target attacking the bot unless `aggroConfirms: false`, or `confirmed()`) |
-| `Verbs.attackStep` and `Verbs.returnTime/stepBudget` | one cycle of attack, then walk until the next attack can start (confirms on the bot's last attack time rising; `ctx.attackStep`), and its facts: the seconds to be back in attack reach facing the target, and the farthest step that still gets back as the cooldown ends |
 | `Verbs.hpForecast/forecastHp` | a creep's HP over the next seconds from the hits the attacker index sees (facts) |
 | `Verbs.resetLastHitState()` | clears the last-hit module's cross-frame state (the wind-up records, the per-bot skill rolls, the nearby index): for tests or a new game; play needs no call |
 | `Verbs.incomingDamage/incomingDps/ownHitTime` | the last-hit prediction, for bodies that pick creeps themselves. `incomingDps` returns `{ dps, between }` since slice lane-last-hits (03/11/2026; it returned the number now in `dps`): `between` is the rate of the attackers whose phase is unknown (no wind-up now and no attack projectile in flight; before slice pre-hit, 05/11/2026, only a wind-up counted as known), the part extrapolated past 0.45 s. Since the same slice `incomingDamage` also counts a phased tower's or lane creep's repeats one attack cycle apart within the horizon (cut to 10 s), assuming it stays on the creep (UNVERIFIED in-game) |

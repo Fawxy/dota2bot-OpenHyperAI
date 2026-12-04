@@ -299,11 +299,6 @@ end
 function ____exports.expired(deadline)
     return deadline ~= nil and ____exports.now() >= deadline
 end
---- A point built through the adapter's `vector` when it has one.
-function ____exports.vec(x, y, z)
-    local make = get().vector
-    return make ~= nil and make(x, y, z or 0) or ({x = x, y = y, z = z})
-end
 function ____exports.dist(a, b)
     local dx = a.x - b.x
     local dy = a.y - b.y
@@ -465,6 +460,8 @@ local function __TS__ObjectAssign(target, ...)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
+local ____adapter = require("adapter")
+local get = ____adapter.get
 local ____skill = require("skill")
 local random = ____skill.random
 local ____verbs_util = require("verbs_util")
@@ -476,7 +473,6 @@ local now = ____verbs_util.now
 local ok = ____verbs_util.ok
 local stopped = ____verbs_util.stopped
 local targetLost = ____verbs_util.targetLost
-local vec = ____verbs_util.vec
 --- Walks through `points` in order. Each frame, every leading waypoint already within tolerance is skipped,
 -- so a bot that starts at (or overshoots onto) later waypoints never walks back. `timeout` runs from the
 -- start of the walk; stuck detection restarts at each new waypoint and is disabled by `stuckSecs = math.huge`.
@@ -666,6 +662,10 @@ ____exports.attackAndConfirm = __TS__Generator(function(bot, pick, opts)
         coroutine.yield()
     end
 end)
+local function vec(x, y, z)
+    local make = get().vector
+    return make ~= nil and make(x, y, z or 0) or ({x = x, y = y, z = z})
+end
 local function scattered(p, r)
     if r <= 0 then
         return p
@@ -1978,10 +1978,10 @@ function ownHit(bot, creep, n)
     local t = ownCommitTime(bot, creep, n)
     local o = ownOf(n, bot)
     if o.shot == nil then
-        local ____this_117
-        ____this_117 = bot
-        local ____opt_116 = ____this_117.GetAttackProjectileSpeed
-        o.shot = ____opt_116 and ____opt_116(____this_117) or 0
+        local ____this_114
+        ____this_114 = bot
+        local ____opt_113 = ____this_114.GetAttackProjectileSpeed
+        o.shot = ____opt_113 and ____opt_113(____this_114) or 0
     end
     local speed = o.shot
     local range = ownRange(bot, n)
@@ -2004,10 +2004,10 @@ function lowestHit(bot, creep, n, scale)
     local o = ownOf(n, bot)
     if o.damage == nil then
         o.damage = bot:GetAttackDamage()
-        local ____this_124
-        ____this_124 = bot
-        local ____opt_123 = ____this_124.GetBaseDamageVariance
-        o.variance = ____opt_123 and ____opt_123(____this_124) or 0
+        local ____this_121
+        ____this_121 = bot
+        local ____opt_120 = ____this_121.GetBaseDamageVariance
+        o.variance = ____opt_120 and ____opt_120(____this_121) or 0
     end
     return physical(creep, (o.damage - o.variance) * scale)
 end
@@ -2589,54 +2589,6 @@ function ____exports.turnTime(bot, creep)
         nearby(bot)
     )
 end
---- Walking speed in game units per second: the handle's current speed, at least 100 (the game's floor), 300 when it gives none.
-local function moveSpeed(bot)
-    local ____math_max_115 = math.max
-    local ____this_114
-    ____this_114 = bot
-    local ____opt_113 = ____this_114.GetCurrentMovementSpeed
-    return ____math_max_115(
-        100,
-        ____opt_113 and ____opt_113(____this_114) or 300
-    )
-end
---- The distance from the bot to `target` less `attackReach`: negative inside the reach.
-local function pastReach(bot, target, n)
-    return dist(
-        locOf(n, bot),
-        locOf(n, target)
-    ) - ____exports.attackReach(
-        bot,
-        target,
-        ownRange(bot, n)
-    )
-end
---- Seconds for the bot to be in attack reach of `target` (`attackReach`) at its current speed and facing it (`turnTime`):
--- the walk of the distance past the reach, plus the turn.
-function ____exports.returnTime(bot, target)
-    local n = nearby(bot)
-    return math.max(
-        0,
-        pastReach(bot, target, n)
-    ) / moveSpeed(bot) + turnAt(bot, target, n)
-end
---- An upper bound, in game units, on a walk straight away from `target` that still gets back in attack reach as the cooldown
--- ends (0 when there is none). With W = speed * (`cooldownLeft` - `turnTime`) and `past` = the distance to the target less
--- `attackReach` (negative inside it), the walk out d and back take (d + max(0, past + d)) / speed, so d <= min(W, (W - past) / 2),
--- floored at 0. It reads the turn now (about 0 just after an attack) and leaves out the turn away and the turn back (about
--- 0.15 s each), so a caller that walks the whole budget out and back is late by about 0.3 s. It is exact only with a per-frame
--- check of `cooldownLeft` against `returnTime`, as `attackStep` does.
-function ____exports.stepBudget(bot, target)
-    local n = nearby(bot)
-    local w = moveSpeed(bot) * (cooldownAt(bot, n) - turnAt(bot, target, n))
-    return math.max(
-        0,
-        math.min(
-            w,
-            (w - pastReach(bot, target, n)) / 2
-        )
-    )
-end
 --- Seconds from an attack order now until the bot's hit lands: wind-up (attack point / attack speed), the
 -- cooldown left from its last attack (only with the adapter's `attackClock`), and projectile travel for a
 -- ranged bot, and the turn to face the creep (`turnTime`).
@@ -2690,8 +2642,8 @@ local function rollFor(bot, creep)
 end
 --- True once the bot's error for this creep has been rolled (a peek: never rolls one, so it draws no random number).
 local function hasRoll(bot, creep)
-    local ____opt_118 = rolls[bot:GetPlayerID()]
-    return (____opt_118 and ____opt_118[creep]) ~= nil
+    local ____opt_115 = rolls[bot:GetPlayerID()]
+    return (____opt_115 and ____opt_115[creep]) ~= nil
 end
 --- What the bot believes about a swing ordered now. A negative timing shift shortens the horizon (late swing);
 -- a positive one extends it with the attackers' DPS, i.e. counts hits that have not started yet (early swing):
@@ -2709,16 +2661,16 @@ local function believe(bot, creep, withError, observedDps, n, known)
         n = nearby(bot)
     end
     local tHit = ownHit(bot, creep, n)
-    local ____temp_122
+    local ____temp_119
     if known ~= nil then
-        ____temp_122 = known.regen
+        ____temp_119 = known.regen
     else
-        local ____this_121
-        ____this_121 = creep
-        local ____opt_120 = ____this_121.GetHealthRegen
-        ____temp_122 = ____opt_120 and ____opt_120(____this_121) or 0
+        local ____this_118
+        ____this_118 = creep
+        local ____opt_117 = ____this_118.GetHealthRegen
+        ____temp_119 = ____opt_117 and ____opt_117(____this_118) or 0
     end
-    local regen = ____temp_122
+    local regen = ____temp_119
     local hp = known ~= nil and known.hp or creep:GetHealth()
     local relied = math.max(0, tHit - MIN_MARGIN)
     local s = scanAttackers(bot, creep, relied, n)
@@ -2769,20 +2721,20 @@ local function windowText(w)
     )
 end
 local function isRangedCreep(c)
-    local ____this_126
-    ____this_126 = c
-    local ____opt_125 = ____this_126.GetUnitName
-    local name = ____opt_125 and ____opt_125(____this_126)
+    local ____this_123
+    ____this_123 = c
+    local ____opt_122 = ____this_123.GetUnitName
+    local name = ____opt_122 and ____opt_122(____this_123)
     if name == nil then
         return false
     end
     return (string.find(name, "ranged", 1, true)) ~= nil or (string.find(name, "siege", 1, true)) ~= nil
 end
 local function deniable(c)
-    local ____this_128
-    ____this_128 = c
-    local ____opt_127 = ____this_128.GetMaxHealth
-    local max = ____opt_127 and ____opt_127(____this_128)
+    local ____this_125
+    ____this_125 = c
+    local ____opt_124 = ____this_125.GetMaxHealth
+    local max = ____opt_124 and ____opt_124(____this_125)
     return max == nil or c:GetHealth() < max / 2
 end
 --- Of `creeps`, the one closest to dying to our hit (exact prediction, no error), preferring a ranged or siege
@@ -2808,16 +2760,16 @@ end
 --- Deny heuristic, UNVERIFIED in-game: assumes an enemy hero attacking the creep on its last live frame
 -- landed the killing blow, and that Dota hands back the same handle for the same unit so `==` matches.
 local function enemyTargeting(bot, creep)
-    local ____this_130
-    ____this_130 = bot
-    local ____opt_129 = ____this_130.GetNearbyHeroes
-    local heroes = ____opt_129 and ____opt_129(____this_130, 1200, true, 0)
+    local ____this_127
+    ____this_127 = bot
+    local ____opt_126 = ____this_127.GetNearbyHeroes
+    local heroes = ____opt_126 and ____opt_126(____this_127, 1200, true, 0)
     if heroes == nil then
         return false
     end
     for ____, h in ipairs(heroes) do
-        local ____opt_131 = h.GetAttackTarget
-        if (____opt_131 and ____opt_131(h)) == creep then
+        local ____opt_128 = h.GetAttackTarget
+        if (____opt_128 and ____opt_128(h)) == creep then
             return true
         end
     end
@@ -2844,13 +2796,13 @@ end
 --- Seconds until the creep is killable by a swing ordered then, the walk into attack reach (`attackReach`), and until it dies to the
 -- others at their current DPS (hp at our hit over that DPS, plus our hit time; infinite with no one on it).
 local function etaOf(bot, c, walkSpeed, n)
-    local ____temp_135 = c:GetHealth()
-    local ____this_134
-    ____this_134 = c
-    local ____opt_133 = ____this_134.GetHealthRegen
+    local ____temp_132 = c:GetHealth()
+    local ____this_131
+    ____this_131 = c
+    local ____opt_130 = ____this_131.GetHealthRegen
     local cur = {
-        hp = ____temp_135,
-        regen = ____opt_133 and ____opt_133(____this_134) or 0,
+        hp = ____temp_132,
+        regen = ____opt_130 and ____opt_130(____this_131) or 0,
         mine = lowestHit(bot, c, n)
     }
     if cannotComeDue(bot, c, n, cur) then
@@ -2869,7 +2821,14 @@ local function etaOf(bot, c, walkSpeed, n)
     end
     local walk = math.max(
         0,
-        pastReach(bot, c, n)
+        dist(
+            locOf(n, bot),
+            locOf(n, c)
+        ) - ____exports.attackReach(
+            bot,
+            c,
+            ownRange(bot, n)
+        )
     ) / walkSpeed
     local margin = b.hpAtHit - b.mine
     local dps = b.dps + math.max(0, -cur.regen)
@@ -2902,7 +2861,14 @@ function ____exports.laneTargets(bot, opts)
         ownRange(bot, n) + 400
     )
     local within = opts.within or 1
-    local speed = moveSpeed(bot)
+    local ____math_max_135 = math.max
+    local ____this_134
+    ____this_134 = bot
+    local ____opt_133 = ____this_134.GetCurrentMovementSpeed
+    local speed = ____math_max_135(
+        100,
+        ____opt_133 and ____opt_133(____this_134) or 300
+    )
     local here = locOf(n, bot)
     local function consider(c, kind)
         if listedGone(n, c) or dist(
@@ -3326,191 +3292,6 @@ ____exports.deny = __TS__Generator(function(bot, opts)
 end)
 return ____exports
  end,
-["verbs_step"] = function(...) 
---[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
--- Lua Library inline imports
-local __TS__Symbol, Symbol
-do
-    local symbolMetatable = {__tostring = function(self)
-        return ("Symbol(" .. (self.description or "")) .. ")"
-    end}
-    function __TS__Symbol(description)
-        return setmetatable({description = description}, symbolMetatable)
-    end
-    Symbol = {
-        asyncDispose = __TS__Symbol("Symbol.asyncDispose"),
-        dispose = __TS__Symbol("Symbol.dispose"),
-        iterator = __TS__Symbol("Symbol.iterator"),
-        hasInstance = __TS__Symbol("Symbol.hasInstance"),
-        species = __TS__Symbol("Symbol.species"),
-        toStringTag = __TS__Symbol("Symbol.toStringTag")
-    }
-end
-
-local function __TS__CountVarargs(...)
-    return select("#", ...)
-end
-
-local __TS__Unpack = table.unpack or unpack
-
-local __TS__Generator
-do
-    local function generatorIterator(self)
-        return self
-    end
-    local function generatorNext(self, ...)
-        local co = self.____coroutine
-        if coroutine.status(co) == "dead" then
-            return {done = true}
-        end
-        local status, value = coroutine.resume(co, ...)
-        if not status then
-            error(value, 0)
-        end
-        return {
-            value = value,
-            done = coroutine.status(co) == "dead"
-        }
-    end
-    function __TS__Generator(fn)
-        return function(...)
-            local args = {...}
-            local argsLength = __TS__CountVarargs(...)
-            return {
-                ____coroutine = coroutine.create(function() return fn(__TS__Unpack(args, 1, argsLength)) end),
-                [Symbol.iterator] = generatorIterator,
-                next = generatorNext
-            }
-        end
-    end
-end
--- End of Lua Library inline imports
-local ____exports = {}
-local ____adapter = require("adapter")
-local get = ____adapter.get
-local ____lasthit = require("lasthit")
-local cooldownLeft = ____lasthit.cooldownLeft
-local returnTime = ____lasthit.returnTime
-local stepBudget = ____lasthit.stepBudget
-local ____verbs_util = require("verbs_util")
-local dist = ____verbs_util.dist
-local hold = ____verbs_util.hold
-local now = ____verbs_util.now
-local stopped = ____verbs_util.stopped
-local targetLost = ____verbs_util.targetLost
-local vec = ____verbs_util.vec
-local function lost(t)
-    return targetLost(t) or t:GetLocation() == nil
-end
---- One cycle of attack, then walk until the next attack can start. Orders one attack on `target` and waits for it to fire (never
--- moves before). After it fired, once the cooldown left exceeds the time to be back in reach facing the target (`returnTime`),
--- `to(budget)` is asked once for a point (`budget`: `stepBudget`) and one move order goes toward it, capped at
--- min(budget, `maxStep`) from the bot; then the verb waits until the cooldown left is no longer than the way back and returns, so
--- the caller's next attack order fires as the cooldown ends. `to` answering nothing stands the bot still. A target gone after the
--- attack fired ends `no_target` with success; before it, with failure.
-____exports.attackStep = __TS__Generator(function(bot, target, to, opts)
-    local firedAt
-    local from
-    local function finish(reason, success, late)
-        if late == nil then
-            late = 0
-        end
-        return {
-            success = success,
-            reason = reason,
-            fired = firedAt ~= nil,
-            firedAt = firedAt,
-            stepped = from ~= nil and dist(
-                from,
-                bot:GetLocation()
-            ) or 0,
-            late = late
-        }
-    end
-    if bot.GetLastAttackTime == nil or get().attackClock == nil then
-        return finish("unsupported", false)
-    end
-    local ordered = false
-    local baseline = 0
-    local orderedAt = 0
-    local asked = false
-    while true do
-        do
-            local __continue6
-            repeat
-                if not bot:IsAlive() then
-                    return finish("dead", false)
-                end
-                local stop = stopped(opts)
-                if stop ~= nil then
-                    return finish(stop.reason, false)
-                end
-                if firedAt == nil then
-                    if not ordered then
-                        if lost(target) then
-                            return finish("no_target", false)
-                        end
-                        bot:Action_AttackUnit(target, true)
-                        baseline = bot:GetLastAttackTime()
-                        orderedAt = now()
-                        ordered = true
-                        coroutine.yield()
-                        __continue6 = true
-                        break
-                    end
-                    local last = bot:GetLastAttackTime()
-                    if last > baseline then
-                        firedAt = last
-                        from = bot:GetLocation()
-                    elseif lost(target) then
-                        return finish("no_target", false)
-                    elseif now() - orderedAt >= opts.confirmFor then
-                        return finish("missed", false)
-                    else
-                        coroutine.yield()
-                        __continue6 = true
-                        break
-                    end
-                end
-                if lost(target) then
-                    return finish("no_target", true)
-                end
-                local back = returnTime(bot, target)
-                local left = cooldownLeft(bot)
-                if left <= back then
-                    return finish("ok", true, back - left)
-                end
-                if not asked then
-                    asked = true
-                    local budget = stepBudget(bot, target)
-                    local ____temp_0
-                    if budget > 0 then
-                        ____temp_0 = to(budget)
-                    else
-                        ____temp_0 = nil
-                    end
-                    local point = ____temp_0
-                    if point ~= nil then
-                        local here = bot:GetLocation()
-                        local d = dist(here, point)
-                        if d > 1 then
-                            local len = math.min(d, budget, opts.maxStep or math.huge)
-                            bot:Action_MoveToLocation(vec(here.x + (point.x - here.x) / d * len, here.y + (point.y - here.y) / d * len, here.z))
-                        end
-                    end
-                end
-                hold(bot, opts.hold)
-                coroutine.yield()
-                __continue6 = true
-            until true
-            if not __continue6 then
-                break
-            end
-        end
-    end
-end)
-return ____exports
- end,
 ["lane"] = function(...) 
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 -- Lua Library inline imports
@@ -3880,14 +3661,6 @@ do
     end
 end
 do
-    local ____export = require("verbs_step")
-    for ____exportKey, ____exportValue in pairs(____export) do
-        if ____exportKey ~= "default" then
-            ____exports[____exportKey] = ____exportValue
-        end
-    end
-end
-do
     local ____export = require("lasthit")
     for ____exportKey, ____exportValue in pairs(____export) do
         if ____exportKey ~= "default" then
@@ -3958,7 +3731,6 @@ function ____exports.makeCtx(bot, c)
         ) end,
         deny = function(opts) return Verbs.deny(bot, opts) end,
         attackAndConfirm = function(pick, opts) return Verbs.attackAndConfirm(bot, pick, opts) end,
-        attackStep = function(target, to, opts) return Verbs.attackStep(bot, target, to, opts) end,
         cast = function(ability, opts) return Verbs.cast(bot, ability, opts) end,
         useItem = function(name, opts) return Verbs.useItem(bot, name, opts) end,
         pickUpRune = function(rune, opts) return Verbs.pickUpRune(bot, rune, opts) end
