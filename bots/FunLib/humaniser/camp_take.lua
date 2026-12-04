@@ -98,6 +98,7 @@ do
 end
 -- End of Lua Library inline imports
 local ____exports = {}
+local WAITS
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local CampClear = require(GetScriptDirectory().."/FunLib/humaniser/camp_clear")
@@ -121,13 +122,16 @@ ____exports.SETTINGS = {
     MaxDist = 2400,
     MinN = 1,
     QuietRange = 1200,
+    MinLevel = 6,
     StartHP = 0.4,
+    MaxLoss = 0.3,
+    MarkMargin = 3,
     LeaveHP = 0.35,
     Share = 0.6,
     HPGold = 0.25,
     FreeRegen = 60,
     MinNet = 15,
-    WalkFactor = 1.5,
+    WalkFactor = 1.1,
     Horizon = 60,
     MaxAway = 45,
     Slot = 30,
@@ -173,23 +177,28 @@ function ____exports.Rule(i, missedIn, s)
     local pay = i.n * i.gold
     local hpGold = s.HPGold * math.max(0, i.planHP * i.maxHP - i.regen * s.FreeRegen)
     local net = pay - s.Share * missed.gold - hpGold
+    local overMark = walk < i.toMark and walk + i.planSecs + s.MarkMargin > i.toMark
     local why = "ok"
     if not i.modeOk then
         why = "mode"
+    elseif i.level < s.MinLevel then
+        why = "level"
     elseif i.n < s.MinN then
         why = "empty"
     elseif away > s.MaxAway then
         why = "far"
-    elseif i.hpShare - i.planHP < s.StartHP then
+    elseif i.planHP > s.MaxLoss or i.hpShare - i.planHP < s.StartHP then
         why = "hp"
     elseif net < s.MinNet then
         why = "price"
+    elseif overMark then
+        why = "mark"
     elseif i.creeps > 0 then
         why = "quiet"
     end
     return {
         why = why,
-        want = why == "ok" or why == "quiet",
+        want = WAITS[why] == true or why == "ok",
         go = why == "ok",
         walk = walk,
         away = away,
@@ -200,15 +209,19 @@ function ____exports.Rule(i, missedIn, s)
         rate = net / math.max(away, 1)
     }
 end
+--- The answers of a trip that is wanted and only waits.
+WAITS = {mark = true, quiet = true}
 --- How near a verdict came to a go: a slot keeps its highest, and among camps the highest is the one logged.
 local REACHED = {
     mode = 0,
-    empty = 1,
-    far = 2,
-    hp = 3,
-    price = 4,
-    quiet = 5,
-    ok = 6
+    level = 1,
+    empty = 2,
+    far = 3,
+    hp = 4,
+    price = 5,
+    mark = 6,
+    quiet = 7,
+    ok = 8
 }
 --- Whether verdict `a` is the better answer than `b`: the one that came nearer a go, then the higher net per second.
 function ____exports.Better(a, b)
@@ -316,7 +329,7 @@ local function read(bot, reads, now)
     local widest = 0
     for ____, c in ipairs(camps) do
         do
-            local __continue34
+            local __continue36
             repeat
                 local taken = false
                 for ____, cl in ipairs(reads.claims.ClaimsOn("camp:" .. tostring(c.spawner.idx))) do
@@ -325,7 +338,7 @@ local function read(bot, reads, now)
                     end
                 end
                 if taken then
-                    __continue34 = true
+                    __continue36 = true
                     break
                 end
                 local known = reads.camp.Peek(c.spawner)
@@ -339,6 +352,8 @@ local function read(bot, reads, now)
                     back = math.sqrt((centre.x - front.x) ^ 2 + (centre.y - front.y) ^ 2),
                     creeps = creeps,
                     modeOk = START_MODES[mode] == true,
+                    level = bot:GetLevel(),
+                    toMark = 60 - now % 60,
                     hpShare = hpShare(bot),
                     maxHP = maxHP,
                     regen = bot:GetHealthRegen(),
@@ -358,9 +373,9 @@ local function read(bot, reads, now)
                     plan = plan,
                     i = i
                 }
-                __continue34 = true
+                __continue36 = true
             until true
-            if not __continue34 then
+            if not __continue36 then
                 break
             end
         end
@@ -398,14 +413,35 @@ local function read(bot, reads, now)
     end
     return best
 end
---- The slot's decision line for the decider to write (`Decider.Line`). `close`, `late`, `hold`: as the decider reads them.
-local function lineOf(r, close, late, hold)
+--- A tally's counts as `why:n` pairs, the answers in the rule's order.
+local function countsOf(t)
+    local parts = {}
+    for ____, why in ipairs({
+        "mode",
+        "level",
+        "empty",
+        "far",
+        "hp",
+        "price",
+        "mark",
+        "quiet",
+        "ok"
+    }) do
+        if t.counts[why] ~= nil then
+            parts[#parts + 1] = (why .. ":") .. tostring(t.counts[why])
+        end
+    end
+    return table.concat(parts, ",")
+end
+--- The slot's decision line for the decider to write (`Decider.Line`), with the slot's tally so far. `close`, `late`, `hold`: as the decider reads them.
+local function lineOf(r, t, close, late, hold)
     local ____r_3 = r
     local c = ____r_3.c
     local i = ____r_3.i
     local v = ____r_3.v
     local plan = ____r_3.plan
     local known = ____r_3.known
+    local d = t and t.deadBest
     return {
         kind = NAME,
         key = r.key,
@@ -416,6 +452,17 @@ local function lineOf(r, close, late, hold)
         hold = hold,
         fields = {
             {"ctwhy", v.why},
+            {
+                "ctreads",
+                t ~= nil and countsOf(t) or nil
+            },
+            {"ctdead", t and t.dead},
+            {"ctdwhy", d and d.v.why},
+            {
+                "ctdnet",
+                d ~= nil and math.floor(d.v.net + 0.5) or nil
+            },
+            {"ctdmn", d and d.v.missed.n},
             {"ctidx", c.spawner.idx},
             {"cttype", c.spawner.type},
             {"ctteam", c.spawner.team},
@@ -602,9 +649,9 @@ local function finish(bot, t, ____end)
     local hpNow = hpShare(bot)
     if clear ~= nil and t.hpE ~= nil and (why == "cleared" or why == "hp") then
         local done = why == "cleared" and math.max(t.maxN, kills, 1) or math.max(kills, 0.5)
-        local ____book_4, ____pid_5 = book, pid
-        if ____book_4[____pid_5] == nil then
-            ____book_4[____pid_5] = {}
+        local ____book_12, ____pid_13 = book, pid
+        if ____book_12[____pid_13] == nil then
+            ____book_12[____pid_13] = {}
         end
         local types = book[pid]
         types[t.r.c.spawner.type] = {
@@ -613,8 +660,8 @@ local function finish(bot, t, ____end)
             lvl = bot:GetLevel()
         }
     end
-    local ____t_7 = t
-    local r = ____t_7.r
+    local ____t_15 = t
+    local r = ____t_15.r
     Telemetry.Event(
         "camp_trip",
         {
@@ -756,9 +803,9 @@ local function rowTick(bot, reads, on)
         return
     end
     local now = DotaTime()
-    local ____memos_8, ____pid_9 = memos, pid
-    if ____memos_8[____pid_9] == nil then
-        ____memos_8[____pid_9] = {readAt = -math.huge}
+    local ____memos_16, ____pid_17 = memos, pid
+    if ____memos_16[____pid_17] == nil then
+        ____memos_16[____pid_17] = {readAt = -math.huge, tally = {counts = {}, dead = 0}}
     end
     local m = memos[pid]
     if now - m.readAt < ____exports.SETTINGS.Every then
@@ -768,20 +815,34 @@ local function rowTick(bot, reads, on)
     local key = tostring(slotOf(now))
     if m.key ~= key then
         m.prev = m.best ~= nil and not Decider.Closed(bot, NAME, m.best.key) and m.best or nil
+        m.prevTally = m.tally
         m.key = key
         m.best = nil
+        m.tally = {counts = {}, dead = 0}
     end
     if m.prev ~= nil and Decider.Closed(bot, NAME, m.prev.key) then
         m.prev = nil
     end
-    m.cur = read(bot, reads, now)
-    if m.cur ~= nil and (m.best == nil or not ____exports.Better(m.best.v, m.cur.v)) then
-        m.best = m.cur
+    local r = read(bot, reads, now)
+    m.cur = r
+    if r == nil then
+        return
+    end
+    if m.best == nil or not ____exports.Better(m.best.v, r.v) then
+        m.best = r
+    end
+    local t = m.tally
+    t.counts[r.v.why] = (t.counts[r.v.why] or 0) + 1
+    if r.i.creeps == 0 then
+        t.dead = t.dead + 1
+        if t.deadBest == nil or not ____exports.Better(t.deadBest.v, r.v) then
+            t.deadBest = r
+        end
     end
 end
 --- The row's `wants`, with no side effects (it answers from the memo `rowTick` keeps): the target while a trip runs; the line of a slot
 -- that ended unstarted (`close`, with the reason its best answer stopped at; `late`, so a refusal by acceptance is logged in its place);
--- else the open slot's answer: a start when the rule says go, a `hold` while only the wave is in the way, nothing otherwise. As a
+-- else the open slot's answer: a start when the rule says go, a `hold` while it only waits (the wave, the minute mark), nothing otherwise. As a
 -- shadow: the ended slot's line, or the open slot's at the moment the row would leave.
 local function rowWants(bot, _reads, shadow)
     local pid = bot:GetPlayerID()
@@ -794,17 +855,23 @@ local function rowWants(bot, _reads, shadow)
         return nil
     end
     if m.prev ~= nil and not Decider.Closed(bot, NAME, m.prev.key) then
-        return {line = lineOf(m.prev, m.prev.v.go and "refused" or m.prev.v.why, true)}
+        return {line = lineOf(m.prev, m.prevTally, m.prev.v.go and "refused" or m.prev.v.why, true)}
     end
     local r = m.cur
     if r == nil or r.key ~= m.key or DotaTime() - r.at > ____exports.SETTINGS.Stale or Decider.Closed(bot, NAME, r.key) then
         return nil
     end
     if not r.v.go then
-        return shadow ~= true and r.v.why == "quiet" and ({line = lineOf(r, nil, nil, "quiet")}) or nil
+        return shadow ~= true and WAITS[r.v.why] == true and ({line = lineOf(
+            r,
+            m.tally,
+            nil,
+            nil,
+            r.v.why
+        )}) or nil
     end
     if shadow == true then
-        return {line = lineOf(r)}
+        return {line = lineOf(r, m.tally)}
     end
     if Tasks.Jobs() == nil then
         return nil
@@ -814,7 +881,7 @@ local function rowWants(bot, _reads, shadow)
         at = Camps.BoxCenter(r.c.spawner),
         secs = r.v.away,
         guard = true,
-        line = lineOf(r),
+        line = lineOf(r, m.tally),
         data = r
     }
 end

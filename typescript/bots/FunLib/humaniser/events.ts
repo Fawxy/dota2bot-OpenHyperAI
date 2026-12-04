@@ -3441,15 +3441,18 @@ export const EVENTS = {
         /**
          * kind=camptake (camp_take.ts, the camp take's row, slice oha-camp-cycle): one line per core and half-minute slot in which a camp was in
          * reach, written by the decider: `go=1` with `aid` at a start; `go=0 src=own` when the slot ended unstarted, `why` the part its best answer
-         * stopped at (`mode` the hero's mode starts no trip, `empty`, `far` the trip over 45 s, `hp` HP share less the clear's under 0.4, `price` net
-         * under 15, `quiet` an enemy lane creep within 1,200, or acceptance's refusal); `go=0 why=off src=shadow` with the switch off, at the moment the
+         * stopped at (`mode` the hero's mode starts no trip, `level` under 6, `empty`, `far` the trip over 45 s, `hp` the clear's share of max HP
+         * over 0.3 or the HP share less it under 0.4, `price` net under 15, `mark` the clear would hold the camp's box at the minute mark, `quiet` an
+         * enemy lane creep within 1,200, or acceptance's refusal); `go=0 why=off src=shadow` with the switch off, at the moment the
          * row would have left or at the slot's end. `slot` the slot's first second, `ctat` the second of the read the line carries, `want` 1 when
-         * only the wave was in the way. `ctwhy` the rule's own answer (`ok` when it would go). The camp is the best of `ctcamps` priced (nearest a
+         * the trip only waited (`mark`, `quiet`). `ctwhy` the rule's own answer (`ok` when it would go). The slot's reads so far, about one a
+         * second: `ctreads` how many gave each answer (`why:n` pairs), `ctdead` how many found no enemy lane creep within 1,200, and of those the
+         * one nearest a go: `ctdwhy` its answer, `ctdnet` its net, `ctdmn` its missed creeps. The camp is the best of `ctcamps` priced (nearest a
          * go, then net per second away): `ctidx`, `cttype`, `ctteam` its spawner's team; `ctdist` the straight line to its box centre, `ctback` from
          * there to the lane's front; `ctn` its neutrals (the record's, or the look's when the origin is in sight), `ctsrc` (`seen` | `rules`) and
          * `ctage` the record's source and seconds since its sighting. The clear: `ctsecs` and `ctphp` (seconds and share of max HP), `ctpath` how
          * the plan was found (`book` the hero's own last clear of the type, else CampClear.PlanRead's `live`, `live+`, `seen`, `table`), `ctpn` the
-         * neutrals it priced. `ctwalk` one way (distance over move speed times 1.5), `ctaway` the walk there, the clear and the walk to the front.
+         * neutrals it priced. `ctwalk` one way (distance over move speed times 1.1), `ctaway` the walk there, the clear and the walk to the front.
          * The price: `ctgold` a neutral's gold (NeutralGold by type), `ctpay` `ctn` times it, `ctmn` their lane creeps the forecast has dying in the
          * hero's lane within `cthz` (`ctaway` capped at 60; `ctfc` 0 when the forecast gave none), `ctmg` that count times the wave's mean creep
          * gold, `cthpg` the HP term (0.25 gold a hit point lost beyond a minute's regeneration), `ctnet` = `ctpay` - 0.6 `ctmg` - `cthpg`. `cthp`
@@ -3460,6 +3463,11 @@ export const EVENTS = {
          * `ctwhyw`, `ctnetw`, `ctpayw`, `cthpgw`, `ctawayw`, `ctmgw`.
          */
         ctwhy: "str",
+        ctreads: "str",
+        ctdead: "num",
+        ctdwhy: "str",
+        ctdnet: "num",
+        ctdmn: "num",
         ctcamps: "num",
         ctback: "num",
         ctmode: "str",

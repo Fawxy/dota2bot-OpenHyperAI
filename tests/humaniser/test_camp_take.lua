@@ -18,11 +18,11 @@ local function field(line, k) return line and line:match(" " .. k .. "=(%S+)") e
 LaneFresh({ Enable = true }, { skill = 1, telemetry = { Enable = true } })
 local CT = require("bots/FunLib/humaniser/camp_take")
 
--- A large camp of 3 neutrals 1,200 from a full-HP 1,000 HP core at 300 speed, 1,200 from the lane's front: a walk of 1200 / 300 x 1.5 = 6 s
--- each way and a clear of 12 s (away 24 s) losing 0.3 of max HP; 2 HP a second regenerates 120 of the 300 within the free minute, so the
--- HP term is 0.25 x 180 = 45; 3 neutrals of 36.5 gold pay 109.5: net 64.5 with nothing missed.
+-- A large camp of 3 neutrals 1,200 from a full-HP 1,000 HP level 7 core at 300 speed, 1,200 from the lane's front, 40 s before the minute
+-- mark: a walk of 1200 / 300 x 1.1 = 4.4 s each way and a clear of 12 s (away 20.8 s) losing 0.3 of max HP; 2 HP a second regenerates 120
+-- of the 300 within the free minute, so the HP term is 0.25 x 180 = 45; 3 neutrals of 36.5 gold pay 109.5: net 64.5 with nothing missed.
 local function inputs(o)
-	local i = { n = 3, dist = 1200, back = 1200, creeps = 0, modeOk = true, hpShare = 1, maxHP = 1000, regen = 2, moveSpeed = 300, planSecs = 12, planHP = 0.3, gold = 36.5 }
+	local i = { n = 3, dist = 1200, back = 1200, creeps = 0, modeOk = true, level = 7, toMark = 40, hpShare = 1, maxHP = 1000, regen = 2, moveSpeed = 300, planSecs = 12, planHP = 0.3, gold = 36.5 }
 	for k, v in pairs(o or {}) do i[k] = v end
 	return i
 end
@@ -33,9 +33,9 @@ do -- the go case, and what the rule asks the forecast
 	local asked
 	local v = CT.Rule(inputs(), function(away) asked = away return { n = 0, gold = 0, fc = true, hz = away } end)
 	check("go: a near camp holding neutrals, the wave dead, healthy, paying over the bar", v.go and v.want and v.why == "ok", v.why)
-	check("go: the forecast is asked for the walk there, the clear and the walk to the lane's front", math.abs(asked - 24) < 1e-6, asked)
+	check("go: the forecast is asked for the walk there, the clear and the walk to the lane's front", math.abs(asked - 20.8) < 1e-6, asked)
 	check("go: the net is the camp's gold less the HP beyond a minute's regeneration", math.abs(v.net - (109.5 - 45)) < 1e-6, v.net)
-	check("go: camps are ranked by net per second away", math.abs(v.rate - 64.5 / 24) < 1e-6, v.rate)
+	check("go: camps are ranked by net per second away", math.abs(v.rate - 64.5 / 20.8) < 1e-6, v.rate)
 end
 
 -- Each control changes one input of the go case and fails for its own reason.
@@ -44,14 +44,27 @@ do
 	check("control quiet: an enemy lane creep in range holds a trip that is wanted", not v.go and v.want and v.why == "quiet", v.why)
 	v = CT.Rule(inputs({ n = 0 }), none)
 	check("control empty: a camp holding nothing", not v.go and not v.want and v.why == "empty", v.why)
-	v = CT.Rule(inputs({ back = 6000 }), none)
+	v = CT.Rule(inputs({ back = 9000 }), none)
 	check("control far: a camp whose way back to the lane makes the trip over 45 s", not v.go and v.why == "far" and v.away > 45, v.why .. " " .. v.away)
 	v = CT.Rule(inputs({ hpShare = 0.65 }), none)
 	check("control hp: 0.65 less the clear's 0.3 is under 0.4", not v.go and v.why == "hp", v.why)
+	v = CT.Rule(inputs({ planHP = 0.35 }), none)
+	check("control hp: a clear costing over 0.3 of max HP is not begun at full HP either", not v.go and v.why == "hp", v.why)
 	v = CT.Rule(inputs(), missing(4, 158))
 	check("control price: four lane creeps dying while away cost more than the camp", not v.go and v.why == "price" and v.net < 15, v.why .. " " .. v.net)
+	v = CT.Rule(inputs({ level = 5 }), none)
+	check("control level: under the clear model's fitted levels the row does not act", not v.go and not v.want and v.why == "level", v.why)
 	v = CT.Rule(inputs({ modeOk = false }), none)
 	check("control mode: a hero in a mode no trip starts from", not v.go and not v.want and v.why == "mode", v.why)
+end
+
+do -- the minute mark: a clear that would hold the box at the spawn waits; one that ends before it, or begins after it, goes
+	local v = CT.Rule(inputs({ toMark = 15 }), none)
+	check("mark: arriving at 4.4 s and clearing to 16.4 s with the mark at 15 s is wanted and waits", not v.go and v.want and v.why == "mark", v.why)
+	check("mark: 3 s of margin for the hero to leave the box", CT.Rule(inputs({ toMark = 19 }), none).why == "mark" and CT.Rule(inputs({ toMark = 19.5 }), none).go)
+	check("mark: a hero that arrives after the mark clears the fresh camp", CT.Rule(inputs({ toMark = 4 }), none).go)
+	check("mark: the wave is asked after the mark, so a slot that waited on both says quiet only when the mark is clear",
+		CT.Rule(inputs({ toMark = 15, creeps = 2 }), none).why == "mark" and CT.Rule(inputs({ creeps = 2 }), none).why == "quiet")
 end
 
 do -- HP the hero has back within the free minute costs nothing; HP beyond it is paid for
@@ -61,10 +74,10 @@ do -- HP the hero has back within the free minute costs nothing; HP beyond it is
 end
 
 do -- the price reads the forecast at the hero's own away: a farther camp costs the next wave
-	local function wave(away) if away > 28 then return { n = 4, gold = 158, fc = true, hz = away } end return { n = 0, gold = 0, fc = true, hz = away } end
-	check("away: 24 s away is back before the wave", CT.Rule(inputs(), wave).go)
+	local function wave(away) if away > 22 then return { n = 4, gold = 158, fc = true, hz = away } end return { n = 0, gold = 0, fc = true, hz = away } end
+	check("away: 20.8 s away is back before the wave", CT.Rule(inputs(), wave).go)
 	local v = CT.Rule(inputs({ dist = 1700, back = 1700 }), wave)
-	check("away: 29 s away is not, and only the price says so", not v.go and v.why == "price", v.why)
+	check("away: 24.5 s away is not, and only the price says so", not v.go and v.why == "price", v.why)
 end
 
 do -- the wave is the last part asked, so `quiet` means only the wave is in the way
@@ -218,6 +231,8 @@ do -- the wave in the way: held, then started when it dies; a slot that ends hel
 	ch = choices(out)
 	check("quiet: a slot held to its end is one line, wanted and not gone, why=quiet", #ch == 1 and field(ch[1], "go") == "0" and field(ch[1], "want") == "1"
 		and field(ch[1], "why") == "quiet" and field(ch[1], "slot") == "300" and field(ch[1], "ctq") == "1", table.concat(ch, " | "))
+	check("quiet: the line counts the slot's reads, none of them with the wave dead", (field(ch[1], "ctreads") or ""):find("^quiet:%d+$") ~= nil and field(ch[1], "ctdead") == "0"
+		and field(ch[1], "ctdwhy") == nil, ch[1])
 end
 
 do -- a trip that would cost the next wave is not taken
@@ -227,6 +242,17 @@ do -- a trip that would cost the next wave is not taken
 	local ch = choices(out)
 	check("price: four creeps dying in the lane while away, no start, the slot's line says price", #ch == 1 and field(ch[1], "go") == "0" and field(ch[1], "why") == "price"
 		and field(ch[1], "ctmn") == "4" and not w.C.Running(w.core), table.concat(ch, " | "))
+	check("price: the line says what the dead-wave reads answered", tonumber(field(ch[1], "ctdead")) > 20 and field(ch[1], "ctdwhy") == "price" and field(ch[1], "ctdmn") == "4", ch[1])
+end
+
+do -- the minute mark in the world: 14 s before it the trip waits, and starts once the hero would arrive after it
+	local w = world({ t = 346 })
+	local out = run(w, 350)
+	check("mark: a clear that would hold the box at 6:00 is not begun, and nothing is written yet", #choices(out) == 0 and not w.C.Running(w.core), table.concat(choices(out), " | "))
+	out = run(w, 358)
+	local ch = choices(out)
+	check("mark: it starts in the same slot once the walk ends after the mark", #ch == 1 and field(ch[1], "go") == "1" and field(ch[1], "slot") == "330" and w.C.Running(w.core)
+		and (field(ch[1], "ctreads") or ""):find("mark:", 1, true) ~= nil, table.concat(ch, " | "))
 end
 
 do -- the HP bar ends a running trip
@@ -272,6 +298,10 @@ do -- whom and when the row leaves alone
 	w = world()
 	w.core.alive = false
 	check("who: a dead core has no opportunity and no line", #choices(run(w, 333)) == 0)
+	w = world()
+	w.core.level = 5
+	local lv = choices(run(w, 333))
+	check("level: a level 5 core is not taken; the slot's line says level", #lv == 1 and field(lv[1], "go") == "0" and field(lv[1], "why") == "level", table.concat(lv, " | "))
 	w = world()
 	w.mode = DEFEND
 	w.core.mode = DEFEND

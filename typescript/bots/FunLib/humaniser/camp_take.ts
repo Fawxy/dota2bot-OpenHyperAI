@@ -34,8 +34,15 @@ export const SETTINGS = {
     MinN: 1,
     /** No enemy lane creep within this of the hero: the wave is dead (the pro read: 82 to 85% of trips leave a dead wave). */
     QuietRange: 1200,
-    /** The hero's HP share less the clear's share lost must stay at this or more. */
+    /** Under this level the row does not act: the clear model's table is fitted on levels 6 to 8 (CampClear), and in the first game trips at
+     *  levels 2 to 4 cost 0.48 to 0.67 of max HP against a plan of 0.29 to 0.55 (cycsmoke, 04/12/2026). */
+    MinLevel: 6,
+    /** The hero's HP share less the clear's share lost must stay at this or more, and the clear may not cost more than `MaxLoss` of max HP. */
     StartHP: 0.4,
+    MaxLoss: 0.3,
+    /** A clear that would still hold the camp's box this many seconds before the minute mark is not begun: neutrals or a hero in the box
+     *  at the mark stop the spawn (cycsmoke: a clear ended at 7:00.3 and the camp stayed empty to 8:00). */
+    MarkMargin: 3,
     /** Under this HP share a running trip ends (`hp`). */
     LeaveHP: 0.35,
     /** The share of the missed lane creeps' gold the hero would have had (stock on a quiet lane is paid for 0.81 of them, in a full game 0.31). */
@@ -46,8 +53,8 @@ export const SETTINGS = {
     FreeRegen: 60,
     /** Net gold the take must clear to go. */
     MinNet: 15,
-    /** A straight line under-reads a walk (the stack job's walks by about 6 s). */
-    WalkFactor: 1.5,
+    /** The walk's seconds over the straight line's (cycsmoke: seven walks to the first neutral in range took 0.8 to 1.05 of it; the way back is not measured). */
+    WalkFactor: 1.1,
     /** The forecast is asked at most this far ahead (s). */
     Horizon: 60,
     /** A trip longer than this (the walk there, the clear, the walk to the lane's front) is not this row's (`why=far`; the pro short trip is 45 s or less). */
@@ -101,6 +108,9 @@ export interface Inputs {
     creeps: number;
     /** The hero's mode is one a trip starts from (`START_MODES`). */
     modeOk: boolean;
+    level: number;
+    /** Seconds to the next minute mark (the neutral spawn). */
+    toMark: number;
     hpShare: number;
     maxHP: number;
     /** HP a second. */
@@ -113,9 +123,9 @@ export interface Inputs {
 }
 
 export interface Verdict {
-    /** `ok`, else the first failing part: `mode`, `empty`, `far`, `hp`, `price`, `quiet`. */
+    /** `ok`, else the first failing part: `mode`, `level`, `empty`, `far`, `hp`, `price`, `mark`, `quiet`. */
     why: string;
-    /** Every part but the wave passes: the trip is wanted, and waits only for the wave to die. */
+    /** Every part but the wait passes: the trip is wanted, and waits only for the minute mark (`mark`) or for the wave to die (`quiet`). */
     want: boolean;
     go: boolean;
     walk: number;
@@ -141,18 +151,25 @@ export function Rule(i: Inputs, missedIn: (away: number) => Missed, s: typeof SE
     const pay = i.n * i.gold;
     const hpGold = s.HPGold * math.max(0, i.planHP * i.maxHP - i.regen * s.FreeRegen);
     const net = pay - s.Share * missed.gold - hpGold;
+    // The hero arrives before the mark and the box would not be free of it and the neutrals by the mark.
+    const overMark = walk < i.toMark && walk + i.planSecs + s.MarkMargin > i.toMark;
     let why = "ok";
     if (!i.modeOk) why = "mode";
+    else if (i.level < s.MinLevel) why = "level";
     else if (i.n < s.MinN) why = "empty";
     else if (away > s.MaxAway) why = "far";
-    else if (i.hpShare - i.planHP < s.StartHP) why = "hp";
+    else if (i.planHP > s.MaxLoss || i.hpShare - i.planHP < s.StartHP) why = "hp";
     else if (net < s.MinNet) why = "price";
+    else if (overMark) why = "mark";
     else if (i.creeps > 0) why = "quiet";
-    return { why, want: why === "ok" || why === "quiet", go: why === "ok", walk, away, missed, pay, hpGold, net, rate: net / math.max(away, 1) };
+    return { why, want: WAITS[why] === true || why === "ok", go: why === "ok", walk, away, missed, pay, hpGold, net, rate: net / math.max(away, 1) };
 }
 
+/** The answers of a trip that is wanted and only waits. */
+const WAITS: Record<string, boolean> = { mark: true, quiet: true };
+
 /** How near a verdict came to a go: a slot keeps its highest, and among camps the highest is the one logged. */
-const REACHED: Record<string, number> = { mode: 0, empty: 1, far: 2, hp: 3, price: 4, quiet: 5, ok: 6 };
+const REACHED: Record<string, number> = { mode: 0, level: 1, empty: 2, far: 3, hp: 4, price: 5, mark: 6, quiet: 7, ok: 8 };
 
 /** Whether verdict `a` is the better answer than `b`: the one that came nearer a go, then the higher net per second. */
 export function Better(a: Verdict, b: Verdict): boolean {
@@ -186,13 +203,22 @@ interface Read {
     lvl: number;
 }
 
-/** A hero's reads: the latest, the open slot's best, and the last slot's best until its line is written. */
+/** A slot's reads counted: how many gave each answer, how many found the wave dead, and of those the one nearest a go. */
+interface Tally {
+    counts: Record<string, number>;
+    dead: number;
+    deadBest?: Read;
+}
+
+/** A hero's reads: the latest, the open slot's best and tally, and the last slot's until its line is written. */
 interface Memo {
     readAt: number;
     key?: string;
     cur?: Read;
     best?: Read;
+    tally: Tally;
     prev?: Read;
+    prevTally?: Tally;
 }
 
 /** What a hero's own clears of a camp type cost: seconds and share of max HP a neutral, and its level then. */
@@ -316,6 +342,8 @@ function read(bot: Unit, reads: Reads, now: number): Read | undefined {
             back: math.sqrt((centre.x - front.x) ** 2 + (centre.y - front.y) ** 2),
             creeps,
             modeOk: START_MODES[mode] === true,
+            level: bot.GetLevel(),
+            toMark: 60 - (now % 60),
             hpShare: hpShare(bot),
             maxHP,
             regen: bot.GetHealthRegen(),
@@ -340,11 +368,24 @@ function read(bot: Unit, reads: Reads, now: number): Read | undefined {
     return best;
 }
 
-/** The slot's decision line for the decider to write (`Decider.Line`). `close`, `late`, `hold`: as the decider reads them. */
-function lineOf(r: Read, close?: string, late?: boolean, hold?: string): Decider.Line {
+/** A tally's counts as `why:n` pairs, the answers in the rule's order. */
+function countsOf(t: Tally): string {
+    const parts: string[] = [];
+    for (const why of ["mode", "level", "empty", "far", "hp", "price", "mark", "quiet", "ok"]) if (t.counts[why] !== undefined) parts.push(`${why}:${t.counts[why]}`);
+    return parts.join(",");
+}
+
+/** The slot's decision line for the decider to write (`Decider.Line`), with the slot's tally so far. `close`, `late`, `hold`: as the decider reads them. */
+function lineOf(r: Read, t: Tally | undefined, close?: string, late?: boolean, hold?: string): Decider.Line {
     const { c, i, v, plan, known } = r;
+    const d = t?.deadBest;
     return { kind: NAME, key: r.key, slot: r.slot, want: v.want, close, late, hold, fields: [
         ["ctwhy", v.why],
+        ["ctreads", t !== undefined ? countsOf(t) : undefined],
+        ["ctdead", t?.dead],
+        ["ctdwhy", d?.v.why],
+        ["ctdnet", d !== undefined ? math.floor(d.v.net + 0.5) : undefined],
+        ["ctdmn", d?.v.missed.n],
         ["ctidx", c.spawner.idx],
         ["cttype", c.spawner.type],
         ["ctteam", c.spawner.team],
@@ -527,25 +568,35 @@ function rowTick(bot: Unit, reads: Reads, on: boolean): void {
         if (cur !== undefined) return track(bot, cur);
     } else if (!Telemetry.IsEnabled()) return;
     const now = DotaTime();
-    const m = (memos[pid] ??= { readAt: -math.huge });
+    const m = (memos[pid] ??= { readAt: -math.huge, tally: { counts: {}, dead: 0 } });
     if (now - m.readAt < SETTINGS.Every) return;
     m.readAt = now;
     const key = `${slotOf(now)}`;
     if (m.key !== key) {
         // The slot that ended without a line gets one (`wants`), from its best answer.
         m.prev = m.best !== undefined && !Decider.Closed(bot, NAME, m.best.key) ? m.best : undefined;
+        m.prevTally = m.tally;
         m.key = key;
         m.best = undefined;
+        m.tally = { counts: {}, dead: 0 };
     }
     if (m.prev !== undefined && Decider.Closed(bot, NAME, m.prev.key)) m.prev = undefined;
-    m.cur = read(bot, reads, now);
-    if (m.cur !== undefined && (m.best === undefined || !Better(m.best.v, m.cur.v))) m.best = m.cur;
+    const r = read(bot, reads, now);
+    m.cur = r;
+    if (r === undefined) return;
+    if (m.best === undefined || !Better(m.best.v, r.v)) m.best = r;
+    const t = m.tally;
+    t.counts[r.v.why] = (t.counts[r.v.why] ?? 0) + 1;
+    if (r.i.creeps === 0) {
+        t.dead++;
+        if (t.deadBest === undefined || !Better(t.deadBest.v, r.v)) t.deadBest = r;
+    }
 }
 
 /**
  * The row's `wants`, with no side effects (it answers from the memo `rowTick` keeps): the target while a trip runs; the line of a slot
  * that ended unstarted (`close`, with the reason its best answer stopped at; `late`, so a refusal by acceptance is logged in its place);
- * else the open slot's answer: a start when the rule says go, a `hold` while only the wave is in the way, nothing otherwise. As a
+ * else the open slot's answer: a start when the rule says go, a `hold` while it only waits (the wave, the minute mark), nothing otherwise. As a
  * shadow: the ended slot's line, or the open slot's at the moment the row would leave.
  */
 function rowWants(bot: Unit, _reads: Reads, shadow?: boolean): Decider.Offer | undefined {
@@ -554,14 +605,14 @@ function rowWants(bot: Unit, _reads: Reads, shadow?: boolean): Decider.Offer | u
     if (cur !== undefined) return { tgt: `camp:${cur.r.c.spawner.idx}` };
     const m = memos[pid];
     if (m === undefined) return undefined;
-    if (m.prev !== undefined && !Decider.Closed(bot, NAME, m.prev.key)) return { line: lineOf(m.prev, m.prev.v.go ? "refused" : m.prev.v.why, true) };
+    if (m.prev !== undefined && !Decider.Closed(bot, NAME, m.prev.key)) return { line: lineOf(m.prev, m.prevTally, m.prev.v.go ? "refused" : m.prev.v.why, true) };
     const r = m.cur;
     if (r === undefined || r.key !== m.key || DotaTime() - r.at > SETTINGS.Stale || Decider.Closed(bot, NAME, r.key)) return undefined;
-    if (!r.v.go) return shadow !== true && r.v.why === "quiet" ? { line: lineOf(r, undefined, undefined, "quiet") } : undefined;
-    if (shadow === true) return { line: lineOf(r) };
+    if (!r.v.go) return shadow !== true && WAITS[r.v.why] === true ? { line: lineOf(r, m.tally, undefined, undefined, r.v.why) } : undefined;
+    if (shadow === true) return { line: lineOf(r, m.tally) };
     if (Tasks.Jobs() === undefined) return undefined;
     // Held for the whole trip; the danger at the camp is asked for those seconds, and refuses the start.
-    return { tgt: `camp:${r.c.spawner.idx}`, at: Camps.BoxCenter(r.c.spawner), secs: r.v.away, guard: true, line: lineOf(r), data: r };
+    return { tgt: `camp:${r.c.spawner.idx}`, at: Camps.BoxCenter(r.c.spawner), secs: r.v.away, guard: true, line: lineOf(r, m.tally), data: r };
 }
 
 /** The mode the decider hosts its rows in: the engine steps the trip's task under it. */
