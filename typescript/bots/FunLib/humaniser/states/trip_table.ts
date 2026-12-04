@@ -13,9 +13,9 @@
  *   `FreeFor`, creep_row's yield); a hero whose cell is above the lowest one (`Outranked`) needs Ours.SupportCreeps too.
  * - The primed harass (`harass`, slice oha-harass) is no chooser job either: its row says which positions the harass row acts for
  *   (harass_row, Ours.LaneHarass), mid and the supports first; the shadow (harass_offer) reads every bot hero where the row is off.
- * - The camp take (`camp_take`, proposal 2026-12-01-core-takes-the-stack, slice oha-camp-take-shadow): a core walks to a neutral camp beside its
- *   lane, clears it and returns. No chooser job; its row says which positions the take's shadow (camp_take.ts) reads, cores only. Its cell sits
- *   directly below `creep` (60) and above the harass (75), as the decider will order it.
+ * - The camp take (`camp_take`, slice oha-camp-cycle): a core walks to a neutral camp beside its lane, clears it and returns. No chooser
+ *   job; its row says which positions the decider's camp take row (camp_take.ts) is for, cores only. Its cell sits directly below `creep`
+ *   (60) and above the harass (75), as index.ts adds the rows.
  * - A job's own situation (a claim open, a window due) decides whether it wants the hero now; the table only orders the
  *   jobs that apply.
  */

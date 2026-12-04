@@ -76,7 +76,6 @@ const steps = {
     creepOfferShadow: CreepOffer.Shadow,
     harassShadow: HarassOffer.Shadow,
     assistShadow: AssistOffer.Shadow,
-    campTakeShadow: CampTake.Shadow,
     probe: ApiProbe.Tick,
     tasks: Tasks.Tick,
 };
@@ -157,8 +156,6 @@ function tick(this: void, bot: Unit): void {
     pcall(steps.harassShadow, bot);
     // The chance to add a spell to a partner's attack on an enemy hero (ev=choice kind=assist src=shadow, slice oha-assist-shadow): reads and logs, no order.
     pcall(steps.assistShadow, bot);
-    // The camp take for the cores (ev=choice kind=camptake src=shadow, slice oha-camp-take-shadow): reads and logs, no order.
-    pcall(steps.campTakeShadow, bot);
     pcall(steps.probe, bot);
     // Overrides.VisionMap only: the map dump for the sight model (reads and logs).
     pcall(VisionMap.Tick, bot);
@@ -191,7 +188,6 @@ if (Telemetry.GuardsEnabled()) {
     steps.creepOfferShadow = Telemetry.Guard("CreepOffer.Shadow", steps.creepOfferShadow);
     steps.harassShadow = Telemetry.Guard("HarassOffer.Shadow", steps.harassShadow);
     steps.assistShadow = Telemetry.Guard("AssistOffer.Shadow", steps.assistShadow);
-    steps.campTakeShadow = Telemetry.Guard("CampTake.Shadow", steps.campTakeShadow);
 }
 if (Telemetry.GuardsEnabled()) {
     for (const [k, fn] of pairs(steps as Record<string, (this: void, ...args: any[]) => any>)) (steps as any)[k] = Telemetry.PerfStep(`Tick:${k}`, fn);
@@ -202,6 +198,7 @@ const rows: [string, Decider.Row][] = [
     ["PullRow", PullJob.ROW],
     ["StackRow", StackJob.ROW],
     ["CreepRow", CreepRow.ROW],
+    ["CampTakeRow", CampTake.ROW],
     ["HarassRow", HarassRow.ROW],
 ];
 if (Decider.ROWS.indexOf(PullJob.ROW) < 0) {

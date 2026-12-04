@@ -1,129 +1,262 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
+-- Lua Library inline imports
+local function __TS__StringAccess(self, index)
+    if index >= 0 and index < #self then
+        return string.sub(self, index + 1, index + 1)
+    end
+end
+
+local __TS__Symbol, Symbol
+do
+    local symbolMetatable = {__tostring = function(self)
+        return ("Symbol(" .. (self.description or "")) .. ")"
+    end}
+    function __TS__Symbol(description)
+        return setmetatable({description = description}, symbolMetatable)
+    end
+    Symbol = {
+        asyncDispose = __TS__Symbol("Symbol.asyncDispose"),
+        dispose = __TS__Symbol("Symbol.dispose"),
+        iterator = __TS__Symbol("Symbol.iterator"),
+        hasInstance = __TS__Symbol("Symbol.hasInstance"),
+        species = __TS__Symbol("Symbol.species"),
+        toStringTag = __TS__Symbol("Symbol.toStringTag")
+    }
+end
+
+local function __TS__DelegatedYield(iterable)
+    if type(iterable) == "string" then
+        for index = 0, #iterable - 1 do
+            coroutine.yield(__TS__StringAccess(iterable, index))
+        end
+    elseif iterable.____coroutine ~= nil then
+        local co = iterable.____coroutine
+        while true do
+            local status, value = coroutine.resume(co)
+            if not status then
+                error(value, 0)
+            end
+            if coroutine.status(co) == "dead" then
+                return value
+            else
+                coroutine.yield(value)
+            end
+        end
+    elseif iterable[Symbol.iterator] then
+        local iterator = iterable[Symbol.iterator](iterable)
+        while true do
+            local result = iterator:next()
+            if result.done then
+                return result.value
+            else
+                coroutine.yield(result.value)
+            end
+        end
+    else
+        for ____, value in ipairs(iterable) do
+            coroutine.yield(value)
+        end
+    end
+end
+
+local function __TS__CountVarargs(...)
+    return select("#", ...)
+end
+
+local __TS__Unpack = table.unpack or unpack
+
+local __TS__Generator
+do
+    local function generatorIterator(self)
+        return self
+    end
+    local function generatorNext(self, ...)
+        local co = self.____coroutine
+        if coroutine.status(co) == "dead" then
+            return {done = true}
+        end
+        local status, value = coroutine.resume(co, ...)
+        if not status then
+            error(value, 0)
+        end
+        return {
+            value = value,
+            done = coroutine.status(co) == "dead"
+        }
+    end
+    function __TS__Generator(fn)
+        return function(...)
+            local args = {...}
+            local argsLength = __TS__CountVarargs(...)
+            return {
+                ____coroutine = coroutine.create(function() return fn(__TS__Unpack(args, 1, argsLength)) end),
+                [Symbol.iterator] = generatorIterator,
+                next = generatorNext
+            }
+        end
+    end
+end
+-- End of Lua Library inline imports
 local ____exports = {}
+local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
+local BotMode = ____dota.BotMode
 local CampClear = require(GetScriptDirectory().."/FunLib/humaniser/camp_clear")
 local CampRead = require(GetScriptDirectory().."/FunLib/humaniser/camp_read")
-local Claims = require(GetScriptDirectory().."/FunLib/humaniser/claims")
+local Camps = require(GetScriptDirectory().."/FunLib/humaniser/camps")
 local ____creep_gold = require(GetScriptDirectory().."/FunLib/humaniser/creep_gold")
 local CreepGold = ____creep_gold.CreepGold
+local HDebug = require(GetScriptDirectory().."/FunLib/humaniser/debug")
+local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
 local LanePush = require(GetScriptDirectory().."/FunLib/humaniser/lane_push")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local ____neutral_gold = require(GetScriptDirectory().."/FunLib/humaniser/neutral_gold")
 local NeutralGold = ____neutral_gold.NeutralGold
-local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local TripTable = require(GetScriptDirectory().."/FunLib/humaniser/states/trip_table")
+local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
+local Tasks = ____tasks.ForOurs
+local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
+local NAME = "camptake"
 ____exports.SETTINGS = {
     MaxDist = 2400,
-    GoDist = 1800,
     MinN = 1,
     QuietRange = 1200,
     StartHP = 0.4,
+    LeaveHP = 0.35,
     Share = 0.6,
     HPGold = 0.25,
-    MinNet = 30,
+    FreeRegen = 60,
+    MinNet = 15,
     WalkFactor = 1.5,
     Horizon = 60,
-    WaveMin = 2,
-    WaveShare = 0.6,
-    WaveSecs = 0.6,
-    WaveHP = 0.5,
-    Every = 1
+    MaxAway = 45,
+    Slot = 30,
+    Every = 1,
+    Stale = 2.5,
+    EmptyFor = 0.6,
+    Near = 600,
+    LateMul = 2,
+    LateMin = 12,
+    BookLevels = 2
+}
+--- The modes a trip starts from: the hero is at its lane or farming, and nothing else has it.
+local START_MODES = {
+    [BotMode.Laning] = true,
+    [BotMode.Farm] = true,
+    [BotMode.PushTowerTop] = true,
+    [BotMode.PushTowerMid] = true,
+    [BotMode.PushTowerBot] = true
 }
 --- One lane wave is 3 melee and a ranged creep (lane_push WaveAt): the gold of a creep the forecast has dying, whose kind it does not give.
 local WAVE_GOLD = (3 * CreepGold.m + CreepGold.r) / 4
---- Seconds away: the walk there and back and the clear.
-function ____exports.Away(dist, moveSpeed, planSecs, s)
+--- Seconds away: the walk there, the clear, the walk to the lane's front.
+function ____exports.Away(dist, back, moveSpeed, planSecs, s)
     if s == nil then
         s = ____exports.SETTINGS
     end
-    return 2 * dist * s.WalkFactor / math.max(moveSpeed, 1) + planSecs
+    return (dist + back) * s.WalkFactor / math.max(moveSpeed, 1) + planSecs
 end
---- The rule. `missedIn(away)` is the forecast's creeps dying in the hero's lane within `away` seconds.
+--- The rule for one camp. `missedIn(away)` is the forecast's creeps dying in the hero's lane within `away` seconds.
 function ____exports.Rule(i, missedIn, s)
     if s == nil then
         s = ____exports.SETTINGS
     end
-    local walk = i.dist / math.max(i.moveSpeed, 1) * s.WalkFactor
-    local away = ____exports.Away(i.dist, i.moveSpeed, i.planSecs, s)
+    local walk = i.dist * s.WalkFactor / math.max(i.moveSpeed, 1)
+    local away = ____exports.Away(
+        i.dist,
+        i.back,
+        i.moveSpeed,
+        i.planSecs,
+        s
+    )
     local missed = missedIn(away)
     local pay = i.n * i.gold
-    local hpGold = s.HPGold * i.planHP * i.maxHP
+    local hpGold = s.HPGold * math.max(0, i.planHP * i.maxHP - i.regen * s.FreeRegen)
     local net = pay - s.Share * missed.gold - hpGold
-    local rest = "ok"
-    if i.dist > s.GoDist then
-        rest = "far"
-    elseif i.creeps > 0 then
-        rest = "quiet"
-    elseif i.hpShare - i.planHP < s.StartHP then
-        rest = "hp"
-    elseif net < s.MinNet then
-        rest = "price"
-    end
-    local why1 = i.n < s.MinN and "stack" or rest
-    local why = i.n < s.MinN and "stack" or (i.n < i.strongAt and "weak" or (rest == "ok" and "off" or rest))
-    local planHPw = i.planHP * s.WaveHP
-    local awayw = ____exports.Away(i.dist, i.moveSpeed, i.planSecs * s.WaveSecs, s)
-    local missedw = (i.wv or 0) >= s.WaveMin and missedIn(awayw) or missed
-    local payw = s.WaveShare * i.n * i.gold
-    local hpgw = s.HPGold * planHPw * i.maxHP
-    local netw = payw - s.Share * missedw.gold - hpgw
-    local whyw = "ok"
-    if (i.wv or 0) < s.WaveMin then
-        whyw = "nowave"
+    local why = "ok"
+    if not i.modeOk then
+        why = "mode"
     elseif i.n < s.MinN then
-        whyw = "stack"
-    elseif i.dist > s.GoDist then
-        whyw = "far"
+        why = "empty"
+    elseif away > s.MaxAway then
+        why = "far"
+    elseif i.hpShare - i.planHP < s.StartHP then
+        why = "hp"
+    elseif net < s.MinNet then
+        why = "price"
     elseif i.creeps > 0 then
-        whyw = "quiet"
-    elseif i.hpShare - planHPw < s.StartHP then
-        whyw = "hp"
-    elseif netw < s.MinNet then
-        whyw = "price"
+        why = "quiet"
     end
     return {
-        go = why == "off",
         why = why,
-        go1 = why1 == "ok",
-        why1 = why1,
+        want = why == "ok" or why == "quiet",
+        go = why == "ok",
         walk = walk,
         away = away,
         missed = missed,
         pay = pay,
         hpGold = hpGold,
         net = net,
-        gow = whyw == "ok",
-        whyw = whyw,
-        awayw = awayw,
-        mgw = missedw.gold,
-        payw = payw,
-        hpgw = hpgw,
-        netw = netw
+        rate = net / math.max(away, 1)
     }
 end
---- By pid then camp idx: the last `go|why` written; by pid: the next read's second.
-local last = {}
-local readAt = {}
+--- How near a verdict came to a go: a slot keeps its highest, and among camps the highest is the one logged.
+local REACHED = {
+    mode = 0,
+    empty = 1,
+    far = 2,
+    hp = 3,
+    price = 4,
+    quiet = 5,
+    ok = 6
+}
+--- Whether verdict `a` is the better answer than `b`: the one that came nearer a go, then the higher net per second.
+function ____exports.Better(a, b)
+    local ra = REACHED[a.why]
+    local rb = REACHED[b.why]
+    local ____temp_0
+    if ra ~= rb then
+        ____temp_0 = ra > rb
+    else
+        ____temp_0 = a.rate > b.rate
+    end
+    return ____temp_0
+end
+local memos = {}
+local running = {}
+local book = {}
 function ____exports.ResetCache()
-    for ____, t in ipairs({last, readAt}) do
+    for ____, t in ipairs({memos, running, book}) do
         for k in pairs(t) do
             t[k] = nil
         end
     end
 end
-local function due(pid, now)
-    local n = math.floor((now + pid % 2 * (____exports.SETTINGS.Every / 2)) / ____exports.SETTINGS.Every + 0.000001)
-    if readAt[pid] == n then
-        return false
-    end
-    readAt[pid] = n
-    return true
+--- The trip's phases and the hold of each (ARCHITECTURE rule 8): the walk and the clear, both hard, so only stock's retreat takes the hero.
+____exports.PHASES = {go = "hard", farm = "hard"}
+local function holdOf(phase)
+    return phase ~= nil and ____exports.PHASES[phase] or nil or "hard"
 end
 local function r1(x)
     return math.floor(x * 10 + 0.5) / 10
 end
 local function r2(x)
     return math.floor(x * 100 + 0.5) / 100
+end
+local function hpShare(bot)
+    return bot:GetHealth() / math.max(
+        bot:GetMaxHealth(),
+        1
+    )
+end
+local function manaShare(bot)
+    return bot:GetMana() / math.max(
+        bot:GetMaxMana(),
+        1
+    )
+end
+local function slotOf(now)
+    return math.floor(now / ____exports.SETTINGS.Slot) * ____exports.SETTINGS.Slot
 end
 --- The creeps `samples` (one run of the lane's forecast) has dying within `away`, read at the last second it holds that fits.
 local function missedIn(samples, team, away)
@@ -141,49 +274,163 @@ local function missedIn(samples, team, away)
     local n = pick.dead[team == 2 and 3 or 2] or 0
     return {n = n, gold = n * WAVE_GOLD, fc = true, hz = hz}
 end
---- The row of ours that holds a claim on the camp (`pull`, `stack`), or undefined. The decider writes the row's name on the claim it takes at a begin (and
--- releases it when the task ends), so this reads no row's file. The pull's phase is not on the claim: it is on the pull's own `ev=job phase=` lines.
-local function rowOn(idx)
-    for ____, c in ipairs(Claims.ClaimsOn("camp:" .. tostring(idx))) do
-        if c.row == "pull" or c.row == "stack" then
-            return c.row
+--- The clear's plan for `n` neutrals: the hero's own last clear of the type while it is within `BookLevels` of that level, else the clear model's.
+local function planFor(bot, spawner, n)
+    local ____opt_1 = book[bot:GetPlayerID()]
+    local b = ____opt_1 and ____opt_1[spawner.type]
+    if b ~= nil and bot:GetLevel() < b.lvl + ____exports.SETTINGS.BookLevels then
+        return {secs = b.spn * n, hp = b.hpn * n, path = "book", count = n}
+    end
+    return CampClear.PlanRead(
+        bot,
+        spawner,
+        n,
+        math.max(0, n / CampRead.SETTINGS.SetSize[spawner.type] - 1)
+    )
+end
+--- One read for a core: every camp within `MaxDist` priced, the best answer kept. Undefined when the hero is in no state to be asked (dead,
+-- held by a drill) or no camp is in reach: no opportunity, so no line. Reads only: the record is peeked, the clear model's sightings are not stored.
+local function read(bot, reads, now)
+    if not bot:IsAlive() or Drill.Held(bot) then
+        return nil
+    end
+    local at = bot:GetLocation()
+    local camps = reads.camp.InReach(at, ____exports.SETTINGS.MaxDist)
+    if #camps == 0 then
+        return nil
+    end
+    local pid = bot:GetPlayerID()
+    local team = bot:GetTeam()
+    local lane = bot:GetAssignedLane()
+    local front = GetLaneFrontLocation(team, lane, 0)
+    local maxHP = bot:GetMaxHealth()
+    local speed = bot:GetCurrentMovementSpeed()
+    local mode = bot:GetActiveMode()
+    local creeps = 0
+    for ____, c in ipairs(bot:GetNearbyLaneCreeps(____exports.SETTINGS.QuietRange, true) or ({})) do
+        if c:IsAlive() then
+            creeps = creeps + 1
         end
     end
-    return nil
+    local priced = {}
+    local widest = 0
+    for ____, c in ipairs(camps) do
+        do
+            local __continue34
+            repeat
+                local taken = false
+                for ____, cl in ipairs(reads.claims.ClaimsOn("camp:" .. tostring(c.spawner.idx))) do
+                    if cl.pid ~= pid then
+                        taken = true
+                    end
+                end
+                if taken then
+                    __continue34 = true
+                    break
+                end
+                local known = reads.camp.Peek(c.spawner)
+                local look = reads.camp.CampStateOf(c.spawner)
+                local n = look.vis and look.n == 0 and 0 or math.max(known.n, look.n)
+                local plan = planFor(bot, c.spawner, n)
+                local centre = Camps.BoxCenter(c.spawner)
+                local i = {
+                    n = n,
+                    dist = c.dist,
+                    back = math.sqrt((centre.x - front.x) ^ 2 + (centre.y - front.y) ^ 2),
+                    creeps = creeps,
+                    modeOk = START_MODES[mode] == true,
+                    hpShare = hpShare(bot),
+                    maxHP = maxHP,
+                    regen = bot:GetHealthRegen(),
+                    moveSpeed = speed,
+                    planSecs = plan.secs,
+                    planHP = plan.hp,
+                    gold = NeutralGold[c.spawner.type]
+                }
+                widest = math.max(
+                    widest,
+                    ____exports.Away(i.dist, i.back, speed, plan.secs)
+                )
+                priced[#priced + 1] = {
+                    c = c,
+                    known = known,
+                    n = n,
+                    plan = plan,
+                    i = i
+                }
+                __continue34 = true
+            until true
+            if not __continue34 then
+                break
+            end
+        end
+    end
+    if #priced == 0 then
+        return nil
+    end
+    local samples = LanePush.Forecast(
+        team,
+        lane,
+        math.min(widest, ____exports.SETTINGS.Horizon)
+    )
+    local best
+    for ____, p in ipairs(priced) do
+        local v = ____exports.Rule(
+            p.i,
+            function(away) return missedIn(samples, team, away) end
+        )
+        if best == nil or ____exports.Better(v, best.v) then
+            best = {
+                at = now,
+                key = tostring(slotOf(now)),
+                slot = slotOf(now),
+                c = p.c,
+                known = p.known,
+                n = p.n,
+                plan = p.plan,
+                i = p.i,
+                v = v,
+                camps = #priced,
+                mode = mode,
+                lvl = bot:GetLevel()
+            }
+        end
+    end
+    return best
 end
-local function line(bot, c, known, plan, i, v, wave, now)
-    Telemetry.Event(
-        "choice",
-        {
-            {
-                "pid",
-                bot:GetPlayerID()
-            },
-            {"kind", "camptake"},
-            {"go", v.go and 1 or 0},
-            {"want", v.go and 1 or 0},
-            {"why", v.why},
-            {"src", "shadow"},
-            {
-                "lane",
-                bot:GetAssignedLane()
-            },
-            {
-                "slot",
-                r1(now)
-            },
+--- The slot's decision line for the decider to write (`Decider.Line`). `close`, `late`, `hold`: as the decider reads them.
+local function lineOf(r, close, late, hold)
+    local ____r_3 = r
+    local c = ____r_3.c
+    local i = ____r_3.i
+    local v = ____r_3.v
+    local plan = ____r_3.plan
+    local known = ____r_3.known
+    return {
+        kind = NAME,
+        key = r.key,
+        slot = r.slot,
+        want = v.want,
+        close = close,
+        late = late,
+        hold = hold,
+        fields = {
+            {"ctwhy", v.why},
             {"ctidx", c.spawner.idx},
             {"cttype", c.spawner.type},
             {"ctteam", c.spawner.team},
+            {"ctcamps", r.camps},
             {
                 "ctdist",
                 math.floor(c.dist + 0.5)
             },
-            {"ctn", known.n},
+            {
+                "ctback",
+                math.floor(i.back + 0.5)
+            },
+            {"ctn", r.n},
             {"ctsrc", known.src},
             {"ctage", known.age},
-            {"ctstrong", known.n >= i.strongAt and 1 or 0},
-            {"ctnear", c.dist <= ____exports.SETTINGS.GoDist and 1 or 0},
             {
                 "ctsecs",
                 r1(plan.secs)
@@ -192,6 +439,8 @@ local function line(bot, c, known, plan, i, v, wave, now)
                 "ctphp",
                 r2(plan.hp)
             },
+            {"ctpath", plan.path},
+            {"ctpn", plan.count},
             {
                 "ctwalk",
                 r1(v.walk)
@@ -228,162 +477,413 @@ local function line(bot, c, known, plan, i, v, wave, now)
                 r2(i.hpShare)
             },
             {"ctq", i.creeps},
-            {"ctgo1", v.go1 and 1 or 0},
-            {"ctpath", plan.path},
-            {"ctpn", plan.count},
-            {"ctwhy1", v.why1},
-            {"ctwv", wave.own},
-            {"ctwe", wave.foe},
             {
-                "ctpull",
-                rowOn(c.spawner.idx)
+                "ctmode",
+                HDebug.ModeName(r.mode)
             },
-            {"ctgow", v.gow and 1 or 0},
-            {"ctwhyw", v.whyw},
+            {"ctlvl", r.lvl},
             {
-                "ctnetw",
-                math.floor(v.netw + 0.5)
+                "ctat",
+                r1(r.at)
+            }
+        }
+    }
+end
+local function jobLine(bot, t, phase, why, cut)
+    Telemetry.Event(
+        "job",
+        {
+            {
+                "pid",
+                bot:GetPlayerID()
             },
+            {"job", NAME},
+            {"aid", t.aid},
+            {"phase", phase},
             {
-                "ctpayw",
-                math.floor(v.payw + 0.5)
+                "tgt",
+                phase == "start" and "camp:" .. tostring(t.r.c.spawner.idx) or nil
             },
+            {"why", why},
+            {"host", t.host},
+            {"cut", cut},
             {
-                "cthpgw",
-                math.floor(v.hpgw + 0.5)
-            },
-            {
-                "ctawayw",
-                r1(v.awayw)
-            },
-            {
-                "ctmgw",
-                math.floor(v.mgw + 0.5)
+                "hp",
+                cut == "retreat" and r2(hpShare(bot)) or nil
             }
         }
     )
 end
---- Forgets what a hero last logged, so the next read in reach writes a line again.
-local function forget(pid)
-    last[pid] = nil
+--- Writes the phase line when the trip enters a phase (`ev=job job=camptake phase=<name> hold=<hard|soft>`).
+local function notePhase(bot, t)
+    if t.label == nil or t.label == t.phase then
+        return
+    end
+    t.phase = t.label
+    Telemetry.Event(
+        "job",
+        {
+            {
+                "pid",
+                bot:GetPlayerID()
+            },
+            {"job", NAME},
+            {"aid", t.aid},
+            {"phase", t.label},
+            {
+                "hold",
+                holdOf(t.label)
+            }
+        }
+    )
 end
---- One read for a core: every camp within `MaxDist` priced, a line for each whose answer or `why` changed. Reads and logs; nothing is ordered.
-function ____exports.Shadow(bot)
-    if not Telemetry.IsEnabled() or not bot:IsBot() or not TripTable.Does(
+--- What took the hero from a trip the engine ended because the host mode lost it: `retreat` (the decider let go, or the retreat mode holds it), else the mode that does.
+local function cutBy(bot, r)
+    if r.success or r.reason ~= "preempted" then
+        return nil
+    end
+    if Decider.LetGo(bot) or bot:GetActiveMode() == BotMode.Retreat then
+        return "retreat"
+    end
+    return HDebug.ModeName(bot:GetActiveMode())
+end
+--- The trip's end from a closed set: `cleared`, `empty`, `hp`, `late`, `cut`, `dead`; anything else as the engine names it.
+function ____exports.EndOf(r)
+    if r.success then
+        return r.message or "ok"
+    end
+    if r.reason == "interrupted" and r.message == "hp" then
+        return "hp"
+    end
+    if r.reason == "timeout" then
+        return "late"
+    end
+    if r.reason == "cancelled" and r.message == "empty" then
+        return "empty"
+    end
+    if r.reason == "preempted" then
+        return "cut"
+    end
+    if r.reason == "dead" then
+        return "dead"
+    end
+    return r.reason .. (r.message ~= nil and ":" .. r.message or "")
+end
+--- The camp as the hero standing at it sees it becomes its record.
+local function sight(bot, t)
+    local sp = t.r.c.spawner
+    local look = CampRead.CampStateOf(sp)
+    t.maxN = math.max(t.maxN, look.n)
+    CampRead.NoteSighting(
+        sp,
+        look,
+        bot:IsAlive() and GetUnitToLocationDistance(
+            bot,
+            Camps.BoxCenter(sp)
+        ) <= ____exports.SETTINGS.Near
+    )
+    return look
+end
+local function finish(bot, t, ____end)
+    local pid = bot:GetPlayerID()
+    running[pid] = nil
+    local why = ____exports.EndOf(____end)
+    local now = DotaTime()
+    jobLine(
+        bot,
+        t,
+        "end",
+        why,
+        cutBy(bot, ____end)
+    )
+    pcall(sight, bot, t)
+    local kills = bot:GetLastHits() - t.lh0
+    local clear = t.engagedAt ~= nil and now - t.engagedAt or nil
+    local hpNow = hpShare(bot)
+    if clear ~= nil and t.hpE ~= nil and (why == "cleared" or why == "hp") then
+        local done = why == "cleared" and math.max(t.maxN, kills, 1) or math.max(kills, 0.5)
+        local ____book_4, ____pid_5 = book, pid
+        if ____book_4[____pid_5] == nil then
+            ____book_4[____pid_5] = {}
+        end
+        local types = book[pid]
+        types[t.r.c.spawner.type] = {
+            spn = clear / done,
+            hpn = math.max(0, t.hpE - hpNow) / done,
+            lvl = bot:GetLevel()
+        }
+    end
+    local ____t_7 = t
+    local r = ____t_7.r
+    Telemetry.Event(
+        "camp_trip",
+        {
+            {"pid", pid},
+            {"aid", t.aid},
+            {
+                "pos",
+                LaneConfig.PositionOf(bot)
+            },
+            {
+                "lane",
+                bot:GetAssignedLane()
+            },
+            {"camp", r.c.spawner.idx},
+            {"type", r.c.spawner.type},
+            {"res", ____end.success and "ok" or "fail"},
+            {"why", why},
+            {"n0", t.maxN},
+            {"kills", kills},
+            {
+                "left",
+                r1(t.left)
+            },
+            {
+                "walk",
+                t.engagedAt ~= nil and r1(t.engagedAt - t.left) or nil
+            },
+            {
+                "clear",
+                clear ~= nil and r1(clear) or nil
+            },
+            {
+                "away",
+                r1(now - t.left)
+            },
+            {
+                "hp0",
+                r2(t.hp0)
+            },
+            {
+                "hpe",
+                t.hpE ~= nil and r2(t.hpE) or nil
+            },
+            {
+                "hp1",
+                r2(hpNow)
+            },
+            {
+                "hpmin",
+                r2(t.hpMin)
+            },
+            {
+                "mp0",
+                r2(t.mp0)
+            },
+            {
+                "mp1",
+                r2(manaShare(bot))
+            },
+            {
+                "lvl",
+                bot:GetLevel()
+            },
+            {
+                "psecs",
+                r1(r.plan.secs)
+            },
+            {
+                "pphp",
+                r2(r.plan.hp)
+            },
+            {"ppath", r.plan.path},
+            {
+                "paway",
+                r1(r.v.away)
+            },
+            {
+                "pnet",
+                math.floor(r.v.net + 0.5)
+            }
+        }
+    )
+end
+local body = __TS__Generator(function(bot, t, ctx)
+    local plan = {
+        at = Camps.BoxCenter(t.r.c.spawner),
+        deadline = t.deadline,
+        onEngage = function(now)
+            t.engagedAt = now
+            t.hpE = hpShare(bot)
+        end
+    }
+    local hooks = {
+        label = function(l)
+            ctx.label(l)
+            t.label = l
+            pcall(notePhase, bot, t)
+        end,
+        urgent = ctx.urgent
+    }
+    return __TS__DelegatedYield(Tasks.Jobs().clearCamp(bot, plan, hooks))
+end)
+--- The running trip's upkeep: its lowest HP, its look at the camp, and on the walk in the end of a trip to a camp seen empty.
+local function track(bot, t)
+    t.hpMin = math.min(
+        t.hpMin,
+        hpShare(bot)
+    )
+    local look = sight(bot, t)
+    if t.engagedAt ~= nil or not look.vis or look.n > 0 then
+        t.emptySince = nil
+        return
+    end
+    local now = DotaTime()
+    if t.emptySince == nil then
+        t.emptySince = now
+    end
+    if now - t.emptySince >= ____exports.SETTINGS.EmptyFor then
+        Tasks.Cancel(bot, "cancelled", "empty")
+    end
+end
+local function rowWho(bot)
+    return bot:IsBot() and TripTable.Does(
         "camp_take",
         LaneConfig.PositionOf(bot)
-    ) then
-        return
-    end
-    local pid = bot:GetPlayerID()
-    local now = DotaTime()
-    if not due(pid, now) then
-        return
-    end
-    if not bot:IsAlive() or Drill.Held(bot) or not LaneConfig.InLaningPhase() then
-        return forget(pid)
-    end
-    local at = bot:GetLocation()
-    local maxHP = bot:GetMaxHealth()
-    local creeps = 0
-    for ____, c in ipairs(bot:GetNearbyLaneCreeps(____exports.SETTINGS.QuietRange, true) or ({})) do
-        if c:IsAlive() then
-            creeps = creeps + 1
-        end
-    end
-    local sets = CampRead.SETTINGS.SetSize
-    local speed = bot:GetCurrentMovementSpeed()
-    local priced = {}
-    local widest = 0
-    for ____, c in ipairs(CampRead.InReach(at, ____exports.SETTINGS.MaxDist)) do
-        local known = CampRead.Peek(c.spawner)
-        local plan = CampClear.PlanRead(
-            bot,
-            c.spawner,
-            known.n,
-            math.max(0, known.n / sets[c.spawner.type] - 1)
-        )
-        local wave = CampRead.WaveAt(c.spawner)
-        local i = {
-            n = known.n,
-            strongAt = CampRead.SETTINGS.StrongAt,
-            dist = c.dist,
-            creeps = creeps,
-            hpShare = bot:GetHealth() / math.max(maxHP, 1),
-            maxHP = maxHP,
-            moveSpeed = speed,
-            planSecs = plan.secs,
-            planHP = plan.hp,
-            gold = NeutralGold[c.spawner.type],
-            wv = wave.own
-        }
-        widest = math.max(
-            widest,
-            ____exports.Away(c.dist, speed, plan.secs)
-        )
-        priced[#priced + 1] = {
-            c = c,
-            known = known,
-            plan = plan,
-            i = i,
-            wave = wave
-        }
-    end
-    local mine = last[pid] or ({})
-    last[pid] = mine
-    local inReach = {}
-    for ____, p in ipairs(priced) do
-        inReach[p.c.spawner.idx] = true
-    end
-    for idx in pairs(mine) do
-        if not inReach[idx] then
-            mine[idx] = nil
-        end
-    end
-    if #priced == 0 then
-        return
-    end
-    local team = bot:GetTeam()
-    local samples = LanePush.Forecast(
-        team,
-        bot:GetAssignedLane(),
-        math.min(widest, ____exports.SETTINGS.Horizon)
     )
-    for ____, ____value in ipairs(priced) do
-        local c = ____value.c
-        local known = ____value.known
-        local plan = ____value.plan
-        local i = ____value.i
-        local wave = ____value.wave
-        do
-            local __continue47
-            repeat
-                local v = ____exports.Rule(
-                    i,
-                    function(away) return missedIn(samples, team, away) end
-                )
-                local sig = (((((((((tostring(v.go and 1 or 0) .. "|") .. v.why) .. "|") .. tostring(v.go1 and 1 or 0)) .. "|") .. v.why1) .. "|") .. tostring(v.gow and 1 or 0)) .. "|") .. v.whyw
-                if mine[c.spawner.idx] == sig then
-                    __continue47 = true
-                    break
-                end
-                mine[c.spawner.idx] = sig
-                line(
-                    bot,
-                    c,
-                    known,
-                    plan,
-                    i,
-                    v,
-                    wave,
-                    now
-                )
-                __continue47 = true
-            until true
-            if not __continue47 then
-                break
-            end
+end
+--- The row's upkeep each decider round, before `wants`: the runner's tick and the running trip's track; else, every `Every` s, the read
+-- (`read`) into the hero's memo, which `wants` answers from. Switched off, the read alone, and only with telemetry on (the shadow's line).
+local function rowTick(bot, reads, on)
+    local pid = bot:GetPlayerID()
+    if on then
+        Tasks.Tick(bot)
+        local cur = running[pid]
+        if cur ~= nil then
+            return track(bot, cur)
         end
+    elseif not Telemetry.IsEnabled() then
+        return
     end
+    local now = DotaTime()
+    local ____memos_8, ____pid_9 = memos, pid
+    if ____memos_8[____pid_9] == nil then
+        ____memos_8[____pid_9] = {readAt = -math.huge}
+    end
+    local m = memos[pid]
+    if now - m.readAt < ____exports.SETTINGS.Every then
+        return
+    end
+    m.readAt = now
+    local key = tostring(slotOf(now))
+    if m.key ~= key then
+        m.prev = m.best ~= nil and not Decider.Closed(bot, NAME, m.best.key) and m.best or nil
+        m.key = key
+        m.best = nil
+    end
+    if m.prev ~= nil and Decider.Closed(bot, NAME, m.prev.key) then
+        m.prev = nil
+    end
+    m.cur = read(bot, reads, now)
+    if m.cur ~= nil and (m.best == nil or not ____exports.Better(m.best.v, m.cur.v)) then
+        m.best = m.cur
+    end
+end
+--- The row's `wants`, with no side effects (it answers from the memo `rowTick` keeps): the target while a trip runs; the line of a slot
+-- that ended unstarted (`close`, with the reason its best answer stopped at; `late`, so a refusal by acceptance is logged in its place);
+-- else the open slot's answer: a start when the rule says go, a `hold` while only the wave is in the way, nothing otherwise. As a
+-- shadow: the ended slot's line, or the open slot's at the moment the row would leave.
+local function rowWants(bot, _reads, shadow)
+    local pid = bot:GetPlayerID()
+    local cur = running[pid]
+    if cur ~= nil then
+        return {tgt = "camp:" .. tostring(cur.r.c.spawner.idx)}
+    end
+    local m = memos[pid]
+    if m == nil then
+        return nil
+    end
+    if m.prev ~= nil and not Decider.Closed(bot, NAME, m.prev.key) then
+        return {line = lineOf(m.prev, m.prev.v.go and "refused" or m.prev.v.why, true)}
+    end
+    local r = m.cur
+    if r == nil or r.key ~= m.key or DotaTime() - r.at > ____exports.SETTINGS.Stale or Decider.Closed(bot, NAME, r.key) then
+        return nil
+    end
+    if not r.v.go then
+        return shadow ~= true and r.v.why == "quiet" and ({line = lineOf(r, nil, nil, "quiet")}) or nil
+    end
+    if shadow == true then
+        return {line = lineOf(r)}
+    end
+    if Tasks.Jobs() == nil then
+        return nil
+    end
+    return {
+        tgt = "camp:" .. tostring(r.c.spawner.idx),
+        at = Camps.BoxCenter(r.c.spawner),
+        secs = r.v.away,
+        guard = true,
+        line = lineOf(r),
+        data = r
+    }
+end
+--- The mode the decider hosts its rows in: the engine steps the trip's task under it.
+local HOST = BotMode.Farm
+--- The row's `begin`: starts the trip its offer carries; the decider writes the slot's line, with the attempt id set here.
+local function rowBegin(bot, offer)
+    local pid = bot:GetPlayerID()
+    local r = offer.data
+    if r == nil then
+        return false
+    end
+    local now = DotaTime()
+    local hp = hpShare(bot)
+    local t = {
+        r = r,
+        left = now,
+        host = HOST,
+        deadline = now + r.v.walk + math.max(r.plan.secs * ____exports.SETTINGS.LateMul, r.plan.secs + ____exports.SETTINGS.LateMin),
+        hp0 = hp,
+        mp0 = manaShare(bot),
+        lh0 = bot:GetLastHits(),
+        hpMin = hp,
+        maxN = 0
+    }
+    local ok = Tasks.Start(
+        bot,
+        {
+            name = NAME,
+            host = HOST,
+            preemptAfter = 1,
+            stallAfter = 4,
+            guard = function() return hpShare(bot) < ____exports.SETTINGS.LeaveHP and "hp" or nil end,
+            onEnd = function(res) return finish(bot, t, res) end
+        },
+        function(ctx) return body(bot, t, ctx) end
+    )
+    if not ok then
+        return false
+    end
+    t.aid = Telemetry.NextAid(pid)
+    offer.aid = t.aid
+    running[pid] = t
+    jobLine(bot, t, "start", "trigger")
+    return true
+end
+--- The row's verb: one frame of the trip; true once it has ended.
+local function rowStep(bot)
+    Tasks.Step(bot, HOST)
+    return running[bot:GetPlayerID()] == nil
+end
+--- The hold of the phase the running trip is in (`PHASES`), asked each decider round; hard with none running.
+local function rowSoft(bot)
+    local t = running[bot:GetPlayerID()]
+    return t ~= nil and holdOf(t.phase) == "soft"
+end
+--- The decider's row (registered in index.ts below the creep row, as the trip table orders it).
+____exports.ROW = {
+    name = NAME,
+    switch = "CampTake",
+    who = rowWho,
+    tick = rowTick,
+    wants = rowWants,
+    begin = rowBegin,
+    step = rowStep,
+    soft = rowSoft
+}
+--- A trip runs for this hero: the camp's neutrals hitting it are the row's own doing (Chooser's hooks into stock's retreat, farm run and idle check).
+function ____exports.Running(bot)
+    return running[bot:GetPlayerID()] ~= nil
 end
 return ____exports

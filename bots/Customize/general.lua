@@ -195,8 +195,8 @@ Customize.Humaniser = {
 -- BusyFirst (slice oha-busy-first, a flag between two versions of our code): the decider refuses to begin a row while stock's retreat
 -- mode has the hero or its own action (a queued order, channel or cast) is under way; the pull and stack drop their own copies. Off: the
 -- pull and stack check both themselves, other rows begin from either. On by default: provisional, read at the next checkpoint batch.
--- CampTake (slice oha-camp-take-shadow, doctrine D14): a core (pos 1 to 3) walks to a neutral camp beside its lane, clears it and returns when its gold
--- beats the lane creeps it misses (camp_take.ts). Nothing reads the switch yet: the rule is only computed and logged (ev=choice kind=camptake src=shadow).
+-- CampTake (decider row, slice oha-camp-cycle, doctrine D14): a core (pos 1 to 3) whose lane's wave is dead walks to a neutral camp beside the lane, clears
+-- it and returns when its gold beats the lane creeps it misses (camp_take.ts). Off: stock, and the row's slots logged as a shadow (ev=choice kind=camptake src=shadow).
 -- LaneCreeps (decider row, doctrine D11; no-creep-unpaid proposal s5): a core (pos 1 to 3) last-hits their ranged creep in the
 -- claimed cells (in range or a walk up to 1 s, not out-damaged; a longer walk no enemy hero covers) once it is about to come due,
 -- whether or not stock is attacking it (creep_row). On: it beat the reference arm on its line (batches ceh1, ceh2). Off: the creep offer read logs a shadow (ev=choice kind=creep src=shadow) and stock plays.
