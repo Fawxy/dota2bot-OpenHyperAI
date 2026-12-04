@@ -2600,38 +2600,41 @@ local function moveSpeed(bot)
         ____opt_113 and ____opt_113(____this_114) or 300
     )
 end
+--- The distance from the bot to `target` less `attackReach`: negative inside the reach.
+local function pastReach(bot, target, n)
+    return dist(
+        locOf(n, bot),
+        locOf(n, target)
+    ) - ____exports.attackReach(
+        bot,
+        target,
+        ownRange(bot, n)
+    )
+end
 --- Seconds for the bot to be in attack reach of `target` (`attackReach`) at its current speed and facing it (`turnTime`):
 -- the walk of the distance past the reach, plus the turn.
 function ____exports.returnTime(bot, target)
     local n = nearby(bot)
-    local past = dist(
-        locOf(n, bot),
-        locOf(n, target)
-    ) - ____exports.attackReach(
-        bot,
-        target,
-        ownRange(bot, n)
-    )
-    return math.max(0, past) / moveSpeed(bot) + turnAt(bot, target, n)
+    return math.max(
+        0,
+        pastReach(bot, target, n)
+    ) / moveSpeed(bot) + turnAt(bot, target, n)
 end
---- The farthest, in game units, the bot can walk from where it stands and still be back in attack reach of `target` facing it
--- as its cooldown ends (0 when it cannot). Worst case, the walk goes straight away from the target: with W = speed *
--- (`cooldownLeft` - `turnTime`) and `past` = the distance to the target less `attackReach` (negative inside it), the walk out
--- d and back take (d + max(0, past + d)) / speed, so d <= min(W, (W - past) / 2), floored at 0.
+--- An upper bound, in game units, on a walk straight away from `target` that still gets back in attack reach as the cooldown
+-- ends (0 when there is none). With W = speed * (`cooldownLeft` - `turnTime`) and `past` = the distance to the target less
+-- `attackReach` (negative inside it), the walk out d and back take (d + max(0, past + d)) / speed, so d <= min(W, (W - past) / 2),
+-- floored at 0. It reads the turn now (about 0 just after an attack) and leaves out the turn away and the turn back (about
+-- 0.15 s each), so a caller that walks the whole budget out and back is late by about 0.3 s. It is exact only with a per-frame
+-- check of `cooldownLeft` against `returnTime`, as `attackStep` does.
 function ____exports.stepBudget(bot, target)
     local n = nearby(bot)
     local w = moveSpeed(bot) * (cooldownAt(bot, n) - turnAt(bot, target, n))
-    local past = dist(
-        locOf(n, bot),
-        locOf(n, target)
-    ) - ____exports.attackReach(
-        bot,
-        target,
-        ownRange(bot, n)
-    )
     return math.max(
         0,
-        math.min(w, (w - past) / 2)
+        math.min(
+            w,
+            (w - pastReach(bot, target, n)) / 2
+        )
     )
 end
 --- Seconds from an attack order now until the bot's hit lands: wind-up (attack point / attack speed), the
@@ -2866,14 +2869,7 @@ local function etaOf(bot, c, walkSpeed, n)
     end
     local walk = math.max(
         0,
-        dist(
-            locOf(n, bot),
-            locOf(n, c)
-        ) - ____exports.attackReach(
-            bot,
-            c,
-            ownRange(bot, n)
-        )
+        pastReach(bot, c, n)
     ) / walkSpeed
     local margin = b.hpAtHit - b.mine
     local dps = b.dps + math.max(0, -cur.regen)

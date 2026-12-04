@@ -15,8 +15,10 @@ inputs:         target; to(budget) (asked once, after the attack fired and only 
 effect check:   the bot's last attack time rises past its reading at the order (never compared with another clock). The step is
                 checked by the clock: the verb returns when `cooldownLeft` is no greater than `returnTime`.
 budget:         W = speed * (cooldownLeft - turnTime), past = distance to the target less attackReach (negative inside it);
-                budget = max(0, min(W, (W - past) / 2)). Worst case, the walk goes straight away from the target: the walk out d
-                and back then take (d + max(0, past + d)) / speed, which fits the cooldown left minus the turn when d <= budget.
+                budget = max(0, min(W, (W - past) / 2)). Walking straight away from the target, the walk out d and back take
+                (d + max(0, past + d)) / speed, which fits the cooldown left minus the turn read now when d <= budget. The turn
+                away and the turn back (about 0.15 s each) are not in it: the budget is exact only with the verb's per-frame
+                check of cooldownLeft against returnTime.
                 speed is the bot's current speed (at least 100, 300 when the handle gives none). `stepBudget` and `returnTime` are exported facts.
 step:           one move order, toward the point `to` answered, at min(distance to the point, budget, maxStep) from the bot. Never
                 before the attack fired. Not given when the cooldown left is no longer than `returnTime` (the walk back into reach
@@ -33,5 +35,6 @@ timing:         one Action_AttackUnit per cycle, never repeated while the attack
 skill:          none.
 consumers:      bot `clearCamp`'s `step` path (drill n3k). Named: the harass row's hit and back, the farming cycle's camp and wave
                 phases.
-status:         offline-verified (engine test_attack_step). Not in-game-verified.
+status:         offline-verified (engine test_attack_step). Not in-game-verified. UNVERIFIED in-game: one turn rate for every hero
+                (turnTime's constants).
 ```

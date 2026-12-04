@@ -95,10 +95,12 @@ export declare function turnTime(bot: TaskUnit, creep: TaskCreep): number;
  */
 export declare function returnTime(bot: TaskUnit, target: TaskCreep): number;
 /**
- * The farthest, in game units, the bot can walk from where it stands and still be back in attack reach of `target` facing it
- * as its cooldown ends (0 when it cannot). Worst case, the walk goes straight away from the target: with W = speed *
- * (`cooldownLeft` - `turnTime`) and `past` = the distance to the target less `attackReach` (negative inside it), the walk out
- * d and back take (d + max(0, past + d)) / speed, so d <= min(W, (W - past) / 2), floored at 0.
+ * An upper bound, in game units, on a walk straight away from `target` that still gets back in attack reach as the cooldown
+ * ends (0 when there is none). With W = speed * (`cooldownLeft` - `turnTime`) and `past` = the distance to the target less
+ * `attackReach` (negative inside it), the walk out d and back take (d + max(0, past + d)) / speed, so d <= min(W, (W - past) / 2),
+ * floored at 0. It reads the turn now (about 0 just after an attack) and leaves out the turn away and the turn back (about
+ * 0.15 s each), so a caller that walks the whole budget out and back is late by about 0.3 s. It is exact only with a per-frame
+ * check of `cooldownLeft` against `returnTime`, as `attackStep` does.
  */
 export declare function stepBudget(bot: TaskUnit, target: TaskCreep): number;
 /**

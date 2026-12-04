@@ -457,6 +457,39 @@ do
     T.check("clear: one order per target, not one per frame (" .. bot:actionsOf("attack") .. ")", bot:actionsOf("attack") <= 4)
 end
 
+-- As in the game, an attack order on a target out of reach walks the bot in and the swing starts on arrival (the engine sim's attack
+-- orders do not walk). `hooks`: onOrder(bot) at each attack order, onSwing(bot) when a swing starts, onMove(bot) at each move order.
+local function walksIn(sim, bot, reach, hooks)
+    local unit = getmetatable(bot).__index
+    local walkIn
+    bot.Action_AttackUnit = function(self, target, once)
+        if hooks.onOrder then hooks.onOrder(self) end
+        if Sim.dist(self.loc, target.loc) <= reach then
+            unit.Action_AttackUnit(self, target, once)
+            if hooks.onSwing and self.swing then hooks.onSwing(self) end
+        else
+            self.actions[#self.actions + 1] = { kind = "attack", t = sim.t, target = target, once = once }
+            self.moveTarget = { x = target.loc.x, y = target.loc.y }
+            walkIn = target
+        end
+    end
+    bot.Action_MoveToLocation = function(self, loc)
+        walkIn = nil
+        if hooks.onMove then hooks.onMove(self) end
+        unit.Action_MoveToLocation(self, loc)
+    end
+    local stepSim = sim.step
+    sim.step = function(self, dt)
+        stepSim(self, dt)
+        if walkIn ~= nil and Sim.dist(bot.loc, walkIn.loc) <= reach then
+            local target = walkIn
+            walkIn = nil
+            bot.moveTarget = nil
+            bot.Action_AttackUnit(bot, target, true)
+        end
+    end
+end
+
 -- clearCamp with `step`: after each attack fires the bot walks off the neutrals and orders the next attack as the cooldown ends.
 for _, step in ipairs({ false, true }) do
     Vector = function(x, y, z) return { x = x, y = y, z = z or 0 } end
@@ -464,6 +497,7 @@ for _, step in ipairs({ false, true }) do
     local sim, bot = world({ attackClock = function() return simRef.t end },
         { x = 500, damage = 50, secondsPerAttack = 1.5, range = 150, cooldown = true, attackPoint = 0.3, autoAttack = true })
     simRef = sim
+    walksIn(sim, bot, 150, {})
     local n = sim:addNeutral{ x = 600, y = 0, hp = 400, passive = true }
     local steps = 0
     start(bot, function(ctx)
@@ -504,35 +538,12 @@ do
     simRef = sim
     local n = sim:addNeutral{ x = 600, y = 0, hp = 5000, passive = true, hull = 16 }
     local reach = 150 + 24 + 16
-    local unit = getmetatable(bot).__index
     local swingStarts, moves, baseline = {}, {}, nil
-    local walkIn
-    bot.Action_AttackUnit = function(self, target, once)
-        baseline = self.lastAttackTime
-        if Sim.dist(self.loc, target.loc) <= reach then
-            unit.Action_AttackUnit(self, target, once)
-            swingStarts[#swingStarts + 1] = self.swing.start
-        else
-            self.actions[#self.actions + 1] = { kind = "attack", t = sim.t, target = target, once = once }
-            self.moveTarget = { x = target.loc.x, y = target.loc.y }
-            walkIn = target
-        end
-    end
-    bot.Action_MoveToLocation = function(self, loc)
-        walkIn = nil
-        moves[#moves + 1] = { t = sim.t, fired = self.lastAttackTime > baseline }
-        unit.Action_MoveToLocation(self, loc)
-    end
-    local stepSim = sim.step
-    sim.step = function(self, dt)
-        stepSim(self, dt)
-        if walkIn ~= nil and Sim.dist(bot.loc, walkIn.loc) <= reach then
-            local target = walkIn
-            walkIn = nil
-            bot.moveTarget = nil
-            bot.Action_AttackUnit(bot, target, true)
-        end
-    end
+    walksIn(sim, bot, reach, {
+        onOrder = function(self) baseline = self.lastAttackTime end,
+        onSwing = function(self) swingStarts[#swingStarts + 1] = self.swing.start end,
+        onMove = function(self) moves[#moves + 1] = { t = sim.t, fired = self.lastAttackTime > baseline } end,
+    })
     local calls, steps, lates = 0, 0, {}
     local attackStep = tasks.Verbs.attackStep
     tasks.Verbs.attackStep = function(...) calls = calls + 1; return attackStep(...) end

@@ -248,15 +248,17 @@ and, if the cooldown left exceeds the way back (`returnTime`: the walk into `att
 `turnTime`), asks `to(budget)` once for a point (nothing stands still), gives one move order toward it capped at
 min(`budget`, `opts.maxStep`) from the bot, and returns once `cooldownLeft` is no longer than `returnTime`, so the caller's
 next attack order fires as the cooldown ends. The caller chooses the target and the point. `stepBudget(bot, target)` is the
-`budget` (a fact): the farthest walk straight away from the target that still gets back in reach facing it as the cooldown
-ends, max(0, min(W, (W - past) / 2)) with W = speed * (`cooldownLeft` - `turnTime`) and `past` the distance to the target less
-`attackReach`. Options: `confirmFor` (required, s to see the attack fire before `missed`), `maxStep`, `hold`, `deadline`,
+`budget` (a fact, `returnTime(bot, target)` the other): an upper bound on a walk straight away from the target that still gets
+back in reach as the cooldown ends, max(0, min(W, (W - past) / 2)) with W = speed * (`cooldownLeft` - `turnTime`) and `past` the
+distance to the target less `attackReach`. It ignores the turn away and the turn back (about 0.15 s each), so a caller that walks
+the whole budget out and back is late by about 0.3 s; it is exact only with a per-frame check of `cooldownLeft` against
+`returnTime`, as `attackStep` does. Contracts: `docs/contracts/returnTime.md`, `docs/contracts/stepBudget.md`. Options: `confirmFor` (required, s to see the attack fire before `missed`), `maxStep`, `hold`, `deadline`,
 `interruptIf`. Needs `attackClock` in the adapter and `GetLastAttackTime` on the bot, else `unsupported` with no order given.
 Ends `ok` | `no_target` (the target dead, released or unseen: success once the attack had fired, else failure) | `missed` |
 `dead` | `interrupted` | `timeout` | `unsupported`; the result adds `fired`, `firedAt` (the last attack time at the fire),
 `stepped` (distance from where it fired to where the bot is at return) and `late` (after `ok`: seconds by which `returnTime`
 exceeds `cooldownLeft` at return, 0 on time). A verb that fails on its first resume returns without yielding (Hazard above).
-Contract: `docs/contracts/attackStep.md`. UNVERIFIED in-game: that the bot's last attack time rises at the fire for ranged
+Contract: `docs/contracts/attackStep.md`. UNVERIFIED in-game: one turn rate for every hero (`turnTime`'s constants), that the bot's last attack time rises at the fire for ranged
 heroes (see the swing outcome above) and that a move order after the fire does not cancel the attack's backswing.
 
 ## Job verbs

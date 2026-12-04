@@ -641,7 +641,6 @@ export interface ClearPlan {
 const CLEAR_RADIUS = 700;
 const STEP_RING = 700;
 const STEP_MAX = 350;
-const STEP_MIN = 100;
 const CLEAR_ARRIVE = 300;
 const CLEAR_SEARCH = 1600;
 const CLEAR_EMPTY_AFTER = 0.5;
@@ -813,13 +812,10 @@ export function* clearCamp(bot: TaskUnit, p: ClearPlan, h: JobHooks = {}): TaskB
             const r = yield* E().Verbs.attackStep(
                 bot,
                 next as TaskCreep,
-                () => {
+                (budget) => {
                     p.onStep?.(now());
                     const near = camp.filter((n) => !(n.IsNull?.() ?? false) && n.IsAlive());
-                    const speed = math.max(1, bot.GetCurrentMovementSpeed?.() ?? 300);
-                    // Half the walk the cooldown allows: the step out and the walk back; the verb caps it at its budget.
-                    const len = math.min(STEP_MAX, math.max(STEP_MIN, (speed * E().Verbs.cooldownLeft(bot)) / 2));
-                    return stepPoint(bot, near, p.at, p.stepRing ?? STEP_RING, len);
+                    return stepPoint(bot, near, p.at, p.stepRing ?? STEP_RING, math.min(STEP_MAX, budget));
                 },
                 { confirmFor: p.reorder ?? CLEAR_REORDER, maxStep: STEP_MAX, hold: "camp_step", deadline: p.deadline }
             );

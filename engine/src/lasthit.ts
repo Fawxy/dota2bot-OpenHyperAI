@@ -748,7 +748,10 @@ export function cooldownLeft(bot: TaskUnit): number {
 // LuaJIT (Dota) has math.atan2; Lua 5.3 (fengari, tests) folds it into math.atan.
 const atan2: (this: void, y: number, x: number) => number = (math as any).atan2 ?? (math as any).atan;
 
-/** Hero turn rate (radians per 0.03 s; heroes 0.5-0.9) and the angle an attack can start within. */
+/**
+ * Hero turn rate (radians per 0.03 s; heroes 0.5-0.9) and the angle an attack can start within.
+ * UNVERIFIED in-game: one turn rate for every hero.
+ */
 const TURN_RATE = 0.6;
 const TURN_SLACK = 0.2;
 
@@ -775,27 +778,32 @@ function moveSpeed(bot: TaskUnit): number {
     return math.max(100, bot.GetCurrentMovementSpeed?.() ?? 300);
 }
 
+/** The distance from the bot to `target` less `attackReach`: negative inside the reach. */
+function pastReach(bot: TaskUnit, target: TaskCreep, n: Nearby): number {
+    return dist(locOf(n, bot)!, locOf(n, target)!) - attackReach(bot, target, ownRange(bot, n));
+}
+
 /**
  * Seconds for the bot to be in attack reach of `target` (`attackReach`) at its current speed and facing it (`turnTime`):
  * the walk of the distance past the reach, plus the turn.
  */
 export function returnTime(bot: TaskUnit, target: TaskCreep): number {
     const n = nearby(bot);
-    const past = dist(locOf(n, bot)!, locOf(n, target)!) - attackReach(bot, target, ownRange(bot, n));
-    return math.max(0, past) / moveSpeed(bot) + turnAt(bot, target, n);
+    return math.max(0, pastReach(bot, target, n)) / moveSpeed(bot) + turnAt(bot, target, n);
 }
 
 /**
- * The farthest, in game units, the bot can walk from where it stands and still be back in attack reach of `target` facing it
- * as its cooldown ends (0 when it cannot). Worst case, the walk goes straight away from the target: with W = speed *
- * (`cooldownLeft` - `turnTime`) and `past` = the distance to the target less `attackReach` (negative inside it), the walk out
- * d and back take (d + max(0, past + d)) / speed, so d <= min(W, (W - past) / 2), floored at 0.
+ * An upper bound, in game units, on a walk straight away from `target` that still gets back in attack reach as the cooldown
+ * ends (0 when there is none). With W = speed * (`cooldownLeft` - `turnTime`) and `past` = the distance to the target less
+ * `attackReach` (negative inside it), the walk out d and back take (d + max(0, past + d)) / speed, so d <= min(W, (W - past) / 2),
+ * floored at 0. It reads the turn now (about 0 just after an attack) and leaves out the turn away and the turn back (about
+ * 0.15 s each), so a caller that walks the whole budget out and back is late by about 0.3 s. It is exact only with a per-frame
+ * check of `cooldownLeft` against `returnTime`, as `attackStep` does.
  */
 export function stepBudget(bot: TaskUnit, target: TaskCreep): number {
     const n = nearby(bot);
     const w = moveSpeed(bot) * (cooldownAt(bot, n) - turnAt(bot, target, n));
-    const past = dist(locOf(n, bot)!, locOf(n, target)!) - attackReach(bot, target, ownRange(bot, n));
-    return math.max(0, math.min(w, (w - past) / 2));
+    return math.max(0, math.min(w, (w - pastReach(bot, target, n)) / 2));
 }
 
 /** Seconds from an attack order now until the bot's attack point: wind-up, cooldown left and turn. */
@@ -1085,7 +1093,7 @@ function etaOf(bot: TaskUnit, c: TaskCreep, walkSpeed: number, n: Nearby): [numb
     if (cannotComeDue(bot, c, n, cur)) return undefined;
     const b = believe(bot, c, false, 0, n, cur);
     if (!b.survives) return undefined;
-    const walk = math.max(0, dist(locOf(n, bot)!, locOf(n, c)!) - attackReach(bot, c, ownRange(bot, n))) / walkSpeed;
+    const walk = math.max(0, pastReach(bot, c, n)) / walkSpeed;
     const margin = b.hpAtHit - b.mine;
     const dps = b.dps + math.max(0, -cur.regen);
     const dies = dps > 0 ? b.tHit + b.hpAtHit / dps : math.huge;
