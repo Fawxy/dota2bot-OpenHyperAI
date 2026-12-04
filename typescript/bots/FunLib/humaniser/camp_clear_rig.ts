@@ -85,6 +85,11 @@ interface Run {
     pos: Vector;
     attacks: number;
     steps: number;
+    /** DotaTime of the verb's engage, the attacks fired since it, and the sum and count of `late` over the stepping kind's cycles that ended ok. */
+    engageAt?: number;
+    engageAttacks: number;
+    lateSum: number;
+    lateN: number;
     lh0: number;
     /** Own lane creeps near the camp when the first attack fired (n3w). */
     wv0: number;
@@ -294,6 +299,9 @@ function result(bot: Unit, run: Run): void {
         ["mov", run.firstAt !== undefined ? math.floor(run.moved + 0.5) : undefined],
         ["na", run.firstAt !== undefined ? run.attacks : undefined],
         ["stp", run.steps],
+        ["atn", run.engageAt !== undefined ? run.engageAttacks : undefined],
+        ["ats", run.engageAt !== undefined ? r1(stop - run.engageAt) : undefined],
+        ["stl", run.kind === SETTINGS.StepKind && run.lateN > 0 ? r2(run.lateSum / run.lateN) : undefined],
         ["lh", bot.GetLastHits() - run.lh0],
         ["wv1", run.kind === SETTINGS.WaveKind ? waveAlive(bot, run.spawner) : undefined],
     ]);
@@ -305,6 +313,11 @@ function* body(bot: Unit, spawner: Camps.Spawner, run: Run): Lib.TaskBody {
         deadline: DotaTime() + SETTINGS.Timeout,
         step: run.kind === SETTINGS.StepKind,
         onStep: () => run.steps++,
+        onEngage: (t) => (run.engageAt = t),
+        onCycle: (r) => {
+            run.lateSum += r.late;
+            run.lateN++;
+        },
     };
     return yield* Tasks.Jobs()!.clearCamp(bot as unknown as Lib.TaskUnit, plan);
 }
@@ -356,6 +369,9 @@ export function Release(bot: Unit, rep: number, kind: string): void {
         pos: bot.GetLocation(),
         attacks: 0,
         steps: 0,
+        engageAttacks: 0,
+        lateSum: 0,
+        lateN: 0,
         lh0: bot.GetLastHits(),
         wv0: 0,
         logged: false,
@@ -429,6 +445,7 @@ export function Tick(bot: Unit, rep: number): void {
                 }
             }
         }
+        if (run.engageAt !== undefined && at > run.lastAtk) run.engageAttacks++;
         if (run.firstAt !== undefined && at > run.lastAtk) {
             run.attacks++;
             Telemetry.EventUntyped("camp_clear", [

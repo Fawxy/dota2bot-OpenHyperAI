@@ -494,6 +494,78 @@ for _, step in ipairs({ false, true }) do
     Vector = nil
 end
 
+-- clearCamp with `step` is the engine's attackStep, cycle after cycle: the sim here walks the bot into attack reach after an attack order
+-- (as the game does; the engine sim's orders do not walk), so the cooldown that ends is the one the next swing waits on.
+do
+    Vector = function(x, y, z) return { x = x, y = y, z = z or 0 } end
+    local simRef
+    local sim, bot = world({ attackClock = function() return simRef.t end },
+        { x = 500, damage = 50, secondsPerAttack = 1.7, range = 150, cooldown = true, attackPoint = 0.3, hull = 24 })
+    simRef = sim
+    local n = sim:addNeutral{ x = 600, y = 0, hp = 5000, passive = true, hull = 16 }
+    local reach = 150 + 24 + 16
+    local unit = getmetatable(bot).__index
+    local swingStarts, moves, baseline = {}, {}, nil
+    local walkIn
+    bot.Action_AttackUnit = function(self, target, once)
+        baseline = self.lastAttackTime
+        if Sim.dist(self.loc, target.loc) <= reach then
+            unit.Action_AttackUnit(self, target, once)
+            swingStarts[#swingStarts + 1] = self.swing.start
+        else
+            self.actions[#self.actions + 1] = { kind = "attack", t = sim.t, target = target, once = once }
+            self.moveTarget = { x = target.loc.x, y = target.loc.y }
+            walkIn = target
+        end
+    end
+    bot.Action_MoveToLocation = function(self, loc)
+        walkIn = nil
+        moves[#moves + 1] = { t = sim.t, fired = self.lastAttackTime > baseline }
+        unit.Action_MoveToLocation(self, loc)
+    end
+    local stepSim = sim.step
+    sim.step = function(self, dt)
+        stepSim(self, dt)
+        if walkIn ~= nil and Sim.dist(bot.loc, walkIn.loc) <= reach then
+            local target = walkIn
+            walkIn = nil
+            bot.moveTarget = nil
+            bot.Action_AttackUnit(bot, target, true)
+        end
+    end
+    local calls, steps, lates = 0, 0, {}
+    local attackStep = tasks.Verbs.attackStep
+    tasks.Verbs.attackStep = function(...) calls = calls + 1; return attackStep(...) end
+    start(bot, function(ctx)
+        return job.clearCamp(ctx, {
+            at = { x = 600, y = 0 }, step = true, deadline = 14,
+            onStep = function() steps = steps + 1 end,
+            onCycle = function(r) lates[#lates + 1] = r.late end,
+        })
+    end)
+    local r = run(sim, bot, nil, 600)
+    tasks.Verbs.attackStep = attackStep
+    Vector = nil
+    T.eq("clear step engine: ran to the deadline", r.reason, "timeout")
+    T.check("clear step engine: the engine's verb carried the cycles (" .. calls .. " calls)", calls >= 6)
+    T.eq("clear step engine: one move order per step asked for", #moves, steps)
+    T.check("clear step engine: stepped on most cycles (" .. steps .. ")", steps >= 6)
+    local early = 0
+    for _, m in ipairs(moves) do if not m.fired then early = early + 1 end end
+    T.eq("clear step engine: no move order before an attack fired", early, 0)
+    T.check("clear step engine: swings (" .. #swingStarts .. ")", #swingStarts >= 6)
+    local worst, least = 0, math.huge
+    for i = 2, #swingStarts do
+        local gap = swingStarts[i] - swingStarts[i - 1]
+        worst, least = math.max(worst, gap - 1.7), math.min(least, gap - 1.7)
+    end
+    T.check("clear step engine: each swing starts as the cooldown ends, not before (" .. least .. ") and within two frames of it (" .. worst .. ")",
+        least >= -1e-6 and worst <= 2 * DT + 0.02)
+    local lateWorst = 0
+    for _, l in ipairs(lates) do lateWorst = math.max(lateWorst, l) end
+    T.check("clear step engine: late reported within two frames (" .. lateWorst .. ")", #lates >= 6 and lateWorst <= 2 * DT + 0.02)
+end
+
 do
     -- Nothing at the camp: arrives, looks for emptyAfter, ends ok "empty".
     local sim, bot = world()
