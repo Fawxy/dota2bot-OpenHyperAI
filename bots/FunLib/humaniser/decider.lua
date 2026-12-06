@@ -99,7 +99,8 @@ function refuse(bot, s, r)
             {"ref", r.row},
             {"btgt", r.tgt},
             {"bfrom", r.mode},
-            {"why", r.why}
+            {"why", r.why},
+            unpack(r.d ~= nil and Danger.Fields(r.d) or ({}))
         }
     )
 end
@@ -283,7 +284,13 @@ local function begin(bot, s, row, offer)
     end
     local dg = ____asked_6
     if guarded and dg ~= nil then
-        refuse(bot, s, {row = row.name, tgt = offer.tgt, why = dg, mode = from})
+        refuse(bot, s, {
+            row = row.name,
+            tgt = offer.tgt,
+            why = dg,
+            mode = from,
+            d = d
+        })
         return dg
     end
     s.refLines = nil

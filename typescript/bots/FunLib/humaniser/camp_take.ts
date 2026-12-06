@@ -2,14 +2,14 @@
  * The camp take (doctrine D14, slice oha-camp-cycle; the rule's first form is master docs/proposals/2026-12-01-core-takes-the-stack.md s4): a core
  * whose lane's wave is dead walks to a neutral camp beside the lane, clears it and goes back. A decider row (`ROW`, switch `Ours.CampTake`)
  * for every core (trip table `camp_take`). Each half-minute is one slot with one `ev=choice kind=camptake` line: the row prices every camp
- * within `MaxDist` (`Rule`, pure) about once a second in its `tick`, keeps the slot's best answer, and `wants` offers the camp paying most per
+ * of the hero's side within `Reach` and of the other within `MaxDist` (`Rule`, pure) about once a second in its `tick`, keeps the slot's best answer, and `wants` offers the camp paying most per
  * second away. The clear is the verb `clearCamp`; OHA's spell and item use stay free during it (the row is not one of `Chooser.Running`'s).
  * One `ev=camp_trip` line per started trip. The clear's price is the hero's measured one (camp_price.ts, slice oha-camp-price), and a guard
  * at each neutral's death ends a clear whose rest would take the hero under `LeaveHP`.
  *
  * The chain (slice oha-camp-chain): the lane's side of the price is the hero's own lane rate (`LaneRate`) times the seconds a camp keeps it
  * away beyond going back now. At a leg's cleared or empty end the row is asked again at once from where the hero stands (a continuation,
- * its own line, camps of the hero's own side only); the chain is that question answered yes again. Refused, the hero is stock's, whose
+ * its own line, no camp the chain has taken); the chain is that question answered yes again. Refused, the hero is stock's, whose
  * laning walks it back.
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
@@ -37,8 +37,12 @@ const NAME = "camptake";
 
 // All `judgement` except where a source is named.
 export const SETTINGS = {
-    /** Camps within this of the hero are priced (the pro read: a position 1's short trip walks a median 1,900). */
+    /** Camps of the other side are priced within this of the hero, at a first leg and a continuation: the danger read (the decider's, on
+     *  each start) has not been tested deep in the enemy's jungle (the pro read: a position 1's short trip walks a median 1,900). */
     MaxDist: 2400,
+    /** Camps of the hero's own side are priced within this: a backstop, the lane charge prices the walk (the pro read: a position 1's long
+     *  trip walks 2,900 to its first medium camp, then 2,100 camp to camp). */
+    Reach: 4500,
     /** A camp holding fewer neutrals than this is not taken (`why=empty`). */
     MinN: 1,
     /** No enemy lane creep within this of the hero: the wave is dead (the pro read: 82 to 85% of trips leave a dead wave). */
@@ -55,9 +59,13 @@ export const SETTINGS = {
      * fitted (oha-camp-chain, scratch chain/lanefit.js over prc1 and prc1d's draws by hero-game): the hero loses this share of its lane rate
      * for each second a camp keeps it away beyond going back now. On prc1 the charge on drawn goes averages 1.02 lane last hits against 1.02
      * lost over 60 s (1.09 against 1.18 over 120 s); on prc1d 0.61 against -0.12 (60 s; too few draws to resolve). A re-entry lag and a
-     * smaller share inside the wave gap (no forecast creep dying while away) fitted worse.
+     * smaller share inside the wave gap (no forecast creep dying while away) fitted worse. The draws' absences were under about 35 s: the
+     * share holds for the absence's first `LaneLong` seconds, counted from when the hero left its lane.
      */
     LaneShare: 0.4,
+    /** Prior, not fitted (oha-camp-chain round 1): past one wave gap from leaving its lane the hero loses `LaneShareLong` of its lane rate. */
+    LaneLong: 30,
+    LaneShareLong: 1.0,
     /** Seconds of the hero's lane time its lane rate is over (the fit's window). */
     LaneWindow: 120,
     /** Under this many seconds of lane time the rate is not read and the lane charge is 0. */
@@ -74,8 +82,9 @@ export const SETTINGS = {
     WalkFactor: 1.1,
     /** The forecast is asked at most this far ahead (s); it is logged beside the price, which no longer reads it. */
     Horizon: 60,
-    /** A backstop on one leg (the walk there, the clear, the walk to the lane's front): the lane charge prices the seconds (`why=far`). */
-    MaxAway: 90,
+    /** A backstop on the whole chain (from the hero leaving its lane to this leg's walk back to the lane's front, a four-camp chain fits):
+     *  the lane charge prices the seconds (`why=far`). */
+    MaxAway: 120,
     /** One slot, one line: the lane's waves are this far apart. */
     Slot: 30,
     /** Seconds between a hero's reads. */
@@ -141,6 +150,8 @@ export interface Inputs {
     backNow: number;
     /** The hero left this camp on the guard or the HP bar and its HP is not yet back to its share at that leg's start. */
     left: boolean;
+    /** Seconds since the chain left its lane (0 at a first leg). */
+    gone: number;
 }
 
 export interface Verdict {
@@ -151,9 +162,12 @@ export interface Verdict {
     go: boolean;
     walk: number;
     away: number;
-    /** Seconds the camp keeps the hero from its lane beyond going back now, and the lane gold charged for them. */
+    /** Seconds the camp keeps the hero from its lane beyond going back now, and the lane gold charged for them: `chA` within `LaneLong` of
+     *  leaving its lane, `chB` past it. */
     absent: number;
     charge: number;
+    chA: number;
+    chB: number;
     /** The forecast's creeps dying in the lane within `away` (logged; not in the price). */
     missed: Missed;
     pay: number;
@@ -168,6 +182,17 @@ export function Away(dist: number, back: number, moveSpeed: number, planSecs: nu
 }
 
 /**
+ * Lane gold charged for an absence from `from` to `to` seconds after the hero left its lane: `LaneShare` of the lane rate up to `LaneLong`,
+ * `LaneShareLong` after it.
+ */
+export function LaneCharge(rate: number, from: number, to: number, s: typeof SETTINGS = SETTINGS): LuaMultiReturn<[number, number]> {
+    const cut = s.LaneLong;
+    const early = math.max(0, math.min(to, cut) - math.min(from, cut));
+    const late = math.max(0, to - math.max(from, cut));
+    return $multi(rate * s.LaneShare * early * WAVE_GOLD, rate * s.LaneShareLong * late * WAVE_GOLD);
+}
+
+/**
  * The rule for one camp, the same for a first leg and a continuation: the camp's pay less the HP price less the lane gold the hero misses in
  * the seconds the camp keeps it away beyond walking back now. `missedIn(away)` is the forecast's creeps dying in the hero's lane within
  * `away` seconds, logged beside the price.
@@ -176,8 +201,10 @@ export function Rule(i: Inputs, missedIn: (away: number) => Missed, s: typeof SE
     const speed = math.max(i.moveSpeed, 1);
     const walk = (i.dist * s.WalkFactor) / speed;
     const away = Away(i.dist, i.back, i.moveSpeed, i.planSecs, s);
-    const absent = math.max(0, away - (i.backNow * s.WalkFactor) / speed);
-    const charge = i.laneRate * s.LaneShare * absent * WAVE_GOLD;
+    const backWalk = (i.backNow * s.WalkFactor) / speed;
+    const absent = math.max(0, away - backWalk);
+    const [chA, chB] = LaneCharge(i.laneRate, i.gone + backWalk, i.gone + backWalk + absent, s);
+    const charge = chA + chB;
     const missed = missedIn(away);
     const pay = i.n * i.gold;
     const hpGold = s.HPGold * math.max(0, i.planHP * i.maxHP - i.regen * s.FreeRegen);
@@ -188,12 +215,12 @@ export function Rule(i: Inputs, missedIn: (away: number) => Missed, s: typeof SE
     if (!i.modeOk) why = "mode";
     else if (i.n < s.MinN) why = "empty";
     else if (i.left) why = "left";
-    else if (away > s.MaxAway) why = "far";
+    else if (i.gone + away > s.MaxAway) why = "far";
     else if (i.planHP > s.MaxLoss || i.hpShare - i.planHP < s.StartHP) why = "hp";
     else if (net < s.MinNet) why = "price";
     else if (overMark) why = "mark";
     else if (i.creeps > 0) why = "quiet";
-    return { why, want: WAITS[why] === true || why === "ok", go: why === "ok", walk, away, absent, charge, missed, pay, hpGold, net };
+    return { why, want: WAITS[why] === true || why === "ok", go: why === "ok", walk, away, absent, charge, chA, chB, missed, pay, hpGold, net };
 }
 
 /** The answers of a trip that is wanted and only waits. */
@@ -236,8 +263,10 @@ export function PairNet(a: Leg, b: Leg, dist: number, back: number, i: Inputs, s
     const speed = math.max(i.moveSpeed, 1);
     const ab = math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
     const away = ((dist + ab + back) * s.WalkFactor) / speed + a.secs + b.secs;
-    const absent = math.max(0, away - (i.backNow * s.WalkFactor) / speed);
-    return { a: a.idx, b: b.idx, absent, net: a.value + b.value - i.laneRate * s.LaneShare * absent * WAVE_GOLD };
+    const backWalk = (i.backNow * s.WalkFactor) / speed;
+    const absent = math.max(0, away - backWalk);
+    const [chA, chB] = LaneCharge(i.laneRate, i.gone + backWalk, i.gone + backWalk + absent, s);
+    return { a: a.idx, b: b.idx, absent, net: a.value + b.value - chA - chB };
 }
 
 /** Lead creeps this close along the path are in contact. */
@@ -337,6 +366,7 @@ interface Read {
     leg: number;
     chain?: number;
     done?: number[];
+    since?: number;
     /** The hero's lane rate's seconds of lane time, and where it stood. */
     lsec: number;
     x: number;
@@ -352,6 +382,8 @@ interface Cont {
     leg: number;
     /** The chain's camps so far: a camp whose leg ended `empty` can still look full to the record, and would be taken again. */
     done: number[];
+    /** Game second the chain's first leg left. */
+    since: number;
 }
 
 /** A slot's reads counted: how many gave each answer, how many found the wave dead, and of those the one nearest a go. */
@@ -479,15 +511,15 @@ function planFor(bot: Unit, spawner: Camps.Spawner, n: number): PlanUsed {
 }
 
 /**
- * One read for a core: every camp within `MaxDist` priced, the best answer kept. Undefined when the hero is in no state to be asked (dead,
- * held by a drill) or no camp is in reach: no opportunity, so no line. The record is peeked; an untouched camp in sight is kept as its
- * make-up for the take's later prices in fog (CampClear.NoteMakeUp), which is all it writes. A continuation (`cont`) prices only camps of
- * the hero's own side.
+ * One read for a core: every camp in reach (own side `Reach`, other side `MaxDist`) priced, the best answer kept. Undefined when the hero
+ * is in no state to be asked (dead, held by a drill) or no camp is in reach: no opportunity, so no line. The record is peeked; an untouched camp in sight is kept as its
+ * make-up for the take's later prices in fog (CampClear.NoteMakeUp), which is all it writes. A continuation (`cont`) prices no camp its
+ * chain has taken.
  */
 function read(bot: Unit, reads: Reads, now: number, m: Memo, cont?: Cont): Read | undefined {
     if (!bot.IsAlive() || Drill.Held(bot)) return undefined;
     const at = bot.GetLocation();
-    const camps = reads.camp.InReach(at, SETTINGS.MaxDist);
+    const camps = reads.camp.InReach(at, SETTINGS.Reach);
     if (camps.length === 0) return undefined;
     const pid = bot.GetPlayerID();
     const team = bot.GetTeam();
@@ -504,7 +536,8 @@ function read(bot: Unit, reads: Reads, now: number, m: Memo, cont?: Cont): Read 
     const priced: { c: CampRead.CampAt; known: CampRead.CampKnown; n: number; plan: PlanUsed; i: Inputs }[] = [];
     let widest = 0;
     for (const c of camps) {
-        if (cont !== undefined && (c.spawner.team !== team || cont.done.includes(c.spawner.idx))) continue;
+        if (c.spawner.team !== team && c.dist > SETTINGS.MaxDist) continue;
+        if (cont !== undefined && cont.done.includes(c.spawner.idx)) continue;
         const leftAt = m.left[c.spawner.idx];
         if (leftAt !== undefined && hp >= leftAt) m.left[c.spawner.idx] = undefined;
         // Another hero of ours is at this camp (a pull, a stack, a take).
@@ -535,6 +568,7 @@ function read(bot: Unit, reads: Reads, now: number, m: Memo, cont?: Cont): Read 
             laneRate: lr.rate,
             backNow,
             left: m.left[c.spawner.idx] !== undefined,
+            gone: cont !== undefined ? now - cont.since : 0,
         };
         widest = math.max(widest, Away(i.dist, i.back, speed, plan.secs));
         priced.push({ c, known, n, plan, i });
@@ -565,6 +599,7 @@ function read(bot: Unit, reads: Reads, now: number, m: Memo, cont?: Cont): Read 
                 leg: cont !== undefined ? cont.leg : 1,
                 chain: cont?.chain,
                 done: cont?.done,
+                since: cont?.since,
                 lsec: lr.secs,
                 x: at.x,
                 y: at.y,
@@ -580,8 +615,8 @@ function hpGoldOf(planHP: number, i: Inputs): number {
 }
 
 /**
- * The best pair over the read's camps as first camps and, as second, any camp of the hero's side within `MaxDist` of the first (as a
- * continuation would see it). `i` is the read's best camp's inputs, for the hero's own terms.
+ * The best pair over the read's camps as first camps and, as second, any camp in reach of the first as a continuation would see it (the
+ * hero's side within `Reach`, the other within `MaxDist`). `i` is the read's best camp's inputs, for the hero's own terms.
  */
 function bestPair(bot: Unit, reads: Reads, priced: { c: CampRead.CampAt; n: number; plan: PlanUsed; i: Inputs }[], team: number, front: Vector, i: Inputs): Pair | undefined {
     const pid = bot.GetPlayerID();
@@ -597,9 +632,9 @@ function bestPair(bot: Unit, reads: Reads, priced: { c: CampRead.CampAt; n: numb
         const a = legs[p.c.spawner.idx];
         if (a === false || a === undefined) continue;
         const centre = Camps.BoxCenter(p.c.spawner);
-        for (const q of reads.camp.InReach(centre, SETTINGS.MaxDist)) {
+        for (const q of reads.camp.InReach(centre, SETTINGS.Reach)) {
             const sp = q.spawner;
-            if (sp.idx === a.idx || sp.team !== team) continue;
+            if (sp.idx === a.idx || (sp.team !== team && q.dist > SETTINGS.MaxDist)) continue;
             let b = legs[sp.idx];
             if (b === undefined) {
                 let taken = false;
@@ -683,6 +718,9 @@ function lineOf(r: Read, t: Tally | undefined, draw: string | undefined, close?:
         ["ctbn", math.floor(i.backNow + 0.5)],
         ["ctabs", r1(v.absent)],
         ["ctlc", math.floor(v.charge + 0.5)],
+        ["ctlca", math.floor(v.chA + 0.5)],
+        ["ctlcb", math.floor(v.chB + 0.5)],
+        ["ctgone", r1(i.gone)],
         ["ctx", math.floor(r.x + 0.5)],
         ["cty", math.floor(r.y + 0.5)],
         ["ct2net", r.pair !== undefined ? math.floor(r.pair.net + 0.5) : undefined],
@@ -840,6 +878,9 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
         ["lr", r2(r.i.laneRate * 60)],
         ["lsec", math.floor(r.lsec + 0.5)],
         ["lc", math.floor(r.v.charge + 0.5)],
+        ["lca", math.floor(r.v.chA + 0.5)],
+        ["lcb", math.floor(r.v.chB + 0.5)],
+        ["gone", r1(r.i.gone)],
         ["abs", r1(r.v.absent)],
         ["bn", math.floor(r.i.backNow + 0.5)],
         ["x0", math.floor(r.x + 0.5)],
@@ -874,7 +915,7 @@ function chainOn(bot: Unit, t: Trip, why: string, now: number): void {
     m.contDraw = undefined;
     if (why === "guard" || why === "hp") m.left[t.r.c.spawner.idx] = t.hp0;
     if (CONTINUES[why] === true && bot.IsAlive() && t.chain !== undefined) {
-        m.cont = { key: `c${t.chain}.${t.leg + 1}`, chain: t.chain, leg: t.leg + 1, done: [...(t.r.done ?? []), t.r.c.spawner.idx] };
+        m.cont = { key: `c${t.chain}.${t.leg + 1}`, chain: t.chain, leg: t.leg + 1, done: [...(t.r.done ?? []), t.r.c.spawner.idx], since: t.r.since ?? t.left };
         m.readAt = -math.huge;
         return;
     }

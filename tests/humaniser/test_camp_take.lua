@@ -25,7 +25,7 @@ local CT = require("bots/FunLib/humaniser/camp_take")
 local WAVE = (3 * 37 + 47) / 4
 local function inputs(o)
 	local i = { n = 3, dist = 1200, back = 1200, creeps = 0, modeOk = true, toMark = 40, hpShare = 1, maxHP = 1000, regen = 2, moveSpeed = 300, planSecs = 12, planHP = 0.3, gold = 36.5,
-		laneRate = 0, backNow = 0, left = false }
+		laneRate = 0, backNow = 0, left = false, gone = 0 }
 	for k, v in pairs(o or {}) do i[k] = v end
 	return i
 end
@@ -52,6 +52,10 @@ do -- the lane's side: the hero's lane rate x 0.4 x the seconds the camp keeps i
 		math.abs(jungle.absent - (20.8 - 5.5)) < 1e-6 and jungle.go and jungle.charge < busy.charge, jungle.absent .. " " .. jungle.why)
 	local behind = CT.Rule(inputs({ laneRate = 0.25, backNow = 9000 }), none)
 	check("lane: a camp on the way back costs the lane nothing", behind.absent == 0 and behind.charge == 0, behind.absent)
+	-- 20 s into a chain the same camp's absence runs from 20 to 40.8 s: 10 s at 0.4 of the rate, 10.8 s past the wave gap at all of it.
+	local later = CT.Rule(inputs({ laneRate = 0.15, gone = 20 }), none)
+	check("lane: a continuation 20 s after leaving pays the full rate for its seconds past 30",
+		math.abs(later.chA - 0.15 * 0.4 * 10 * WAVE) < 1e-6 and math.abs(later.chB - 0.15 * 10.8 * WAVE) < 1e-6 and later.charge > at.charge and at.chB == 0, later.chA .. " " .. later.chB)
 	check("lane: the forecast is logged and not charged", CT.Rule(inputs(), missing(4, 158)).go and CT.Rule(inputs(), missing(4, 158)).missed.n == 4)
 end
 
@@ -62,7 +66,9 @@ do
 	v = CT.Rule(inputs({ n = 0 }), none)
 	check("control empty: a camp holding nothing", not v.go and not v.want and v.why == "empty", v.why)
 	v = CT.Rule(inputs({ back = 30000 }), none)
-	check("control far: a leg over the 90 s backstop", not v.go and v.why == "far" and v.away > 90, v.why .. " " .. v.away)
+	check("control far: a leg over the 120 s backstop", not v.go and v.why == "far" and v.away > 120, v.why .. " " .. v.away)
+	check("control far: the backstop is on the chain: 20.8 s more after 100 s gone is over it, after 99 s not",
+		CT.Rule(inputs({ gone = 100 }), none).why == "far" and CT.Rule(inputs({ gone = 99 }), none).go)
 	v = CT.Rule(inputs({ left = true }), none)
 	check("control left: a camp the hero left on the guard, not yet healed, is not wanted", not v.go and not v.want and v.why == "left", v.why)
 	v = CT.Rule(inputs({ hpShare = 0.65 }), none)
@@ -112,10 +118,11 @@ do
 	local i = inputs({ laneRate = 0.25, backNow = 1500, gold = 25, planHP = 0.1 })
 	local one = CT.Rule(i, none)
 	local a = { idx = 1, x = 0, y = 0, value = 75, secs = 12, hp = 0.1 }
-	local b = { idx = 2, x = 600, y = 0, value = 75, secs = 12, hp = 0.1 }
+	local b = { idx = 2, x = 600, y = 0, value = 100, secs = 12, hp = 0.1 }
 	local p = CT.PairNet(a, b, 1200, 1200, i)
-	check("pair: one camp alone does not pay; the pair, sharing the walk back, does", one.why == "price" and p ~= nil and p.net >= 15
-		and math.abs(p.absent - 29.5) < 1e-6 and math.abs(p.net - (150 - 0.25 * 0.4 * 29.5 * WAVE)) < 1e-6, one.net .. " " .. (p and p.net or "nil"))
+	-- The pair's absence runs from 5.5 s (walking back now) to 35 s: 24.5 s at 0.4 of the lane rate, 5 s past the wave gap at all of it.
+	check("pair: one camp alone does not pay; the pair, sharing the walk back, does, its seconds past 30 charged at the full rate", one.why == "price" and p ~= nil and p.net >= 15
+		and math.abs(p.absent - 29.5) < 1e-6 and math.abs(p.net - (175 - 0.25 * WAVE * (0.4 * 24.5 + 5))) < 1e-6, one.net .. " " .. (p and p.net or "nil"))
 	a.hp, b.hp = 0.25, 0.25
 	check("pair: two clears each within 0.3 of max HP that together leave 0.8 HP under 0.4 are no pair",
 		CT.PairNet(a, b, 1200, 1200, inputs({ laneRate = 0.25, backNow = 1500, hpShare = 0.8 })) == nil)
@@ -138,7 +145,8 @@ do -- the trip's end from the engine's result
 	check("end: the verb's own message when it ends ok", CT.EndOf({ success = true, reason = "ok", message = "cleared" }) == "cleared")
 end
 
--- The row in a lane world: the bot lane runs along y = -5000; a small camp 1,265 from the core, a large one 3,000 away. `on`: the switch.
+-- The row in a lane world: the bot lane runs along y = -5000; a small camp 1,265 from the core, a large one 3,000 away (empty unless a test
+-- fills it). `on`: the switch.
 -- The lane's forecast is stubbed (`w.dying`: their creeps dying within the trip).
 local SMALL = Vector(1200, -5400)
 local function world(o)
@@ -228,7 +236,7 @@ do -- the trip: started on a dead wave, walked, cleared, logged, and the camp's 
 	check("go: one line for the slot, go=1 want=1 with the attempt's id, the small camp and the slot's first second",
 		#ch == 1 and field(ch[1], "go") == "1" and field(ch[1], "want") == "1" and field(ch[1], "aid") ~= nil and field(ch[1], "ctidx") == "1"
 			and field(ch[1], "slot") == "300" and field(ch[1], "ctwhy") == "ok" and field(ch[1], "src") == "own", table.concat(ch, " | "))
-	check("go: the camp 3,000 away is not priced", field(ch[1], "ctcamps") == "1", ch[1])
+	check("go: the camp of the hero's side 3,000 away is priced too (empty, so not the best)", field(ch[1], "ctcamps") == "2", ch[1])
 	local starts = lines(out, "ev=job ")
 	check("go: the job's start names the camp and shares the id", field(starts[1], "job") == "camptake" and field(starts[1], "phase") == "start"
 		and field(starts[1], "tgt") == "camp:1" and field(starts[1], "aid") == field(ch[1], "aid"), starts[1])
@@ -446,7 +454,9 @@ do -- whom and when the row leaves alone
 	check("mode: a core defending a tower is not taken; the slot's line says mode", #ch == 1 and field(ch[1], "go") == "0" and field(ch[1], "why") == "mode" and field(ch[1], "ctmode") ~= nil, table.concat(ch, " | "))
 	w = world()
 	require("bots/FunLib/humaniser/claims").Take("camp:1", { pid = 3, row = "pull" })
-	check("claim: a camp another hero of ours holds is not priced", #choices(run(w, 333)) == 0 and not w.C.Running(w.core))
+	local cl = choices(run(w, 333))
+	check("claim: a camp another hero of ours holds is not priced: the slot prices the empty large camp alone", #cl == 1 and field(cl[1], "ctcamps") == "1"
+		and field(cl[1], "ctidx") == "2" and not w.C.Running(w.core), table.concat(cl, " | "))
 	require("bots/FunLib/humaniser/claims").ResetCache()
 end
 
@@ -463,7 +473,8 @@ do -- switched off: the decider writes the slot as a shadow at the moment the ro
 	check("shadow: a slot the rule refuses is counted too, at its end", #ch == 1 and field(ch[1], "why") == "off" and field(ch[1], "want") == "0" and field(ch[1], "ctwhy") == "price", table.concat(ch, " | "))
 end
 
--- The chain: a second camp, the large one 1,800 beyond the small one, holds neutrals too.
+-- The chain: the large camp 3,000 from the lane, 1,800 beyond the small one, holds neutrals too. Its lane paying nothing, the hero takes the
+-- larger first.
 local LARGE = Vector(3000, -5400)
 local function chained(o)
 	local w = world(o)
@@ -477,21 +488,22 @@ do -- a chain of two: at the first leg's end the row is asked again from the cam
 	local ch = choices(out)
 	local trips = lines(out, "ev=camp_trip")
 	local go = lines(ch, "go=1")
-	check("chain: the first leg from the lane takes the small camp (the large one is out of reach), a lane slot's line, leg 1",
-		#go == 2 and field(go[1], "ctidx") == "1" and field(go[1], "ctleg") == "1" and field(go[1], "slot") == "300" and field(go[1], "ctchain") == nil, table.concat(ch, " | "))
-	check("chain: the second leg is asked at the small camp's end, from where the hero stands, its own line: the large camp, leg 2 of the first leg's chain",
-		field(go[2], "ctidx") == "2" and field(go[2], "ctleg") == "2" and field(go[2], "ctchain") == field(go[1], "aid") and tonumber(field(go[2], "ctx")) > 900
-			and tonumber(field(go[2], "ctbn")) > 900, go[2])
+	check("chain: the first leg from the lane takes the large camp 3,000 away, a lane slot's line, leg 1",
+		#go == 2 and field(go[1], "ctidx") == "2" and field(go[1], "ctleg") == "1" and field(go[1], "slot") == "300" and field(go[1], "ctchain") == nil
+			and field(go[1], "ctgone") == "0", table.concat(ch, " | "))
+	check("chain: the second leg is asked at the large camp's end, from where the hero stands, its own line: the small camp, leg 2 of the first leg's chain, the chain's seconds gone counted",
+		field(go[2], "ctidx") == "1" and field(go[2], "ctleg") == "2" and field(go[2], "ctchain") == field(go[1], "aid") and tonumber(field(go[2], "ctx")) > 2000
+			and tonumber(field(go[2], "ctbn")) > 2000 and tonumber(field(go[2], "ctgone")) > 5, go[2])
 	check("chain: both legs cleared, each trip line naming its chain and leg", #trips == 2 and field(trips[1], "why") == "cleared" and field(trips[2], "why") == "cleared"
 		and field(trips[1], "chain") == field(go[1], "aid") and field(trips[2], "chain") == field(go[1], "aid") and field(trips[2], "leg") == "2", table.concat(trips, " | "))
-	check("pair shadow: the first leg's line names the small camp then the large one beyond reach of the hero, worth more than the small alone",
-		field(go[1], "ct2a") == "1" and field(go[1], "ct2b") == "2" and tonumber(field(go[1], "ct2net")) > tonumber(field(go[1], "ctnet"))
+	check("pair shadow: the first leg's line names the two camps, worth more than the large alone",
+		(field(go[1], "ct2a") .. field(go[1], "ct2b") == "12" or field(go[1], "ct2a") .. field(go[1], "ct2b") == "21") and tonumber(field(go[1], "ct2net")) > tonumber(field(go[1], "ctnet"))
 			and tonumber(field(go[1], "ct2abs")) > tonumber(field(go[1], "ctabs")) and field(go[1], "ct2x") == nil, go[1])
 	check("chain: at the second's end both camps in reach are the chain's own: the third ask prices none, writes no line, and the hero is stock's",
 		#ch == 2 and not w.C.Running(w.core) and w.desire == 0 and w.core.mode == LANING, table.concat(ch, " | "))
 	for k = 1, 3 do MakeNeutral({ x = SMALL.x + 20 * k, y = SMALL.y }) end
 	check("chain: the lane slot the chain ended in starts no first leg, even with the small camp refilled", #choices(run(w, 329)) == 0 and not w.C.Running(w.core))
-	ch = choices(run(w, 333))
+	ch = lines(choices(run(w, 333)), "ctleg=1")
 	check("chain: the next slot is a first leg again, from where the hero stands", #ch == 1 and field(ch[1], "go") == "1" and field(ch[1], "ctleg") == "1" and field(ch[1], "slot") == "330"
 		and field(ch[1], "ctidx") == "1", table.concat(ch, " | "))
 end
@@ -552,14 +564,44 @@ do -- the continuation draw (Ours.CampDraw): drawn at each continuation apart fr
 	package.loaded["bots/FunLib/custom_loader"].Ours.CampDraw = false
 end
 
-do -- continuation legs keep to the hero's own side of the river
+do -- the other side's camps: within 2,400 of where the hero stands, at a first leg and a continuation alike
 	local w = chained()
 	SPAWNERS[2].team = 3
 	require("bots/FunLib/humaniser/camps").ResetCache()
 	local out = run(w, 329)
-	check("side: at the first leg's end the other side's large camp in reach, full, is not priced: no continuation line, one trip",
-		#lines(choices(out), "ctleg=2") == 0 and #lines(out, "ev=camp_trip") == 1 and not w.C.Running(w.core), table.concat(choices(out), " | "))
-	check("side: the pair shadow takes no second camp of the other side", field(lines(choices(out), "ctleg=1")[1], "ct2net") == nil, lines(choices(out), "ctleg=1")[1])
+	local first, c2 = lines(choices(out), "ctleg=1")[1], lines(choices(out), "ctleg=2")
+	check("side: at a first leg the other side's full large camp 3,000 away is out of its 2,400: the small camp alone is priced",
+		field(first, "ctcamps") == "1" and field(first, "ctidx") == "1", first)
+	check("side: at the small camp's end the same camp, 1,800 away, is priced as a continuation and taken", #c2 == 1 and field(c2[1], "go") == "1" and field(c2[1], "ctidx") == "2"
+		and field(c2[1], "ctteam") == "3" and #lines(out, "ev=camp_trip") == 2, table.concat(choices(out), " | "))
+	check("side: the pair shadow sees it the same way", field(first, "ct2b") == "2", first)
+	w = chained()
+	SPAWNERS[2].team = 3
+	SPAWNERS[2].location, SPAWNERS[2].min, SPAWNERS[2].max = Vector(4000, -5400, 0), Vector(3850, -5550, 0), Vector(4150, -5250, 0)
+	require("bots/FunLib/humaniser/camps").ResetCache()
+	for _, n in ipairs(NEUTRALS) do if n.loc.x > 2500 then n.loc = Vector(n.loc.x + 1000, n.loc.y) end end
+	out = run(w, 329)
+	first = lines(choices(out), "ctleg=1")[1]
+	check("control side: 2,800 from the small camp the other side's camp is not offered to the continuation, nor to the pair",
+		#lines(choices(out), "ctleg=2") == 0 and #lines(out, "ev=camp_trip") == 1 and field(first, "ct2net") == nil, table.concat(choices(out), " | "))
+	w = chained()
+	SPAWNERS[2].team = 3
+	SPAWNERS[2].location, SPAWNERS[2].min, SPAWNERS[2].max = Vector(2000, -5400, 0), Vector(1850, -5550, 0), Vector(2150, -5250, 0)
+	require("bots/FunLib/humaniser/camps").ResetCache()
+	first = lines(choices(run(w, 303)), "ctleg=1")[1]
+	check("control side: the other side's camp within 2,400 is priced at a first leg", field(first, "ctcamps") == "2", first)
+end
+
+do -- the danger check at a continuation's start: hit by an enemy hero at the first leg's end, the continuation is refused and its line says why
+	local w = chained()
+	run(w, 302)
+	w.core.heroHitAt = 1e9
+	local out = run(w, 330)
+	local c2 = lines(choices(out), "ctleg=2")
+	check("danger: the continuation's line carries the refusal (hit), no second trip", #c2 == 1 and field(c2[1], "go") == "0" and field(c2[1], "why") == "hit"
+		and #lines(out, "ev=camp_trip") == 1 and field(lines(out, "ref=camptake")[1], "why") == "hit" and field(lines(out, "ref=camptake")[1], "dal") == "0",
+		table.concat(choices(out), " | "))
+	w.core.heroHitAt = nil
 end
 
 do -- a camp the guard left: no continuation, and not offered again until the hero's HP is back to its share at that leg's start

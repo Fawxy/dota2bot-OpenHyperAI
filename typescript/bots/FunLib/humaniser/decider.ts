@@ -191,6 +191,8 @@ interface Refused {
     tgt?: string;
     why: string;
     mode: string;
+    /** The danger parts a danger refusal was made on, logged on its line. */
+    d?: Danger.Parts;
 }
 
 interface HeroState {
@@ -360,7 +362,7 @@ function begin(bot: Unit, s: HeroState, row: Row, offer: Offer): true | string |
     }
     const dg = asked ? dangerWhy(bot, d) : undefined;
     if (guarded && dg !== undefined) {
-        refuse(bot, s, { row: row.name, tgt: offer.tgt, why: dg, mode: from });
+        refuse(bot, s, { row: row.name, tgt: offer.tgt, why: dg, mode: from, d });
         return dg;
     }
     s.refLines = undefined;
@@ -406,6 +408,7 @@ function refuse(bot: Unit, s: HeroState, r: Refused): void {
         ["btgt", r.tgt],
         ["bfrom", r.mode],
         ["why", r.why],
+        ...(r.d !== undefined ? Danger.Fields(r.d) : []),
     ]);
 }
 

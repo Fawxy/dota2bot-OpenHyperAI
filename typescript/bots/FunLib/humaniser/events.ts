@@ -2841,12 +2841,15 @@ export const EVENTS = {
         cfs: "num",
         cfh: "num",
         gproj: "num",
-        /** Slice oha-camp-chain: the chain (its first leg's `aid`) and this leg's number; the price's lane side as on the go line (`lr` lane last hits a lane minute over `lsec` lane seconds, `lc` the charge, `abs` the seconds charged, `bn` the straight line to the lane's front at the start) and where the hero stood at the start (`x0`, `y0`). */
+        /** Slice oha-camp-chain: the chain (its first leg's `aid`) and this leg's number; the price's lane side as on the go line (`lr` lane last hits a lane minute over `lsec` lane seconds, `lc` the charge and its parts `lca`, `lcb` as `ctlca`, `ctlcb`, `gone` as `ctgone`, `abs` the seconds charged, `bn` the straight line to the lane's front at the start) and where the hero stood at the start (`x0`, `y0`). */
         chain: "num",
         leg: "num",
         lr: "num",
         lsec: "num",
         lc: "num",
+        lca: "num",
+        lcb: "num",
+        gone: "num",
         abs: "num",
         bn: "num",
         x0: "num",
@@ -3017,7 +3020,7 @@ export const EVENTS = {
         bacc: "str",
         /** kind=decider, with `beg`: how many other heroes of ours held a claim on the offer's target at the begin; absent when none. */
         bcl: "num",
-        /** kind=decider, with `beg`: what the danger check said at the begin (`alone`: no ally reaches the place and `dbu` is 0.3 or more; `hit`: an enemy hero damaged the hero in the last second; `alone+hit`), on an unguarded offer's begin (a guarded offer is refused on any answer); absent when the check passes or the read was not made (telemetry off), and on logs before oha-danger-start. A refused start has no begin line: its `ref` line carries the same words as `why`. */
+        /** kind=decider, with `beg`: what the danger check said at the begin (`alone`: no ally reaches the place and `dbu` is 0.3 or more; `hit`: an enemy hero damaged the hero in the last second; `alone+hit`), on an unguarded offer's begin (a guarded offer is refused on any answer); absent when the check passes or the read was not made (telemetry off), and on logs before oha-danger-start. A refused start has no begin line: its `ref` line carries the same words as `why`, and from oha-camp-chain round 1 the danger read's fields (`bsec`, `dn`, `dre`, `dbu`, `dal`, `dtw`, `dun`, `dnos`) it was refused on. */
         bdg: "str",
         /** kind=decider, with `beg`: where the offer says the hero stands to act (`Decider.Offer.at`), rounded down; absent where the row names no place, and on logs before oha-offer-danger. */
         bpx: "num",
@@ -3479,7 +3482,7 @@ export const EVENTS = {
         /**
          * kind=camptake (camp_take.ts, the camp take's row, slice oha-camp-cycle): one line per core and half-minute slot in which a camp was in
          * reach, written by the decider: `go=1` with `aid` at a start; `go=0 src=own` when the slot ended unstarted, `why` the part its best answer
-         * stopped at (`mode` the hero's mode starts no trip, `level` under 6 (builds before oha-camp-price), `skip` the judging draw (`Ours.CampDraw`), `empty`, `far` the trip over 45 s (90 s from oha-camp-chain), `hp` the clear's share of max HP
+         * stopped at (`mode` the hero's mode starts no trip, `level` under 6 (builds before oha-camp-price), `skip` the judging draw (`Ours.CampDraw`), `empty`, `far` the trip over 45 s (90 s a leg from oha-camp-chain; from its round 1, the chain so far and this leg over 120 s), `hp` the clear's share of max HP
          * over 0.3 or the HP share less it under 0.4, `price` net under 15, `mark` the clear would hold the camp's box at the minute mark, `quiet` an
          * enemy lane creep within 1,200, or acceptance's refusal); `go=0 why=off src=shadow` with the switch off, at the moment the
          * row would have left or at the slot's end. `slot` the slot's first second, `ctat` the second of the read the line carries, `want` 1 when
@@ -3501,12 +3504,14 @@ export const EVENTS = {
          * oha-camp-chain; since, `ctpay` - `ctlc` - `cthpg`, the forecast logged only). `cthp` the hero's HP share, `ctq` enemy lane creeps within
          * 1,200 of it, `ctmode` its mode, `ctlvl` its level. Slice oha-camp-chain: `ctleg` the leg the line would begin (1 a first leg, one line a
          * lane slot; 2 on a continuation, asked once at a leg's cleared or empty end from where the hero stands, its own line with `slot` the
-         * read's second, own-side camps only; `ctdraw` there continue `go` or go back `skip`), `ctchain` a continuation's chain (its first
+         * read's second, own-side camps only before round 1, as a first leg's from it, no camp the chain took; `ctdraw` there continue `go` or go back `skip`), `ctchain` a continuation's chain (its first
          * leg's `aid`); `ctlr` the hero's lane last hits a minute of lane time over `ctlsec` seconds of it (alive, on no trip), `ctbn` the
          * straight line from the hero to its lane's front, `ctabs` the seconds away beyond walking back now, `ctlc` the lane charge (`ctlr` /
-         * 60 x 0.4 x `ctabs` x the wave's mean creep gold), `ctx`, `cty` where the hero stood. `why=left`: a camp the hero left on the guard or
+         * 60 x 0.4 x `ctabs` x the wave's mean creep gold; from round 1 in two parts, `ctlca` at 0.4 for the absence's seconds within 30 of the
+         * chain leaving its lane and `ctlcb` at 1.0 past them, `ctgone` the seconds since it left), `ctx`, `cty` where the hero stood. From
+         * round 1 camps of the hero's side are priced to 4,500 (the other side's to 2,400 at a first leg). `why=left`: a camp the hero left on the guard or
          * the HP bar, until its HP share is back to its share at that leg's start. A shadow with no part in the answer: `ct2net` the best two
-         * camps from where the hero stood (a camp priced as a first one, then any camp of its side within 2,400 of it: both pays less both HP
+         * camps from where the hero stood (a camp priced as a first one, then any camp of its side within 2,400 of it (from round 1 as a continuation would see it: its side within 4,500, the other within 2,400): both pays less both HP
          * prices less the lane charge for the whole absence, each clear under the rule's HP test, the second from the HP the first leaves), `ct2a`, `ct2b` their camps,
          * `ct2abs` the seconds charged, `ct2x` `pair` when the pair clears the go's 15 and the one-camp best does not, `one` the reverse.
          * Logs before the row (slices oha-camp-take-shadow and oha-camp-take-wave) hold the shadow's lines instead: one per hero and camp each
@@ -3570,6 +3575,9 @@ export const EVENTS = {
         ctbn: "num",
         ctabs: "num",
         ctlc: "num",
+        ctlca: "num",
+        ctlcb: "num",
+        ctgone: "num",
         ctx: "num",
         cty: "num",
         ct2net: "num",
