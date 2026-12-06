@@ -296,6 +296,21 @@ do -- the guard: at a neutral's death the rest is projected from what the clear 
 	check("control guard: 0.05 for a third projects 0.1, 0.55 less it stays over 0.35, the clear goes on", engaged and #trip == 0 and w.C.Running(w.core), table.concat(trip, " | "))
 end
 
+do -- the mana a clear spends: the sum of its drops; regen at full mana is no spend
+	local w = world()
+	w.kills = false
+	w.core.mregen = 2
+	run(w, 304)
+	w.core.mana = 20
+	w.kills = true
+	local trip = lines(run(w, 312), "ev=camp_trip")
+	check("mana: 80 spent mid-clear is a clear with casts", #trip == 1 and field(trip[1], "spend") == "80" and field(trip[1], "cast") == "1", table.concat(trip, " | "))
+	w = world()
+	w.core.mregen = 2
+	trip = lines(run(w, 312), "ev=camp_trip")
+	check("control mana: full mana throughout, 2 a second of regen, is no spend and no casts", #trip == 1 and field(trip[1], "spend") == "0" and field(trip[1], "cast") == "0", table.concat(trip, " | "))
+end
+
 do -- the judging draw (Ours.CampDraw): once a slot at its first go; a skip closes the slot, a go carries the draw
 	local w = world()
 	package.loaded["bots/FunLib/custom_loader"].Ours.CampDraw = true

@@ -98,11 +98,13 @@ interface Run {
     deadAt?: number;
     end?: string;
     logged: boolean;
-    /** Drill camp-price: the take's price at release, the model's answer for the neutrals then, mana at release, the engage's neutrals
+    /** Drill camp-price: the take's price at release, the model's answer for the neutrals then, mana at the last frame, the engage's neutrals
      *  alive at the last frame, and the guard's projection when it ended the clear. */
     price?: CampPrice.PlanUsed;
     model?: CampClear.Model;
     mana0: number;
+    /** The sum of the mana's drops between frames since release. */
+    mpSpent: number;
     aliveN: number;
     guardOut?: number;
 }
@@ -244,7 +246,7 @@ function learnFields(bot: Unit, run: Run, secs: number | undefined): [string, st
     if (m === undefined || secs === undefined || run.hp0 === undefined || m.pool <= 0) return [];
     const share = (m.pool - CampClear.PoolOf(run.units)) / m.pool;
     const gross = math.max(0, run.hp0 - run.hpNow) + (bot.GetHealthRegen() * secs) / math.max(run.hpMax, 1);
-    const spend = math.max(0, run.mana0 - bot.GetMana() + bot.GetManaRegen() * secs);
+    const spend = run.mpSpent;
     const taught = run.end === "cleared" || run.end === "guard" || run.end === "hp" || run.end === "timeout";
     const l = taught ? CampPrice.Learn(bot.GetPlayerID(), { msecs: m.secs, mgross: m.gross, secs, gross, share, spend }) : undefined;
     return [
@@ -428,6 +430,7 @@ export function Release(bot: Unit, rep: number, kind: string): void {
         wv0: 0,
         logged: false,
         mana0: bot.GetMana(),
+        mpSpent: 0,
         aliveN: units.length,
     };
     if (Drill.Name() === SETTINGS.PriceDrill) {
@@ -446,7 +449,8 @@ export function Release(bot: Unit, rep: number, kind: string): void {
             // The cast's only mode is farm (the idle hold): nothing else may take the task off it, and a stalled frame is the game's.
             preemptAfter: 5,
             stallAfter: 5,
-            guard: () => (share(bot) <= SETTINGS.HPFloor ? "hp" : undefined),
+            // Under drill camp-price the floor is the take's own `hp` end.
+            guard: () => (share(bot) <= (run.model !== undefined ? TAKE.LeaveHP : SETTINGS.HPFloor) ? "hp" : undefined),
             onEnd: (r) => finish(run, endOf(r)),
         },
         () => body(bot, sp, run)
@@ -485,6 +489,9 @@ export function Tick(bot: Unit, rep: number): void {
         run.hpNow = hp;
         run.hpMin = math.min(run.hpMin, hp);
         run.mpNow = Drill.MpShare(bot);
+        const mana = bot.GetMana();
+        run.mpSpent += math.max(0, run.mana0 - mana);
+        run.mana0 = mana;
         const at = bot.GetLastAttackTime();
         const here = bot.GetLocation();
         if (run.firstAt !== undefined) guardAtDeath(bot, run, hp);

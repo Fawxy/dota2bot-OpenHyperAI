@@ -371,10 +371,7 @@ local function learnFields(bot, run, secs)
     end
     local share = (m.pool - CampClear.PoolOf(run.units)) / m.pool
     local gross = math.max(0, run.hp0 - run.hpNow) + bot:GetHealthRegen() * secs / math.max(run.hpMax, 1)
-    local spend = math.max(
-        0,
-        run.mana0 - bot:GetMana() + bot:GetManaRegen() * secs
-    )
+    local spend = run.mpSpent
     local taught = run["end"] == "cleared" or run["end"] == "guard" or run["end"] == "hp" or run["end"] == "timeout"
     local ____taught_2
     if taught then
@@ -739,6 +736,7 @@ function ____exports.Release(bot, rep, kind)
         wv0 = 0,
         logged = false,
         mana0 = bot:GetMana(),
+        mpSpent = 0,
         aliveN = #units
     }
     if Drill.Name() == ____exports.SETTINGS.PriceDrill then
@@ -772,7 +770,7 @@ function ____exports.Release(bot, rep, kind)
             host = BotMode.Farm,
             preemptAfter = 5,
             stallAfter = 5,
-            guard = function() return share(bot) <= ____exports.SETTINGS.HPFloor and "hp" or nil end,
+            guard = function() return share(bot) <= (run.model ~= nil and TAKE.LeaveHP or ____exports.SETTINGS.HPFloor) and "hp" or nil end,
             onEnd = function(r) return finish(
                 run,
                 endOf(r)
@@ -821,6 +819,9 @@ function ____exports.Tick(bot, rep)
         run.hpNow = hp
         run.hpMin = math.min(run.hpMin, hp)
         run.mpNow = Drill.MpShare(bot)
+        local mana = bot:GetMana()
+        run.mpSpent = run.mpSpent + math.max(0, run.mana0 - mana)
+        run.mana0 = mana
         local at = bot:GetLastAttackTime()
         local here = bot:GetLocation()
         if run.firstAt ~= nil then

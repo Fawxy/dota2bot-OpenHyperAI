@@ -233,9 +233,11 @@ interface Trip {
     /** The most neutrals seen in the camp's box. */
     maxN: number;
     engagedAt?: number;
-    /** HP share and mana at the engage, and the camp's neutrals then with the model's answer for them. */
+    /** HP share at the engage, mana at the last look from it, and the camp's neutrals then with the model's answer for them. */
     hpE?: number;
-    mpE?: number;
+    mpLast?: number;
+    /** Mana spent since the engage: the sum of its drops between looks (regen at full mana is not a spend). */
+    mpSpent: number;
     eng?: { units: Unit[]; model: CampClear.Model };
     /** The engage's neutrals alive at the last look: one fewer is a death, at which the guard is asked. */
     aliveN?: number;
@@ -496,11 +498,11 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
     let gross: number | undefined;
     let spend: number | undefined;
     let learned: { fs: number; fh: number; casts: boolean } | undefined;
-    if (eng !== undefined && clear !== undefined && t.hpE !== undefined && t.mpE !== undefined && eng.model.pool > 0) {
+    if (eng !== undefined && clear !== undefined && t.hpE !== undefined && t.mpLast !== undefined && eng.model.pool > 0) {
         const left = why === "cleared" ? 0 : CampClear.PoolOf(eng.units);
         share = (eng.model.pool - left) / eng.model.pool;
         gross = math.max(0, t.hpE - hpNow) + (bot.GetHealthRegen() * clear) / maxHP;
-        spend = math.max(0, t.mpE - bot.GetMana() + bot.GetManaRegen() * clear);
+        spend = t.mpSpent + math.max(0, t.mpLast - bot.GetMana());
         if (LEARNS[why] === true) {
             learned = CampPrice.Learn(pid, { msecs: eng.model.secs, mgross: eng.model.gross, secs: clear, gross, share, spend });
         }
@@ -565,7 +567,7 @@ function* body(bot: Unit, t: Trip, ctx: Lib.Ctx): Lib.TaskBody {
         onEngage: (now) => {
             t.engagedAt = now;
             t.hpE = hpShare(bot);
-            t.mpE = bot.GetMana();
+            t.mpLast = bot.GetMana();
             CampClear.NoteMakeUp(bot.GetTeam(), sp);
             const eng = CampClear.EngageRead(bot, sp);
             t.eng = eng;
@@ -602,9 +604,14 @@ function guardAtDeath(bot: Unit, t: Trip): void {
     if (rest !== undefined && hp - rest < SETTINGS.LeaveHP) t.guardOut = rest;
 }
 
-/** The running trip's upkeep: its lowest HP, the guard, its look at the camp, and on the walk in the end of a trip to a camp seen empty. */
+/** The running trip's upkeep: its lowest HP, the mana it spends, the guard, its look at the camp, and on the walk in the end of a trip to a camp seen empty. */
 function track(bot: Unit, t: Trip): void {
     t.hpMin = math.min(t.hpMin, hpShare(bot));
+    if (t.mpLast !== undefined) {
+        const mp = bot.GetMana();
+        t.mpSpent += math.max(0, t.mpLast - mp);
+        t.mpLast = mp;
+    }
     guardAtDeath(bot, t);
     const look = sight(bot, t);
     if (t.engagedAt !== undefined || !look.vis || look.n > 0) {
@@ -713,6 +720,7 @@ function rowBegin(bot: Unit, offer: Decider.Offer): boolean {
         lh0: bot.GetLastHits(),
         hpMin: hp,
         maxN: 0,
+        mpSpent: 0,
     };
     const ok = Tasks.Start(
         bot,

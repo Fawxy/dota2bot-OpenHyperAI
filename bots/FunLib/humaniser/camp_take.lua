@@ -681,13 +681,13 @@ local function finish(bot, t, ____end)
     local gross
     local spend
     local learned
-    if eng ~= nil and clear ~= nil and t.hpE ~= nil and t.mpE ~= nil and eng.model.pool > 0 then
+    if eng ~= nil and clear ~= nil and t.hpE ~= nil and t.mpLast ~= nil and eng.model.pool > 0 then
         local left = why == "cleared" and 0 or CampClear.PoolOf(eng.units)
         share = (eng.model.pool - left) / eng.model.pool
         gross = math.max(0, t.hpE - hpNow) + bot:GetHealthRegen() * clear / maxHP
-        spend = math.max(
+        spend = t.mpSpent + math.max(
             0,
-            t.mpE - bot:GetMana() + bot:GetManaRegen() * clear
+            t.mpLast - bot:GetMana()
         )
         if LEARNS[why] == true then
             learned = CampPrice.Learn(pid, {
@@ -859,7 +859,7 @@ local body = __TS__Generator(function(bot, t, ctx)
         onEngage = function(now)
             t.engagedAt = now
             t.hpE = hpShare(bot)
-            t.mpE = bot:GetMana()
+            t.mpLast = bot:GetMana()
             CampClear.NoteMakeUp(
                 bot:GetTeam(),
                 sp
@@ -904,12 +904,17 @@ local function guardAtDeath(bot, t)
         t.guardOut = rest
     end
 end
---- The running trip's upkeep: its lowest HP, the guard, its look at the camp, and on the walk in the end of a trip to a camp seen empty.
+--- The running trip's upkeep: its lowest HP, the mana it spends, the guard, its look at the camp, and on the walk in the end of a trip to a camp seen empty.
 local function track(bot, t)
     t.hpMin = math.min(
         t.hpMin,
         hpShare(bot)
     )
+    if t.mpLast ~= nil then
+        local mp = bot:GetMana()
+        t.mpSpent = t.mpSpent + math.max(0, t.mpLast - mp)
+        t.mpLast = mp
+    end
     guardAtDeath(bot, t)
     local look = sight(bot, t)
     if t.engagedAt ~= nil or not look.vis or look.n > 0 then
@@ -1071,7 +1076,8 @@ local function rowBegin(bot, offer)
         mp0 = manaShare(bot),
         lh0 = bot:GetLastHits(),
         hpMin = hp,
-        maxN = 0
+        maxN = 0,
+        mpSpent = 0
     }
     local ok = Tasks.Start(
         bot,
