@@ -401,8 +401,9 @@ function lineOf(r: Read, t: Tally | undefined, draw: string | undefined, close?:
         ["ctmhp", r2(plan.mhp)],
         ["ctbase", plan.base],
         ["ctfs", r2(f.fs)],
-        ["ctfh", r2(f.fh)],
+        ["ctfh", f.fh !== undefined ? r2(f.fh) : undefined],
         ["ctfn", f.n],
+        ["ctfnh", f.nh],
         ["ctcset", f.set],
         ["ctmp", math.floor(r.mp + 0.5)],
         ["ctspend", f.spend !== undefined ? math.floor(f.spend + 0.5) : undefined],
@@ -506,7 +507,7 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
         // A neutral out of the engage's sight (fog, a tree line) fought later: the clear is not of the neutrals the model priced.
         const whole = math.max(t.maxN, kills) <= eng.model.n;
         if (LEARNS[why] === true && whole) {
-            learned = CampPrice.Learn(pid, { msecs: eng.model.secs, mgross: eng.model.gross, secs: clear, gross, share, spend });
+            learned = CampPrice.Learn(pid, { type: t.r.c.spawner.type, msecs: eng.model.secs, mgross: eng.model.gross, secs: clear, gross, share, spend });
         }
     }
     const { r } = t;
@@ -542,8 +543,9 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
         ["pmhp", r2(r.plan.mhp)],
         ["pbase", r.plan.base],
         ["fs", r2(f.fs)],
-        ["fh", r2(f.fh)],
+        ["fh", f.fh !== undefined ? r2(f.fh) : undefined],
         ["fn", f.n],
+        ["fnh", f.nh],
         ["cset", f.set],
         ["nm", eng?.model.n],
         ["pool", eng !== undefined ? math.floor(eng.model.pool + 0.5) : undefined],

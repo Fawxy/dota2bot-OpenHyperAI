@@ -2816,14 +2816,15 @@ export const EVENTS = {
         ppath: "str",
         paway: "num",
         pnet: "num",
-        /** Slice oha-camp-price. The price's own parts: the clear model's unscaled seconds and share of max HP (`pmsecs`, `pmhp`; the table's when no neutrals were known), the hero's factors on them (`fs` seconds, `fh` gross HP), how many of its clears they came from (`fn`) and their set (`cset`: `on` clears with casts, `off` without, `none` no factor yet). */
+        /** Slice oha-camp-price. The price's own parts: the clear model's unscaled seconds and share of max HP (`pmsecs`, `pmhp`; the table's when no neutrals were known), the hero's factors on them (`fs` seconds, `fh` gross HP), how many of its clears they came from (`fn` the seconds factor, `fnh` the HP factor: the hero's clears of the camp's type, either set; `fh` absent with none) and their set (`cset`: `on` clears with casts, `off` without, `none` no factor yet). */
         pmsecs: "num",
         pmhp: "num",
         fs: "num",
         fh: "num",
         fn: "num",
+        fnh: "num",
         cset: "str",
-        /** `model` (the model times the factors) or `table` (no factor yet: the table, its HP times 1.5 under level 6; or no neutrals known). */
+        /** `model` (the model times the factors), `table` (no factor yet: the table, its HP times 1.5 under level 6; or no neutrals known) or `tablehp` (no clear of the camp's type yet: seconds the model's times `fs`, HP the table's, times 1.5 under level 6). */
         pbase: "str",
         /** At the engage, the neutrals in the camp: how many (`nm`), their HP pool, their summed damage a second on the hero after armour (`ndps`), and the clear model's answer for them: seconds, share of max HP net of regen (`mhp`) and gross (`mgross`). */
         nm: "num",
@@ -3477,9 +3478,9 @@ export const EVENTS = {
          * `ctage` the record's source and seconds since its sighting. The clear: `ctsecs` and `ctphp` (seconds and share of max HP), `ctpath` how
          * the plan was found (CampClear.PlanRead's `live`, `live+`, `seen`, `type` the last make-up seen of the camp's type, `table`; `book` the
          * hero's own last clear of the type on builds before oha-camp-price), `ctpn` the neutrals it priced. Slice oha-camp-price: `ctmsecs` and
-         * `ctmhp` the model's unscaled answer; `ctbase` `model` when `ctsecs`, `ctphp` are it times the hero's factors `ctfs`, `ctfh` (from `ctfn`
-         * clears of set `ctcset`: `on`, `off`), `table` when they are the type's table (set `none`, no factor yet: HP times 1.5 under level 6; or no neutrals
-         * known); `ctmp` the hero's mana, `ctspend` the mean its casting clears spent (under
+         * `ctmhp` the model's unscaled answer; `ctbase` `model` when `ctsecs`, `ctphp` are it times the hero's factors `ctfs` (from `ctfn`
+         * clears of set `ctcset`: `on`, `off`) and `ctfh` (from `ctfnh` clears of the camp's type, either set), `table` when they are the type's table (set `none`, no factor yet: HP times 1.5 under level 6; or no neutrals
+         * known), `tablehp` when the seconds are the model's times `ctfs` and the HP the table's (no clear of the type yet, times 1.5 under level 6); `ctmp` the hero's mana, `ctspend` the mean its casting clears spent (under
          * it the `off` set is used), `ctdraw` the judging draw of the slot (`go` or `skip`, `Ours.CampDraw` only). `ctwalk` one way (distance over move speed times 1.1), `ctaway` the walk there, the clear and the walk to the front.
          * The price: `ctgold` a neutral's gold (NeutralGold by type), `ctpay` `ctn` times it, `ctmn` their lane creeps the forecast has dying in the
          * hero's lane within `cthz` (`ctaway` capped at 60; `ctfc` 0 when the forecast gave none), `ctmg` that count times the wave's mean creep
@@ -3533,6 +3534,7 @@ export const EVENTS = {
         ctfs: "num",
         ctfh: "num",
         ctfn: "num",
+        ctfnh: "num",
         ctcset: "str",
         ctbase: "str",
         ctmp: "num",
@@ -4177,8 +4179,8 @@ export const EVENTS = {
         px: "num",
         py: "num",
         /** Drill camp-price only (slice oha-camp-price): at `ph=start` the camp take's price for this camp, `ppsecs` and `pphp` the model's
-         *  answer for the neutrals in sight (`pmsecs`, `pmhp` net, `pmgross` gross) times the hero's factors `pfs`, `pfh` from `pfn` clears of set
-         *  `pcset`; at `ph=result` what the clear taught (`kshare` the pool share killed, `gross` the share of max HP lost plus regen, `spend`
+         *  answer for the neutrals in sight (`pmsecs`, `pmhp` net, `pmgross` gross) times the hero's factors `pfs` from `pfn` clears of set
+         *  `pcset` and `pfh` from `pfnh` clears of the camp's type; at `ph=result` what the clear taught (`kshare` the pool share killed, `gross` the share of max HP lost plus regen, `spend`
          *  the mana net of regen, `cfs`, `cfh` its own ratios when it taught one) and `gproj`, the guard's projection when it ended the clear
          *  (`end=guard`). */
         ppsecs: "num",
@@ -4189,6 +4191,7 @@ export const EVENTS = {
         pfs: "num",
         pfh: "num",
         pfn: "num",
+        pfnh: "num",
         pcset: "str",
         pbase: "str",
         kshare: "num",

@@ -1,10 +1,13 @@
 /**
- * A hero's measured price of a camp clear (slice oha-camp-price; master what-a-row-takes s10, 07/12/2026): two factors a hero learns this
- * game, seconds and gross HP, each its clears' actual over the clear model's answer (camp_clear.ts) for the neutrals in the camp at the
- * engage. They scale the model's answer for any camp. Clears that spent mana and clears that did not are kept apart: a hero with less mana
+ * A hero's measured price of a camp clear (slice oha-camp-price; master what-a-row-takes s10, 07/12/2026): factors a hero learns this
+ * game, each its clears' actual over the clear model's answer (camp_clear.ts) for the neutrals in the camp at the engage. Seconds take one
+ * factor a hero for any camp; HP one a camp type, from the hero's clears of that type: a hero's large-camp HP factor ran a median 1.55 times
+ * its small-camp one (prc1; the seconds factor 1.00), and replayed over prc1's cleared trips one HP factor a hero missed 0.094 on small
+ * camps where one a type missed 0.040. Clears that spent mana and clears that did not are kept apart for the seconds: a hero with less mana
  * than its casting clears spent is priced from the clears without casts. A hero with no factor yet is priced from the type's table with a
  * margin on its HP: the model's HP over-reads a right-click clear (camp-clear rig 04/12/2026, three small neutrals at level 6: model 0.28 to
  * 0.67 of max HP, real 0 to 0.59), so with a margin on it no first clear would pass the take's HP bars and no factor would ever be learned.
+ * A hero with a seconds factor and no clear of the camp's type takes the seconds from the model and the HP from the table.
  * Read by the camp take (camp_take.ts) and the camp-clear rig.
  */
 import { Unit } from "bots/ts_libs/dota";
@@ -30,6 +33,8 @@ export const SETTINGS = {
 
 /** One clear as measured: the model's seconds and gross HP share at the engage, and the actual ones, over `share` of the camp's HP pool. */
 export interface Measured {
+    /** The camp's type (Camps.Spawner `type`). */
+    type: string;
     msecs: number;
     mgross: number;
     secs: number;
@@ -41,22 +46,24 @@ export interface Measured {
 
 interface Clear {
     fs: number;
-    fh: number;
     spend: number;
 }
 
 /** The factors a price uses: `set` `on` (clears with casts), `off` (without), or `none` (no factor yet: `PlanFor` prices from the table, HP times FirstHP). */
 export interface Factors {
     fs: number;
-    fh: number;
-    /** Clears they came from. */
+    /** Undefined with no clear of the camp's type yet. */
+    fh: number | undefined;
+    /** Clears the seconds factor came from. */
     n: number;
+    /** Clears of the type the HP factor came from. */
+    nh: number;
     set: "on" | "off" | "none";
     /** The mean mana the hero's casting clears spent, when it has any. */
     spend?: number;
 }
 
-const book: Record<number, { on: Clear[]; off: Clear[] } | undefined> = {};
+const book: Record<number, { on: Clear[]; off: Clear[]; hp: Record<string, number[]> } | undefined> = {};
 
 export function ResetCache(): void {
     for (const [k] of pairs(book)) book[k as number] = undefined;
@@ -73,40 +80,41 @@ export function Learn(pid: number, m: Measured): { fs: number; fh: number; casts
     const r = RatiosOf(m);
     if (r === undefined) return undefined;
     const casts = m.spend >= SETTINGS.CastMana;
-    const rec = (book[pid] ??= { on: [], off: [] });
+    const rec = (book[pid] ??= { on: [], off: [], hp: {} });
     const list = casts ? rec.on : rec.off;
-    list.push({ fs: r.fs, fh: r.fh, spend: m.spend });
+    list.push({ fs: r.fs, spend: m.spend });
     while (list.length > SETTINGS.Recent) list.shift();
+    const hp = (rec.hp[m.type] ??= []);
+    hp.push(r.fh);
+    while (hp.length > SETTINGS.Recent) hp.shift();
     return { fs: r.fs, fh: r.fh, casts };
 }
 
-/** The seconds factor is the mean of the recent clears, the HP factor the worst of them. */
-function of(list: Clear[], set: "on" | "off", spend: number | undefined): Factors {
+/** The seconds factor is the mean of the set's recent clears; the HP factor the worst of the recent clears of the type, either set. */
+function of(list: Clear[], hp: number[] | undefined, set: "on" | "off", spend: number | undefined): Factors {
     let fs = 0;
-    let fh = 0;
-    for (const c of list) {
-        fs += c.fs;
-        fh = math.max(fh, c.fh);
-    }
-    return { fs: fs / list.length, fh, n: list.length, set, spend };
+    for (const c of list) fs += c.fs;
+    let fh: number | undefined;
+    for (const h of hp ?? []) fh = math.max(fh ?? h, h);
+    return { fs: fs / list.length, fh, n: list.length, nh: hp?.length ?? 0, set, spend };
 }
 
-/** The factors for hero `pid` holding `mana`: its casting clears' when it has the mana they spent, else its clears without casts, else none. */
-export function FactorsFor(pid: number, mana: number): Factors {
+/** The factors for hero `pid` holding `mana`, for a camp of `type`: its casting clears' when it has the mana they spent, else its clears without casts, else none. */
+export function FactorsFor(pid: number, mana: number, type: string): Factors {
     const rec = book[pid];
     let spend: number | undefined;
     if (rec !== undefined && rec.on.length > 0) {
         spend = 0;
         for (const c of rec.on) spend += c.spend;
         spend /= rec.on.length;
-        if (mana >= spend) return of(rec.on, "on", spend);
+        if (mana >= spend) return of(rec.on, rec.hp[type], "on", spend);
     }
-    if (rec !== undefined && rec.off.length > 0) return of(rec.off, "off", spend);
-    return { fs: 1, fh: SETTINGS.FirstHP, n: 0, set: "none", spend };
+    if (rec !== undefined && rec.off.length > 0) return of(rec.off, rec.hp[type], "off", spend);
+    return { fs: 1, fh: SETTINGS.FirstHP, n: 0, nh: 0, set: "none", spend };
 }
 
 /** The model's answer (seconds, gross HP share) scaled by `f`, less what the hero's `regen` (HP a second) gives back over the scaled seconds. */
-export function Price(secs: number, gross: number, f: Factors, regen: number, maxHP: number): { secs: number; hp: number } {
+export function Price(secs: number, gross: number, f: { fs: number; fh: number }, regen: number, maxHP: number): { secs: number; hp: number } {
     const s = secs * f.fs;
     return { secs: s, hp: math.max(0, gross * f.fh - (regen * s) / math.max(maxHP, 1)) };
 }
@@ -129,8 +137,8 @@ export interface PlanUsed {
     msecs: number;
     mhp: number;
     f: Factors;
-    /** `model` (the model times the factors) or `table` (no factor yet, or no neutrals known). */
-    base: "model" | "table";
+    /** `model` (the model times the factors), `table` (no factor yet, or no neutrals known) or `tablehp` (seconds from the model, HP from the table: no clear of the type yet). */
+    base: "model" | "table" | "tablehp";
 }
 
 /**
@@ -140,12 +148,14 @@ export interface PlanUsed {
  */
 export function PlanFor(bot: Unit, spawner: Camps.Spawner, n: number, stacks: number): PlanUsed {
     const m = CampClear.PlanRead(bot, spawner, n, stacks);
-    const f = FactorsFor(bot.GetPlayerID(), bot.GetMana());
-    if (m.path === "table" || f.set === "none") {
+    const f = FactorsFor(bot.GetPlayerID(), bot.GetMana(), spawner.type);
+    if (m.path === "table" || f.set === "none" || f.fh === undefined) {
         const t = CampClear.TablePlan(bot, spawner, stacks);
-        const margin = f.set === "none" && bot.GetLevel() < CampClear.SETTINGS.HPRefLevel ? SETTINGS.FirstHP : 1;
-        return { secs: t.secs, hp: t.hp * margin, path: m.path, count: m.count, msecs: m.secs, mhp: m.hp, f, base: "table" };
+        const first = f.set === "none" || f.fh === undefined;
+        const margin = first && bot.GetLevel() < CampClear.SETTINGS.HPRefLevel ? SETTINGS.FirstHP : 1;
+        if (m.path === "table" || f.set === "none") return { secs: t.secs, hp: t.hp * margin, path: m.path, count: m.count, msecs: m.secs, mhp: m.hp, f, base: "table" };
+        return { secs: m.secs * f.fs, hp: t.hp * margin, path: m.path, count: m.count, msecs: m.secs, mhp: m.hp, f, base: "tablehp" };
     }
-    const p = Price(m.secs, m.gross, f, bot.GetHealthRegen(), bot.GetMaxHealth());
+    const p = Price(m.secs, m.gross, { fs: f.fs, fh: f.fh }, bot.GetHealthRegen(), bot.GetMaxHealth());
     return { secs: p.secs, hp: p.hp, path: m.path, count: m.count, msecs: m.secs, mhp: m.hp, f, base: "model" };
 }

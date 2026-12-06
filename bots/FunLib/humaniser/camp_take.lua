@@ -498,9 +498,10 @@ local function lineOf(r, t, draw, close, late, hold)
             },
             {
                 "ctfh",
-                r2(f.fh)
+                f.fh ~= nil and r2(f.fh) or nil
             },
             {"ctfn", f.n},
+            {"ctfnh", f.nh},
             {"ctcset", f.set},
             {
                 "ctmp",
@@ -692,6 +693,7 @@ local function finish(bot, t, ____end)
         local whole = math.max(t.maxN, kills) <= eng.model.n
         if LEARNS[why] == true and whole then
             learned = CampPrice.Learn(pid, {
+                type = t.r.c.spawner.type,
                 msecs = eng.model.secs,
                 mgross = eng.model.gross,
                 secs = clear,
@@ -799,9 +801,10 @@ local function finish(bot, t, ____end)
             },
             {
                 "fh",
-                r2(f.fh)
+                f.fh ~= nil and r2(f.fh) or nil
             },
             {"fn", f.n},
+            {"fnh", f.nh},
             {"cset", f.set},
             {"nm", eng and eng.model.n},
             {

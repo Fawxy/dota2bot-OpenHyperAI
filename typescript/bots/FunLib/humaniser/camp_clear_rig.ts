@@ -233,8 +233,9 @@ function priceFields(run: Run): [string, string | number | undefined][] {
         ["pmhp", r2(m.hp)],
         ["pmgross", r2(m.gross)],
         ["pfs", r2(p.f.fs)],
-        ["pfh", r2(p.f.fh)],
+        ["pfh", p.f.fh !== undefined ? r2(p.f.fh) : undefined],
         ["pfn", p.f.n],
+        ["pfnh", p.f.nh],
         ["pcset", p.f.set],
         ["pbase", p.base],
     ];
@@ -249,7 +250,7 @@ function learnFields(bot: Unit, run: Run, secs: number | undefined): [string, st
     const spend = run.mpSpent;
     const ended = run.end === "cleared" || run.end === "guard" || run.end === "hp" || run.end === "timeout";
     const taught = ended && run.maxN <= m.n;
-    const l = taught ? CampPrice.Learn(bot.GetPlayerID(), { msecs: m.secs, mgross: m.gross, secs, gross, share, spend }) : undefined;
+    const l = taught ? CampPrice.Learn(bot.GetPlayerID(), { type: run.spawner.type, msecs: m.secs, mgross: m.gross, secs, gross, share, spend }) : undefined;
     return [
         ["kshare", r2(share)],
         ["gross", r2(gross)],

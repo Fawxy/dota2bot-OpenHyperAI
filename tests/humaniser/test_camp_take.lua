@@ -217,8 +217,8 @@ do -- the trip: started on a dead wave, walked, cleared, logged, and the camp's 
 		field(lines(choices(run0), "go=1")[1], "ctcset") == "none" and cfs ~= nil and tonumber(field(trip[1], "msecs")) > 0 and field(trip[1], "nm") == "3"
 			and field(trip[1], "pool") == "900" and math.abs(cfs - tonumber(field(trip[1], "clear")) / tonumber(field(trip[1], "msecs"))) < 0.05, trip[1])
 	local secs, msecs = tonumber(field(ch[1], "ctsecs")), tonumber(field(ch[1], "ctmsecs"))
-	check("factor: the second trip is priced by the model times that factor, from one clear without casts",
-		#ch == 1 and field(ch[1], "ctcset") == "off" and field(ch[1], "ctfn") == "1" and math.abs(secs - msecs * cfs) < 0.15 and secs < msecs, table.concat(choices(out), " | "))
+	check("factor: the second trip is priced by the model times that factor, from one clear without casts, of the same camp type",
+		#ch == 1 and field(ch[1], "ctcset") == "off" and field(ch[1], "ctfn") == "1" and field(ch[1], "ctfnh") == "1" and field(ch[1], "ctbase") == "model" and math.abs(secs - msecs * cfs) < 0.15 and secs < msecs, table.concat(choices(out), " | "))
 end
 
 do -- the wave in the way: held, then started when it dies; a slot that ends held says so

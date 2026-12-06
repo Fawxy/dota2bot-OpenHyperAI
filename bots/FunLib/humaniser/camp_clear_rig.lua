@@ -356,9 +356,10 @@ local function priceFields(run)
         },
         {
             "pfh",
-            r2(p.f.fh)
+            p.f.fh ~= nil and r2(p.f.fh) or nil
         },
         {"pfn", p.f.n},
+        {"pfnh", p.f.nh},
         {"pcset", p.f.set},
         {"pbase", p.base}
     }
@@ -379,6 +380,7 @@ local function learnFields(bot, run, secs)
         ____taught_2 = CampPrice.Learn(
             bot:GetPlayerID(),
             {
+                type = run.spawner.type,
                 msecs = m.secs,
                 mgross = m.gross,
                 secs = secs,
