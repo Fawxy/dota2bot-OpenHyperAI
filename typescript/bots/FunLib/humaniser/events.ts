@@ -2823,7 +2823,7 @@ export const EVENTS = {
         fh: "num",
         fn: "num",
         cset: "str",
-        /** `model` (the model times the factors) or `table` (no factor yet: the table, its HP times 1.5; or no neutrals known). */
+        /** `model` (the model times the factors) or `table` (no factor yet: the table, its HP times 1.5 under level 6; or no neutrals known). */
         pbase: "str",
         /** At the engage, the neutrals in the camp: how many (`nm`), their HP pool, their summed damage a second on the hero after armour (`ndps`), and the clear model's answer for them: seconds, share of max HP net of regen (`mhp`) and gross (`mgross`). */
         nm: "num",
@@ -3478,7 +3478,7 @@ export const EVENTS = {
          * the plan was found (CampClear.PlanRead's `live`, `live+`, `seen`, `type` the last make-up seen of the camp's type, `table`; `book` the
          * hero's own last clear of the type on builds before oha-camp-price), `ctpn` the neutrals it priced. Slice oha-camp-price: `ctmsecs` and
          * `ctmhp` the model's unscaled answer; `ctbase` `model` when `ctsecs`, `ctphp` are it times the hero's factors `ctfs`, `ctfh` (from `ctfn`
-         * clears of set `ctcset`: `on`, `off`), `table` when they are the type's table (set `none`, no factor yet: HP times 1.5; or no neutrals
+         * clears of set `ctcset`: `on`, `off`), `table` when they are the type's table (set `none`, no factor yet: HP times 1.5 under level 6; or no neutrals
          * known); `ctmp` the hero's mana, `ctspend` the mean its casting clears spent (under
          * it the `off` set is used), `ctdraw` the judging draw of the slot (`go` or `skip`, `Ours.CampDraw` only). `ctwalk` one way (distance over move speed times 1.1), `ctaway` the walk there, the clear and the walk to the front.
          * The price: `ctgold` a neutral's gold (NeutralGold by type), `ctpay` `ctn` times it, `ctmn` their lane creeps the forecast has dying in the

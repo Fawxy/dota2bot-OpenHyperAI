@@ -370,6 +370,10 @@ do -- whom and when the row leaves alone
 	lv = choices(run(w, 333))
 	check("control level: at level 3 the same price is 0.35, over the bar: refused on hp, not on the level", #lv == 1 and field(lv[1], "go") == "0" and field(lv[1], "why") == "hp", table.concat(lv, " | "))
 	w = world()
+	lv = choices(run(w, 303))
+	check("level: from level 6, where the table is fitted, a first price takes it as it is: 0.12 x 0.8 at level 7",
+		#lv == 1 and field(lv[1], "ctcset") == "none" and field(lv[1], "ctbase") == "table" and field(lv[1], "ctphp") == "0.100", table.concat(lv, " | "))
+	w = world()
 	w.mode = DEFEND
 	w.core.mode = DEFEND
 	local ch = choices(run(w, 333))

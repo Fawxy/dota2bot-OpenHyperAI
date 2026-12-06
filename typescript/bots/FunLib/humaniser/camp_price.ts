@@ -14,8 +14,11 @@ import * as Camps from "bots/FunLib/humaniser/camps";
 export const SETTINGS = {
     /** Clears a factor is taken over (`judgement`: a safe-lane core makes about ten trips by 15:00, so three follows its items and levels). */
     Recent: 3,
-    /** With no factor, the table's HP is taken times this (`judgement`: the first smoke's clears at levels 2 to 4 cost 0.48 to 0.67 of
-     *  max HP against table plans of 0.29 to 0.55; a self-damaging hero two to three times its plan, which the guard bounds). */
+    /** With no factor, under the table's fitted levels (CampClear HPRefLevel), the table's HP is taken times this (`judgement`: the first
+     *  smoke's clears at levels 2 to 4 cost 0.48 to 0.67 of max HP against table plans of 0.29 to 0.55; a self-damaging hero two to three
+     *  times its plan, which the guard bounds). From those levels the table is taken as it is: it over-read cyc1 and cyc1d's cleared trips
+     *  (large 0.25 planned, 0.18 lost), and with the margin a large camp, 0.35 x 0.6 x 1.5 at best, is over the take's 0.3 at every level
+     *  (smoke 07/12/2026: the mid, with only large camps in reach, never took one). */
     FirstHP: 1.5,
     /** Mana spent over a clear, net of regen, from which it counts as a clear with casts (`judgement`: under the cheapest key spells). */
     CastMana: 30,
@@ -132,14 +135,16 @@ export interface PlanUsed {
 
 /**
  * The plan for `bot` clearing a camp holding `n` neutrals on the record (`stacks` stacks): the clear model's answer for the camp's neutrals
- * times the hero's factors; with no factor yet, or no neutrals known, the type's table, its HP times FirstHP while the hero has no factor.
+ * times the hero's factors; with no factor yet, or no neutrals known, the type's table, its HP times FirstHP while the hero has no factor
+ * and is under the table's fitted levels.
  */
 export function PlanFor(bot: Unit, spawner: Camps.Spawner, n: number, stacks: number): PlanUsed {
     const m = CampClear.PlanRead(bot, spawner, n, stacks);
     const f = FactorsFor(bot.GetPlayerID(), bot.GetMana());
     if (m.path === "table" || f.set === "none") {
         const t = CampClear.TablePlan(bot, spawner, stacks);
-        return { secs: t.secs, hp: t.hp * (f.set === "none" ? SETTINGS.FirstHP : 1), path: m.path, count: m.count, msecs: m.secs, mhp: m.hp, f, base: "table" };
+        const margin = f.set === "none" && bot.GetLevel() < CampClear.SETTINGS.HPRefLevel ? SETTINGS.FirstHP : 1;
+        return { secs: t.secs, hp: t.hp * margin, path: m.path, count: m.count, msecs: m.secs, mhp: m.hp, f, base: "table" };
     }
     const p = Price(m.secs, m.gross, f, bot.GetHealthRegen(), bot.GetMaxHealth());
     return { secs: p.secs, hp: p.hp, path: m.path, count: m.count, msecs: m.secs, mhp: m.hp, f, base: "model" };

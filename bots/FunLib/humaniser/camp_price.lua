@@ -104,7 +104,8 @@ function ____exports.RestCost(cost, killed, left)
     return math.max(0, cost) * math.max(0, left) / killed
 end
 --- The plan for `bot` clearing a camp holding `n` neutrals on the record (`stacks` stacks): the clear model's answer for the camp's neutrals
--- times the hero's factors; with no factor yet, or no neutrals known, the type's table, its HP times FirstHP while the hero has no factor.
+-- times the hero's factors; with no factor yet, or no neutrals known, the type's table, its HP times FirstHP while the hero has no factor
+-- and is under the table's fitted levels.
 function ____exports.PlanFor(bot, spawner, n, stacks)
     local m = CampClear.PlanRead(bot, spawner, n, stacks)
     local f = ____exports.FactorsFor(
@@ -113,9 +114,10 @@ function ____exports.PlanFor(bot, spawner, n, stacks)
     )
     if m.path == "table" or f.set == "none" then
         local t = CampClear.TablePlan(bot, spawner, stacks)
+        local margin = f.set == "none" and bot:GetLevel() < CampClear.SETTINGS.HPRefLevel and ____exports.SETTINGS.FirstHP or 1
         return {
             secs = t.secs,
-            hp = t.hp * (f.set == "none" and ____exports.SETTINGS.FirstHP or 1),
+            hp = t.hp * margin,
             path = m.path,
             count = m.count,
             msecs = m.secs,
