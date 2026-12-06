@@ -689,7 +689,8 @@ local function finish(bot, t, ____end)
             0,
             t.mpLast - bot:GetMana()
         )
-        if LEARNS[why] == true then
+        local whole = math.max(t.maxN, kills) <= eng.model.n
+        if LEARNS[why] == true and whole then
             learned = CampPrice.Learn(pid, {
                 msecs = eng.model.secs,
                 mgross = eng.model.gross,

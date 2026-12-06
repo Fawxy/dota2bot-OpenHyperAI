@@ -503,7 +503,9 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
         share = (eng.model.pool - left) / eng.model.pool;
         gross = math.max(0, t.hpE - hpNow) + (bot.GetHealthRegen() * clear) / maxHP;
         spend = t.mpSpent + math.max(0, t.mpLast - bot.GetMana());
-        if (LEARNS[why] === true) {
+        // A neutral out of the engage's sight (fog, a tree line) fought later: the clear is not of the neutrals the model priced.
+        const whole = math.max(t.maxN, kills) <= eng.model.n;
+        if (LEARNS[why] === true && whole) {
             learned = CampPrice.Learn(pid, { msecs: eng.model.secs, mgross: eng.model.gross, secs: clear, gross, share, spend });
         }
     }

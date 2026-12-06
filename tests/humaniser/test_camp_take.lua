@@ -296,6 +296,17 @@ do -- the guard: at a neutral's death the rest is projected from what the clear 
 	check("control guard: 0.05 for a third projects 0.1, 0.55 less it stays over 0.35, the clear goes on", engaged and #trip == 0 and w.C.Running(w.core), table.concat(trip, " | "))
 end
 
+do -- a clear of more neutrals than the engage saw teaches nothing: its cost is not the cost of the neutrals the model priced
+	local w = world()
+	w.kills = false
+	run(w, 304)
+	MakeNeutral({ x = SMALL.x + 80, y = SMALL.y })
+	w.kills = true
+	local trip = lines(run(w, 312), "ev=camp_trip")
+	check("unseen: a fourth neutral fought after the engage's three, cleared, no factor taught", #trip == 1 and field(trip[1], "why") == "cleared" and field(trip[1], "nm") == "3"
+		and field(trip[1], "kills") == "4" and field(trip[1], "cfs") == nil, table.concat(trip, " | "))
+end
+
 do -- the mana a clear spends: the sum of its drops; regen at full mana is no spend
 	local w = world()
 	w.kills = false

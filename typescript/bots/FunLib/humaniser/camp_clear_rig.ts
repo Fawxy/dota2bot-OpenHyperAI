@@ -247,7 +247,8 @@ function learnFields(bot: Unit, run: Run, secs: number | undefined): [string, st
     const share = (m.pool - CampClear.PoolOf(run.units)) / m.pool;
     const gross = math.max(0, run.hp0 - run.hpNow) + (bot.GetHealthRegen() * secs) / math.max(run.hpMax, 1);
     const spend = run.mpSpent;
-    const taught = run.end === "cleared" || run.end === "guard" || run.end === "hp" || run.end === "timeout";
+    const ended = run.end === "cleared" || run.end === "guard" || run.end === "hp" || run.end === "timeout";
+    const taught = ended && run.maxN <= m.n;
     const l = taught ? CampPrice.Learn(bot.GetPlayerID(), { msecs: m.secs, mgross: m.gross, secs, gross, share, spend }) : undefined;
     return [
         ["kshare", r2(share)],

@@ -372,7 +372,8 @@ local function learnFields(bot, run, secs)
     local share = (m.pool - CampClear.PoolOf(run.units)) / m.pool
     local gross = math.max(0, run.hp0 - run.hpNow) + bot:GetHealthRegen() * secs / math.max(run.hpMax, 1)
     local spend = run.mpSpent
-    local taught = run["end"] == "cleared" or run["end"] == "guard" or run["end"] == "hp" or run["end"] == "timeout"
+    local ended = run["end"] == "cleared" or run["end"] == "guard" or run["end"] == "hp" or run["end"] == "timeout"
+    local taught = ended and run.maxN <= m.n
     local ____taught_2
     if taught then
         ____taught_2 = CampPrice.Learn(
