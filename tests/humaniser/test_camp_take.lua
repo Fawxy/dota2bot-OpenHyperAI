@@ -106,6 +106,30 @@ do -- which camp is offered
 	check("better: a lane paying 12 a minute, the nearer nets more", near.net > far.net and CT.Better(near, far), near.net .. " " .. far.net)
 end
 
+-- The two-camp shadow: 1,500 off its front on a 15 a minute lane, a camp paying 75 nets 75 less 0.25 x 0.4 x 15.3 s of last hits, under
+-- the bar; a second such camp 600 beyond it and as far from the front shares the walk back, so the pair is charged 29.5 s for 150 gold.
+do
+	local i = inputs({ laneRate = 0.25, backNow = 1500, gold = 25, planHP = 0.1 })
+	local one = CT.Rule(i, none)
+	local a = { idx = 1, x = 0, y = 0, value = 75, secs = 12, hp = 0.1 }
+	local b = { idx = 2, x = 600, y = 0, value = 75, secs = 12, hp = 0.1 }
+	local p = CT.PairNet(a, b, 1200, 1200, i)
+	check("pair: one camp alone does not pay; the pair, sharing the walk back, does", one.why == "price" and p ~= nil and p.net >= 15
+		and math.abs(p.absent - 29.5) < 1e-6 and math.abs(p.net - (150 - 0.25 * 0.4 * 29.5 * WAVE)) < 1e-6, one.net .. " " .. (p and p.net or "nil"))
+	a.hp, b.hp = 0.25, 0.25
+	check("pair: two clears each within 0.3 of max HP that together leave 0.8 HP under 0.4 are no pair",
+		CT.PairNet(a, b, 1200, 1200, inputs({ laneRate = 0.25, backNow = 1500, hpShare = 0.8 })) == nil)
+	check("control pair: from full HP the same two clears are a pair", CT.PairNet(a, b, 1200, 1200, i) ~= nil)
+end
+
+do -- the waves' contact from the hero's return, in a forecast run (fronts along the path; within 250 in contact)
+	local function smp(t, r, d) return { t = 100 + t, front = { [2] = r, [3] = d }, dead = {} } end
+	local run1 = { smp(0, 1000, 3000), smp(5, 1500, 2500), smp(10, 1900, 2100), smp(15, 1950, 2050), smp(20, 1950, nil) }
+	check("wave: a hero back at 4 s waits 6 s for the waves to meet", CT.WaveMeet(run1, 4) == 6)
+	check("wave: a hero back at 15 s finds them in contact since 10 s", CT.WaveMeet(run1, 15) == -5)
+	check("wave: none after the enemy wave is gone", CT.WaveMeet(run1, 18) == nil)
+end
+
 do -- the trip's end from the engine's result
 	check("end: the HP bar's interrupt is `hp`, the guard's `guard`, a lost host mode `cut`, the backstop `late`",
 		CT.EndOf({ success = false, reason = "interrupted", message = "hp" }) == "hp" and CT.EndOf({ success = false, reason = "interrupted", message = "guard" }) == "guard"
@@ -146,7 +170,7 @@ local function world(o)
 	core.dmg, core.spa = 150, 1
 	local w = { H = H, C = C, CR = CR, core = core, dying = 0, kills = true }
 	package.loaded["bots/FunLib/humaniser/lane_push"].Forecast = function()
-		return { { t = 0, dead = { [2] = 0, [3] = 0 } }, { t = 5, dead = { [2] = 0, [3] = w.dying } } }
+		return { { t = 0, front = {}, dead = { [2] = 0, [3] = 0 } }, { t = 5, front = {}, dead = { [2] = 0, [3] = w.dying } } }
 	end
 	if o.camp ~= false then
 		w.neutrals = {}
@@ -460,6 +484,9 @@ do -- a chain of two: at the first leg's end the row is asked again from the cam
 			and tonumber(field(go[2], "ctbn")) > 900, go[2])
 	check("chain: both legs cleared, each trip line naming its chain and leg", #trips == 2 and field(trips[1], "why") == "cleared" and field(trips[2], "why") == "cleared"
 		and field(trips[1], "chain") == field(go[1], "aid") and field(trips[2], "chain") == field(go[1], "aid") and field(trips[2], "leg") == "2", table.concat(trips, " | "))
+	check("pair shadow: the first leg's line names the small camp then the large one beyond reach of the hero, worth more than the small alone",
+		field(go[1], "ct2a") == "1" and field(go[1], "ct2b") == "2" and tonumber(field(go[1], "ct2net")) > tonumber(field(go[1], "ctnet"))
+			and tonumber(field(go[1], "ct2abs")) > tonumber(field(go[1], "ctabs")) and field(go[1], "ct2x") == nil, go[1])
 	local last = ch[#ch]
 	check("chain: at the second's end the third ask finds no camp holding neutrals; its one line ends the chain and the hero is stock's",
 		#ch == 3 and field(last, "go") == "0" and field(last, "why") == "empty" and field(last, "ctleg") == "3" and not w.C.Running(w.core) and w.desire == 0 and w.core.mode == LANING, table.concat(ch, " | "))
@@ -515,6 +542,7 @@ do -- continuation legs keep to the hero's own side of the river
 	check("side: at the first leg's end the other side's large camp in reach is not priced; its own emptied camp ends the chain",
 		#c2 == 1 and field(c2[1], "ctcamps") == "1" and field(c2[1], "ctidx") == "1" and field(c2[1], "why") == "empty" and #lines(out, "ev=camp_trip") == 1
 			and not w.C.Running(w.core), table.concat(choices(out), " | "))
+	check("side: the pair shadow takes no second camp of the other side", field(lines(choices(out), "ctleg=1")[1], "ct2net") == nil, lines(choices(out), "ctleg=1")[1])
 end
 
 do -- a camp the guard left: no continuation, and not offered again until the hero's HP is back to its share at that leg's start

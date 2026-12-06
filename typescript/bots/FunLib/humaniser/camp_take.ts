@@ -13,7 +13,7 @@
  * laning walks it back.
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
-import { BotMode, Unit } from "bots/ts_libs/dota";
+import { BotMode, Unit, Vector } from "bots/ts_libs/dota";
 import * as CampClear from "bots/FunLib/humaniser/camp_clear";
 import * as CampPrice from "bots/FunLib/humaniser/camp_price";
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
@@ -22,6 +22,7 @@ import { CreepGold } from "bots/FunLib/humaniser/creep_gold";
 import * as HDebug from "bots/FunLib/humaniser/debug";
 import * as Decider from "bots/FunLib/humaniser/decider";
 import * as Drill from "bots/FunLib/humaniser/drill";
+import * as GameRules from "bots/FunLib/humaniser/game_rules";
 import type * as JobVerbs from "bots/FunLib/humaniser/job_verbs";
 import * as LanePush from "bots/FunLib/humaniser/lane_push";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
@@ -208,6 +209,64 @@ export function Better(a: Verdict, b: Verdict): boolean {
     return ra !== rb ? ra > rb : a.net > b.net;
 }
 
+/** One camp of a two-camp shadow: its pay less its HP price, its clear's seconds and HP share, and its box centre. */
+export interface Leg {
+    idx: number;
+    x: number;
+    y: number;
+    value: number;
+    secs: number;
+    hp: number;
+}
+
+export interface Pair {
+    a: number;
+    b: number;
+    absent: number;
+    net: number;
+}
+
+/**
+ * The two-camp shadow (logged; no part of the answer): camp `a` then camp `b`, priced as one absence against going back now. `dist` is the
+ * hero to `a`, `back` `b` to the lane's front. Undefined when either clear breaks the rule's HP test, the second from
+ * the HP the first leaves.
+ */
+export function PairNet(a: Leg, b: Leg, dist: number, back: number, i: Inputs, s: typeof SETTINGS = SETTINGS): Pair | undefined {
+    if (a.hp > s.MaxLoss || b.hp > s.MaxLoss || i.hpShare - a.hp - b.hp < s.StartHP) return undefined;
+    const speed = math.max(i.moveSpeed, 1);
+    const ab = math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
+    const away = ((dist + ab + back) * s.WalkFactor) / speed + a.secs + b.secs;
+    const absent = math.max(0, away - (i.backNow * s.WalkFactor) / speed);
+    return { a: a.idx, b: b.idx, absent, net: a.value + b.value - i.laneRate * s.LaneShare * absent * WAVE_GOLD };
+}
+
+/** Lead creeps this close along the path are in contact. */
+const CONTACT = 250;
+
+/**
+ * Seconds from `after` (seconds past the run's first sample) until the two waves are in contact in `samples`: positive when the next
+ * contact begins later, negative when they are already in contact then (back to that contact's first sample), undefined when the run
+ * holds none from `after`.
+ */
+export function WaveMeet(samples: LanePush.Sample[], after: number): number | undefined {
+    if (samples.length === 0) return undefined;
+    const t0 = samples[0].t;
+    let start: number | undefined;
+    for (const smp of samples) {
+        const a = smp.front[2];
+        const b = smp.front[3];
+        const on = a !== undefined && b !== undefined && math.abs(a - b) <= CONTACT;
+        const rel = smp.t - t0;
+        if (!on) {
+            start = undefined;
+            continue;
+        }
+        start ??= rel;
+        if (rel >= after) return start - after;
+    }
+    return undefined;
+}
+
 /** A hero's lane record: lane time is seconds alive and on no trip of this row; lane last hits the last hits gained in it. */
 interface LaneTrack {
     t: number;
@@ -281,6 +340,8 @@ interface Read {
     lsec: number;
     x: number;
     y: number;
+    /** The best two-camp shadow from where the hero stood (`PairNet`). */
+    pair?: Pair;
 }
 
 /** A chain waiting on its next leg: the leg's end asked the row again from where the hero stands. */
@@ -506,6 +567,50 @@ function read(bot: Unit, reads: Reads, now: number, m: Memo, cont?: Cont): Read 
             };
         }
     }
+    if (best !== undefined) best.pair = bestPair(bot, reads, priced, team, front, best.i);
+    return best;
+}
+
+function hpGoldOf(planHP: number, i: Inputs): number {
+    return SETTINGS.HPGold * math.max(0, planHP * i.maxHP - i.regen * SETTINGS.FreeRegen);
+}
+
+/**
+ * The best pair over the read's camps as first camps and, as second, any camp of the hero's side within `MaxDist` of the first (as a
+ * continuation would see it). `i` is the read's best camp's inputs, for the hero's own terms.
+ */
+function bestPair(bot: Unit, reads: Reads, priced: { c: CampRead.CampAt; n: number; plan: PlanUsed; i: Inputs }[], team: number, front: Vector, i: Inputs): Pair | undefined {
+    const pid = bot.GetPlayerID();
+    const legs: Record<number, Leg | false> = {};
+    const legOf = (sp: Camps.Spawner, n: number, plan: PlanUsed, left: boolean): Leg | false => {
+        if (n < SETTINGS.MinN || left) return false;
+        const c = Camps.BoxCenter(sp);
+        return { idx: sp.idx, x: c.x, y: c.y, value: n * NeutralGold[sp.type] - hpGoldOf(plan.hp, i), secs: plan.secs, hp: plan.hp };
+    };
+    for (const p of priced) legs[p.c.spawner.idx] = legOf(p.c.spawner, p.n, p.plan, p.i.left);
+    let best: Pair | undefined;
+    for (const p of priced) {
+        const a = legs[p.c.spawner.idx];
+        if (a === false || a === undefined) continue;
+        const centre = Camps.BoxCenter(p.c.spawner);
+        for (const q of reads.camp.InReach(centre, SETTINGS.MaxDist)) {
+            const sp = q.spawner;
+            if (sp.idx === a.idx || sp.team !== team) continue;
+            let b = legs[sp.idx];
+            if (b === undefined) {
+                let taken = false;
+                for (const cl of reads.claims.ClaimsOn(`camp:${sp.idx}`)) if (cl.pid !== pid) taken = true;
+                const look = reads.camp.CampStateOf(sp);
+                const n = taken ? 0 : look.vis && look.n === 0 ? 0 : math.max(reads.camp.Peek(sp).n, look.n);
+                b = n > 0 ? legOf(sp, n, planFor(bot, sp, n), memoOf(pid).left[sp.idx] !== undefined) : false;
+                legs[sp.idx] = b;
+            }
+            if (b === false) continue;
+            const back = math.sqrt((b.x - front.x) ** 2 + (b.y - front.y) ** 2);
+            const pr = PairNet(a, b, p.c.dist, back, i);
+            if (pr !== undefined && (best === undefined || pr.net > best.net)) best = pr;
+        }
+    }
     return best;
 }
 
@@ -576,7 +681,19 @@ function lineOf(r: Read, t: Tally | undefined, draw: string | undefined, close?:
         ["ctlc", math.floor(v.charge + 0.5)],
         ["ctx", math.floor(r.x + 0.5)],
         ["cty", math.floor(r.y + 0.5)],
+        ["ct2net", r.pair !== undefined ? math.floor(r.pair.net + 0.5) : undefined],
+        ["ct2a", r.pair?.a],
+        ["ct2b", r.pair?.b],
+        ["ct2abs", r.pair !== undefined ? r1(r.pair.absent) : undefined],
+        ["ct2x", pairSays(r)],
     ] };
+}
+
+/** `pair` when the best pair clears `MinNet` and the one-camp best does not, `one` the reverse, else nothing. */
+function pairSays(r: Read): string | undefined {
+    const two = r.pair !== undefined && r.pair.net >= SETTINGS.MinNet;
+    const one = r.v.net >= SETTINGS.MinNet;
+    return two && !one ? "pair" : one && !two ? "one" : undefined;
 }
 
 function jobLine(bot: Unit, t: Trip, phase: string, why: string, cut?: string): void {
@@ -665,6 +782,7 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
     }
     const { r } = t;
     const f = r.plan.f;
+    const [bsec, wv] = waveReturn(bot);
     Telemetry.Event("camp_trip", [
         ["pid", pid],
         ["aid", t.aid],
@@ -722,8 +840,20 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
         ["bn", math.floor(r.i.backNow + 0.5)],
         ["x0", math.floor(r.x + 0.5)],
         ["y0", math.floor(r.y + 0.5)],
+        ["bsec", bsec !== undefined ? r1(bsec) : undefined],
+        ["wv", wv !== undefined ? r1(wv) : undefined],
     ]);
     chainOn(bot, t, why, now);
+}
+
+/** Seconds the walk from here to the lane's front takes, and the lane forecast's `WaveMeet` from the hero's arrival there. */
+function waveReturn(bot: Unit): LuaMultiReturn<[number | undefined, number | undefined]> {
+    if (!bot.IsAlive()) return $multi(undefined, undefined);
+    const lane = bot.GetAssignedLane();
+    const front = GetLaneFrontLocation(bot.GetTeam(), lane, 0);
+    const back = (GetUnitToLocationDistance(bot, front) * SETTINGS.WalkFactor) / math.max(bot.GetCurrentMovementSpeed(), 1);
+    const [samples] = LanePush.Forecast(bot.GetTeam(), lane, back + GameRules.WAVE_EVERY + 5);
+    return $multi(back, samples !== undefined ? WaveMeet(samples, back) : undefined);
 }
 
 /** The ends after which the row is asked again at once from where the hero stands: the camp was cleared or found empty. */

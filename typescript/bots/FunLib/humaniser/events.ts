@@ -2851,6 +2851,9 @@ export const EVENTS = {
         bn: "num",
         x0: "num",
         y0: "num",
+        /** At the leg's end: the walk to the lane's front in seconds (`bsec`) and, from the hero's arrival there by the lane forecast, the seconds until the two waves are in contact (`wv`; negative when already in contact, back to that contact's start; absent when the forecast holds none within a wave's gap). */
+        bsec: "num",
+        wv: "num",
     },
     /** One line per pull the support's pull job started (`Ours.SupportPull`). Views `pull_attempts` and `pull_waves` read it. */
     pull_job: {
@@ -3502,7 +3505,10 @@ export const EVENTS = {
          * leg's `aid`); `ctlr` the hero's lane last hits a minute of lane time over `ctlsec` seconds of it (alive, on no trip), `ctbn` the
          * straight line from the hero to its lane's front, `ctabs` the seconds away beyond walking back now, `ctlc` the lane charge (`ctlr` /
          * 60 x 0.4 x `ctabs` x the wave's mean creep gold), `ctx`, `cty` where the hero stood. `why=left`: a camp the hero left on the guard or
-         * the HP bar, until its HP share is back to its share at that leg's start.
+         * the HP bar, until its HP share is back to its share at that leg's start. A shadow with no part in the answer: `ct2net` the best two
+         * camps from where the hero stood (a camp priced as a first one, then any camp of its side within 2,400 of it: both pays less both HP
+         * prices less the lane charge for the whole absence, each clear under the rule's HP test, the second from the HP the first leaves), `ct2a`, `ct2b` their camps,
+         * `ct2abs` the seconds charged, `ct2x` `pair` when the pair clears the go's 15 and the one-camp best does not, `one` the reverse.
          * Logs before the row (slices oha-camp-take-shadow and oha-camp-take-wave) hold the shadow's lines instead: one per hero and camp each
          * time an answer changed, always `src=shadow`, `why` its first failing part (`stack`, `weak`, `far` over 1,800, `quiet`, `hp`, `price`
          * under 30), with `ctstrong`, `ctnear`, the stack-free answer `ctgo1`/`ctwhy1`, and the wave answer `ctwv`, `ctwe`, `ctpull`, `ctgow`,
@@ -3566,6 +3572,11 @@ export const EVENTS = {
         ctlc: "num",
         ctx: "num",
         cty: "num",
+        ct2net: "num",
+        ct2a: "num",
+        ct2b: "num",
+        ct2abs: "num",
+        ct2x: "str",
         ctwv: "num",
         ctwe: "num",
         ctpull: "str",

@@ -1,5 +1,30 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 -- Lua Library inline imports
+local function __TS__CountVarargs(...)
+    return select("#", ...)
+end
+
+local function __TS__SparseArrayNew(...)
+    local sparseArray = {...}
+    sparseArray.sparseLength = __TS__CountVarargs(...)
+    return sparseArray
+end
+
+local function __TS__SparseArrayPush(sparseArray, ...)
+    local args = {...}
+    local argsLen = __TS__CountVarargs(...)
+    local listLen = sparseArray.sparseLength
+    for i = 1, argsLen do
+        sparseArray[listLen + i] = args[i]
+    end
+    sparseArray.sparseLength = listLen + argsLen
+end
+
+local function __TS__SparseArraySpread(sparseArray)
+    local _unpack = unpack or table.unpack
+    return _unpack(sparseArray, 1, sparseArray.sparseLength)
+end
+
 local function __TS__StringAccess(self, index)
     if index >= 0 and index < #self then
         return string.sub(self, index + 1, index + 1)
@@ -59,10 +84,6 @@ local function __TS__DelegatedYield(iterable)
     end
 end
 
-local function __TS__CountVarargs(...)
-    return select("#", ...)
-end
-
 local __TS__Unpack = table.unpack or unpack
 
 local __TS__Generator
@@ -98,7 +119,7 @@ do
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local memoOf, r1, r2, hpShare, slotOf, missedIn, planFor, read, countsOf, lineOf, chainOn, contTick, contWants, NAME, START_MODES, WAVE_GOLD, WAITS, REACHED, lanes, memos, CONTINUES
+local memoOf, r1, r2, hpShare, slotOf, missedIn, planFor, read, hpGoldOf, bestPair, countsOf, lineOf, pairSays, waveReturn, chainOn, contTick, contWants, NAME, START_MODES, WAVE_GOLD, WAITS, REACHED, CONTACT, lanes, memos, CONTINUES
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local CampClear = require(GetScriptDirectory().."/FunLib/humaniser/camp_clear")
@@ -110,6 +131,7 @@ local CreepGold = ____creep_gold.CreepGold
 local HDebug = require(GetScriptDirectory().."/FunLib/humaniser/debug")
 local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
+local GameRules = require(GetScriptDirectory().."/FunLib/humaniser/game_rules")
 local LanePush = require(GetScriptDirectory().."/FunLib/humaniser/lane_push")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local ____neutral_gold = require(GetScriptDirectory().."/FunLib/humaniser/neutral_gold")
@@ -192,6 +214,59 @@ function ____exports.Better(a, b)
         ____temp_0 = a.net > b.net
     end
     return ____temp_0
+end
+--- The two-camp shadow (logged; no part of the answer): camp `a` then camp `b`, priced as one absence against going back now. `dist` is the
+-- hero to `a`, `back` `b` to the lane's front. Undefined when either clear breaks the rule's HP test, the second from
+-- the HP the first leaves.
+function ____exports.PairNet(a, b, dist, back, i, s)
+    if s == nil then
+        s = ____exports.SETTINGS
+    end
+    if a.hp > s.MaxLoss or b.hp > s.MaxLoss or i.hpShare - a.hp - b.hp < s.StartHP then
+        return nil
+    end
+    local speed = math.max(i.moveSpeed, 1)
+    local ab = math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
+    local away = (dist + ab + back) * s.WalkFactor / speed + a.secs + b.secs
+    local absent = math.max(0, away - i.backNow * s.WalkFactor / speed)
+    return {a = a.idx, b = b.idx, absent = absent, net = a.value + b.value - i.laneRate * s.LaneShare * absent * WAVE_GOLD}
+end
+--- Seconds from `after` (seconds past the run's first sample) until the two waves are in contact in `samples`: positive when the next
+-- contact begins later, negative when they are already in contact then (back to that contact's first sample), undefined when the run
+-- holds none from `after`.
+function ____exports.WaveMeet(samples, after)
+    if #samples == 0 then
+        return nil
+    end
+    local t0 = samples[1].t
+    local start
+    for ____, smp in ipairs(samples) do
+        do
+            local __continue17
+            repeat
+                local a = smp.front[2]
+                local b = smp.front[3]
+                local on = a ~= nil and b ~= nil and math.abs(a - b) <= CONTACT
+                local rel = smp.t - t0
+                if not on then
+                    start = nil
+                    __continue17 = true
+                    break
+                end
+                if start == nil then
+                    start = rel
+                end
+                if rel >= after then
+                    return start - after
+                end
+                __continue17 = true
+            until true
+            if not __continue17 then
+                break
+            end
+        end
+    end
+    return nil
 end
 --- The hero's lane last hits a second over its last `LaneWindow` seconds of lane time, and those seconds; 0 under `LaneMin`.
 function ____exports.LaneRate(pid)
@@ -278,10 +353,10 @@ function read(bot, reads, now, m, cont)
     local widest = 0
     for ____, c in ipairs(camps) do
         do
-            local __continue46
+            local __continue54
             repeat
                 if cont ~= nil and c.spawner.team ~= team then
-                    __continue46 = true
+                    __continue54 = true
                     break
                 end
                 local leftAt = m.left[c.spawner.idx]
@@ -295,7 +370,7 @@ function read(bot, reads, now, m, cont)
                     end
                 end
                 if taken then
-                    __continue46 = true
+                    __continue54 = true
                     break
                 end
                 local known = reads.camp.Peek(c.spawner)
@@ -333,9 +408,9 @@ function read(bot, reads, now, m, cont)
                     plan = plan,
                     i = i
                 }
-                __continue46 = true
+                __continue54 = true
             until true
-            if not __continue46 then
+            if not __continue54 then
                 break
             end
         end
@@ -379,6 +454,117 @@ function read(bot, reads, now, m, cont)
             }
         end
     end
+    if best ~= nil then
+        best.pair = bestPair(
+            bot,
+            reads,
+            priced,
+            team,
+            front,
+            best.i
+        )
+    end
+    return best
+end
+function hpGoldOf(planHP, i)
+    return ____exports.SETTINGS.HPGold * math.max(0, planHP * i.maxHP - i.regen * ____exports.SETTINGS.FreeRegen)
+end
+function bestPair(bot, reads, priced, team, front, i)
+    local pid = bot:GetPlayerID()
+    local legs = {}
+    local function legOf(sp, n, plan, left)
+        if n < ____exports.SETTINGS.MinN or left then
+            return false
+        end
+        local c = Camps.BoxCenter(sp)
+        return {
+            idx = sp.idx,
+            x = c.x,
+            y = c.y,
+            value = n * NeutralGold[sp.type] - hpGoldOf(plan.hp, i),
+            secs = plan.secs,
+            hp = plan.hp
+        }
+    end
+    for ____, p in ipairs(priced) do
+        legs[p.c.spawner.idx] = legOf(p.c.spawner, p.n, p.plan, p.i.left)
+    end
+    local best
+    for ____, p in ipairs(priced) do
+        do
+            local __continue74
+            repeat
+                local a = legs[p.c.spawner.idx]
+                if a == false or a == nil then
+                    __continue74 = true
+                    break
+                end
+                local centre = Camps.BoxCenter(p.c.spawner)
+                for ____, q in ipairs(reads.camp.InReach(centre, ____exports.SETTINGS.MaxDist)) do
+                    do
+                        local __continue76
+                        repeat
+                            local sp = q.spawner
+                            if sp.idx == a.idx or sp.team ~= team then
+                                __continue76 = true
+                                break
+                            end
+                            local b = legs[sp.idx]
+                            if b == nil then
+                                local taken = false
+                                for ____, cl in ipairs(reads.claims.ClaimsOn("camp:" .. tostring(sp.idx))) do
+                                    if cl.pid ~= pid then
+                                        taken = true
+                                    end
+                                end
+                                local look = reads.camp.CampStateOf(sp)
+                                local n = taken and 0 or (look.vis and look.n == 0 and 0 or math.max(
+                                    reads.camp.Peek(sp).n,
+                                    look.n
+                                ))
+                                local ____temp_4
+                                if n > 0 then
+                                    ____temp_4 = legOf(
+                                        sp,
+                                        n,
+                                        planFor(bot, sp, n),
+                                        memoOf(pid).left[sp.idx] ~= nil
+                                    )
+                                else
+                                    ____temp_4 = false
+                                end
+                                b = ____temp_4
+                                legs[sp.idx] = b
+                            end
+                            if b == false then
+                                __continue76 = true
+                                break
+                            end
+                            local back = math.sqrt((b.x - front.x) ^ 2 + (b.y - front.y) ^ 2)
+                            local pr = ____exports.PairNet(
+                                a,
+                                b,
+                                p.c.dist,
+                                back,
+                                i
+                            )
+                            if pr ~= nil and (best == nil or pr.net > best.net) then
+                                best = pr
+                            end
+                            __continue76 = true
+                        until true
+                        if not __continue76 then
+                            break
+                        end
+                    end
+                end
+                __continue74 = true
+            until true
+            if not __continue74 then
+                break
+            end
+        end
+    end
     return best
 end
 function countsOf(t)
@@ -401,166 +587,224 @@ function countsOf(t)
     return table.concat(parts, ",")
 end
 function lineOf(r, t, draw, close, late, hold)
-    local ____r_4 = r
-    local c = ____r_4.c
-    local i = ____r_4.i
-    local v = ____r_4.v
-    local plan = ____r_4.plan
-    local known = ____r_4.known
+    local ____r_5 = r
+    local c = ____r_5.c
+    local i = ____r_5.i
+    local v = ____r_5.v
+    local plan = ____r_5.plan
+    local known = ____r_5.known
     local d = t and t.deadBest
     local f = plan.f
+    local ____r_key_19 = r.key
+    local ____r_slot_20 = r.slot
+    local ____v_want_21 = v.want
+    local ____close_22 = close
+    local ____late_23 = late
+    local ____hold_24 = hold
+    local ____array_18 = __TS__SparseArrayNew(
+        {"ctwhy", v.why},
+        {
+            "ctreads",
+            t ~= nil and countsOf(t) or nil
+        },
+        {"ctdead", t and t.dead},
+        {"ctdwhy", d and d.v.why},
+        {
+            "ctdnet",
+            d ~= nil and math.floor(d.v.net + 0.5) or nil
+        },
+        {"ctdmn", d and d.v.missed.n},
+        {"ctidx", c.spawner.idx},
+        {"cttype", c.spawner.type},
+        {"ctteam", c.spawner.team},
+        {"ctcamps", r.camps},
+        {
+            "ctdist",
+            math.floor(c.dist + 0.5)
+        },
+        {
+            "ctback",
+            math.floor(i.back + 0.5)
+        },
+        {"ctn", r.n},
+        {"ctsrc", known.src},
+        {"ctage", known.age},
+        {
+            "ctsecs",
+            r1(plan.secs)
+        },
+        {
+            "ctphp",
+            r2(plan.hp)
+        },
+        {"ctpath", plan.path},
+        {"ctpn", plan.count},
+        {
+            "ctmsecs",
+            r1(plan.msecs)
+        },
+        {
+            "ctmhp",
+            r2(plan.mhp)
+        },
+        {"ctbase", plan.base},
+        {
+            "ctfs",
+            r2(f.fs)
+        },
+        {
+            "ctfh",
+            f.fh ~= nil and r2(f.fh) or nil
+        },
+        {"ctfn", f.n},
+        {"ctfnh", f.nh},
+        {"ctcset", f.set},
+        {
+            "ctmp",
+            math.floor(r.mp + 0.5)
+        },
+        {
+            "ctspend",
+            f.spend ~= nil and math.floor(f.spend + 0.5) or nil
+        },
+        {"ctdraw", draw},
+        {
+            "ctwalk",
+            r1(v.walk)
+        },
+        {
+            "ctaway",
+            r1(v.away)
+        },
+        {"ctgold", i.gold},
+        {
+            "ctpay",
+            math.floor(v.pay + 0.5)
+        },
+        {"ctmn", v.missed.n},
+        {
+            "ctmg",
+            math.floor(v.missed.gold + 0.5)
+        },
+        {"ctfc", v.missed.fc and 1 or 0},
+        {
+            "cthz",
+            r1(v.missed.hz)
+        },
+        {
+            "cthpg",
+            math.floor(v.hpGold + 0.5)
+        },
+        {
+            "ctnet",
+            math.floor(v.net + 0.5)
+        },
+        {
+            "cthp",
+            r2(i.hpShare)
+        },
+        {"ctq", i.creeps},
+        {
+            "ctmode",
+            HDebug.ModeName(r.mode)
+        },
+        {"ctlvl", r.lvl},
+        {
+            "ctat",
+            r1(r.at)
+        },
+        {"ctleg", r.leg},
+        {"ctchain", r.chain},
+        {
+            "ctlr",
+            r2(i.laneRate * 60)
+        },
+        {
+            "ctlsec",
+            math.floor(r.lsec + 0.5)
+        },
+        {
+            "ctbn",
+            math.floor(i.backNow + 0.5)
+        },
+        {
+            "ctabs",
+            r1(v.absent)
+        },
+        {
+            "ctlc",
+            math.floor(v.charge + 0.5)
+        },
+        {
+            "ctx",
+            math.floor(r.x + 0.5)
+        },
+        {
+            "cty",
+            math.floor(r.y + 0.5)
+        },
+        {
+            "ct2net",
+            r.pair ~= nil and math.floor(r.pair.net + 0.5) or nil
+        }
+    )
+    local ____opt_14 = r.pair
+    __TS__SparseArrayPush(____array_18, {"ct2a", ____opt_14 and ____opt_14.a})
+    local ____opt_16 = r.pair
+    __TS__SparseArrayPush(
+        ____array_18,
+        {"ct2b", ____opt_16 and ____opt_16.b},
+        {
+            "ct2abs",
+            r.pair ~= nil and r1(r.pair.absent) or nil
+        },
+        {
+            "ct2x",
+            pairSays(r)
+        }
+    )
     return {
         kind = NAME,
-        key = r.key,
-        slot = r.slot,
-        want = v.want,
-        close = close,
-        late = late,
-        hold = hold,
-        fields = {
-            {"ctwhy", v.why},
-            {
-                "ctreads",
-                t ~= nil and countsOf(t) or nil
-            },
-            {"ctdead", t and t.dead},
-            {"ctdwhy", d and d.v.why},
-            {
-                "ctdnet",
-                d ~= nil and math.floor(d.v.net + 0.5) or nil
-            },
-            {"ctdmn", d and d.v.missed.n},
-            {"ctidx", c.spawner.idx},
-            {"cttype", c.spawner.type},
-            {"ctteam", c.spawner.team},
-            {"ctcamps", r.camps},
-            {
-                "ctdist",
-                math.floor(c.dist + 0.5)
-            },
-            {
-                "ctback",
-                math.floor(i.back + 0.5)
-            },
-            {"ctn", r.n},
-            {"ctsrc", known.src},
-            {"ctage", known.age},
-            {
-                "ctsecs",
-                r1(plan.secs)
-            },
-            {
-                "ctphp",
-                r2(plan.hp)
-            },
-            {"ctpath", plan.path},
-            {"ctpn", plan.count},
-            {
-                "ctmsecs",
-                r1(plan.msecs)
-            },
-            {
-                "ctmhp",
-                r2(plan.mhp)
-            },
-            {"ctbase", plan.base},
-            {
-                "ctfs",
-                r2(f.fs)
-            },
-            {
-                "ctfh",
-                f.fh ~= nil and r2(f.fh) or nil
-            },
-            {"ctfn", f.n},
-            {"ctfnh", f.nh},
-            {"ctcset", f.set},
-            {
-                "ctmp",
-                math.floor(r.mp + 0.5)
-            },
-            {
-                "ctspend",
-                f.spend ~= nil and math.floor(f.spend + 0.5) or nil
-            },
-            {"ctdraw", draw},
-            {
-                "ctwalk",
-                r1(v.walk)
-            },
-            {
-                "ctaway",
-                r1(v.away)
-            },
-            {"ctgold", i.gold},
-            {
-                "ctpay",
-                math.floor(v.pay + 0.5)
-            },
-            {"ctmn", v.missed.n},
-            {
-                "ctmg",
-                math.floor(v.missed.gold + 0.5)
-            },
-            {"ctfc", v.missed.fc and 1 or 0},
-            {
-                "cthz",
-                r1(v.missed.hz)
-            },
-            {
-                "cthpg",
-                math.floor(v.hpGold + 0.5)
-            },
-            {
-                "ctnet",
-                math.floor(v.net + 0.5)
-            },
-            {
-                "cthp",
-                r2(i.hpShare)
-            },
-            {"ctq", i.creeps},
-            {
-                "ctmode",
-                HDebug.ModeName(r.mode)
-            },
-            {"ctlvl", r.lvl},
-            {
-                "ctat",
-                r1(r.at)
-            },
-            {"ctleg", r.leg},
-            {"ctchain", r.chain},
-            {
-                "ctlr",
-                r2(i.laneRate * 60)
-            },
-            {
-                "ctlsec",
-                math.floor(r.lsec + 0.5)
-            },
-            {
-                "ctbn",
-                math.floor(i.backNow + 0.5)
-            },
-            {
-                "ctabs",
-                r1(v.absent)
-            },
-            {
-                "ctlc",
-                math.floor(v.charge + 0.5)
-            },
-            {
-                "ctx",
-                math.floor(r.x + 0.5)
-            },
-            {
-                "cty",
-                math.floor(r.y + 0.5)
-            }
-        }
+        key = ____r_key_19,
+        slot = ____r_slot_20,
+        want = ____v_want_21,
+        close = ____close_22,
+        late = ____late_23,
+        hold = ____hold_24,
+        fields = {__TS__SparseArraySpread(____array_18)}
     }
+end
+function pairSays(r)
+    local two = r.pair ~= nil and r.pair.net >= ____exports.SETTINGS.MinNet
+    local one = r.v.net >= ____exports.SETTINGS.MinNet
+    return two and not one and "pair" or (one and not two and "one" or nil)
+end
+function waveReturn(bot)
+    if not bot:IsAlive() then
+        return nil, nil
+    end
+    local lane = bot:GetAssignedLane()
+    local front = GetLaneFrontLocation(
+        bot:GetTeam(),
+        lane,
+        0
+    )
+    local back = GetUnitToLocationDistance(bot, front) * ____exports.SETTINGS.WalkFactor / math.max(
+        bot:GetCurrentMovementSpeed(),
+        1
+    )
+    local samples = LanePush.Forecast(
+        bot:GetTeam(),
+        lane,
+        back + GameRules.WAVE_EVERY + 5
+    )
+    local ____temp_28
+    if samples ~= nil then
+        ____temp_28 = ____exports.WaveMeet(samples, back)
+    else
+        ____temp_28 = nil
+    end
+    return back, ____temp_28
 end
 function chainOn(bot, t, why, now)
     local m = memoOf(bot:GetPlayerID())
@@ -691,6 +935,7 @@ REACHED = {
     quiet = 7,
     ok = 8
 }
+CONTACT = 250
 lanes = {}
 --- Each round the row is asked. A higher row holding the hero (the creep row's swing) skips rounds, so a gap's last hits count and its
 -- seconds do too, up to `LaneGap`.
@@ -894,9 +1139,10 @@ local function finish(bot, t, ____end)
             })
         end
     end
-    local ____t_13 = t
-    local r = ____t_13.r
+    local ____t_25 = t
+    local r = ____t_25.r
     local f = r.plan.f
+    local bsec, wv = waveReturn(bot)
     Telemetry.Event(
         "camp_trip",
         {
@@ -1072,6 +1318,14 @@ local function finish(bot, t, ____end)
             {
                 "y0",
                 math.floor(r.y + 0.5)
+            },
+            {
+                "bsec",
+                bsec ~= nil and r1(bsec) or nil
+            },
+            {
+                "wv",
+                wv ~= nil and r1(wv) or nil
             }
         }
     )
@@ -1223,13 +1477,13 @@ local function rowTick(bot, reads, on)
 end
 --- The slot's draw, when one was made for `key`.
 local function drawOf(m, key)
-    local ____temp_16
+    local ____temp_29
     if m.drawKey == key then
-        ____temp_16 = m.draw
+        ____temp_29 = m.draw
     else
-        ____temp_16 = nil
+        ____temp_29 = nil
     end
-    return ____temp_16
+    return ____temp_29
 end
 --- The row's `wants`, with no side effects (it answers from the memo `rowTick` keeps): the target while a trip runs; the line of a slot
 -- that ended unstarted (`close`, with the reason its best answer stopped at; `late`, so a refusal by acceptance is logged in its place);

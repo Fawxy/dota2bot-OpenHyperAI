@@ -1857,7 +1857,9 @@
    "abs": "num",
    "bn": "num",
    "x0": "num",
-   "y0": "num"
+   "y0": "num",
+   "bsec": "num",
+   "wv": "num"
   },
   "pull_job": {
    "pid": "num",
@@ -2212,6 +2214,11 @@
    "ctlc": "num",
    "ctx": "num",
    "cty": "num",
+   "ct2net": "num",
+   "ct2a": "num",
+   "ct2b": "num",
+   "ct2abs": "num",
+   "ct2x": "str",
    "ctwv": "num",
    "ctwe": "num",
    "ctpull": "str",
@@ -3285,6 +3292,7 @@
    "ctcset": "text",
    "ctbase": "text",
    "ctdraw": "text",
+   "ct2x": "text",
    "ctpull": "text",
    "ctwhyw": "text"
   },
