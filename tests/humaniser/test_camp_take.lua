@@ -18,11 +18,11 @@ local function field(line, k) return line and line:match(" " .. k .. "=(%S+)") e
 LaneFresh({ Enable = true }, { skill = 1, telemetry = { Enable = true } })
 local CT = require("bots/FunLib/humaniser/camp_take")
 
--- A large camp of 3 neutrals 1,200 from a full-HP 1,000 HP level 7 core at 300 speed, 1,200 from the lane's front, 40 s before the minute
+-- A large camp of 3 neutrals 1,200 from a full-HP 1,000 HP core at 300 speed, 1,200 from the lane's front, 40 s before the minute
 -- mark: a walk of 1200 / 300 x 1.1 = 4.4 s each way and a clear of 12 s (away 20.8 s) losing 0.3 of max HP; 2 HP a second regenerates 120
 -- of the 300 within the free minute, so the HP term is 0.25 x 180 = 45; 3 neutrals of 36.5 gold pay 109.5: net 64.5 with nothing missed.
 local function inputs(o)
-	local i = { n = 3, dist = 1200, back = 1200, creeps = 0, modeOk = true, level = 7, toMark = 40, hpShare = 1, maxHP = 1000, regen = 2, moveSpeed = 300, planSecs = 12, planHP = 0.3, gold = 36.5 }
+	local i = { n = 3, dist = 1200, back = 1200, creeps = 0, modeOk = true, toMark = 40, hpShare = 1, maxHP = 1000, regen = 2, moveSpeed = 300, planSecs = 12, planHP = 0.3, gold = 36.5 }
 	for k, v in pairs(o or {}) do i[k] = v end
 	return i
 end
@@ -52,8 +52,6 @@ do
 	check("control hp: a clear costing over 0.3 of max HP is not begun at full HP either", not v.go and v.why == "hp", v.why)
 	v = CT.Rule(inputs(), missing(4, 158))
 	check("control price: four lane creeps dying while away cost more than the camp", not v.go and v.why == "price" and v.net < 15, v.why .. " " .. v.net)
-	v = CT.Rule(inputs({ level = 5 }), none)
-	check("control level: under the clear model's fitted levels the row does not act", not v.go and not v.want and v.why == "level", v.why)
 	v = CT.Rule(inputs({ modeOk = false }), none)
 	check("control mode: a hero in a mode no trip starts from", not v.go and not v.want and v.why == "mode", v.why)
 end
@@ -93,8 +91,9 @@ do -- which camp is offered
 end
 
 do -- the trip's end from the engine's result
-	check("end: the HP bar's interrupt is `hp`, a lost host mode `cut`, the backstop `late`",
-		CT.EndOf({ success = false, reason = "interrupted", message = "hp" }) == "hp" and CT.EndOf({ success = false, reason = "preempted" }) == "cut"
+	check("end: the HP bar's interrupt is `hp`, the guard's `guard`, a lost host mode `cut`, the backstop `late`",
+		CT.EndOf({ success = false, reason = "interrupted", message = "hp" }) == "hp" and CT.EndOf({ success = false, reason = "interrupted", message = "guard" }) == "guard"
+			and CT.EndOf({ success = false, reason = "preempted" }) == "cut"
 			and CT.EndOf({ success = false, reason = "timeout", message = "late" }) == "late")
 	check("end: the verb's own message when it ends ok", CT.EndOf({ success = true, reason = "ok", message = "cleared" }) == "cleared")
 end
@@ -184,6 +183,7 @@ local function choices(out) return lines(out, "kind=camptake") end
 do -- the trip: started on a dead wave, walked, cleared, logged, and the camp's record corrected
 	local w = world()
 	local out = run(w, 303)
+	run0 = out
 	local ch = choices(out)
 	check("go: one line for the slot, go=1 want=1 with the attempt's id, the small camp and the slot's first second",
 		#ch == 1 and field(ch[1], "go") == "1" and field(ch[1], "want") == "1" and field(ch[1], "aid") ~= nil and field(ch[1], "ctidx") == "1"
@@ -212,7 +212,13 @@ do -- the trip: started on a dead wave, walked, cleared, logged, and the camp's 
 	for k = 1, 3 do MakeNeutral({ x = SMALL.x + 20 * k, y = SMALL.y }) end
 	out = run(w, 366)
 	ch = lines(choices(out), "go=1")
-	check("book: the second trip is priced by the hero's own clear of the type", #ch == 1 and field(ch[1], "ctpath") == "book", table.concat(choices(out), " | "))
+	local cfs = tonumber(field(trip[1], "cfs"))
+	check("factor: the first trip was priced with none and taught one, its clear's seconds over the model's for the neutrals at the engage",
+		field(lines(choices(run0), "go=1")[1], "ctcset") == "none" and cfs ~= nil and tonumber(field(trip[1], "msecs")) > 0 and field(trip[1], "nm") == "3"
+			and field(trip[1], "pool") == "900" and math.abs(cfs - tonumber(field(trip[1], "clear")) / tonumber(field(trip[1], "msecs"))) < 0.05, trip[1])
+	local secs, msecs = tonumber(field(ch[1], "ctsecs")), tonumber(field(ch[1], "ctmsecs"))
+	check("factor: the second trip is priced by the model times that factor, from one clear without casts",
+		#ch == 1 and field(ch[1], "ctcset") == "off" and field(ch[1], "ctfn") == "1" and math.abs(secs - msecs * cfs) < 0.15 and secs < msecs, table.concat(choices(out), " | "))
 end
 
 do -- the wave in the way: held, then started when it dies; a slot that ends held says so
@@ -269,6 +275,46 @@ do -- the HP bar ends a running trip
 	check("hp: the job's end carries the same reason", #ends == 1 and field(ends[1], "why") == "hp", ends[1])
 end
 
+do -- the guard: at a neutral's death the rest is projected from what the clear has cost per HP of pool killed
+	local function guarded(hpAfter)
+		local w = world()
+		w.kills = false
+		w.core.hp = 600
+		run(w, 304)
+		local engaged = w.C.Running(w.core)
+		-- One of the three 300 HP neutrals dies; the hero has lost hpAfter of its 600.
+		local n = table.remove(NEUTRALS, 1)
+		n.hp, n.removed = 0, true
+		w.core.hp = hpAfter
+		return w, engaged, lines(run(w, 305), "ev=camp_trip")
+	end
+	local w, engaged, trip = guarded(450)
+	check("guard: 0.15 lost for a third of the pool projects 0.3 for the rest; 0.45 less it is under 0.35, so the hero leaves `guard`",
+		engaged and #trip == 1 and field(trip[1], "why") == "guard" and field(trip[1], "gproj") == "0.300" and not w.C.Running(w.core), table.concat(trip, " | "))
+	check("guard: the clear it left still teaches its factors (a third of the pool killed)", field(trip[1], "kshare") == "0.330" and field(trip[1], "cfs") ~= nil, trip[1])
+	w, engaged, trip = guarded(550)
+	check("control guard: 0.05 for a third projects 0.1, 0.55 less it stays over 0.35, the clear goes on", engaged and #trip == 0 and w.C.Running(w.core), table.concat(trip, " | "))
+end
+
+do -- the judging draw (Ours.CampDraw): once a slot at its first go; a skip closes the slot, a go carries the draw
+	local w = world()
+	package.loaded["bots/FunLib/custom_loader"].Ours.CampDraw = true
+	RANDOM_FRACTION = 0.9
+	local out = run(w, 329)
+	local ch = choices(out)
+	check("draw: a skip writes the slot's one line, wanted, not gone, why=skip ctdraw=skip, and starts nothing for the rest of the slot",
+		#ch == 1 and field(ch[1], "go") == "0" and field(ch[1], "want") == "1" and field(ch[1], "why") == "skip" and field(ch[1], "ctdraw") == "skip"
+			and field(ch[1], "slot") == "300" and not w.C.Running(w.core) and #lines(out, "ev=job ") == 0, table.concat(ch, " | "))
+	RANDOM_FRACTION = 0.1
+	ch = choices(run(w, 333))
+	check("draw: the next slot is drawn afresh; a go starts the trip and its line carries the draw",
+		#ch == 1 and field(ch[1], "go") == "1" and field(ch[1], "ctdraw") == "go" and field(ch[1], "slot") == "330" and w.C.Running(w.core), table.concat(ch, " | "))
+	RANDOM_FRACTION = nil
+	w = world()
+	ch = choices(run(w, 303))
+	check("control draw: switched off, the go has no draw", #ch == 1 and field(ch[1], "go") == "1" and field(ch[1], "ctdraw") == nil, table.concat(ch, " | "))
+end
+
 do -- a camp the rules filled but something else emptied: seen empty on the walk in, the trip ends before the camp
 	local w = world({ camp = false })
 	FOGGED = function(v) return math.abs(v.x - SMALL.x) < 600 and math.abs(v.y - SMALL.y) < 600 end
@@ -298,10 +344,16 @@ do -- whom and when the row leaves alone
 	w = world()
 	w.core.alive = false
 	check("who: a dead core has no opportunity and no line", #choices(run(w, 333)) == 0)
+	-- No level bar: with no factor the small camp's table, 0.12 of max HP at level 6 and 1.25 times more each level below, times the 1.5 margin.
 	w = world()
-	w.core.level = 5
-	local lv = choices(run(w, 333))
-	check("level: a level 5 core is not taken; the slot's line says level", #lv == 1 and field(lv[1], "go") == "0" and field(lv[1], "why") == "level", table.concat(lv, " | "))
+	w.core.level = 4
+	local lv = choices(run(w, 303))
+	check("level: a level 4 core with no factor goes, priced from the table: 0.12 x 1.56 x 1.5 = 0.28, under the 0.3 bar",
+		#lv == 1 and field(lv[1], "go") == "1" and field(lv[1], "ctcset") == "none" and field(lv[1], "ctbase") == "table" and field(lv[1], "ctphp") == "0.280", table.concat(lv, " | "))
+	w = world()
+	w.core.level = 3
+	lv = choices(run(w, 333))
+	check("control level: at level 3 the same price is 0.35, over the bar: refused on hp, not on the level", #lv == 1 and field(lv[1], "go") == "0" and field(lv[1], "why") == "hp", table.concat(lv, " | "))
 	w = world()
 	w.mode = DEFEND
 	w.core.mode = DEFEND

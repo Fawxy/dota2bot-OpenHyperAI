@@ -1827,7 +1827,27 @@
    "pphp": "num",
    "ppath": "str",
    "paway": "num",
-   "pnet": "num"
+   "pnet": "num",
+   "pmsecs": "num",
+   "pmhp": "num",
+   "fs": "num",
+   "fh": "num",
+   "fn": "num",
+   "cset": "str",
+   "pbase": "str",
+   "nm": "num",
+   "pool": "num",
+   "ndps": "num",
+   "msecs": "num",
+   "mhp": "num",
+   "mgross": "num",
+   "kshare": "num",
+   "gross": "num",
+   "spend": "num",
+   "cast": "num",
+   "cfs": "num",
+   "cfh": "num",
+   "gproj": "num"
   },
   "pull_job": {
    "pid": "num",
@@ -2162,6 +2182,16 @@
    "ctwhy1": "str",
    "ctpath": "str",
    "ctpn": "num",
+   "ctmsecs": "num",
+   "ctmhp": "num",
+   "ctfs": "num",
+   "ctfh": "num",
+   "ctfn": "num",
+   "ctcset": "str",
+   "ctbase": "str",
+   "ctmp": "num",
+   "ctspend": "num",
+   "ctdraw": "str",
    "ctwv": "num",
    "ctwe": "num",
    "ctpull": "str",
@@ -2558,7 +2588,23 @@
    "lh": "num",
    "rt": "num",
    "px": "num",
-   "py": "num"
+   "py": "num",
+   "ppsecs": "num",
+   "pphp": "num",
+   "pmsecs": "num",
+   "pmhp": "num",
+   "pmgross": "num",
+   "pfs": "num",
+   "pfh": "num",
+   "pfn": "num",
+   "pcset": "str",
+   "pbase": "str",
+   "kshare": "num",
+   "gross": "num",
+   "spend": "num",
+   "cfs": "num",
+   "cfh": "num",
+   "gproj": "num"
   }
  },
  "kinds": {
@@ -3137,7 +3183,9 @@
    "type": "text",
    "res": "text",
    "why": "text",
-   "ppath": "text"
+   "ppath": "text",
+   "cset": "text",
+   "pbase": "text"
   },
   "ev_pull_job": {
    "res": "text",
@@ -3213,6 +3261,9 @@
    "ctsrc": "text",
    "ctwhy1": "text",
    "ctpath": "text",
+   "ctcset": "text",
+   "ctbase": "text",
+   "ctdraw": "text",
    "ctpull": "text",
    "ctwhyw": "text"
   },
@@ -3352,7 +3403,9 @@
    "end": "text",
    "abl": "text",
    "abn": "text",
-   "cl": "text"
+   "cl": "text",
+   "pcset": "text",
+   "pbase": "text"
   },
   "ev_own_creep_death": {
    "kind": "text"

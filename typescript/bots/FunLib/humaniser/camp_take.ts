@@ -4,11 +4,13 @@
  * for every core (trip table `camp_take`). Each half-minute is one slot with one `ev=choice kind=camptake` line: the row prices every camp
  * within `MaxDist` (`Rule`, pure) about once a second in its `tick`, keeps the slot's best answer, and `wants` offers the camp paying most per
  * second away. The clear is the verb `clearCamp`; OHA's spell and item use stay free during it (the row is not one of `Chooser.Running`'s).
- * One `ev=camp_trip` line per started trip.
+ * One `ev=camp_trip` line per started trip. The clear's price is the hero's measured one (camp_price.ts, slice oha-camp-price), and a guard
+ * at each neutral's death ends a clear whose rest would take the hero under `LeaveHP`.
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
 import { BotMode, Unit } from "bots/ts_libs/dota";
 import * as CampClear from "bots/FunLib/humaniser/camp_clear";
+import * as CampPrice from "bots/FunLib/humaniser/camp_price";
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
 import * as Camps from "bots/FunLib/humaniser/camps";
 import { CreepGold } from "bots/FunLib/humaniser/creep_gold";
@@ -19,6 +21,7 @@ import type * as JobVerbs from "bots/FunLib/humaniser/job_verbs";
 import * as LanePush from "bots/FunLib/humaniser/lane_push";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import { NeutralGold } from "bots/FunLib/humaniser/neutral_gold";
+import * as Ours from "bots/FunLib/humaniser/ours";
 import type { Reads } from "bots/FunLib/humaniser/reads";
 import * as TripTable from "bots/FunLib/humaniser/states/trip_table";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
@@ -34,16 +37,13 @@ export const SETTINGS = {
     MinN: 1,
     /** No enemy lane creep within this of the hero: the wave is dead (the pro read: 82 to 85% of trips leave a dead wave). */
     QuietRange: 1200,
-    /** Under this level the row does not act: the clear model's table is fitted on levels 6 to 8 (CampClear), and in the first game trips at
-     *  levels 2 to 4 cost 0.48 to 0.67 of max HP against a plan of 0.29 to 0.55 (cycsmoke, 04/12/2026). */
-    MinLevel: 6,
     /** The hero's HP share less the clear's share lost must stay at this or more, and the clear may not cost more than `MaxLoss` of max HP. */
     StartHP: 0.4,
     MaxLoss: 0.3,
     /** A clear that would still hold the camp's box this many seconds before the minute mark is not begun: neutrals or a hero in the box
      *  at the mark stop the spawn (cycsmoke: a clear ended at 7:00.3 and the camp stayed empty to 8:00). */
     MarkMargin: 3,
-    /** Under this HP share a running trip ends (`hp`). */
+    /** Under this HP share a running trip ends (`hp`), and a clear whose rest is projected to end under it is left (`guard`). */
     LeaveHP: 0.35,
     /** The share of the missed lane creeps' gold the hero would have had (stock on a quiet lane is paid for 0.81 of them, in a full game 0.31). */
     Share: 0.6,
@@ -72,8 +72,8 @@ export const SETTINGS = {
     /** The backstop: the clear may take this many times its plan, and at least `LateMin` s more than it, before the trip ends `late`. */
     LateMul: 2,
     LateMin: 12,
-    /** A hero this many levels above its last clear of a camp type prices the type afresh. */
-    BookLevels: 2,
+    /** `Ours.CampDraw` (test only): the share of slots the row would go in that it goes (the rest are skipped). */
+    DrawGo: 0.5,
 };
 
 /** The modes a trip starts from: the hero is at its lane or farming, and nothing else has it. */
@@ -108,7 +108,6 @@ export interface Inputs {
     creeps: number;
     /** The hero's mode is one a trip starts from (`START_MODES`). */
     modeOk: boolean;
-    level: number;
     /** Seconds to the next minute mark (the neutral spawn). */
     toMark: number;
     hpShare: number;
@@ -123,7 +122,7 @@ export interface Inputs {
 }
 
 export interface Verdict {
-    /** `ok`, else the first failing part: `mode`, `level`, `empty`, `far`, `hp`, `price`, `mark`, `quiet`. */
+    /** `ok`, else the first failing part: `mode`, `empty`, `far`, `hp`, `price`, `mark`, `quiet`. */
     why: string;
     /** Every part but the wait passes: the trip is wanted, and waits only for the minute mark (`mark`) or for the wave to die (`quiet`). */
     want: boolean;
@@ -155,7 +154,6 @@ export function Rule(i: Inputs, missedIn: (away: number) => Missed, s: typeof SE
     const overMark = walk < i.toMark && walk + i.planSecs + s.MarkMargin > i.toMark;
     let why = "ok";
     if (!i.modeOk) why = "mode";
-    else if (i.level < s.MinLevel) why = "level";
     else if (i.n < s.MinN) why = "empty";
     else if (away > s.MaxAway) why = "far";
     else if (i.planHP > s.MaxLoss || i.hpShare - i.planHP < s.StartHP) why = "hp";
@@ -169,7 +167,7 @@ export function Rule(i: Inputs, missedIn: (away: number) => Missed, s: typeof SE
 const WAITS: Record<string, boolean> = { mark: true, quiet: true };
 
 /** How near a verdict came to a go: a slot keeps its highest, and among camps the highest is the one logged. */
-const REACHED: Record<string, number> = { mode: 0, level: 1, empty: 2, far: 3, hp: 4, price: 5, mark: 6, quiet: 7, ok: 8 };
+const REACHED: Record<string, number> = { mode: 0, empty: 2, far: 3, hp: 4, price: 5, mark: 6, quiet: 7, ok: 8 };
 
 /** Whether verdict `a` is the better answer than `b`: the one that came nearer a go, then the higher net per second. */
 export function Better(a: Verdict, b: Verdict): boolean {
@@ -178,13 +176,7 @@ export function Better(a: Verdict, b: Verdict): boolean {
     return ra !== rb ? ra > rb : a.rate > b.rate;
 }
 
-/** The clear's plan and how it came: `CampClear.PlanRead`'s paths, or `book` (the hero's own last clear of the type). */
-interface PlanUsed {
-    secs: number;
-    hp: number;
-    path: string;
-    count: number;
-}
+type PlanUsed = CampPrice.PlanUsed;
 
 /** One answer: the best camp at a read, with everything its line carries. */
 interface Read {
@@ -201,6 +193,8 @@ interface Read {
     camps: number;
     mode: number;
     lvl: number;
+    /** The hero's mana at the read (the factors' casts-on or casts-off set is chosen by it). */
+    mp: number;
 }
 
 /** A slot's reads counted: how many gave each answer, how many found the wave dead, and of those the one nearest a go. */
@@ -219,13 +213,9 @@ interface Memo {
     tally: Tally;
     prev?: Read;
     prevTally?: Tally;
-}
-
-/** What a hero's own clears of a camp type cost: seconds and share of max HP a neutral, and its level then. */
-interface BookEntry {
-    spn: number;
-    hpn: number;
-    lvl: number;
+    /** `Ours.CampDraw`: the slot drawn and its draw (`go` or `skip`), made once at the slot's first go. */
+    drawKey?: string;
+    draw?: string;
 }
 
 interface Trip {
@@ -243,17 +233,23 @@ interface Trip {
     /** The most neutrals seen in the camp's box. */
     maxN: number;
     engagedAt?: number;
-    /** HP share at the engage. */
+    /** HP share and mana at the engage, and the camp's neutrals then with the model's answer for them. */
     hpE?: number;
+    mpE?: number;
+    eng?: { units: Unit[]; model: CampClear.Model };
+    /** The engage's neutrals alive at the last look: one fewer is a death, at which the guard is asked. */
+    aliveN?: number;
+    /** The guard's projected HP share for the rest of the clear when it left. */
+    guardOut?: number;
     emptySince?: number;
 }
 
 const memos: Record<number, Memo | undefined> = {};
 const running: Record<number, Trip | undefined> = {};
-const book: Record<number, Record<string, BookEntry | undefined> | undefined> = {};
 
 export function ResetCache(): void {
-    for (const t of [memos, running, book] as Record<number, unknown>[]) for (const [k] of pairs(t)) t[k as number] = undefined;
+    for (const t of [memos, running] as Record<number, unknown>[]) for (const [k] of pairs(t)) t[k as number] = undefined;
+    CampPrice.ResetCache();
 }
 
 export type Hold = "hard" | "soft";
@@ -298,16 +294,15 @@ function missedIn(samples: LanePush.Sample[] | undefined, team: number, away: nu
     return { n, gold: n * WAVE_GOLD, fc: true, hz };
 }
 
-/** The clear's plan for `n` neutrals: the hero's own last clear of the type while it is within `BookLevels` of that level, else the clear model's. */
+/** The clear's plan for `n` neutrals (CampPrice.PlanFor). */
 function planFor(bot: Unit, spawner: Camps.Spawner, n: number): PlanUsed {
-    const b = book[bot.GetPlayerID()]?.[spawner.type];
-    if (b !== undefined && bot.GetLevel() < b.lvl + SETTINGS.BookLevels) return { secs: b.spn * n, hp: b.hpn * n, path: "book", count: n };
-    return CampClear.PlanRead(bot, spawner, n, math.max(0, n / CampRead.SETTINGS.SetSize[spawner.type] - 1));
+    return CampPrice.PlanFor(bot, spawner, n, math.max(0, n / CampRead.SETTINGS.SetSize[spawner.type] - 1));
 }
 
 /**
  * One read for a core: every camp within `MaxDist` priced, the best answer kept. Undefined when the hero is in no state to be asked (dead,
- * held by a drill) or no camp is in reach: no opportunity, so no line. Reads only: the record is peeked, the clear model's sightings are not stored.
+ * held by a drill) or no camp is in reach: no opportunity, so no line. The record is peeked; an untouched camp in sight is kept as its
+ * make-up for the take's later prices in fog (CampClear.NoteMakeUp), which is all it writes.
  */
 function read(bot: Unit, reads: Reads, now: number): Read | undefined {
     if (!bot.IsAlive() || Drill.Held(bot)) return undefined;
@@ -332,6 +327,7 @@ function read(bot: Unit, reads: Reads, now: number): Read | undefined {
         if (taken) continue;
         const known = reads.camp.Peek(c.spawner);
         const look = reads.camp.CampStateOf(c.spawner);
+        CampClear.NoteMakeUp(team, c.spawner);
         // The camp's origin in sight and nothing in its box: empty now, whatever the record's rules added.
         const n = look.vis && look.n === 0 ? 0 : math.max(known.n, look.n);
         const plan = planFor(bot, c.spawner, n);
@@ -342,7 +338,6 @@ function read(bot: Unit, reads: Reads, now: number): Read | undefined {
             back: math.sqrt((centre.x - front.x) ** 2 + (centre.y - front.y) ** 2),
             creeps,
             modeOk: START_MODES[mode] === true,
-            level: bot.GetLevel(),
             toMark: 60 - (now % 60),
             hpShare: hpShare(bot),
             maxHP,
@@ -362,7 +357,7 @@ function read(bot: Unit, reads: Reads, now: number): Read | undefined {
     for (const p of priced) {
         const v = Rule(p.i, (away) => missedIn(samples, team, away));
         if (best === undefined || Better(v, best.v)) {
-            best = { at: now, key: `${slotOf(now)}`, slot: slotOf(now), c: p.c, known: p.known, n: p.n, plan: p.plan, i: p.i, v, camps: priced.length, mode, lvl: bot.GetLevel() };
+            best = { at: now, key: `${slotOf(now)}`, slot: slotOf(now), c: p.c, known: p.known, n: p.n, plan: p.plan, i: p.i, v, camps: priced.length, mode, lvl: bot.GetLevel(), mp: bot.GetMana() };
         }
     }
     return best;
@@ -371,14 +366,15 @@ function read(bot: Unit, reads: Reads, now: number): Read | undefined {
 /** A tally's counts as `why:n` pairs, the answers in the rule's order. */
 function countsOf(t: Tally): string {
     const parts: string[] = [];
-    for (const why of ["mode", "level", "empty", "far", "hp", "price", "mark", "quiet", "ok"]) if (t.counts[why] !== undefined) parts.push(`${why}:${t.counts[why]}`);
+    for (const why of ["mode", "empty", "far", "hp", "price", "mark", "quiet", "ok"]) if (t.counts[why] !== undefined) parts.push(`${why}:${t.counts[why]}`);
     return parts.join(",");
 }
 
-/** The slot's decision line for the decider to write (`Decider.Line`), with the slot's tally so far. `close`, `late`, `hold`: as the decider reads them. */
-function lineOf(r: Read, t: Tally | undefined, close?: string, late?: boolean, hold?: string): Decider.Line {
+/** The slot's decision line for the decider to write (`Decider.Line`), with the slot's tally so far and its draw. `close`, `late`, `hold`: as the decider reads them. */
+function lineOf(r: Read, t: Tally | undefined, draw: string | undefined, close?: string, late?: boolean, hold?: string): Decider.Line {
     const { c, i, v, plan, known } = r;
     const d = t?.deadBest;
+    const f = plan.f;
     return { kind: NAME, key: r.key, slot: r.slot, want: v.want, close, late, hold, fields: [
         ["ctwhy", v.why],
         ["ctreads", t !== undefined ? countsOf(t) : undefined],
@@ -399,6 +395,16 @@ function lineOf(r: Read, t: Tally | undefined, close?: string, late?: boolean, h
         ["ctphp", r2(plan.hp)],
         ["ctpath", plan.path],
         ["ctpn", plan.count],
+        ["ctmsecs", r1(plan.msecs)],
+        ["ctmhp", r2(plan.mhp)],
+        ["ctbase", plan.base],
+        ["ctfs", r2(f.fs)],
+        ["ctfh", r2(f.fh)],
+        ["ctfn", f.n],
+        ["ctcset", f.set],
+        ["ctmp", math.floor(r.mp + 0.5)],
+        ["ctspend", f.spend !== undefined ? math.floor(f.spend + 0.5) : undefined],
+        ["ctdraw", draw],
         ["ctwalk", r1(v.walk)],
         ["ctaway", r1(v.away)],
         ["ctgold", i.gold],
@@ -451,10 +457,10 @@ function cutBy(bot: Unit, r: Lib.Result): string | undefined {
     return HDebug.ModeName(bot.GetActiveMode());
 }
 
-/** The trip's end from a closed set: `cleared`, `empty`, `hp`, `late`, `cut`, `dead`; anything else as the engine names it. */
+/** The trip's end from a closed set: `cleared`, `empty`, `hp`, `guard`, `late`, `cut`, `dead`; anything else as the engine names it. */
 export function EndOf(r: Lib.Result): string {
     if (r.success) return r.message ?? "ok";
-    if (r.reason === "interrupted" && r.message === "hp") return "hp";
+    if (r.reason === "interrupted" && (r.message === "hp" || r.message === "guard")) return r.message;
     if (r.reason === "timeout") return "late";
     if (r.reason === "cancelled" && r.message === "empty") return "empty";
     if (r.reason === "preempted") return "cut";
@@ -471,6 +477,9 @@ function sight(bot: Unit, t: Trip): CampRead.CampState {
     return look;
 }
 
+/** The ends a clear is measured on: the hero fought the camp to the end or left it on its own HP read. */
+const LEARNS: Record<string, boolean> = { cleared: true, hp: true, guard: true, late: true };
+
 function finish(bot: Unit, t: Trip, end: Lib.Result): void {
     const pid = bot.GetPlayerID();
     running[pid] = undefined;
@@ -481,13 +490,23 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
     const kills = bot.GetLastHits() - t.lh0;
     const clear = t.engagedAt !== undefined ? now - t.engagedAt : undefined;
     const hpNow = hpShare(bot);
-    // The hero's own cost of this camp type, from a clear it fought: what the next price of the type uses.
-    if (clear !== undefined && t.hpE !== undefined && (why === "cleared" || why === "hp")) {
-        const done = why === "cleared" ? math.max(t.maxN, kills, 1) : math.max(kills, 0.5);
-        const types = (book[pid] ??= {});
-        types[t.r.c.spawner.type] = { spn: clear / done, hpn: math.max(0, t.hpE - hpNow) / done, lvl: bot.GetLevel() };
+    const maxHP = math.max(bot.GetMaxHealth(), 1);
+    const eng = t.eng;
+    let share: number | undefined;
+    let gross: number | undefined;
+    let spend: number | undefined;
+    let learned: { fs: number; fh: number; casts: boolean } | undefined;
+    if (eng !== undefined && clear !== undefined && t.hpE !== undefined && t.mpE !== undefined && eng.model.pool > 0) {
+        const left = why === "cleared" ? 0 : CampClear.PoolOf(eng.units);
+        share = (eng.model.pool - left) / eng.model.pool;
+        gross = math.max(0, t.hpE - hpNow) + (bot.GetHealthRegen() * clear) / maxHP;
+        spend = math.max(0, t.mpE - bot.GetMana() + bot.GetManaRegen() * clear);
+        if (LEARNS[why] === true) {
+            learned = CampPrice.Learn(pid, { msecs: eng.model.secs, mgross: eng.model.gross, secs: clear, gross, share, spend });
+        }
     }
     const { r } = t;
+    const f = r.plan.f;
     Telemetry.Event("camp_trip", [
         ["pid", pid],
         ["aid", t.aid],
@@ -515,16 +534,42 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
         ["ppath", r.plan.path],
         ["paway", r1(r.v.away)],
         ["pnet", math.floor(r.v.net + 0.5)],
+        ["pmsecs", r1(r.plan.msecs)],
+        ["pmhp", r2(r.plan.mhp)],
+        ["pbase", r.plan.base],
+        ["fs", r2(f.fs)],
+        ["fh", r2(f.fh)],
+        ["fn", f.n],
+        ["cset", f.set],
+        ["nm", eng?.model.n],
+        ["pool", eng !== undefined ? math.floor(eng.model.pool + 0.5) : undefined],
+        ["ndps", eng !== undefined ? r1(eng.model.dps) : undefined],
+        ["msecs", eng !== undefined ? r1(eng.model.secs) : undefined],
+        ["mhp", eng !== undefined ? r2(eng.model.hp) : undefined],
+        ["mgross", eng !== undefined ? r2(eng.model.gross) : undefined],
+        ["kshare", share !== undefined ? r2(share) : undefined],
+        ["gross", gross !== undefined ? r2(gross) : undefined],
+        ["spend", spend !== undefined ? math.floor(spend + 0.5) : undefined],
+        ["cast", learned !== undefined ? (learned.casts ? 1 : 0) : undefined],
+        ["cfs", learned !== undefined ? r2(learned.fs) : undefined],
+        ["cfh", learned !== undefined ? r2(learned.fh) : undefined],
+        ["gproj", t.guardOut !== undefined ? r2(t.guardOut) : undefined],
     ]);
 }
 
 function* body(bot: Unit, t: Trip, ctx: Lib.Ctx): Lib.TaskBody {
+    const sp = t.r.c.spawner;
     const plan: JobVerbs.ClearPlan = {
-        at: Camps.BoxCenter(t.r.c.spawner),
+        at: Camps.BoxCenter(sp),
         deadline: t.deadline,
         onEngage: (now) => {
             t.engagedAt = now;
             t.hpE = hpShare(bot);
+            t.mpE = bot.GetMana();
+            CampClear.NoteMakeUp(bot.GetTeam(), sp);
+            const eng = CampClear.EngageRead(bot, sp);
+            t.eng = eng;
+            t.aliveN = eng.units.length;
         },
     };
     const hooks: JobVerbs.JobHooks = {
@@ -539,9 +584,28 @@ function* body(bot: Unit, t: Trip, ctx: Lib.Ctx): Lib.TaskBody {
     return yield* Tasks.Jobs()!.clearCamp(bot as unknown as Lib.TaskUnit, plan, hooks);
 }
 
-/** The running trip's upkeep: its lowest HP, its look at the camp, and on the walk in the end of a trip to a camp seen empty. */
+/**
+ * The guard, at a death among the engage's neutrals: the rest of the camp is projected to cost what this clear has cost so far per HP of
+ * pool killed; a hero that would end under `LeaveHP` leaves, and the task's guard ends the trip `guard`.
+ */
+function guardAtDeath(bot: Unit, t: Trip): void {
+    const eng = t.eng;
+    if (eng === undefined || t.hpE === undefined || t.guardOut !== undefined) return;
+    let alive = 0;
+    for (const u of eng.units) if (!u.IsNull() && u.IsAlive()) alive++;
+    const died = alive < (t.aliveN ?? alive);
+    t.aliveN = alive;
+    if (!died || alive === 0) return;
+    const left = CampClear.PoolOf(eng.units);
+    const hp = hpShare(bot);
+    const rest = CampPrice.RestCost(t.hpE - hp, eng.model.pool - left, left);
+    if (rest !== undefined && hp - rest < SETTINGS.LeaveHP) t.guardOut = rest;
+}
+
+/** The running trip's upkeep: its lowest HP, the guard, its look at the camp, and on the walk in the end of a trip to a camp seen empty. */
 function track(bot: Unit, t: Trip): void {
     t.hpMin = math.min(t.hpMin, hpShare(bot));
+    guardAtDeath(bot, t);
     const look = sight(bot, t);
     if (t.engagedAt !== undefined || !look.vis || look.n > 0) {
         t.emptySince = undefined;
@@ -591,13 +655,23 @@ function rowTick(bot: Unit, reads: Reads, on: boolean): void {
         t.dead++;
         if (t.deadBest === undefined || !Better(t.deadBest.v, r.v)) t.deadBest = r;
     }
+    // The judging draw (`Ours.CampDraw`, test only): once a slot, at the first read that would go.
+    if (on && r.v.go && m.drawKey !== key && Ours.On("CampDraw")) {
+        m.drawKey = key;
+        m.draw = RandomFloat(0, 1) < SETTINGS.DrawGo ? "go" : "skip";
+    }
+}
+
+/** The slot's draw, when one was made for `key`. */
+function drawOf(m: Memo, key: string): string | undefined {
+    return m.drawKey === key ? m.draw : undefined;
 }
 
 /**
  * The row's `wants`, with no side effects (it answers from the memo `rowTick` keeps): the target while a trip runs; the line of a slot
  * that ended unstarted (`close`, with the reason its best answer stopped at; `late`, so a refusal by acceptance is logged in its place);
- * else the open slot's answer: a start when the rule says go, a `hold` while it only waits (the wave, the minute mark), nothing otherwise. As a
- * shadow: the ended slot's line, or the open slot's at the moment the row would leave.
+ * else the open slot's answer: a start when the rule says go (a slot drawn `skip` closes instead), a `hold` while it only waits (the wave, the
+ * minute mark), nothing otherwise. As a shadow: the ended slot's line, or the open slot's at the moment the row would leave.
  */
 function rowWants(bot: Unit, _reads: Reads, shadow?: boolean): Decider.Offer | undefined {
     const pid = bot.GetPlayerID();
@@ -605,14 +679,18 @@ function rowWants(bot: Unit, _reads: Reads, shadow?: boolean): Decider.Offer | u
     if (cur !== undefined) return { tgt: `camp:${cur.r.c.spawner.idx}` };
     const m = memos[pid];
     if (m === undefined) return undefined;
-    if (m.prev !== undefined && !Decider.Closed(bot, NAME, m.prev.key)) return { line: lineOf(m.prev, m.prevTally, m.prev.v.go ? "refused" : m.prev.v.why, true) };
+    if (m.prev !== undefined && !Decider.Closed(bot, NAME, m.prev.key)) {
+        return { line: lineOf(m.prev, m.prevTally, drawOf(m, m.prev.key), m.prev.v.go ? "refused" : m.prev.v.why, true) };
+    }
     const r = m.cur;
     if (r === undefined || r.key !== m.key || DotaTime() - r.at > SETTINGS.Stale || Decider.Closed(bot, NAME, r.key)) return undefined;
-    if (!r.v.go) return shadow !== true && WAITS[r.v.why] === true ? { line: lineOf(r, m.tally, undefined, undefined, r.v.why) } : undefined;
-    if (shadow === true) return { line: lineOf(r, m.tally) };
+    const draw = drawOf(m, r.key);
+    if (!r.v.go) return shadow !== true && WAITS[r.v.why] === true ? { line: lineOf(r, m.tally, draw, undefined, undefined, r.v.why) } : undefined;
+    if (shadow === true) return { line: lineOf(r, m.tally, undefined) };
+    if (draw === "skip") return { line: lineOf(r, m.tally, draw, "skip") };
     if (Tasks.Jobs() === undefined) return undefined;
     // Held for the whole trip; the danger at the camp is asked for those seconds, and refuses the start.
-    return { tgt: `camp:${r.c.spawner.idx}`, at: Camps.BoxCenter(r.c.spawner), secs: r.v.away, guard: true, line: lineOf(r, m.tally), data: r };
+    return { tgt: `camp:${r.c.spawner.idx}`, at: Camps.BoxCenter(r.c.spawner), secs: r.v.away, guard: true, line: lineOf(r, m.tally, draw), data: r };
 }
 
 /** The mode the decider hosts its rows in: the engine steps the trip's task under it. */
@@ -638,7 +716,7 @@ function rowBegin(bot: Unit, offer: Decider.Offer): boolean {
     };
     const ok = Tasks.Start(
         bot,
-        { name: NAME, host: HOST, preemptAfter: 1, stallAfter: 4, guard: () => (hpShare(bot) < SETTINGS.LeaveHP ? "hp" : undefined), onEnd: (res) => finish(bot, t, res) },
+        { name: NAME, host: HOST, preemptAfter: 1, stallAfter: 4, guard: () => (hpShare(bot) < SETTINGS.LeaveHP ? "hp" : t.guardOut !== undefined ? "guard" : undefined), onEnd: (res) => finish(bot, t, res) },
         (ctx: Lib.Ctx) => body(bot, t, ctx)
     );
     if (!ok) return false;

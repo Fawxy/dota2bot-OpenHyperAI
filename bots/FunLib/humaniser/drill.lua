@@ -2319,6 +2319,29 @@ ____exports.TABLE = {
             reps = {{name = "n3", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}}, {name = "n3k", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}}, {name = "n3w", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}}, {name = "n3s", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}, abilities = true}}
         }
     },
+    ["camp-price"] = {
+        note = "rig: each side's pos 1 clears its safe lane's small camp by right-click as camp-clear, priced, learned and guarded as the camp take; kinds n3, n3, n3g (HP 0.45); 120 s reps from 1:00",
+        cast = {r = {1}, d = {1}},
+        others = "bench",
+        rep = {every = 120, from = 60},
+        rig = {
+            half = "execution",
+            switch = "none",
+            window = 3600,
+            spots = {},
+            timeout = 85,
+            verb = "camp-clear",
+            keeps = {"levelup"},
+            release = {modes = {"idle"}},
+            reps = {{name = "n3", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}}, {name = "n3", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}}, {name = "n3g", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {
+                camp = 3,
+                hpAtLeast = 0.4,
+                hpAtMost = 0.55,
+                mpAtLeast = 0.95,
+                clear = 1500
+            }}}
+        }
+    },
     ["pull-stack-row"] = {
         note = "both pos5s play their safe lane with the stack and pull rows; both pos1s and the enemy pos3s play those lanes in-lane; everyone else benched",
         cast = {r = {5}, d = {5}},

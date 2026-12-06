@@ -90,6 +90,9 @@ export const DEFAULTS = {
      *  neutral camp beside the lane, clears it and goes back when its gold beats the lane creeps it misses. Off, the decider logs the
      *  row's slots as a shadow (`ev=choice kind=camptake src=shadow`) and stock plays. */
     CampTake: false,
+    /** Test only (slice oha-camp-price), deleted when the camp take is judged: with `CampTake` on, each slot in which the row would go is
+     *  drawn go or skip at even odds, once; a skip closes the slot (`ev=choice kind=camptake why=skip`), and both carry `ctdraw`. */
+    CampDraw: false,
     /** Slice threat (design docs/proposals/2026-11-09-fights-and-retreat.md s5.1-5.2): the missing-hero and visible-threat
      *  gates of the jobs' trip read (SafeGather.TripGate) read Threat.Read (the missing belief, a
      *  weight per unseen hero by game minute, in place of a count) and log ev=threat. */

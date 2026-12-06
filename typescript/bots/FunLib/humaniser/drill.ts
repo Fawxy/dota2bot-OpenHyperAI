@@ -537,6 +537,32 @@ export const TABLE: Record<string, Entry> = {
             ],
         },
     },
+    // The camp take's price on the camp-clear rig (slice oha-camp-price): as `camp-clear`, and each clear is priced as the camp take prices
+    // it, teaches the hero's factors (camp_price.ts) and runs the take's guard (camp_clear_rig.ts under this name). Kinds cycle `n3`, `n3`
+    // (the second priced with what the first taught) and `n3g`, a clear set up to go wrong: the recipe's `--every 6:00@5:05 rig_hp_share <pid>
+    // 0.45` sets the hero's HP to 0.45 (ready 0.4 to 0.55) after the rep's full-HP step, so the take's 0.35 floor is near. The level is the
+    // recipe's (`dota_bot_give_level 2` at -1:00 for levels 3 to 5).
+    "camp-price": {
+        note: "rig: each side's pos 1 clears its safe lane's small camp by right-click as camp-clear, priced, learned and guarded as the camp take; kinds n3, n3, n3g (HP 0.45); 120 s reps from 1:00",
+        cast: { r: [1], d: [1] },
+        others: "bench",
+        rep: { every: 120, from: 60 },
+        rig: {
+            half: "execution",
+            switch: "none",
+            window: 3600,
+            spots: {},
+            timeout: 85,
+            verb: "camp-clear",
+            keeps: ["levelup"],
+            release: { modes: ["idle"] },
+            reps: [
+                { name: "n3", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1500 } },
+                { name: "n3", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1500 } },
+                { name: "n3g", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.4, hpAtMost: 0.55, mpAtLeast: 0.95, clear: 1500 } },
+            ],
+        },
+    },
     // The stack-then-pull group's rig (families proposal s5, with an enemy hero): both pos5s play their safe lane with the
     // decider's stack and pull rows (Ours.SupportPull), nothing forced: the camp is stacked while the
     // pos5's record of it is under the bar and pulled into a wanted slot once strong. Both pos1s and the enemy pos3s play the

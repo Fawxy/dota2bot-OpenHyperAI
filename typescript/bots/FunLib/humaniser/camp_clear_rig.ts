@@ -2,11 +2,15 @@
  * The camp-clear rig's driver (drill `camp-clear`, drill.ts; proposal 2026-12-01-core-takes-the-stack.md s5 steps 1 and 2): a measurement of
  * the clear model (camp_clear.ts) against real clears. A cast hero, released at ready, right-clicks its safe lane's pull camp with the
  * `clearCamp` verb; the model's two paths are logged at release and the clear's own numbers at its end (`ev=camp_clear`).
- * Nothing here runs outside that drill, and nothing is stored in the model: `PlanPaths` reads only.
+ * Nothing here runs outside that drill, and nothing is stored in the model: `PlanPaths` reads only. Under drill `camp-price` (slice
+ * oha-camp-price) the clear is also priced as the camp take prices it (camp_price.ts), the hero's factors learned from each clear, and the
+ * take's guard ends a clear whose rest it projects under the take's `LeaveHP` (`end=guard`).
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
 import { Ability, BotMode, Unit, Vector } from "bots/ts_libs/dota";
 import * as CampClear from "bots/FunLib/humaniser/camp_clear";
+import * as CampPrice from "bots/FunLib/humaniser/camp_price";
+import { SETTINGS as TAKE } from "bots/FunLib/humaniser/camp_take";
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
 import * as Camps from "bots/FunLib/humaniser/camps";
 import * as Drill from "bots/FunLib/humaniser/drill";
@@ -32,6 +36,8 @@ export const SETTINGS = {
     WaveRange: 700,
     /** Ability slots read for levels and casts (the hero's four spells, talents and the rest are not). */
     Slots: 6,
+    /** The drill that prices, learns and guards each clear as the camp take does. */
+    PriceDrill: "camp-price",
 };
 
 type Attacker = Unit & { GetSecondsPerAttack?(): number; GetArmor?(): number };
@@ -92,6 +98,13 @@ interface Run {
     deadAt?: number;
     end?: string;
     logged: boolean;
+    /** Drill camp-price: the take's price at release, the model's answer for the neutrals then, mana at release, the engage's neutrals
+     *  alive at the last frame, and the guard's projection when it ended the clear. */
+    price?: CampPrice.PlanUsed;
+    model?: CampClear.Model;
+    mana0: number;
+    aliveN: number;
+    guardOut?: number;
 }
 
 const runs: Record<number, Run | undefined> = {};
@@ -207,6 +220,59 @@ function model(run: Run): [string, number | undefined][] {
     ];
 }
 
+function priceFields(run: Run): [string, string | number | undefined][] {
+    const p = run.price;
+    const m = run.model;
+    if (p === undefined || m === undefined) return [];
+    return [
+        ["ppsecs", r1(p.secs)],
+        ["pphp", r2(p.hp)],
+        ["pmsecs", r1(m.secs)],
+        ["pmhp", r2(m.hp)],
+        ["pmgross", r2(m.gross)],
+        ["pfs", r2(p.f.fs)],
+        ["pfh", r2(p.f.fh)],
+        ["pfn", p.f.n],
+        ["pcset", p.f.set],
+        ["pbase", p.base],
+    ];
+}
+
+/** Drill camp-price: what the clear taught the hero's factors, on the result line. */
+function learnFields(bot: Unit, run: Run, secs: number | undefined): [string, string | number | undefined][] {
+    const m = run.model;
+    if (m === undefined || secs === undefined || run.hp0 === undefined || m.pool <= 0) return [];
+    const share = (m.pool - CampClear.PoolOf(run.units)) / m.pool;
+    const gross = math.max(0, run.hp0 - run.hpNow) + (bot.GetHealthRegen() * secs) / math.max(run.hpMax, 1);
+    const spend = math.max(0, run.mana0 - bot.GetMana() + bot.GetManaRegen() * secs);
+    const taught = run.end === "cleared" || run.end === "guard" || run.end === "hp" || run.end === "timeout";
+    const l = taught ? CampPrice.Learn(bot.GetPlayerID(), { msecs: m.secs, mgross: m.gross, secs, gross, share, spend }) : undefined;
+    return [
+        ["kshare", r2(share)],
+        ["gross", r2(gross)],
+        ["spend", math.floor(spend + 0.5)],
+        ["cfs", l !== undefined ? r2(l.fs) : undefined],
+        ["cfh", l !== undefined ? r2(l.fh) : undefined],
+        ["gproj", run.guardOut !== undefined ? r2(run.guardOut) : undefined],
+    ];
+}
+
+/** Drill camp-price: the take's guard at a death among the release's neutrals (camp_take.ts `guardAtDeath`). */
+function guardAtDeath(bot: Unit, run: Run, hp: number): void {
+    if (run.model === undefined || run.hp0 === undefined) return;
+    let alive = 0;
+    for (const u of run.units) if (!u.IsNull() && u.IsAlive()) alive++;
+    const died = alive < run.aliveN;
+    run.aliveN = alive;
+    if (!died || alive === 0) return;
+    const left = CampClear.PoolOf(run.units);
+    const rest = CampPrice.RestCost(run.hp0 - hp, run.model.pool - left, left);
+    if (rest === undefined || hp - rest >= TAKE.LeaveHP) return;
+    run.guardOut = rest;
+    finish(run, "guard");
+    Tasks.Cancel(bot, "cancelled", "guard");
+}
+
 function line(bot: Unit, run: Run, ph: string, extra: [string, string | number | undefined][]): void {
     // Untyped: the fields are spread from `model` and the caller; every key is declared under `camp_clear` in events.ts.
     Telemetry.EventUntyped("camp_clear", [
@@ -231,6 +297,7 @@ function line(bot: Unit, run: Run, ph: string, extra: [string, string | number |
         ["abl", run.abl],
         ["abn", run.abn],
         ["mp0", r2(run.mp0)],
+        ...(ph === "start" ? priceFields(run) : []),
         ...extra,
     ]);
 }
@@ -296,6 +363,7 @@ function result(bot: Unit, run: Run): void {
         ["stp", run.steps],
         ["lh", bot.GetLastHits() - run.lh0],
         ["wv1", run.kind === SETTINGS.WaveKind ? waveAlive(bot, run.spawner) : undefined],
+        ...learnFields(bot, run, secs),
     ]);
 }
 
@@ -359,7 +427,13 @@ export function Release(bot: Unit, rep: number, kind: string): void {
         lh0: bot.GetLastHits(),
         wv0: 0,
         logged: false,
+        mana0: bot.GetMana(),
+        aliveN: units.length,
     };
+    if (Drill.Name() === SETTINGS.PriceDrill) {
+        run.model = CampClear.EngageRead(bot, sp).model;
+        run.price = CampPrice.PlanFor(bot, sp, units.length, stacks);
+    }
     // A cooldown already running at release is not a cast of the clear.
     for (let i = 0; i < SETTINGS.Slots; i++) run.cdOn[i] = (abilityAt(bot, i)?.GetCooldownTimeRemaining() ?? 0) > 0;
     runs[bot.GetPlayerID()] = run;
@@ -413,6 +487,8 @@ export function Tick(bot: Unit, rep: number): void {
         run.mpNow = Drill.MpShare(bot);
         const at = bot.GetLastAttackTime();
         const here = bot.GetLocation();
+        if (run.firstAt !== undefined) guardAtDeath(bot, run, hp);
+        if (run.end !== undefined) return;
         if (run.firstAt === undefined && at > run.lastAtk) {
             run.firstAt = DotaTime();
             run.hp0 = hp;
