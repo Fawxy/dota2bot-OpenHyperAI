@@ -2841,6 +2841,16 @@ export const EVENTS = {
         cfs: "num",
         cfh: "num",
         gproj: "num",
+        /** Slice oha-camp-chain: the chain (its first leg's `aid`) and this leg's number; the price's lane side as on the go line (`lr` lane last hits a lane minute over `lsec` lane seconds, `lc` the charge, `abs` the seconds charged, `bn` the straight line to the lane's front at the start) and where the hero stood at the start (`x0`, `y0`). */
+        chain: "num",
+        leg: "num",
+        lr: "num",
+        lsec: "num",
+        lc: "num",
+        abs: "num",
+        bn: "num",
+        x0: "num",
+        y0: "num",
     },
     /** One line per pull the support's pull job started (`Ours.SupportPull`). Views `pull_attempts` and `pull_waves` read it. */
     pull_job: {
@@ -3466,7 +3476,7 @@ export const EVENTS = {
         /**
          * kind=camptake (camp_take.ts, the camp take's row, slice oha-camp-cycle): one line per core and half-minute slot in which a camp was in
          * reach, written by the decider: `go=1` with `aid` at a start; `go=0 src=own` when the slot ended unstarted, `why` the part its best answer
-         * stopped at (`mode` the hero's mode starts no trip, `level` under 6 (builds before oha-camp-price), `skip` the judging draw (`Ours.CampDraw`), `empty`, `far` the trip over 45 s, `hp` the clear's share of max HP
+         * stopped at (`mode` the hero's mode starts no trip, `level` under 6 (builds before oha-camp-price), `skip` the judging draw (`Ours.CampDraw`), `empty`, `far` the trip over 45 s (90 s from oha-camp-chain), `hp` the clear's share of max HP
          * over 0.3 or the HP share less it under 0.4, `price` net under 15, `mark` the clear would hold the camp's box at the minute mark, `quiet` an
          * enemy lane creep within 1,200, or acceptance's refusal); `go=0 why=off src=shadow` with the switch off, at the moment the
          * row would have left or at the slot's end. `slot` the slot's first second, `ctat` the second of the read the line carries, `want` 1 when
@@ -3484,8 +3494,15 @@ export const EVENTS = {
          * it the `off` set is used), `ctdraw` the judging draw of the slot (`go` or `skip`, `Ours.CampDraw` only). `ctwalk` one way (distance over move speed times 1.1), `ctaway` the walk there, the clear and the walk to the front.
          * The price: `ctgold` a neutral's gold (NeutralGold by type), `ctpay` `ctn` times it, `ctmn` their lane creeps the forecast has dying in the
          * hero's lane within `cthz` (`ctaway` capped at 60; `ctfc` 0 when the forecast gave none), `ctmg` that count times the wave's mean creep
-         * gold, `cthpg` the HP term (0.25 gold a hit point lost beyond a minute's regeneration), `ctnet` = `ctpay` - 0.6 `ctmg` - `cthpg`. `cthp`
-         * the hero's HP share, `ctq` enemy lane creeps within 1,200 of it, `ctmode` its mode, `ctlvl` its level.
+         * gold, `cthpg` the HP term (0.25 gold a hit point lost beyond a minute's regeneration), `ctnet` = `ctpay` - 0.6 `ctmg` - `cthpg` (before
+         * oha-camp-chain; since, `ctpay` - `ctlc` - `cthpg`, the forecast logged only). `cthp` the hero's HP share, `ctq` enemy lane creeps within
+         * 1,200 of it, `ctmode` its mode, `ctlvl` its level. Slice oha-camp-chain: `ctleg` the leg the line would begin (1 a first leg, one line a
+         * lane slot; 2 on a continuation, asked once at a leg's cleared or empty end from where the hero stands, its own line with `slot` the
+         * read's second, own-side camps only; `ctdraw` there continue `go` or go back `skip`), `ctchain` a continuation's chain (its first
+         * leg's `aid`); `ctlr` the hero's lane last hits a minute of lane time over `ctlsec` seconds of it (alive, on no trip), `ctbn` the
+         * straight line from the hero to its lane's front, `ctabs` the seconds away beyond walking back now, `ctlc` the lane charge (`ctlr` /
+         * 60 x 0.4 x `ctabs` x the wave's mean creep gold), `ctx`, `cty` where the hero stood. `why=left`: a camp the hero left on the guard or
+         * the HP bar, until its HP share is back to its share at that leg's start.
          * Logs before the row (slices oha-camp-take-shadow and oha-camp-take-wave) hold the shadow's lines instead: one per hero and camp each
          * time an answer changed, always `src=shadow`, `why` its first failing part (`stack`, `weak`, `far` over 1,800, `quiet`, `hp`, `price`
          * under 30), with `ctstrong`, `ctnear`, the stack-free answer `ctgo1`/`ctwhy1`, and the wave answer `ctwv`, `ctwe`, `ctpull`, `ctgow`,
@@ -3540,6 +3557,15 @@ export const EVENTS = {
         ctmp: "num",
         ctspend: "num",
         ctdraw: "str",
+        ctleg: "num",
+        ctchain: "num",
+        ctlr: "num",
+        ctlsec: "num",
+        ctbn: "num",
+        ctabs: "num",
+        ctlc: "num",
+        ctx: "num",
+        cty: "num",
         ctwv: "num",
         ctwe: "num",
         ctpull: "str",

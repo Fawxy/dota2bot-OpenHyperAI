@@ -20,9 +20,12 @@ local CT = require("bots/FunLib/humaniser/camp_take")
 
 -- A large camp of 3 neutrals 1,200 from a full-HP 1,000 HP core at 300 speed, 1,200 from the lane's front, 40 s before the minute
 -- mark: a walk of 1200 / 300 x 1.1 = 4.4 s each way and a clear of 12 s (away 20.8 s) losing 0.3 of max HP; 2 HP a second regenerates 120
--- of the 300 within the free minute, so the HP term is 0.25 x 180 = 45; 3 neutrals of 36.5 gold pay 109.5: net 64.5 with nothing missed.
+-- of the 300 within the free minute, so the HP term is 0.25 x 180 = 45; 3 neutrals of 36.5 gold pay 109.5: net 64.5 with a lane paying
+-- nothing. The hero stands at its lane's front (`backNow` 0).
+local WAVE = (3 * 37 + 47) / 4
 local function inputs(o)
-	local i = { n = 3, dist = 1200, back = 1200, creeps = 0, modeOk = true, toMark = 40, hpShare = 1, maxHP = 1000, regen = 2, moveSpeed = 300, planSecs = 12, planHP = 0.3, gold = 36.5 }
+	local i = { n = 3, dist = 1200, back = 1200, creeps = 0, modeOk = true, toMark = 40, hpShare = 1, maxHP = 1000, regen = 2, moveSpeed = 300, planSecs = 12, planHP = 0.3, gold = 36.5,
+		laneRate = 0, backNow = 0, left = false }
 	for k, v in pairs(o or {}) do i[k] = v end
 	return i
 end
@@ -35,7 +38,21 @@ do -- the go case, and what the rule asks the forecast
 	check("go: a near camp holding neutrals, the wave dead, healthy, paying over the bar", v.go and v.want and v.why == "ok", v.why)
 	check("go: the forecast is asked for the walk there, the clear and the walk to the lane's front", math.abs(asked - 20.8) < 1e-6, asked)
 	check("go: the net is the camp's gold less the HP beyond a minute's regeneration", math.abs(v.net - (109.5 - 45)) < 1e-6, v.net)
-	check("go: camps are ranked by net per second away", math.abs(v.rate - 64.5 / 20.8) < 1e-6, v.rate)
+end
+
+do -- the lane's side: the hero's lane rate x 0.4 x the seconds the camp keeps it away beyond walking back now, at a lane creep's gold
+	local at = CT.Rule(inputs({ laneRate = 0.15 }), none)
+	check("lane: at its lane's front a 9 a minute lane is charged 0.15 x 0.4 x 20.8 s of last hits",
+		math.abs(at.absent - 20.8) < 1e-6 and math.abs(at.charge - 0.15 * 0.4 * 20.8 * WAVE) < 1e-6 and math.abs(at.net - (109.5 - 45 - at.charge)) < 1e-6 and at.go, at.charge)
+	local busy = CT.Rule(inputs({ laneRate = 0.2 }), none)
+	check("lane: the same camp from a lane paying 12 a minute does not pay", busy.why == "price" and busy.net < 15, busy.why .. " " .. busy.net)
+	-- 1,500 from the front: walking back now takes 5.5 s, so the camp keeps it away 15.3 s more, not 20.8.
+	local jungle = CT.Rule(inputs({ laneRate = 0.2, backNow = 1500 }), none)
+	check("lane: from 1,500 off its front the same camp is charged only the seconds beyond walking back now, and goes",
+		math.abs(jungle.absent - (20.8 - 5.5)) < 1e-6 and jungle.go and jungle.charge < busy.charge, jungle.absent .. " " .. jungle.why)
+	local behind = CT.Rule(inputs({ laneRate = 0.25, backNow = 9000 }), none)
+	check("lane: a camp on the way back costs the lane nothing", behind.absent == 0 and behind.charge == 0, behind.absent)
+	check("lane: the forecast is logged and not charged", CT.Rule(inputs(), missing(4, 158)).go and CT.Rule(inputs(), missing(4, 158)).missed.n == 4)
 end
 
 -- Each control changes one input of the go case and fails for its own reason.
@@ -44,14 +61,16 @@ do
 	check("control quiet: an enemy lane creep in range holds a trip that is wanted", not v.go and v.want and v.why == "quiet", v.why)
 	v = CT.Rule(inputs({ n = 0 }), none)
 	check("control empty: a camp holding nothing", not v.go and not v.want and v.why == "empty", v.why)
-	v = CT.Rule(inputs({ back = 9000 }), none)
-	check("control far: a camp whose way back to the lane makes the trip over 45 s", not v.go and v.why == "far" and v.away > 45, v.why .. " " .. v.away)
+	v = CT.Rule(inputs({ back = 30000 }), none)
+	check("control far: a leg over the 90 s backstop", not v.go and v.why == "far" and v.away > 90, v.why .. " " .. v.away)
+	v = CT.Rule(inputs({ left = true }), none)
+	check("control left: a camp the hero left on the guard, not yet healed, is not wanted", not v.go and not v.want and v.why == "left", v.why)
 	v = CT.Rule(inputs({ hpShare = 0.65 }), none)
 	check("control hp: 0.65 less the clear's 0.3 is under 0.4", not v.go and v.why == "hp", v.why)
 	v = CT.Rule(inputs({ planHP = 0.35 }), none)
 	check("control hp: a clear costing over 0.3 of max HP is not begun at full HP either", not v.go and v.why == "hp", v.why)
-	v = CT.Rule(inputs(), missing(4, 158))
-	check("control price: four lane creeps dying while away cost more than the camp", not v.go and v.why == "price" and v.net < 15, v.why .. " " .. v.net)
+	v = CT.Rule(inputs({ laneRate = 0.25 }), none)
+	check("control price: a lane paying 15 a minute costs more than the camp", not v.go and v.why == "price" and v.net < 15, v.why .. " " .. v.net)
 	v = CT.Rule(inputs({ modeOk = false }), none)
 	check("control mode: a hero in a mode no trip starts from", not v.go and not v.want and v.why == "mode", v.why)
 end
@@ -71,23 +90,20 @@ do -- HP the hero has back within the free minute costs nothing; HP beyond it is
 	check("regen: with none the same clear costs 75 gold, and a camp paying 75 does not go", v.why == "price" and math.abs(v.net) < 1e-6, v.why .. " " .. v.net)
 end
 
-do -- the price reads the forecast at the hero's own away: a farther camp costs the next wave
-	local function wave(away) if away > 22 then return { n = 4, gold = 158, fc = true, hz = away } end return { n = 0, gold = 0, fc = true, hz = away } end
-	check("away: 20.8 s away is back before the wave", CT.Rule(inputs(), wave).go)
-	local v = CT.Rule(inputs({ dist = 1700, back = 1700 }), wave)
-	check("away: 24.5 s away is not, and only the price says so", not v.go and v.why == "price", v.why)
-end
-
 do -- the wave is the last part asked, so `quiet` means only the wave is in the way
-	check("order: a trip that does not pay is not wanted, whatever the wave", CT.Rule(inputs({ creeps = 2 }), missing(4, 158)).why == "price")
-	check("order: hp before price", CT.Rule(inputs({ hpShare = 0.5 }), missing(4, 158)).why == "hp")
+	check("order: a trip that does not pay is not wanted, whatever the wave", CT.Rule(inputs({ creeps = 2, laneRate = 0.25 }), none).why == "price")
+	check("order: hp before price", CT.Rule(inputs({ hpShare = 0.5, laneRate = 0.25 }), none).why == "hp")
 end
 
 do -- which camp is offered
 	local ok, quiet, price = CT.Rule(inputs(), none), CT.Rule(inputs({ creeps = 1, gold = 100 }), none), CT.Rule(inputs({ gold = 5 }), none)
 	check("better: a go beats a richer camp that waits on the wave, which beats one that does not pay", CT.Better(ok, quiet) and CT.Better(quiet, price) and not CT.Better(price, ok))
+	-- Time is in the lane charge, so camps are ranked by net: with a lane paying nothing the farther camp paying more wins; with a
+	-- 12 a minute lane its extra 4.4 s cost more than its extra 10.5 gold.
 	local near, far = CT.Rule(inputs(), none), CT.Rule(inputs({ dist = 2400, gold = 40 }), none)
-	check("better: of two that go, the nearer paying less in all but more per second", far.net > near.net and CT.Better(near, far), near.rate .. " " .. far.rate)
+	check("better: a quiet lane, the farther camp paying more in all", far.net > near.net and CT.Better(far, near), near.net .. " " .. far.net)
+	near, far = CT.Rule(inputs({ laneRate = 0.2 }), none), CT.Rule(inputs({ dist = 2400, gold = 40, laneRate = 0.2 }), none)
+	check("better: a lane paying 12 a minute, the nearer nets more", near.net > far.net and CT.Better(near, far), near.net .. " " .. far.net)
 end
 
 do -- the trip's end from the engine's result
@@ -241,14 +257,29 @@ do -- the wave in the way: held, then started when it dies; a slot that ends hel
 		and field(ch[1], "ctdwhy") == nil, ch[1])
 end
 
-do -- a trip that would cost the next wave is not taken
-	local w = world()
-	w.dying = 4
-	local out = run(w, 333)
-	local ch = choices(out)
-	check("price: four creeps dying in the lane while away, no start, the slot's line says price", #ch == 1 and field(ch[1], "go") == "0" and field(ch[1], "why") == "price"
-		and field(ch[1], "ctmn") == "4" and not w.C.Running(w.core), table.concat(ch, " | "))
-	check("price: the line says what the dead-wave reads answered", tonumber(field(ch[1], "ctdead")) > 20 and field(ch[1], "ctdwhy") == "price" and field(ch[1], "ctdmn") == "4", ch[1])
+-- A lane that pays: from 4:41, an enemy creep holds the trip (`quiet`) for 20 s while the hero takes a last hit every 2.5 s; the tick before the wave
+-- dies has seen 7 of them (21 a minute). `lh` false: the same 20 s with no last hit.
+local function laned(w, lh)
+	local creep = MakeCreep({ team = 3, x = 500, y = -5000, hp = 500 })
+	local n = 0
+	capture(function() while T < 301 do frame(w) n = n + 1 if lh ~= false and n % 25 == 0 then w.core.lh = (w.core.lh or 0) + 1 end end end)
+	RemoveCreep(creep)
+end
+
+do -- a trip that would cost the hero's own lane more than the camp is not taken
+	local w = world({ t = 281 })
+	laned(w)
+	check("lane rate: 7 last hits over 20 s of lane time", math.abs(w.C.LaneRate(1).rate - 0.35) < 0.02 and math.abs(w.C.LaneRate(1).secs - 20) < 0.5, w.C.LaneRate(1).rate)
+	local ch = choices(run(w, 333))
+	check("price: the lane's rate, falling with each second it pays nothing, still charges the 16.3 s away more than the camp's 53 to the slot's end: its best read, 8 last hits over 48 s, 43 gold", #ch == 1 and field(ch[1], "go") == "0" and field(ch[1], "why") == "price"
+		and field(ch[1], "ctlr") == "10" and field(ch[1], "ctlsec") == "48" and field(ch[1], "ctlc") == "43" and not w.C.Running(w.core), table.concat(ch, " | "))
+	check("price: the line says what the dead-wave reads answered", tonumber(field(ch[1], "ctdead")) > 8 and field(ch[1], "ctdwhy") == "price", ch[1])
+	w = world({ t = 281 })
+	laned(w, false)
+	ch = lines(choices(run(w, 303)), "go=1")
+	check("control price: the same 20 s with no last hit, the lane charges nothing and the trip starts", #ch == 1 and field(ch[1], "ctlc") == "0" and w.C.Running(w.core), table.concat(ch, " | "))
+	local trip = lines(run(w, 320), "ev=camp_trip")
+	check("lane rate: the trip's seconds and its neutral kills are not lane", #trip == 1 and tonumber(field(trip[1], "kills")) == 3 and w.C.LaneRate(1).rate == 0, w.C.LaneRate(1).rate)
 end
 
 do -- the minute mark in the world: 14 s before it the trip waits, and starts once the hero would arrive after it
@@ -402,10 +433,109 @@ do -- switched off: the decider writes the slot as a shadow at the moment the ro
 	check("shadow: one line for the slot, go=0 why=off src=shadow want=1, the rule's own answer on it", #ch == 1 and field(ch[1], "go") == "0" and field(ch[1], "why") == "off"
 		and field(ch[1], "src") == "shadow" and field(ch[1], "want") == "1" and field(ch[1], "ctwhy") == "ok" and field(ch[1], "slot") == "300", table.concat(ch, " | "))
 	check("shadow: nothing started and no hold", #lines(out, "ev=job ") == 0 and not w.C.Running(w.core) and w.desire == 0)
-	w = world({ on = false })
-	w.dying = 4
+	w = world({ on = false, t = 281 })
+	laned(w)
 	ch = choices(run(w, 333))
 	check("shadow: a slot the rule refuses is counted too, at its end", #ch == 1 and field(ch[1], "why") == "off" and field(ch[1], "want") == "0" and field(ch[1], "ctwhy") == "price", table.concat(ch, " | "))
+end
+
+-- The chain: a second camp, the large one 1,800 beyond the small one, holds neutrals too.
+local LARGE = Vector(3000, -5400)
+local function chained(o)
+	local w = world(o)
+	for k = 1, 3 do MakeNeutral({ x = LARGE.x + 20 * k, y = LARGE.y }) end
+	return w
+end
+
+do -- a chain of two: at the first leg's end the row is asked again from the camp, goes on, and at the second's end hands the hero back
+	local w = chained()
+	local out = run(w, 320)
+	local ch = choices(out)
+	local trips = lines(out, "ev=camp_trip")
+	local go = lines(ch, "go=1")
+	check("chain: the first leg from the lane takes the small camp (the large one is out of reach), a lane slot's line, leg 1",
+		#go == 2 and field(go[1], "ctidx") == "1" and field(go[1], "ctleg") == "1" and field(go[1], "slot") == "300" and field(go[1], "ctchain") == nil, table.concat(ch, " | "))
+	check("chain: the second leg is asked at the small camp's end, from where the hero stands, its own line: the large camp, leg 2 of the first leg's chain",
+		field(go[2], "ctidx") == "2" and field(go[2], "ctleg") == "2" and field(go[2], "ctchain") == field(go[1], "aid") and tonumber(field(go[2], "ctx")) > 900
+			and tonumber(field(go[2], "ctbn")) > 900, go[2])
+	check("chain: both legs cleared, each trip line naming its chain and leg", #trips == 2 and field(trips[1], "why") == "cleared" and field(trips[2], "why") == "cleared"
+		and field(trips[1], "chain") == field(go[1], "aid") and field(trips[2], "chain") == field(go[1], "aid") and field(trips[2], "leg") == "2", table.concat(trips, " | "))
+	local last = ch[#ch]
+	check("chain: at the second's end the third ask finds no camp holding neutrals; its one line ends the chain and the hero is stock's",
+		#ch == 3 and field(last, "go") == "0" and field(last, "why") == "empty" and field(last, "ctleg") == "3" and not w.C.Running(w.core) and w.desire == 0 and w.core.mode == LANING, table.concat(ch, " | "))
+	for k = 1, 3 do MakeNeutral({ x = SMALL.x + 20 * k, y = SMALL.y }) end
+	check("chain: the lane slot the chain ended in starts no first leg, even with the small camp refilled", #choices(run(w, 329)) == 0 and not w.C.Running(w.core))
+	ch = choices(run(w, 333))
+	check("chain: the next slot is a first leg again, from where the hero stands", #ch == 1 and field(ch[1], "go") == "1" and field(ch[1], "ctleg") == "1" and field(ch[1], "slot") == "330"
+		and field(ch[1], "ctidx") == "1", table.concat(ch, " | "))
+end
+
+do -- a camp that fails the price ends the chain: the continuation's line says price, nothing starts, the hero is stock's
+	local w = chained()
+	run(w, 302)
+	check("chain price: the first leg runs", w.C.Running(w.core))
+	local bar = w.C.SETTINGS.MinNet
+	w.C.SETTINGS.MinNet = 1000
+	local out = run(w, 340)
+	w.C.SETTINGS.MinNet = bar
+	local ch = choices(out)
+	check("chain price: one continuation line, leg 2, why=price, no second trip", #ch == 1 and field(ch[1], "ctleg") == "2" and field(ch[1], "why") == "price"
+		and #lines(out, "ev=camp_trip") == 1 and #lines(out, "phase=start") == 0 and not w.C.Running(w.core) and w.desire == 0, table.concat(ch, " | "))
+end
+
+do -- the continuation draw (Ours.CampDraw): drawn at each continuation apart from the first leg's
+	local w = chained()
+	package.loaded["bots/FunLib/custom_loader"].Ours.CampDraw = true
+	RANDOM_FRACTION = 0.1
+	run(w, 302)
+	check("draw chain: the first leg drawn go", w.C.Running(w.core))
+	RANDOM_FRACTION = 0.9
+	local out = run(w, 329)
+	local ch = choices(out)
+	check("draw chain: the continuation drawn go back: its line wanted, not gone, why=skip ctdraw=skip, leg 2; no second trip",
+		#ch == 1 and field(ch[1], "ctleg") == "2" and field(ch[1], "why") == "skip" and field(ch[1], "ctdraw") == "skip" and field(ch[1], "want") == "1"
+			and #lines(out, "ev=camp_trip") == 1 and not w.C.Running(w.core), table.concat(ch, " | "))
+	w = chained()
+	package.loaded["bots/FunLib/custom_loader"].Ours.CampDraw = true
+	RANDOM_FRACTION = 0.1
+	out = run(w, 329)
+	ch = lines(choices(out), "go=1")
+	check("control draw chain: drawn go at both, two legs, each line carrying its own draw", #ch == 2 and field(ch[1], "ctdraw") == "go" and field(ch[2], "ctdraw") == "go"
+		and field(ch[2], "ctleg") == "2", table.concat(ch, " | "))
+	RANDOM_FRACTION = nil
+	package.loaded["bots/FunLib/custom_loader"].Ours.CampDraw = false
+end
+
+do -- continuation legs keep to the hero's own side of the river
+	local w = chained()
+	SPAWNERS[2].team = 3
+	require("bots/FunLib/humaniser/camps").ResetCache()
+	local out = run(w, 329)
+	local c2 = lines(choices(out), "ctleg=2")
+	check("side: at the first leg's end the other side's large camp in reach is not priced; its own emptied camp ends the chain",
+		#c2 == 1 and field(c2[1], "ctcamps") == "1" and field(c2[1], "ctidx") == "1" and field(c2[1], "why") == "empty" and #lines(out, "ev=camp_trip") == 1
+			and not w.C.Running(w.core), table.concat(choices(out), " | "))
+end
+
+do -- a camp the guard left: no continuation, and not offered again until the hero's HP is back to its share at that leg's start
+	local w = world()
+	w.kills = false
+	w.core.hp = 600
+	w.core.regen = 0
+	run(w, 304)
+	local n = table.remove(NEUTRALS, 1)
+	n.hp, n.removed = 0, true
+	w.core.hp = 450
+	local out = run(w, 329)
+	check("left: the guard ends the leg and no continuation is asked", lines(out, "ev=camp_trip")[1] ~= nil and field(lines(out, "ev=camp_trip")[1], "why") == "guard"
+		and #choices(out) == 0 and not w.C.Running(w.core), table.concat(lines(out, "ev="), " | "))
+	w.core.hp = 590
+	local ch = choices(run(w, 361))
+	check("left: the next slot at 0.59 against the leg's 0.6 is refused `left`, though the two neutrals left would pass the HP bar", #ch == 1 and field(ch[1], "why") == "left"
+		and field(ch[1], "go") == "0", table.concat(ch, " | "))
+	w.core.hp = 600
+	ch = choices(run(w, 363))
+	check("left: back at 0.6 the camp is offered again in the same slot", #ch == 1 and field(ch[1], "go") == "1", table.concat(ch, " | "))
 end
 
 -- camp_read: the reads the row rests on.
