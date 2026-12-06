@@ -487,14 +487,33 @@ do -- a chain of two: at the first leg's end the row is asked again from the cam
 	check("pair shadow: the first leg's line names the small camp then the large one beyond reach of the hero, worth more than the small alone",
 		field(go[1], "ct2a") == "1" and field(go[1], "ct2b") == "2" and tonumber(field(go[1], "ct2net")) > tonumber(field(go[1], "ctnet"))
 			and tonumber(field(go[1], "ct2abs")) > tonumber(field(go[1], "ctabs")) and field(go[1], "ct2x") == nil, go[1])
-	local last = ch[#ch]
-	check("chain: at the second's end the third ask finds no camp holding neutrals; its one line ends the chain and the hero is stock's",
-		#ch == 3 and field(last, "go") == "0" and field(last, "why") == "empty" and field(last, "ctleg") == "3" and not w.C.Running(w.core) and w.desire == 0 and w.core.mode == LANING, table.concat(ch, " | "))
+	check("chain: at the second's end both camps in reach are the chain's own: the third ask prices none, writes no line, and the hero is stock's",
+		#ch == 2 and not w.C.Running(w.core) and w.desire == 0 and w.core.mode == LANING, table.concat(ch, " | "))
 	for k = 1, 3 do MakeNeutral({ x = SMALL.x + 20 * k, y = SMALL.y }) end
 	check("chain: the lane slot the chain ended in starts no first leg, even with the small camp refilled", #choices(run(w, 329)) == 0 and not w.C.Running(w.core))
 	ch = choices(run(w, 333))
 	check("chain: the next slot is a first leg again, from where the hero stands", #ch == 1 and field(ch[1], "go") == "1" and field(ch[1], "ctleg") == "1" and field(ch[1], "slot") == "330"
 		and field(ch[1], "ctidx") == "1", table.concat(ch, " | "))
+end
+
+do -- a continuation takes no camp its chain has taken: the small camp, full again at the first leg's end, ends the chain
+	local w = world()
+	local began, refilled = false, false
+	local out = capture(function()
+		while T < 334 do
+			frame(w)
+			if w.C.Running(w.core) then
+				began = true
+			elseif began and not refilled then
+				refilled = true
+				for k = 1, 3 do MakeNeutral({ x = SMALL.x + 20 * k, y = SMALL.y }) end
+			end
+		end
+	end)
+	local go = lines(choices(out), "go=1")
+	check("chain once: no continuation takes the refilled camp; the next lane slot's first leg does",
+		refilled and #lines(lines(choices(out), "ctleg=2"), "ctidx=1") == 0 and #lines(go, "ctleg=2") == 0 and #go == 2 and field(go[2], "ctleg") == "1" and field(go[2], "slot") == "330" and field(go[2], "ctidx") == "1",
+		table.concat(choices(out), " | "))
 end
 
 do -- a camp that fails the price ends the chain: the continuation's line says price, nothing starts, the hero is stock's
@@ -538,10 +557,8 @@ do -- continuation legs keep to the hero's own side of the river
 	SPAWNERS[2].team = 3
 	require("bots/FunLib/humaniser/camps").ResetCache()
 	local out = run(w, 329)
-	local c2 = lines(choices(out), "ctleg=2")
-	check("side: at the first leg's end the other side's large camp in reach is not priced; its own emptied camp ends the chain",
-		#c2 == 1 and field(c2[1], "ctcamps") == "1" and field(c2[1], "ctidx") == "1" and field(c2[1], "why") == "empty" and #lines(out, "ev=camp_trip") == 1
-			and not w.C.Running(w.core), table.concat(choices(out), " | "))
+	check("side: at the first leg's end the other side's large camp in reach, full, is not priced: no continuation line, one trip",
+		#lines(choices(out), "ctleg=2") == 0 and #lines(out, "ev=camp_trip") == 1 and not w.C.Running(w.core), table.concat(choices(out), " | "))
 	check("side: the pair shadow takes no second camp of the other side", field(lines(choices(out), "ctleg=1")[1], "ct2net") == nil, lines(choices(out), "ctleg=1")[1])
 end
 

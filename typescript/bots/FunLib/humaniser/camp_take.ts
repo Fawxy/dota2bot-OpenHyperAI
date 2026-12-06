@@ -336,6 +336,7 @@ interface Read {
     /** The leg this read would begin (1 a first leg) and, for a continuation, its chain's id (the first leg's attempt id). */
     leg: number;
     chain?: number;
+    done?: number[];
     /** The hero's lane rate's seconds of lane time, and where it stood. */
     lsec: number;
     x: number;
@@ -349,6 +350,8 @@ interface Cont {
     key: string;
     chain: number;
     leg: number;
+    /** The chain's camps so far: a camp whose leg ended `empty` can still look full to the record, and would be taken again. */
+    done: number[];
 }
 
 /** A slot's reads counted: how many gave each answer, how many found the wave dead, and of those the one nearest a go. */
@@ -501,7 +504,7 @@ function read(bot: Unit, reads: Reads, now: number, m: Memo, cont?: Cont): Read 
     const priced: { c: CampRead.CampAt; known: CampRead.CampKnown; n: number; plan: PlanUsed; i: Inputs }[] = [];
     let widest = 0;
     for (const c of camps) {
-        if (cont !== undefined && c.spawner.team !== team) continue;
+        if (cont !== undefined && (c.spawner.team !== team || cont.done.includes(c.spawner.idx))) continue;
         const leftAt = m.left[c.spawner.idx];
         if (leftAt !== undefined && hp >= leftAt) m.left[c.spawner.idx] = undefined;
         // Another hero of ours is at this camp (a pull, a stack, a take).
@@ -561,6 +564,7 @@ function read(bot: Unit, reads: Reads, now: number, m: Memo, cont?: Cont): Read 
                 mp: bot.GetMana(),
                 leg: cont !== undefined ? cont.leg : 1,
                 chain: cont?.chain,
+                done: cont?.done,
                 lsec: lr.secs,
                 x: at.x,
                 y: at.y,
@@ -860,8 +864,9 @@ function waveReturn(bot: Unit): LuaMultiReturn<[number | undefined, number | und
 const CONTINUES: Record<string, boolean> = { cleared: true, empty: true };
 
 /**
- * After a leg: a cleared or empty end asks the row again at the next round (the continuation's read is the next `rowTick`); any other end
- * closes the chain, and a guard or HP end keeps its camp from the hero until its HP is back to the share it began the leg at.
+ * After a leg: a cleared or empty end asks the row again at the next round (the continuation's read is the next `rowTick`), which takes
+ * no camp the chain has taken; any other end closes the chain, and a guard or HP end keeps its camp from the hero until its HP is back to
+ * the share it began the leg at.
  */
 function chainOn(bot: Unit, t: Trip, why: string, now: number): void {
     const m = memoOf(bot.GetPlayerID());
@@ -869,7 +874,7 @@ function chainOn(bot: Unit, t: Trip, why: string, now: number): void {
     m.contDraw = undefined;
     if (why === "guard" || why === "hp") m.left[t.r.c.spawner.idx] = t.hp0;
     if (CONTINUES[why] === true && bot.IsAlive() && t.chain !== undefined) {
-        m.cont = { key: `c${t.chain}.${t.leg + 1}`, chain: t.chain, leg: t.leg + 1 };
+        m.cont = { key: `c${t.chain}.${t.leg + 1}`, chain: t.chain, leg: t.leg + 1, done: [...(t.r.done ?? []), t.r.c.spawner.idx] };
         m.readAt = -math.huge;
         return;
     }

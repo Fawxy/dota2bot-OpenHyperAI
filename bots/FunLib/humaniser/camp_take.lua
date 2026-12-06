@@ -1,5 +1,25 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 -- Lua Library inline imports
+local function __TS__ArrayIncludes(self, searchElement, fromIndex)
+    if fromIndex == nil then
+        fromIndex = 0
+    end
+    local len = #self
+    local k = fromIndex
+    if fromIndex < 0 then
+        k = len + fromIndex
+    end
+    if k < 0 then
+        k = 0
+    end
+    for i = k + 1, len do
+        if self[i] == searchElement then
+            return true
+        end
+    end
+    return false
+end
+
 local function __TS__CountVarargs(...)
     return select("#", ...)
 end
@@ -355,7 +375,7 @@ function read(bot, reads, now, m, cont)
         do
             local __continue54
             repeat
-                if cont ~= nil and c.spawner.team ~= team then
+                if cont ~= nil and (c.spawner.team ~= team or __TS__ArrayIncludes(cont.done, c.spawner.idx)) then
                     __continue54 = true
                     break
                 end
@@ -448,6 +468,7 @@ function read(bot, reads, now, m, cont)
                 mp = bot:GetMana(),
                 leg = cont ~= nil and cont.leg or 1,
                 chain = cont and cont.chain,
+                done = cont and cont.done,
                 lsec = lr.secs,
                 x = at.x,
                 y = at.y
@@ -522,18 +543,18 @@ function bestPair(bot, reads, priced, team, front, i)
                                     reads.camp.Peek(sp).n,
                                     look.n
                                 ))
-                                local ____temp_4
+                                local ____temp_6
                                 if n > 0 then
-                                    ____temp_4 = legOf(
+                                    ____temp_6 = legOf(
                                         sp,
                                         n,
                                         planFor(bot, sp, n),
                                         memoOf(pid).left[sp.idx] ~= nil
                                     )
                                 else
-                                    ____temp_4 = false
+                                    ____temp_6 = false
                                 end
-                                b = ____temp_4
+                                b = ____temp_6
                                 legs[sp.idx] = b
                             end
                             if b == false then
@@ -587,21 +608,21 @@ function countsOf(t)
     return table.concat(parts, ",")
 end
 function lineOf(r, t, draw, close, late, hold)
-    local ____r_5 = r
-    local c = ____r_5.c
-    local i = ____r_5.i
-    local v = ____r_5.v
-    local plan = ____r_5.plan
-    local known = ____r_5.known
+    local ____r_7 = r
+    local c = ____r_7.c
+    local i = ____r_7.i
+    local v = ____r_7.v
+    local plan = ____r_7.plan
+    local known = ____r_7.known
     local d = t and t.deadBest
     local f = plan.f
-    local ____r_key_19 = r.key
-    local ____r_slot_20 = r.slot
-    local ____v_want_21 = v.want
-    local ____close_22 = close
-    local ____late_23 = late
-    local ____hold_24 = hold
-    local ____array_18 = __TS__SparseArrayNew(
+    local ____r_key_21 = r.key
+    local ____r_slot_22 = r.slot
+    local ____v_want_23 = v.want
+    local ____close_24 = close
+    local ____late_25 = late
+    local ____hold_26 = hold
+    local ____array_20 = __TS__SparseArrayNew(
         {"ctwhy", v.why},
         {
             "ctreads",
@@ -748,12 +769,12 @@ function lineOf(r, t, draw, close, late, hold)
             r.pair ~= nil and math.floor(r.pair.net + 0.5) or nil
         }
     )
-    local ____opt_14 = r.pair
-    __TS__SparseArrayPush(____array_18, {"ct2a", ____opt_14 and ____opt_14.a})
     local ____opt_16 = r.pair
+    __TS__SparseArrayPush(____array_20, {"ct2a", ____opt_16 and ____opt_16.a})
+    local ____opt_18 = r.pair
     __TS__SparseArrayPush(
-        ____array_18,
-        {"ct2b", ____opt_16 and ____opt_16.b},
+        ____array_20,
+        {"ct2b", ____opt_18 and ____opt_18.b},
         {
             "ct2abs",
             r.pair ~= nil and r1(r.pair.absent) or nil
@@ -765,13 +786,13 @@ function lineOf(r, t, draw, close, late, hold)
     )
     return {
         kind = NAME,
-        key = ____r_key_19,
-        slot = ____r_slot_20,
-        want = ____v_want_21,
-        close = ____close_22,
-        late = ____late_23,
-        hold = ____hold_24,
-        fields = {__TS__SparseArraySpread(____array_18)}
+        key = ____r_key_21,
+        slot = ____r_slot_22,
+        want = ____v_want_23,
+        close = ____close_24,
+        late = ____late_25,
+        hold = ____hold_26,
+        fields = {__TS__SparseArraySpread(____array_20)}
     }
 end
 function pairSays(r)
@@ -798,13 +819,13 @@ function waveReturn(bot)
         lane,
         back + GameRules.WAVE_EVERY + 5
     )
-    local ____temp_28
+    local ____temp_30
     if samples ~= nil then
-        ____temp_28 = ____exports.WaveMeet(samples, back)
+        ____temp_30 = ____exports.WaveMeet(samples, back)
     else
-        ____temp_28 = nil
+        ____temp_30 = nil
     end
-    return back, ____temp_28
+    return back, ____temp_30
 end
 function chainOn(bot, t, why, now)
     local m = memoOf(bot:GetPlayerID())
@@ -814,10 +835,16 @@ function chainOn(bot, t, why, now)
         m.left[t.r.c.spawner.idx] = t.hp0
     end
     if CONTINUES[why] == true and bot:IsAlive() and t.chain ~= nil then
+        local ____temp_32 = (("c" .. tostring(t.chain)) .. ".") .. tostring(t.leg + 1)
+        local ____t_chain_33 = t.chain
+        local ____temp_34 = t.leg + 1
+        local ____array_31 = __TS__SparseArrayNew(unpack(t.r.done or ({})))
+        __TS__SparseArrayPush(____array_31, t.r.c.spawner.idx)
         m.cont = {
-            key = (("c" .. tostring(t.chain)) .. ".") .. tostring(t.leg + 1),
-            chain = t.chain,
-            leg = t.leg + 1
+            key = ____temp_32,
+            chain = ____t_chain_33,
+            leg = ____temp_34,
+            done = {__TS__SparseArraySpread(____array_31)}
         }
         m.readAt = -math.huge
         return
@@ -1139,8 +1166,8 @@ local function finish(bot, t, ____end)
             })
         end
     end
-    local ____t_25 = t
-    local r = ____t_25.r
+    local ____t_27 = t
+    local r = ____t_27.r
     local f = r.plan.f
     local bsec, wv = waveReturn(bot)
     Telemetry.Event(
@@ -1477,13 +1504,13 @@ local function rowTick(bot, reads, on)
 end
 --- The slot's draw, when one was made for `key`.
 local function drawOf(m, key)
-    local ____temp_29
+    local ____temp_35
     if m.drawKey == key then
-        ____temp_29 = m.draw
+        ____temp_35 = m.draw
     else
-        ____temp_29 = nil
+        ____temp_35 = nil
     end
-    return ____temp_29
+    return ____temp_35
 end
 --- The row's `wants`, with no side effects (it answers from the memo `rowTick` keeps): the target while a trip runs; the line of a slot
 -- that ended unstarted (`close`, with the reason its best answer stopped at; `late`, so a refusal by acceptance is logged in its place);
