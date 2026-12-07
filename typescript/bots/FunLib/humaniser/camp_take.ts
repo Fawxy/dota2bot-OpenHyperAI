@@ -59,13 +59,10 @@ export const SETTINGS = {
      * fitted (oha-camp-chain, scratch chain/lanefit.js over prc1 and prc1d's draws by hero-game): the hero loses this share of its lane rate
      * for each second a camp keeps it away beyond going back now. On prc1 the charge on drawn goes averages 1.02 lane last hits against 1.02
      * lost over 60 s (1.09 against 1.18 over 120 s); on prc1d 0.61 against -0.12 (60 s; too few draws to resolve). A re-entry lag and a
-     * smaller share inside the wave gap (no forecast creep dying while away) fitted worse. The draws' absences were under about 35 s: the
-     * share holds for the absence's first `LaneLong` seconds, counted from when the hero left its lane.
+     * smaller share inside the wave gap (no forecast creep dying while away) fitted worse. The draws' absences were under about 35 s; a
+     * chain's longer absence is charged at the same share.
      */
     LaneShare: 0.4,
-    /** Prior, not fitted (oha-camp-chain round 1): past one wave gap from leaving its lane the hero loses `LaneShareLong` of its lane rate. */
-    LaneLong: 30,
-    LaneShareLong: 1.0,
     /** Seconds of the hero's lane time its lane rate is over (the fit's window). */
     LaneWindow: 120,
     /** Under this many seconds of lane time the rate is not read and the lane charge is 0. */
@@ -162,12 +159,9 @@ export interface Verdict {
     go: boolean;
     walk: number;
     away: number;
-    /** Seconds the camp keeps the hero from its lane beyond going back now, and the lane gold charged for them: `chA` within `LaneLong` of
-     *  leaving its lane, `chB` past it. */
+    /** Seconds the camp keeps the hero from its lane beyond going back now, and the lane gold charged for them. */
     absent: number;
     charge: number;
-    chA: number;
-    chB: number;
     /** The forecast's creeps dying in the lane within `away` (logged; not in the price). */
     missed: Missed;
     pay: number;
@@ -182,17 +176,6 @@ export function Away(dist: number, back: number, moveSpeed: number, planSecs: nu
 }
 
 /**
- * Lane gold charged for an absence from `from` to `to` seconds after the hero left its lane: `LaneShare` of the lane rate up to `LaneLong`,
- * `LaneShareLong` after it.
- */
-export function LaneCharge(rate: number, from: number, to: number, s: typeof SETTINGS = SETTINGS): LuaMultiReturn<[number, number]> {
-    const cut = s.LaneLong;
-    const early = math.max(0, math.min(to, cut) - math.min(from, cut));
-    const late = math.max(0, to - math.max(from, cut));
-    return $multi(rate * s.LaneShare * early * WAVE_GOLD, rate * s.LaneShareLong * late * WAVE_GOLD);
-}
-
-/**
  * The rule for one camp, the same for a first leg and a continuation: the camp's pay less the HP price less the lane gold the hero misses in
  * the seconds the camp keeps it away beyond walking back now. `missedIn(away)` is the forecast's creeps dying in the hero's lane within
  * `away` seconds, logged beside the price.
@@ -201,10 +184,8 @@ export function Rule(i: Inputs, missedIn: (away: number) => Missed, s: typeof SE
     const speed = math.max(i.moveSpeed, 1);
     const walk = (i.dist * s.WalkFactor) / speed;
     const away = Away(i.dist, i.back, i.moveSpeed, i.planSecs, s);
-    const backWalk = (i.backNow * s.WalkFactor) / speed;
-    const absent = math.max(0, away - backWalk);
-    const [chA, chB] = LaneCharge(i.laneRate, i.gone + backWalk, i.gone + backWalk + absent, s);
-    const charge = chA + chB;
+    const absent = math.max(0, away - (i.backNow * s.WalkFactor) / speed);
+    const charge = i.laneRate * s.LaneShare * absent * WAVE_GOLD;
     const missed = missedIn(away);
     const pay = i.n * i.gold;
     const hpGold = s.HPGold * math.max(0, i.planHP * i.maxHP - i.regen * s.FreeRegen);
@@ -220,7 +201,7 @@ export function Rule(i: Inputs, missedIn: (away: number) => Missed, s: typeof SE
     else if (net < s.MinNet) why = "price";
     else if (overMark) why = "mark";
     else if (i.creeps > 0) why = "quiet";
-    return { why, want: WAITS[why] === true || why === "ok", go: why === "ok", walk, away, absent, charge, chA, chB, missed, pay, hpGold, net };
+    return { why, want: WAITS[why] === true || why === "ok", go: why === "ok", walk, away, absent, charge, missed, pay, hpGold, net };
 }
 
 /** The answers of a trip that is wanted and only waits. */
@@ -263,10 +244,8 @@ export function PairNet(a: Leg, b: Leg, dist: number, back: number, i: Inputs, s
     const speed = math.max(i.moveSpeed, 1);
     const ab = math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
     const away = ((dist + ab + back) * s.WalkFactor) / speed + a.secs + b.secs;
-    const backWalk = (i.backNow * s.WalkFactor) / speed;
-    const absent = math.max(0, away - backWalk);
-    const [chA, chB] = LaneCharge(i.laneRate, i.gone + backWalk, i.gone + backWalk + absent, s);
-    return { a: a.idx, b: b.idx, absent, net: a.value + b.value - chA - chB };
+    const absent = math.max(0, away - (i.backNow * s.WalkFactor) / speed);
+    return { a: a.idx, b: b.idx, absent, net: a.value + b.value - i.laneRate * s.LaneShare * absent * WAVE_GOLD };
 }
 
 /** Lead creeps this close along the path are in contact. */
@@ -718,8 +697,6 @@ function lineOf(r: Read, t: Tally | undefined, draw: string | undefined, close?:
         ["ctbn", math.floor(i.backNow + 0.5)],
         ["ctabs", r1(v.absent)],
         ["ctlc", math.floor(v.charge + 0.5)],
-        ["ctlca", math.floor(v.chA + 0.5)],
-        ["ctlcb", math.floor(v.chB + 0.5)],
         ["ctgone", r1(i.gone)],
         ["ctx", math.floor(r.x + 0.5)],
         ["cty", math.floor(r.y + 0.5)],
@@ -878,8 +855,6 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
         ["lr", r2(r.i.laneRate * 60)],
         ["lsec", math.floor(r.lsec + 0.5)],
         ["lc", math.floor(r.v.charge + 0.5)],
-        ["lca", math.floor(r.v.chA + 0.5)],
-        ["lcb", math.floor(r.v.chB + 0.5)],
         ["gone", r1(r.i.gone)],
         ["abs", r1(r.v.absent)],
         ["bn", math.floor(r.i.backNow + 0.5)],

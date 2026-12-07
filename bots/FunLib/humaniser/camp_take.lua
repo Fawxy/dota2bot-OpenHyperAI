@@ -168,23 +168,6 @@ function ____exports.Away(dist, back, moveSpeed, planSecs, s)
     end
     return (dist + back) * s.WalkFactor / math.max(moveSpeed, 1) + planSecs
 end
---- Lane gold charged for an absence from `from` to `to` seconds after the hero left its lane: `LaneShare` of the lane rate up to `LaneLong`,
--- `LaneShareLong` after it.
-function ____exports.LaneCharge(rate, from, to, s)
-    if s == nil then
-        s = ____exports.SETTINGS
-    end
-    local cut = s.LaneLong
-    local early = math.max(
-        0,
-        math.min(to, cut) - math.min(from, cut)
-    )
-    local late = math.max(
-        0,
-        to - math.max(from, cut)
-    )
-    return rate * s.LaneShare * early * WAVE_GOLD, rate * s.LaneShareLong * late * WAVE_GOLD
-end
 --- The rule for one camp, the same for a first leg and a continuation: the camp's pay less the HP price less the lane gold the hero misses in
 -- the seconds the camp keeps it away beyond walking back now. `missedIn(away)` is the forecast's creeps dying in the hero's lane within
 -- `away` seconds, logged beside the price.
@@ -201,10 +184,8 @@ function ____exports.Rule(i, missedIn, s)
         i.planSecs,
         s
     )
-    local backWalk = i.backNow * s.WalkFactor / speed
-    local absent = math.max(0, away - backWalk)
-    local chA, chB = ____exports.LaneCharge(i.laneRate, i.gone + backWalk, i.gone + backWalk + absent, s)
-    local charge = chA + chB
+    local absent = math.max(0, away - i.backNow * s.WalkFactor / speed)
+    local charge = i.laneRate * s.LaneShare * absent * WAVE_GOLD
     local missed = missedIn(away)
     local pay = i.n * i.gold
     local hpGold = s.HPGold * math.max(0, i.planHP * i.maxHP - i.regen * s.FreeRegen)
@@ -236,8 +217,6 @@ function ____exports.Rule(i, missedIn, s)
         away = away,
         absent = absent,
         charge = charge,
-        chA = chA,
-        chB = chB,
         missed = missed,
         pay = pay,
         hpGold = hpGold,
@@ -269,10 +248,8 @@ function ____exports.PairNet(a, b, dist, back, i, s)
     local speed = math.max(i.moveSpeed, 1)
     local ab = math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
     local away = (dist + ab + back) * s.WalkFactor / speed + a.secs + b.secs
-    local backWalk = i.backNow * s.WalkFactor / speed
-    local absent = math.max(0, away - backWalk)
-    local chA, chB = ____exports.LaneCharge(i.laneRate, i.gone + backWalk, i.gone + backWalk + absent, s)
-    return {a = a.idx, b = b.idx, absent = absent, net = a.value + b.value - chA - chB}
+    local absent = math.max(0, away - i.backNow * s.WalkFactor / speed)
+    return {a = a.idx, b = b.idx, absent = absent, net = a.value + b.value - i.laneRate * s.LaneShare * absent * WAVE_GOLD}
 end
 --- Seconds from `after` (seconds past the run's first sample) until the two waves are in contact in `samples`: positive when the next
 -- contact begins later, negative when they are already in contact then (back to that contact's first sample), undefined when the run
@@ -285,7 +262,7 @@ function ____exports.WaveMeet(samples, after)
     local start
     for ____, smp in ipairs(samples) do
         do
-            local __continue18
+            local __continue17
             repeat
                 local a = smp.front[2]
                 local b = smp.front[3]
@@ -293,7 +270,7 @@ function ____exports.WaveMeet(samples, after)
                 local rel = smp.t - t0
                 if not on then
                     start = nil
-                    __continue18 = true
+                    __continue17 = true
                     break
                 end
                 if start == nil then
@@ -302,9 +279,9 @@ function ____exports.WaveMeet(samples, after)
                 if rel >= after then
                     return start - after
                 end
-                __continue18 = true
+                __continue17 = true
             until true
-            if not __continue18 then
+            if not __continue17 then
                 break
             end
         end
@@ -396,14 +373,14 @@ function read(bot, reads, now, m, cont)
     local widest = 0
     for ____, c in ipairs(camps) do
         do
-            local __continue55
+            local __continue54
             repeat
                 if c.spawner.team ~= team and c.dist > ____exports.SETTINGS.MaxDist then
-                    __continue55 = true
+                    __continue54 = true
                     break
                 end
                 if cont ~= nil and __TS__ArrayIncludes(cont.done, c.spawner.idx) then
-                    __continue55 = true
+                    __continue54 = true
                     break
                 end
                 local leftAt = m.left[c.spawner.idx]
@@ -417,7 +394,7 @@ function read(bot, reads, now, m, cont)
                     end
                 end
                 if taken then
-                    __continue55 = true
+                    __continue54 = true
                     break
                 end
                 local known = reads.camp.Peek(c.spawner)
@@ -456,9 +433,9 @@ function read(bot, reads, now, m, cont)
                     plan = plan,
                     i = i
                 }
-                __continue55 = true
+                __continue54 = true
             until true
-            if not __continue55 then
+            if not __continue54 then
                 break
             end
         end
@@ -542,21 +519,21 @@ function bestPair(bot, reads, priced, team, front, i)
     local best
     for ____, p in ipairs(priced) do
         do
-            local __continue76
+            local __continue75
             repeat
                 local a = legs[p.c.spawner.idx]
                 if a == false or a == nil then
-                    __continue76 = true
+                    __continue75 = true
                     break
                 end
                 local centre = Camps.BoxCenter(p.c.spawner)
                 for ____, q in ipairs(reads.camp.InReach(centre, ____exports.SETTINGS.Reach)) do
                     do
-                        local __continue78
+                        local __continue77
                         repeat
                             local sp = q.spawner
                             if sp.idx == a.idx or sp.team ~= team and q.dist > ____exports.SETTINGS.MaxDist then
-                                __continue78 = true
+                                __continue77 = true
                                 break
                             end
                             local b = legs[sp.idx]
@@ -587,7 +564,7 @@ function bestPair(bot, reads, priced, team, front, i)
                                 legs[sp.idx] = b
                             end
                             if b == false then
-                                __continue78 = true
+                                __continue77 = true
                                 break
                             end
                             local back = math.sqrt((b.x - front.x) ^ 2 + (b.y - front.y) ^ 2)
@@ -601,16 +578,16 @@ function bestPair(bot, reads, priced, team, front, i)
                             if pr ~= nil and (best == nil or pr.net > best.net) then
                                 best = pr
                             end
-                            __continue78 = true
+                            __continue77 = true
                         until true
-                        if not __continue78 then
+                        if not __continue77 then
                             break
                         end
                     end
                 end
-                __continue76 = true
+                __continue75 = true
             until true
-            if not __continue76 then
+            if not __continue75 then
                 break
             end
         end
@@ -786,14 +763,6 @@ function lineOf(r, t, draw, close, late, hold)
             math.floor(v.charge + 0.5)
         },
         {
-            "ctlca",
-            math.floor(v.chA + 0.5)
-        },
-        {
-            "ctlcb",
-            math.floor(v.chB + 0.5)
-        },
-        {
             "ctgone",
             r1(i.gone)
         },
@@ -966,8 +935,6 @@ ____exports.SETTINGS = {
     MarkMargin = 3,
     LeaveHP = 0.35,
     LaneShare = 0.4,
-    LaneLong = 30,
-    LaneShareLong = 1,
     LaneWindow = 120,
     LaneMin = 10,
     LaneGap = 10,
@@ -1374,14 +1341,6 @@ local function finish(bot, t, ____end)
             {
                 "lc",
                 math.floor(r.v.charge + 0.5)
-            },
-            {
-                "lca",
-                math.floor(r.v.chA + 0.5)
-            },
-            {
-                "lcb",
-                math.floor(r.v.chB + 0.5)
             },
             {
                 "gone",

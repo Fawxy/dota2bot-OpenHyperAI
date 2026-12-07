@@ -52,10 +52,6 @@ do -- the lane's side: the hero's lane rate x 0.4 x the seconds the camp keeps i
 		math.abs(jungle.absent - (20.8 - 5.5)) < 1e-6 and jungle.go and jungle.charge < busy.charge, jungle.absent .. " " .. jungle.why)
 	local behind = CT.Rule(inputs({ laneRate = 0.25, backNow = 9000 }), none)
 	check("lane: a camp on the way back costs the lane nothing", behind.absent == 0 and behind.charge == 0, behind.absent)
-	-- 20 s into a chain the same camp's absence runs from 20 to 40.8 s: 10 s at 0.4 of the rate, 10.8 s past the wave gap at all of it.
-	local later = CT.Rule(inputs({ laneRate = 0.15, gone = 20 }), none)
-	check("lane: a continuation 20 s after leaving pays the full rate for its seconds past 30",
-		math.abs(later.chA - 0.15 * 0.4 * 10 * WAVE) < 1e-6 and math.abs(later.chB - 0.15 * 10.8 * WAVE) < 1e-6 and later.charge > at.charge and at.chB == 0, later.chA .. " " .. later.chB)
 	check("lane: the forecast is logged and not charged", CT.Rule(inputs(), missing(4, 158)).go and CT.Rule(inputs(), missing(4, 158)).missed.n == 4)
 end
 
@@ -118,11 +114,10 @@ do
 	local i = inputs({ laneRate = 0.25, backNow = 1500, gold = 25, planHP = 0.1 })
 	local one = CT.Rule(i, none)
 	local a = { idx = 1, x = 0, y = 0, value = 75, secs = 12, hp = 0.1 }
-	local b = { idx = 2, x = 600, y = 0, value = 100, secs = 12, hp = 0.1 }
+	local b = { idx = 2, x = 600, y = 0, value = 75, secs = 12, hp = 0.1 }
 	local p = CT.PairNet(a, b, 1200, 1200, i)
-	-- The pair's absence runs from 5.5 s (walking back now) to 35 s: 24.5 s at 0.4 of the lane rate, 5 s past the wave gap at all of it.
-	check("pair: one camp alone does not pay; the pair, sharing the walk back, does, its seconds past 30 charged at the full rate", one.why == "price" and p ~= nil and p.net >= 15
-		and math.abs(p.absent - 29.5) < 1e-6 and math.abs(p.net - (175 - 0.25 * WAVE * (0.4 * 24.5 + 5))) < 1e-6, one.net .. " " .. (p and p.net or "nil"))
+	check("pair: one camp alone does not pay; the pair, sharing the walk back, does", one.why == "price" and p ~= nil and p.net >= 15
+		and math.abs(p.absent - 29.5) < 1e-6 and math.abs(p.net - (150 - 0.25 * 0.4 * 29.5 * WAVE)) < 1e-6, one.net .. " " .. (p and p.net or "nil"))
 	a.hp, b.hp = 0.25, 0.25
 	check("pair: two clears each within 0.3 of max HP that together leave 0.8 HP under 0.4 are no pair",
 		CT.PairNet(a, b, 1200, 1200, inputs({ laneRate = 0.25, backNow = 1500, hpShare = 0.8 })) == nil)
