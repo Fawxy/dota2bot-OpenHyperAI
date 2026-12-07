@@ -2,7 +2,7 @@
  * The camp take (doctrine D14, slice oha-camp-cycle; the rule's first form is master docs/proposals/2026-12-01-core-takes-the-stack.md s4): a core
  * whose lane's wave is dead walks to a neutral camp beside the lane, clears it and goes back. A decider row (`ROW`, switch `Ours.CampTake`)
  * for every core (trip table `camp_take`). Each half-minute is one slot with one `ev=choice kind=camptake` line: the row prices every camp
- * of the hero's side within `Reach` and of the other within `MaxDist` (`Rule`, pure) about once a second in its `tick`, keeps the slot's best answer, and `wants` offers the camp paying most per
+ * within `MaxDist` (`Rule`, pure) about once a second in its `tick`, keeps the slot's best answer, and `wants` offers the camp paying most per
  * second away. The clear is the verb `clearCamp`; OHA's spell and item use stay free during it (the row is not one of `Chooser.Running`'s).
  * One `ev=camp_trip` line per started trip. The clear's price is the hero's measured one (camp_price.ts, slice oha-camp-price), and a guard
  * at each neutral's death ends a clear whose rest would take the hero under `LeaveHP`.
@@ -37,12 +37,9 @@ const NAME = "camptake";
 
 // All `judgement` except where a source is named.
 export const SETTINGS = {
-    /** Camps of the other side are priced within this of the hero, at a first leg and a continuation: the danger read (the decider's, on
-     *  each start) has not been tested deep in the enemy's jungle (the pro read: a position 1's short trip walks a median 1,900). */
+    /** Camps of either side are priced within this of the hero, at a first leg and a continuation (the pro read: a position 1's short
+     *  trip walks a median 1,900). The other side's are safe only by the decider's danger read, untested deep in the enemy's jungle. */
     MaxDist: 2400,
-    /** Camps of the hero's own side are priced within this: a backstop, the lane charge prices the walk (the pro read: a position 1's long
-     *  trip walks 2,900 to its first medium camp, then 2,100 camp to camp). */
-    Reach: 4500,
     /** A camp holding fewer neutrals than this is not taken (`why=empty`). */
     MinN: 1,
     /** No enemy lane creep within this of the hero: the wave is dead (the pro read: 82 to 85% of trips leave a dead wave). */
@@ -79,9 +76,9 @@ export const SETTINGS = {
     WalkFactor: 1.1,
     /** The forecast is asked at most this far ahead (s); it is logged beside the price, which no longer reads it. */
     Horizon: 60,
-    /** A backstop on the whole chain (from the hero leaving its lane to this leg's walk back to the lane's front, a four-camp chain fits):
-     *  the lane charge prices the seconds (`why=far`). */
-    MaxAway: 120,
+    /** A backstop on the whole chain, from the hero leaving its lane to this leg's walk back to the lane's front (`why=far`); the lane
+     *  charge prices the seconds. Two large camps at the reach's edge fit: walks of about 30 s and two clears of 35. */
+    MaxAway: 100,
     /** One slot, one line: the lane's waves are this far apart. */
     Slot: 30,
     /** Seconds between a hero's reads. */
@@ -490,7 +487,7 @@ function planFor(bot: Unit, spawner: Camps.Spawner, n: number): PlanUsed {
 }
 
 /**
- * One read for a core: every camp in reach (own side `Reach`, other side `MaxDist`) priced, the best answer kept. Undefined when the hero
+ * One read for a core: every camp within `MaxDist` priced, the best answer kept. Undefined when the hero
  * is in no state to be asked (dead, held by a drill) or no camp is in reach: no opportunity, so no line. The record is peeked; an untouched camp in sight is kept as its
  * make-up for the take's later prices in fog (CampClear.NoteMakeUp), which is all it writes. A continuation (`cont`) prices no camp its
  * chain has taken.
@@ -498,7 +495,7 @@ function planFor(bot: Unit, spawner: Camps.Spawner, n: number): PlanUsed {
 function read(bot: Unit, reads: Reads, now: number, m: Memo, cont?: Cont): Read | undefined {
     if (!bot.IsAlive() || Drill.Held(bot)) return undefined;
     const at = bot.GetLocation();
-    const camps = reads.camp.InReach(at, SETTINGS.Reach);
+    const camps = reads.camp.InReach(at, SETTINGS.MaxDist);
     if (camps.length === 0) return undefined;
     const pid = bot.GetPlayerID();
     const team = bot.GetTeam();
@@ -515,7 +512,6 @@ function read(bot: Unit, reads: Reads, now: number, m: Memo, cont?: Cont): Read 
     const priced: { c: CampRead.CampAt; known: CampRead.CampKnown; n: number; plan: PlanUsed; i: Inputs }[] = [];
     let widest = 0;
     for (const c of camps) {
-        if (c.spawner.team !== team && c.dist > SETTINGS.MaxDist) continue;
         if (cont !== undefined && cont.done.includes(c.spawner.idx)) continue;
         const leftAt = m.left[c.spawner.idx];
         if (leftAt !== undefined && hp >= leftAt) m.left[c.spawner.idx] = undefined;
@@ -585,7 +581,7 @@ function read(bot: Unit, reads: Reads, now: number, m: Memo, cont?: Cont): Read 
             };
         }
     }
-    if (best !== undefined) best.pair = bestPair(bot, reads, priced, team, front, best.i);
+    if (best !== undefined) best.pair = bestPair(bot, reads, priced, front, best.i);
     return best;
 }
 
@@ -594,10 +590,10 @@ function hpGoldOf(planHP: number, i: Inputs): number {
 }
 
 /**
- * The best pair over the read's camps as first camps and, as second, any camp in reach of the first as a continuation would see it (the
- * hero's side within `Reach`, the other within `MaxDist`). `i` is the read's best camp's inputs, for the hero's own terms.
+ * The best pair over the read's camps as first camps and, as second, any camp within `MaxDist` of the first as a continuation would see
+ * it. `i` is the read's best camp's inputs, for the hero's own terms.
  */
-function bestPair(bot: Unit, reads: Reads, priced: { c: CampRead.CampAt; n: number; plan: PlanUsed; i: Inputs }[], team: number, front: Vector, i: Inputs): Pair | undefined {
+function bestPair(bot: Unit, reads: Reads, priced: { c: CampRead.CampAt; n: number; plan: PlanUsed; i: Inputs }[], front: Vector, i: Inputs): Pair | undefined {
     const pid = bot.GetPlayerID();
     const legs: Record<number, Leg | false> = {};
     const legOf = (sp: Camps.Spawner, n: number, plan: PlanUsed, left: boolean): Leg | false => {
@@ -611,9 +607,9 @@ function bestPair(bot: Unit, reads: Reads, priced: { c: CampRead.CampAt; n: numb
         const a = legs[p.c.spawner.idx];
         if (a === false || a === undefined) continue;
         const centre = Camps.BoxCenter(p.c.spawner);
-        for (const q of reads.camp.InReach(centre, SETTINGS.Reach)) {
+        for (const q of reads.camp.InReach(centre, SETTINGS.MaxDist)) {
             const sp = q.spawner;
-            if (sp.idx === a.idx || (sp.team !== team && q.dist > SETTINGS.MaxDist)) continue;
+            if (sp.idx === a.idx) continue;
             let b = legs[sp.idx];
             if (b === undefined) {
                 let taken = false;

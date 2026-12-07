@@ -349,7 +349,7 @@ function read(bot, reads, now, m, cont)
         return nil
     end
     local at = bot:GetLocation()
-    local camps = reads.camp.InReach(at, ____exports.SETTINGS.Reach)
+    local camps = reads.camp.InReach(at, ____exports.SETTINGS.MaxDist)
     if #camps == 0 then
         return nil
     end
@@ -375,10 +375,6 @@ function read(bot, reads, now, m, cont)
         do
             local __continue54
             repeat
-                if c.spawner.team ~= team and c.dist > ____exports.SETTINGS.MaxDist then
-                    __continue54 = true
-                    break
-                end
                 if cont ~= nil and __TS__ArrayIncludes(cont.done, c.spawner.idx) then
                     __continue54 = true
                     break
@@ -486,7 +482,6 @@ function read(bot, reads, now, m, cont)
             bot,
             reads,
             priced,
-            team,
             front,
             best.i
         )
@@ -496,7 +491,7 @@ end
 function hpGoldOf(planHP, i)
     return ____exports.SETTINGS.HPGold * math.max(0, planHP * i.maxHP - i.regen * ____exports.SETTINGS.FreeRegen)
 end
-function bestPair(bot, reads, priced, team, front, i)
+function bestPair(bot, reads, priced, front, i)
     local pid = bot:GetPlayerID()
     local legs = {}
     local function legOf(sp, n, plan, left)
@@ -519,21 +514,21 @@ function bestPair(bot, reads, priced, team, front, i)
     local best
     for ____, p in ipairs(priced) do
         do
-            local __continue75
+            local __continue74
             repeat
                 local a = legs[p.c.spawner.idx]
                 if a == false or a == nil then
-                    __continue75 = true
+                    __continue74 = true
                     break
                 end
                 local centre = Camps.BoxCenter(p.c.spawner)
-                for ____, q in ipairs(reads.camp.InReach(centre, ____exports.SETTINGS.Reach)) do
+                for ____, q in ipairs(reads.camp.InReach(centre, ____exports.SETTINGS.MaxDist)) do
                     do
-                        local __continue77
+                        local __continue76
                         repeat
                             local sp = q.spawner
-                            if sp.idx == a.idx or sp.team ~= team and q.dist > ____exports.SETTINGS.MaxDist then
-                                __continue77 = true
+                            if sp.idx == a.idx then
+                                __continue76 = true
                                 break
                             end
                             local b = legs[sp.idx]
@@ -564,7 +559,7 @@ function bestPair(bot, reads, priced, team, front, i)
                                 legs[sp.idx] = b
                             end
                             if b == false then
-                                __continue77 = true
+                                __continue76 = true
                                 break
                             end
                             local back = math.sqrt((b.x - front.x) ^ 2 + (b.y - front.y) ^ 2)
@@ -578,16 +573,16 @@ function bestPair(bot, reads, priced, team, front, i)
                             if pr ~= nil and (best == nil or pr.net > best.net) then
                                 best = pr
                             end
-                            __continue77 = true
+                            __continue76 = true
                         until true
-                        if not __continue77 then
+                        if not __continue76 then
                             break
                         end
                     end
                 end
-                __continue75 = true
+                __continue74 = true
             until true
-            if not __continue75 then
+            if not __continue74 then
                 break
             end
         end
@@ -927,7 +922,6 @@ end
 NAME = "camptake"
 ____exports.SETTINGS = {
     MaxDist = 2400,
-    Reach = 4500,
     MinN = 1,
     QuietRange = 1200,
     StartHP = 0.4,
@@ -943,7 +937,7 @@ ____exports.SETTINGS = {
     MinNet = 15,
     WalkFactor = 1.1,
     Horizon = 60,
-    MaxAway = 120,
+    MaxAway = 100,
     Slot = 30,
     Every = 1,
     Stale = 2.5,

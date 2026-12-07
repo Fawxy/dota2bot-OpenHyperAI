@@ -2841,14 +2841,12 @@ export const EVENTS = {
         cfs: "num",
         cfh: "num",
         gproj: "num",
-        /** Slice oha-camp-chain: the chain (its first leg's `aid`) and this leg's number; the price's lane side as on the go line (`lr` lane last hits a lane minute over `lsec` lane seconds, `lc` the charge (its parts `lca`, `lcb` as `ctlca`, `ctlcb` in round 1's logs only), `gone` as `ctgone`, `abs` the seconds charged, `bn` the straight line to the lane's front at the start) and where the hero stood at the start (`x0`, `y0`). */
+        /** Slice oha-camp-chain: the chain (its first leg's `aid`) and this leg's number; the price's lane side as on the go line (`lr` lane last hits a lane minute over `lsec` lane seconds, `lc` the charge, `gone` as `ctgone`, `abs` the seconds charged, `bn` the straight line to the lane's front at the start) and where the hero stood at the start (`x0`, `y0`). */
         chain: "num",
         leg: "num",
         lr: "num",
         lsec: "num",
         lc: "num",
-        lca: "num",
-        lcb: "num",
         gone: "num",
         abs: "num",
         bn: "num",
@@ -3504,14 +3502,13 @@ export const EVENTS = {
          * oha-camp-chain; since, `ctpay` - `ctlc` - `cthpg`, the forecast logged only). `cthp` the hero's HP share, `ctq` enemy lane creeps within
          * 1,200 of it, `ctmode` its mode, `ctlvl` its level. Slice oha-camp-chain: `ctleg` the leg the line would begin (1 a first leg, one line a
          * lane slot; 2 on a continuation, asked once at a leg's cleared or empty end from where the hero stands, its own line with `slot` the
-         * read's second, own-side camps only before round 1, as a first leg's from it, no camp the chain took; `ctdraw` there continue `go` or go back `skip`), `ctchain` a continuation's chain (its first
+         * read's second, camps of either side within 2,400 as a first leg's (own-side only in logs before 07/12/2026), no camp the chain took; `ctdraw` there continue `go` or go back `skip`), `ctchain` a continuation's chain (its first
          * leg's `aid`); `ctlr` the hero's lane last hits a minute of lane time over `ctlsec` seconds of it (alive, on no trip), `ctbn` the
          * straight line from the hero to its lane's front, `ctabs` the seconds away beyond walking back now, `ctlc` the lane charge (`ctlr` /
-         * 60 x 0.4 x `ctabs` x the wave's mean creep gold; in round 1's logs only (chn-rig6 to 9) in two parts, `ctlca` at 0.4 for the absence's
-         * seconds within 30 of the chain leaving its lane and `ctlcb` at 1.0 past them; `ctgone` the seconds since the chain left its lane), `ctx`, `cty` where the hero stood. From
-         * round 1 camps of the hero's side are priced to 4,500 (the other side's to 2,400 at a first leg). `why=left`: a camp the hero left on the guard or
+         * 60 x 0.4 x `ctabs` x the wave's mean creep gold), `ctgone` the seconds since the chain left its lane, `ctx`, `cty` where the hero stood.
+         * Camps of either side are priced within 2,400. `why=left`: a camp the hero left on the guard or
          * the HP bar, until its HP share is back to its share at that leg's start. A shadow with no part in the answer: `ct2net` the best two
-         * camps from where the hero stood (a camp priced as a first one, then any camp of its side within 2,400 of it (from round 1 as a continuation would see it: its side within 4,500, the other within 2,400): both pays less both HP
+         * camps from where the hero stood (a camp priced as a first one, then any camp within 2,400 of it, as a continuation would see it): both pays less both HP
          * prices less the lane charge for the whole absence, each clear under the rule's HP test, the second from the HP the first leaves), `ct2a`, `ct2b` their camps,
          * `ct2abs` the seconds charged, `ct2x` `pair` when the pair clears the go's 15 and the one-camp best does not, `one` the reverse.
          * Logs before the row (slices oha-camp-take-shadow and oha-camp-take-wave) hold the shadow's lines instead: one per hero and camp each
@@ -3575,8 +3572,6 @@ export const EVENTS = {
         ctbn: "num",
         ctabs: "num",
         ctlc: "num",
-        ctlca: "num",
-        ctlcb: "num",
         ctgone: "num",
         ctx: "num",
         cty: "num",

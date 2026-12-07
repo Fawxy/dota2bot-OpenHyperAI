@@ -62,9 +62,9 @@ do
 	v = CT.Rule(inputs({ n = 0 }), none)
 	check("control empty: a camp holding nothing", not v.go and not v.want and v.why == "empty", v.why)
 	v = CT.Rule(inputs({ back = 30000 }), none)
-	check("control far: a leg over the 120 s backstop", not v.go and v.why == "far" and v.away > 120, v.why .. " " .. v.away)
-	check("control far: the backstop is on the chain: 20.8 s more after 100 s gone is over it, after 99 s not",
-		CT.Rule(inputs({ gone = 100 }), none).why == "far" and CT.Rule(inputs({ gone = 99 }), none).go)
+	check("control far: a leg over the 100 s backstop", not v.go and v.why == "far" and v.away > 100, v.why .. " " .. v.away)
+	check("control far: the backstop is on the chain: 20.8 s more after 80 s gone is over it, after 79 s not",
+		CT.Rule(inputs({ gone = 80 }), none).why == "far" and CT.Rule(inputs({ gone = 79 }), none).go)
 	v = CT.Rule(inputs({ left = true }), none)
 	check("control left: a camp the hero left on the guard, not yet healed, is not wanted", not v.go and not v.want and v.why == "left", v.why)
 	v = CT.Rule(inputs({ hpShare = 0.65 }), none)
@@ -231,7 +231,7 @@ do -- the trip: started on a dead wave, walked, cleared, logged, and the camp's 
 	check("go: one line for the slot, go=1 want=1 with the attempt's id, the small camp and the slot's first second",
 		#ch == 1 and field(ch[1], "go") == "1" and field(ch[1], "want") == "1" and field(ch[1], "aid") ~= nil and field(ch[1], "ctidx") == "1"
 			and field(ch[1], "slot") == "300" and field(ch[1], "ctwhy") == "ok" and field(ch[1], "src") == "own", table.concat(ch, " | "))
-	check("go: the camp of the hero's side 3,000 away is priced too (empty, so not the best)", field(ch[1], "ctcamps") == "2", ch[1])
+	check("go: the camp of the hero's side 3,000 away is out of the 2,400 reach: the small camp alone is priced", field(ch[1], "ctcamps") == "1", ch[1])
 	local starts = lines(out, "ev=job ")
 	check("go: the job's start names the camp and shares the id", field(starts[1], "job") == "camptake" and field(starts[1], "phase") == "start"
 		and field(starts[1], "tgt") == "camp:1" and field(starts[1], "aid") == field(ch[1], "aid"), starts[1])
@@ -450,8 +450,8 @@ do -- whom and when the row leaves alone
 	w = world()
 	require("bots/FunLib/humaniser/claims").Take("camp:1", { pid = 3, row = "pull" })
 	local cl = choices(run(w, 333))
-	check("claim: a camp another hero of ours holds is not priced: the slot prices the empty large camp alone", #cl == 1 and field(cl[1], "ctcamps") == "1"
-		and field(cl[1], "ctidx") == "2" and not w.C.Running(w.core), table.concat(cl, " | "))
+	check("claim: a camp another hero of ours holds is not priced: the large out of reach, the slot has no camp, writes no line and starts nothing",
+		#cl == 0 and not w.C.Running(w.core), table.concat(cl, " | "))
 	require("bots/FunLib/humaniser/claims").ResetCache()
 end
 
@@ -468,8 +468,7 @@ do -- switched off: the decider writes the slot as a shadow at the moment the ro
 	check("shadow: a slot the rule refuses is counted too, at its end", #ch == 1 and field(ch[1], "why") == "off" and field(ch[1], "want") == "0" and field(ch[1], "ctwhy") == "price", table.concat(ch, " | "))
 end
 
--- The chain: the large camp 3,000 from the lane, 1,800 beyond the small one, holds neutrals too. Its lane paying nothing, the hero takes the
--- larger first.
+-- The chain: the large camp 3,000 from the hero, out of reach at the lane and 1,800 beyond the small one, holds neutrals too.
 local LARGE = Vector(3000, -5400)
 local function chained(o)
 	local w = world(o)
@@ -483,12 +482,12 @@ do -- a chain of two: at the first leg's end the row is asked again from the cam
 	local ch = choices(out)
 	local trips = lines(out, "ev=camp_trip")
 	local go = lines(ch, "go=1")
-	check("chain: the first leg from the lane takes the large camp 3,000 away, a lane slot's line, leg 1",
-		#go == 2 and field(go[1], "ctidx") == "2" and field(go[1], "ctleg") == "1" and field(go[1], "slot") == "300" and field(go[1], "ctchain") == nil
-			and field(go[1], "ctgone") == "0", table.concat(ch, " | "))
-	check("chain: the second leg is asked at the large camp's end, from where the hero stands, its own line: the small camp, leg 2 of the first leg's chain, the chain's seconds gone counted",
-		field(go[2], "ctidx") == "1" and field(go[2], "ctleg") == "2" and field(go[2], "ctchain") == field(go[1], "aid") and tonumber(field(go[2], "ctx")) > 2000
-			and tonumber(field(go[2], "ctbn")) > 2000 and tonumber(field(go[2], "ctgone")) > 5, go[2])
+	check("chain: the first leg from the lane prices the small camp alone, the large 3,000 away out of its 2,400; a lane slot's line, leg 1",
+		#go == 2 and field(go[1], "ctidx") == "1" and field(go[1], "ctleg") == "1" and field(go[1], "slot") == "300"
+			and field(go[1], "ctchain") == nil and field(go[1], "ctgone") == "0", table.concat(ch, " | "))
+	check("chain: the second leg is asked at the small camp's end, from where the hero stands, its own line: the large camp, leg 2 of the first leg's chain, the chain's seconds gone counted",
+		field(go[2], "ctidx") == "2" and field(go[2], "ctleg") == "2" and field(go[2], "ctchain") == field(go[1], "aid") and tonumber(field(go[2], "ctx")) > 800
+			and tonumber(field(go[2], "ctgone")) > 0, go[2])
 	check("chain: both legs cleared, each trip line naming its chain and leg", #trips == 2 and field(trips[1], "why") == "cleared" and field(trips[2], "why") == "cleared"
 		and field(trips[1], "chain") == field(go[1], "aid") and field(trips[2], "chain") == field(go[1], "aid") and field(trips[2], "leg") == "2", table.concat(trips, " | "))
 	check("pair shadow: the first leg's line names the two camps, worth more than the large alone",
