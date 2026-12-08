@@ -1,5 +1,5 @@
 'use strict';
-// Query hero_minute: a hero's seconds by what it was doing, the order its categories are tested in, and the window. A synthetic log: Radiant
+// Query hero_activity (not the view hero_minute, a row per hero and minute): a hero's seconds by what it was doing, the order its categories are tested in, and the window. A synthetic log: Radiant
 // sniper (pid 0, pos 2) and lion (pid 1, pos 5) in the seat `rad`, Dire zuus (pid 5, pos 2). Window from 600 to 720, bands of 60 s.
 const test = require('node:test');
 const assert = require('node:assert');
@@ -77,12 +77,12 @@ function load() {
     store.refreshViews();
     return store;
 }
-const sql = fs.readFileSync(path.join(__dirname, '..', 'queries', 'hero_minute.sql'), 'utf8');
+const sql = fs.readFileSync(path.join(__dirname, '..', 'queries', 'hero_activity.sql'), 'utf8');
 const rows = (store, p = {}) => store.query(sql, { batch: 'hm', from: 600, until: 720, band: 60, ...p }).map(r => ({ ...r }));
 const pick = (r, ...k) => k.map(c => r[c]);
 const cols = ['s_creep', 's_neutral', 's_building', 's_hero', 's_walk', 's_walk_lane', 's_walk_farm', 's_walk_other', 's_stand', 's_retreat', 's_base', 's_dead'];
 
-test('hero_minute: each category in its order, by role, side and band; nothing outside the window', () => {
+test('hero_activity: each category in its order, by role, side and band; nothing outside the window', () => {
     const r = rows(load());
     assert.deepStrictEqual(r.map(x => [x.arm, x.side, x.role, x.band]), [
         ['off', 'opp', 'core', 600], ['off', 'opp', 'core', 660],
@@ -101,7 +101,7 @@ test('hero_minute: each category in its order, by role, side and band; nothing o
     assert.strictEqual(get('opp', 'core', 660).s_walk_farm, 60);
 });
 
-test('hero_minute: defaults are 600 to 1200 in bands of 300', () => {
+test('hero_activity: defaults are 600 to 1200 in bands of 300', () => {
     const r = load().query(sql, { batch: 'hm' }).map(x => ({ ...x }));
     assert.deepStrictEqual([...new Set(r.map(x => x.band))], [600]);
 });
