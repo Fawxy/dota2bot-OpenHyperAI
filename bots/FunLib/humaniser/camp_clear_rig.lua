@@ -124,8 +124,8 @@ local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local CampClear = require(GetScriptDirectory().."/FunLib/humaniser/camp_clear")
 local CampPrice = require(GetScriptDirectory().."/FunLib/humaniser/camp_price")
-local ____camp_take = require(GetScriptDirectory().."/FunLib/humaniser/camp_take")
-local TAKE = ____camp_take.SETTINGS
+local ____farm_loop = require(GetScriptDirectory().."/FunLib/humaniser/farm_loop")
+local TAKE = ____farm_loop.SETTINGS
 local CampRead = require(GetScriptDirectory().."/FunLib/humaniser/camp_read")
 local Camps = require(GetScriptDirectory().."/FunLib/humaniser/camps")
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
@@ -420,7 +420,7 @@ local function learnFields(bot, run, secs)
         }
     }
 end
---- Drill camp-price: the take's guard at a death among the release's neutrals (camp_take.ts `guardAtDeath`).
+--- Drill camp-price: the farm loop's guard at a death among the release's neutrals (farm_loop.ts `guardAtDeath`).
 local function guardAtDeath(bot, run, hp)
     if run.model == nil or run.hp0 == nil then
         return

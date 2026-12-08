@@ -48,7 +48,7 @@ local Plays = require(GetScriptDirectory().."/FunLib/humaniser/plays/plays")
 local PullJob = require(GetScriptDirectory().."/FunLib/humaniser/pull_job")
 local CampRead = require(GetScriptDirectory().."/FunLib/humaniser/camp_read")
 local CreepOffer = require(GetScriptDirectory().."/FunLib/humaniser/creep_offer")
-local CampTake = require(GetScriptDirectory().."/FunLib/humaniser/camp_take")
+local FarmLoop = require(GetScriptDirectory().."/FunLib/humaniser/farm_loop")
 local HarassOffer = require(GetScriptDirectory().."/FunLib/humaniser/harass_offer")
 local AssistOffer = require(GetScriptDirectory().."/FunLib/humaniser/assist_offer")
 local CreepRow = require(GetScriptDirectory().."/FunLib/humaniser/creep_row")
@@ -272,7 +272,7 @@ local rows = {
     {"PullRow", PullJob.ROW},
     {"StackRow", StackJob.ROW},
     {"CreepRow", CreepRow.ROW},
-    {"CampTakeRow", CampTake.ROW},
+    {"FarmLoopRow", FarmLoop.ROW},
     {"HarassRow", HarassRow.ROW}
 }
 if __TS__ArrayIndexOf(Decider.ROWS, PullJob.ROW) < 0 then

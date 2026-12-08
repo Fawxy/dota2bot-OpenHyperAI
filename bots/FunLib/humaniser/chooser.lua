@@ -15,7 +15,7 @@ local BotMode = ____dota.BotMode
 local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local Overrides = require(GetScriptDirectory().."/FunLib/humaniser/overrides")
 local SafeGather = require(GetScriptDirectory().."/FunLib/humaniser/safe_gather")
-local CampTake = require(GetScriptDirectory().."/FunLib/humaniser/camp_take")
+local FarmLoop = require(GetScriptDirectory().."/FunLib/humaniser/farm_loop")
 local PullJob = require(GetScriptDirectory().."/FunLib/humaniser/pull_job")
 local RuneJob = require(GetScriptDirectory().."/FunLib/humaniser/rune_job")
 local StackJob = require(GetScriptDirectory().."/FunLib/humaniser/stack_job")
@@ -399,14 +399,14 @@ end
 --- mode_farm_generic's ShouldRun: neutrals hitting the hero during its job are not a reason to run; the job's exit is its
 -- retreat. OHA's creep clause (level < 5, hit by a creep, HP < 0.7) cancelled 5 of 9 attempts after the hit (probe s4p4).
 function ____exports.HoldsRun(bot)
-    return ____exports.Running(bot) or CampTake.Running(bot)
+    return ____exports.Running(bot) or FarmLoop.Running(bot)
 end
 --- mode_retreat_generic's creep-damage branch: while the decider's pull or stack runs, the neutrals hitting the hero are the
 -- row's own doing and not a reason for stock's retreat (the pull's verb bails from them, the stack walks off from them).
 -- Lane creeps and heroes still count. The stack row's (pullstack_smoke1): the decider let go to this branch at the hit of
--- 5 of 11 stacks, `d_retreat` 0.75 to 0.83 at 94% HP. The camp take's too: its trip ends itself under its own HP bar.
+-- 5 of 11 stacks, `d_retreat` 0.75 to 0.83 at 94% HP. The farm loop's too: its trip ends itself under its own HP bar.
 function ____exports.PullsNeutrals(bot)
-    return PullJob.Running(bot) or StackJob.Running(bot) or CampTake.Running(bot)
+    return PullJob.Running(bot) or StackJob.Running(bot) or FarmLoop.Running(bot)
 end
 --- ability_item_usage: spells and items wait while the job runs, as camp_jobs' HoldsCasts does for camp jobs. OHA's farm
 -- branches cast on the camp: witch doctor's cask landed at :42-:47, before the hit, and once after it, and the stunned
@@ -440,7 +440,7 @@ function ____exports.HoldsIdle(bot)
         StackJob.NoteIdleHeld(bot)
         return true
     end
-    if CampTake.Running(bot) then
+    if FarmLoop.Running(bot) then
         return true
     end
     local cur = runningJob(bot)

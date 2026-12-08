@@ -3,14 +3,14 @@
  * the clear model (camp_clear.ts) against real clears. A cast hero, released at ready, right-clicks its safe lane's pull camp with the
  * `clearCamp` verb; the model's two paths are logged at release and the clear's own numbers at its end (`ev=camp_clear`).
  * Nothing here runs outside that drill, and nothing is stored in the model: `PlanPaths` reads only. Under drill `camp-price` (slice
- * oha-camp-price) the clear is also priced as the camp take prices it (camp_price.ts), the hero's factors learned from each clear, and the
+ * oha-camp-price) the clear is also priced as the farm loop prices it (camp_price.ts), the hero's factors learned from each clear, and the
  * take's guard ends a clear whose rest it projects under the take's `LeaveHP` (`end=guard`).
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
 import { Ability, BotMode, Unit, Vector } from "bots/ts_libs/dota";
 import * as CampClear from "bots/FunLib/humaniser/camp_clear";
 import * as CampPrice from "bots/FunLib/humaniser/camp_price";
-import { SETTINGS as TAKE } from "bots/FunLib/humaniser/camp_take";
+import { SETTINGS as TAKE } from "bots/FunLib/humaniser/farm_loop";
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
 import * as Camps from "bots/FunLib/humaniser/camps";
 import * as Drill from "bots/FunLib/humaniser/drill";
@@ -36,7 +36,7 @@ export const SETTINGS = {
     WaveRange: 700,
     /** Ability slots read for levels and casts (the hero's four spells, talents and the rest are not). */
     Slots: 6,
-    /** The drill that prices, learns and guards each clear as the camp take does. */
+    /** The drill that prices, learns and guards each clear as the farm loop does. */
     PriceDrill: "camp-price",
 };
 
@@ -261,7 +261,7 @@ function learnFields(bot: Unit, run: Run, secs: number | undefined): [string, st
     ];
 }
 
-/** Drill camp-price: the take's guard at a death among the release's neutrals (camp_take.ts `guardAtDeath`). */
+/** Drill camp-price: the farm loop's guard at a death among the release's neutrals (farm_loop.ts `guardAtDeath`). */
 function guardAtDeath(bot: Unit, run: Run, hp: number): void {
     if (run.model === undefined || run.hp0 === undefined) return;
     let alive = 0;

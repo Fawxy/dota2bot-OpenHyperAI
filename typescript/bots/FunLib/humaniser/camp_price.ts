@@ -8,7 +8,7 @@
  * margin on its HP: the model's HP over-reads a right-click clear (camp-clear rig 04/12/2026, three small neutrals at level 6: model 0.28 to
  * 0.67 of max HP, real 0 to 0.59), so with a margin on it no first clear would pass the take's HP bars and no factor would ever be learned.
  * A hero with a seconds factor and no clear of the camp's type takes the seconds from the model and the HP from the table.
- * Read by the camp take (camp_take.ts) and the camp-clear rig.
+ * Read by the farm loop (farm_loop.ts) and the camp-clear rig.
  */
 import { Unit } from "bots/ts_libs/dota";
 import * as CampClear from "bots/FunLib/humaniser/camp_clear";
@@ -128,7 +128,7 @@ export function RestCost(cost: number, killed: number, left: number): number | u
     return (math.max(0, cost) * math.max(0, left)) / killed;
 }
 
-/** A clear's plan as the camp take uses it: seconds, share of max HP, where the neutrals came from (`PlanRead`'s path), the model's own answer, the factors. */
+/** A clear's plan as the farm loop uses it: seconds, share of max HP, where the neutrals came from (`PlanRead`'s path), the model's own answer, the factors. */
 export interface PlanUsed {
     secs: number;
     hp: number;

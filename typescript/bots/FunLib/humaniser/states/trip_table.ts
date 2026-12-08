@@ -13,15 +13,15 @@
  *   `FreeFor`, creep_row's yield); a hero whose cell is above the lowest one (`Outranked`) needs Ours.SupportCreeps too.
  * - The primed harass (`harass`, slice oha-harass) is no chooser job either: its row says which positions the harass row acts for
  *   (harass_row, Ours.LaneHarass), mid and the supports first; the shadow (harass_offer) reads every bot hero where the row is off.
- * - The camp take (`camp_take`, slice oha-camp-cycle): a core walks to a neutral camp beside its lane, clears it and returns. No chooser
- *   job; its row says which positions the decider's camp take row (camp_take.ts) is for, cores only. Its cell sits directly below `creep`
+ * - The farming loop (`farm_loop`, slice oha-farm-loop): a core with nothing to hit walks to a neutral camp on its side, clears it and is
+ *   stock's again. No chooser job; its row says which positions the decider's farm loop row (farm_loop.ts) is for, cores only. Its cell sits directly below `creep`
  *   (60) and above the harass (75), as index.ts adds the rows.
  * - A job's own situation (a claim open, a window due) decides whether it wants the hero now; the table only orders the
  *   jobs that apply.
  */
 export type Pos = 1 | 2 | 3 | 4 | 5;
 /** The chooser's job names; logs and other modules read them. */
-export type TripKind = "rune" | "pull" | "creep" | "deny" | "harass" | "camp_take";
+export type TripKind = "rune" | "pull" | "creep" | "deny" | "harass" | "farm_loop";
 
 export interface TripRow {
     kind: TripKind;
@@ -38,7 +38,7 @@ export const TRIPS: TripRow[] = [
     { kind: "rune", rank: by(undefined, undefined, undefined, 15, 50) },
     { kind: "creep", rank: by(60, 60, 60, 70, 70) },
     { kind: "deny", rank: by(undefined, undefined, undefined, 60, 60) },
-    { kind: "camp_take", rank: by(62, 62, 62, undefined, undefined) },
+    { kind: "farm_loop", rank: by(62, 62, 62, undefined, undefined) },
     { kind: "harass", rank: by(undefined, 75, undefined, 75, 75) },
 ];
 

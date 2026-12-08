@@ -1281,7 +1281,7 @@ export const EVENTS = {
         aid: "num",
         /** On `start`: what the attempt acts on, `<kind>:<id>`: `camp:<spawner index>` (`job=pull`, `job=stack`: as the result line's `camp`) or `rune:<rune id>` (`job=rune_detour`: as its `ev=choice` `rune`) or `creep:<cid>` (`job=aggro`: our ranged creep the draw is for; its claim is keyed `draw:<cid>`). Absent for `job=rune`, whose lines log no rune id, and on `end`. */
         tgt: "str",
-        /** `stack`, `rune`, `pull`, `rune_detour`, `camptake` (camp_take.ts: one trip to a camp, phases `go` and `farm`, its end `why` as `ev=camp_trip`), `creep` (creep_row.ts: one attempt on a creep, its end `why` the engine lastHit's reason) or `aggro` (the draw, a deleted row: logs before its deletion, oha-aggro-delete; its phases `start`, `order`, `resume`, `end`). */
+        /** `stack`, `rune`, `pull`, `rune_detour`, `farm_loop` (farm_loop.ts: one trip to a camp, phases `go` and `farm`, its end `why` as `ev=camp_trip`), `creep` (creep_row.ts: one attempt on a creep, its end `why` the engine lastHit's reason) or `aggro` (the draw, a deleted row: logs before its deletion, oha-aggro-delete; its phases `start`, `order`, `resume`, `end`). */
         job: "str",
         /** `start` (`why=trigger`) or `end`; `reserve` and `drop` (`job=creep`, a reserved right-click): the creep reserved at the go, and a reservation ended with no start. `job=pull`: also each phase as it begins (pull_job.ts `PHASES`: `travel`, `wait`, `aggro`, `lead`, `shed`, `watch`, `bail`), with `hold`; `job=stack` likewise (stack_job.ts `PHASES`: `travel`, `wait`, `aggro`, `exit`; older logs' double stacks wrote travel, wait and aggro for camp A, then again for camp B, told apart only by order); a phase ends where the next line or the `end` line begins. */
         phase: "str",
@@ -2779,14 +2779,16 @@ export const EVENTS = {
         /** 1 when it became the entry's pull camp. */
         ok: "num",
     },
-    /** One line per camp take a core started (`Ours.CampTake`, camp_take.ts), at its end. */
+    /** One line per camp trip a hero started (`Ours.FarmLoop`, farm_loop.ts), at its end. */
     camp_trip: {
         pid: "num",
-        /** The attempt id, shared with its `ev=choice kind=camptake go=1` and `ev=job job=camptake` lines. */
+        /** The attempt id, shared with its `ev=choice kind=farm_loop go=1` and `ev=job job=farm_loop` lines. */
         aid: "num",
         /** The hero's lineup position and lane. */
         pos: "num",
         lane: "num",
+        /** `lane` when the hero started within 1,600 of a lane's front, else `off`. */
+        orig: "str",
         /** The camp's spawner index and type. */
         camp: "num",
         type: "str",
@@ -2802,6 +2804,9 @@ export const EVENTS = {
         walk: "num",
         clear: "num",
         away: "num",
+        /** Mode cuts the task rode out (shorter than 8 s) and their seconds; the cut that ends a trip is not one of them (`why=cut`, `ev=job` `cut` names the mode). */
+        cuts: "num",
+        cutsec: "num",
         /** HP share at the start, at the engage, at the end, and the lowest; mana share at the start and the end. */
         hp0: "num",
         hpe: "num",
@@ -2841,18 +2846,10 @@ export const EVENTS = {
         cfs: "num",
         cfh: "num",
         gproj: "num",
-        /** Slice oha-camp-chain: the chain (its first leg's `aid`) and this leg's number; the price's lane side as on the go line (`lr` lane last hits a lane minute over `lsec` lane seconds, `lc` the charge, `gone` as `ctgone`, `abs` the seconds charged, `bn` the straight line to the lane's front at the start) and where the hero stood at the start (`x0`, `y0`). */
-        chain: "num",
-        leg: "num",
-        lr: "num",
-        lsec: "num",
-        lc: "num",
-        gone: "num",
-        abs: "num",
-        bn: "num",
+        /** Where the hero stood at the start. */
         x0: "num",
         y0: "num",
-        /** At the leg's end: the walk to the lane's front in seconds (`bsec`) and, from the hero's arrival there by the lane forecast, the seconds until the two waves are in contact (`wv`; negative when already in contact, back to that contact's start; absent when the forecast holds none within a wave's gap). */
+        /** At the trip's end: the walk to the lane's front in seconds (`bsec`) and, from the hero's arrival there by the lane forecast, the seconds until the two waves are in contact (`wv`; negative when already in contact, back to that contact's start; absent when the forecast holds none within a wave's gap). */
         bsec: "num",
         wv: "num",
     },
@@ -3480,50 +3477,55 @@ export const EVENTS = {
         acr: "num",
         amc: "num",
         /**
-         * kind=camptake (camp_take.ts, the camp take's row, slice oha-camp-cycle): one line per core and half-minute slot in which a camp was in
-         * reach, written by the decider: `go=1` with `aid` at a start; `go=0 src=own` when the slot ended unstarted, `why` the part its best answer
-         * stopped at (`mode` the hero's mode starts no trip, `level` under 6 (builds before oha-camp-price), `skip` the judging draw (`Ours.CampDraw`), `empty`, `far` the trip over 45 s (90 s a leg from oha-camp-chain; from its round 1, the chain so far and this leg over 120 s), `hp` the clear's share of max HP
-         * over 0.3 or the HP share less it under 0.4, `price` net under 15, `mark` the clear would hold the camp's box at the minute mark, `quiet` an
-         * enemy lane creep within 1,200, or acceptance's refusal); `go=0 why=off src=shadow` with the switch off, at the moment the
-         * row would have left or at the slot's end. `slot` the slot's first second, `ctat` the second of the read the line carries, `want` 1 when
-         * the trip only waited (`mark`, `quiet`). `ctwhy` the rule's own answer (`ok` when it would go). The slot's reads so far, about one a
-         * second: `ctreads` how many gave each answer (`why:n` pairs), `ctdead` how many found no enemy lane creep within 1,200, and of those the
-         * one nearest a go: `ctdwhy` its answer, `ctdnet` its net, `ctdmn` its missed creeps. The camp is the best of `ctcamps` priced (nearest a
-         * go, then net per second away): `ctidx`, `cttype`, `ctteam` its spawner's team; `ctdist` the straight line to its box centre, `ctback` from
-         * there to the lane's front; `ctn` its neutrals (the record's, or the look's when the origin is in sight), `ctsrc` (`seen` | `rules`) and
-         * `ctage` the record's source and seconds since its sighting. The clear: `ctsecs` and `ctphp` (seconds and share of max HP), `ctpath` how
-         * the plan was found (CampClear.PlanRead's `live`, `live+`, `seen`, `type` the last make-up seen of the camp's type, `table`; `book` the
-         * hero's own last clear of the type on builds before oha-camp-price), `ctpn` the neutrals it priced. Slice oha-camp-price: `ctmsecs` and
-         * `ctmhp` the model's unscaled answer; `ctbase` `model` when `ctsecs`, `ctphp` are it times the hero's factors `ctfs` (from `ctfn`
-         * clears of set `ctcset`: `on`, `off`) and `ctfh` (from `ctfnh` clears of the camp's type, either set), `table` when they are the type's table (set `none`, no factor yet: HP times 1.5 under level 6; or no neutrals
-         * known), `tablehp` when the seconds are the model's times `ctfs` and the HP the table's (no clear of the type yet, times 1.5 under level 6); `ctmp` the hero's mana, `ctspend` the mean its casting clears spent (under
-         * it the `off` set is used), `ctdraw` the judging draw of the slot (`go` or `skip`, `Ours.CampDraw` only). `ctwalk` one way (distance over move speed times 1.1), `ctaway` the walk there, the clear and the walk to the front.
-         * The price: `ctgold` a neutral's gold (NeutralGold by type), `ctpay` `ctn` times it, `ctmn` their lane creeps the forecast has dying in the
-         * hero's lane within `cthz` (`ctaway` capped at 60; `ctfc` 0 when the forecast gave none), `ctmg` that count times the wave's mean creep
-         * gold, `cthpg` the HP term (0.25 gold a hit point lost beyond a minute's regeneration), `ctnet` = `ctpay` - 0.6 `ctmg` - `cthpg` (before
-         * oha-camp-chain; since, `ctpay` - `ctlc` - `cthpg`, the forecast logged only). `cthp` the hero's HP share, `ctq` enemy lane creeps within
-         * 1,200 of it, `ctmode` its mode, `ctlvl` its level. Slice oha-camp-chain: `ctleg` the leg the line would begin (1 a first leg, one line a
-         * lane slot; 2 on a continuation, asked once at a leg's cleared or empty end from where the hero stands, its own line with `slot` the
-         * read's second, camps of either side within 2,400 as a first leg's (own-side only in logs before 07/12/2026), no camp the chain took; `ctdraw` there continue `go` or go back `skip`), `ctchain` a continuation's chain (its first
-         * leg's `aid`); `ctlr` the hero's lane last hits a minute of lane time over `ctlsec` seconds of it (alive, on no trip), `ctbn` the
-         * straight line from the hero to its lane's front, `ctabs` the seconds away beyond walking back now, `ctlc` the lane charge (`ctlr` /
-         * 60 x 0.4 x `ctabs` x the wave's mean creep gold), `ctgone` the seconds since the chain left its lane, `ctx`, `cty` where the hero stood.
-         * Camps of either side are priced within 2,400. `why=left`: a camp the hero left on the guard or
-         * the HP bar, until its HP share is back to its share at that leg's start. A shadow with no part in the answer: `ct2net` the best two
-         * camps from where the hero stood (a camp priced as a first one, then any camp within 2,400 of it, as a continuation would see it): both pays less both HP
-         * prices less the lane charge for the whole absence, each clear under the rule's HP test, the second from the HP the first leaves), `ct2a`, `ct2b` their camps,
-         * `ct2abs` the seconds charged, `ct2x` `pair` when the pair clears the go's 15 and the one-camp best does not, `one` the reverse.
-         * Logs before the row (slices oha-camp-take-shadow and oha-camp-take-wave) hold the shadow's lines instead: one per hero and camp each
-         * time an answer changed, always `src=shadow`, `why` its first failing part (`stack`, `weak`, `far` over 1,800, `quiet`, `hp`, `price`
-         * under 30), with `ctstrong`, `ctnear`, the stack-free answer `ctgo1`/`ctwhy1`, and the wave answer `ctwv`, `ctwe`, `ctpull`, `ctgow`,
-         * `ctwhyw`, `ctnetw`, `ctpayw`, `cthpgw`, `ctawayw`, `ctmgw`.
+         * kind=farm_loop (farm_loop.ts, the farming loop's camp target, slice oha-farm-loop): one line per core and half-minute slot in which a
+         * camp was in reach, or the hero was idle with none (`why=none`), written by the decider: `go=1` with `aid` at a start; `go=0 src=own`
+         * when the slot ended unstarted, `why` the first part its best answer failed: `time` (before 10:00), `creeps` (an enemy lane creep alive
+         * within 1,600), `target` (an attack target), `ally` (an allied hero within 3,500 fighting a hero), `defend` (a defend-tower desire of
+         * 0.75 or more), `team` (Roshan or assemble at 0.75 or more), `none` (no camp within 2,000), `side` (the other side's camp), `claim`
+         * (another hero of ours holds it), `empty`, `left` (a camp the hero left on the guard or the HP bar, until its HP share is back), `hp` (the
+         * clear's share of max HP over 0.3, or the HP share less it under 0.4), `cheap` (net under 15 or pay under 2 gold a second of the trip),
+         * `contest` (a `lane` origin with an enemy hero visible within 1,600 of its front), `own` (a `lane` origin whose trip would end after
+         * its lane's waves meet, or with no forecast), `mark` (the clear would hold the camp's box at the minute mark: wanted, waits), or
+         * acceptance's refusal; `go=0 why=off src=shadow` with the switch off, at the moment the row would have left or at the slot's end.
+         * `slot` the slot's first second, `ctat` the second of the read the line carries. Each gate's input: `ctq` enemy lane creeps within
+         * 1,600, `cttgt` 1 with an attack target, `ctally` allies fighting, `ctdef` the highest raw desire seen of a defend-tower mode and
+         * `cttmd` of Roshan or assemble (0 when none is fresh), `ctorig` `lane` (within 1,600 of a lane's front) or `off`, `ctfl` and `ctfd`
+         * the nearest lane and the straight line to its front, `ctfoe` visible enemy heroes within 1,600 of it (`lane` only), `ctfc` 1 when the
+         * lane forecast answered, `ctwm` the seconds until that lane's next two waves are in contact (negative: in contact since), `cttom`
+         * seconds to the minute mark, `ctside` 1 for a camp on the hero's side. The slot's reads so far, about one a second: `ctreads` how many
+         * gave each answer (`why:n` pairs). The camp is the best of `ctcamps` priced (nearest a go, then net): `ctidx`, `cttype`, `ctteam` its
+         * spawner's team; `ctdist` the straight line to its box centre, `ctback` from there to the origin lane's front (0 for `off`); `ctn` its
+         * neutrals (the record's, or the look's when the origin is in sight), `ctsrc` (`seen` | `rules`) and `ctage` the record's source and
+         * seconds since its sighting. The clear: `ctsecs` and `ctphp` (seconds and share of max HP), `ctpath` how the plan was found
+         * (CampClear.PlanRead's `live`, `live+`, `seen`, `type` the last make-up seen of the camp's type, `table`), `ctpn` the neutrals it
+         * priced, `ctmsecs` and `ctmhp` the model's unscaled answer; `ctbase` `model` when `ctsecs`, `ctphp` are it times the hero's factors
+         * `ctfs` (from `ctfn` clears of set `ctcset`: `on`, `off`) and `ctfh` (from `ctfnh` clears of the camp's type, either set), `table` when
+         * they are the type's table (set `none`, no factor yet: HP times 1.5 under level 6; or no neutrals known), `tablehp` when the seconds are
+         * the model's times `ctfs` and the HP the table's; `ctmp` the hero's mana, `ctspend` the mean its casting clears spent. `ctwalk` one way
+         * (distance over move speed times 1.1), `ctaway` the walk there, the clear and, for a `lane` origin, the walk to its front. The price:
+         * `ctgold` a neutral's gold (NeutralGold by type), `ctpay` `ctn` times it, `cthpg` the HP term (0.25 gold a hit point lost beyond a
+         * minute's regeneration), `ctnet` = `ctpay` - `cthpg`, `ctrate` `ctpay` over `ctaway`. `cthp` the hero's HP share, `ctmode` its mode,
+         * `ctlvl` its level, `ctx`, `cty` where it stood. Logs before 10/12/2026 hold the earlier camp take row's lines (its name had no underscore): lane charge, chain
+         * and two-camp fields (`ctleg`, `ctchain`, `ctlr`, `ctlsec`, `ctbn`, `ctabs`, `ctlc`, `ctgone`, `ct2*`, `ctdraw`) and the dead-wave and
+         * forecast fields (`ctdead`, `ctdwhy`, `ctdnet`, `ctdmn`, `ctmn`, `ctmg`, `cthz`). Logs before the camp take (slices oha-camp-take-shadow
+         * and oha-camp-take-wave) hold the shadow's lines instead: one per hero and camp each time an answer changed, always `src=shadow`, `why` its
+         * first failing part (`stack`, `weak`, `far` over 1,800, `quiet`, `hp`, `price` under 30), with `ctstrong`, `ctnear`, the stack-free
+         * answer `ctgo1`/`ctwhy1`, and the wave answer `ctwv`, `ctwe`, `ctpull`, `ctgow`, `ctwhyw`, `ctnetw`, `ctpayw`, `cthpgw`, `ctawayw`, `ctmgw`.
          */
         ctwhy: "str",
+        ctorig: "str",
+        ctally: "num",
+        ctdef: "num",
+        cttmd: "num",
+        cttgt: "num",
+        ctfd: "num",
+        ctfl: "num",
+        ctfoe: "num",
+        ctwm: "num",
+        ctside: "num",
+        ctrate: "num",
+        cttom: "num",
         ctreads: "str",
-        ctdead: "num",
-        ctdwhy: "str",
-        ctdnet: "num",
-        ctdmn: "num",
         ctcamps: "num",
         ctback: "num",
         ctmode: "str",
@@ -3544,10 +3546,7 @@ export const EVENTS = {
         ctaway: "num",
         ctgold: "num",
         ctpay: "num",
-        ctmn: "num",
-        ctmg: "num",
         ctfc: "num",
-        cthz: "num",
         cthpg: "num",
         ctnet: "num",
         cthp: "num",
@@ -3566,22 +3565,8 @@ export const EVENTS = {
         ctbase: "str",
         ctmp: "num",
         ctspend: "num",
-        ctdraw: "str",
-        ctleg: "num",
-        ctchain: "num",
-        ctlr: "num",
-        ctlsec: "num",
-        ctbn: "num",
-        ctabs: "num",
-        ctlc: "num",
-        ctgone: "num",
         ctx: "num",
         cty: "num",
-        ct2net: "num",
-        ct2a: "num",
-        ct2b: "num",
-        ct2abs: "num",
-        ct2x: "str",
         ctwv: "num",
         ctwe: "num",
         ctpull: "str",

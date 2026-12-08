@@ -51,7 +51,7 @@ ____exports.TRIPS = {
         )
     },
     {
-        kind = "camp_take",
+        kind = "farm_loop",
         rank = by(
             62,
             62,

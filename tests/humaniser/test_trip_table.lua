@@ -6,7 +6,7 @@ local Table = require("bots/FunLib/humaniser/states/trip_table")
 
 -- The contract: each position's order written out. A re-ranking shows up as a diff of these lists.
 do
-	local want = { [1] = "creep,camp_take", [2] = "creep,camp_take,harass", [3] = "creep,camp_take", [4] = "rune,pull,deny,creep,harass", [5] = "pull,rune,deny,creep,harass" }
+	local want = { [1] = "creep,farm_loop", [2] = "creep,farm_loop,harass", [3] = "creep,farm_loop", [4] = "rune,pull,deny,creep,harass", [5] = "pull,rune,deny,creep,harass" }
 	for pos = 1, 5 do
 		local order = table.concat(Table.Order(pos), ",")
 		check("order, position " .. pos, order == want[pos], order)
@@ -29,7 +29,7 @@ do
 	check("pull: positions 4-5", who("pull") == "4,5", who("pull"))
 	check("rune: positions 4-5", who("rune") == "4,5", who("rune"))
 	check("deny: positions 4-5", who("deny") == "4,5", who("deny"))
-	check("camp_take: the cores only", who("camp_take") == "1,2,3", who("camp_take"))
+	check("farm_loop: the cores only", who("farm_loop") == "1,2,3", who("farm_loop"))
 	check("creep: every position, the supports' cell above the cores'", who("creep") == "1,2,3,4,5" and Table.RankOf("creep", 4) > Table.RankOf("creep", 2), who("creep"))
 	check("creep: a support is outranked, a core is not; the deny is nobody's to yield", Table.Outranked("creep", 5) and not Table.Outranked("creep", 1) and not Table.Outranked("deny", 4))
 end

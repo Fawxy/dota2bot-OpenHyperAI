@@ -1,24 +1,21 @@
 /**
- * The camp take (doctrine D14, slice oha-camp-cycle; the rule's first form is master docs/proposals/2026-12-01-core-takes-the-stack.md s4): a core
- * whose lane's wave is dead walks to a neutral camp beside the lane, clears it and goes back. A decider row (`ROW`, switch `Ours.CampTake`)
- * for every core (trip table `camp_take`). Each half-minute is one slot with one `ev=choice kind=camptake` line: the row prices every camp
- * within `MaxDist` (`Rule`, pure) about once a second in its `tick`, keeps the slot's best answer, and `wants` offers the camp paying most per
- * second away. The clear is the verb `clearCamp`; OHA's spell and item use stay free during it (the row is not one of `Chooser.Running`'s).
- * One `ev=camp_trip` line per started trip. The clear's price is the hero's measured one (camp_price.ts, slice oha-camp-price), and a guard
- * at each neutral's death ends a clear whose rest would take the hero under `LeaveHP`.
+ * The farming loop's camp target (doctrine D14; slice oha-farm-loop, definition in its first commit): from 10:00 a hero with nothing to hit
+ * walks to a neutral camp on its side of the map that is expected alive, clears it, and is stock's again. A decider row (`ROW`, switch
+ * `Ours.FarmLoop`) for the trip table's cores. Each half-minute is one slot with one `ev=choice kind=farm_loop` line: the row prices every
+ * camp within `MaxDist` (`Rule`, pure) about once a second in its `tick`, keeps the slot's best answer, and `wants` offers the camp with
+ * the best net. The clear is the verb `clearCamp`; OHA's spell and item use stay free during it. One `ev=camp_trip` line per started trip.
+ * The wave nobody is on joins this row in the next slice.
  *
- * The chain (slice oha-camp-chain): the lane's side of the price is the hero's own lane rate (`LaneRate`) times the seconds a camp keeps it
- * away beyond going back now. At a leg's cleared or empty end the row is asked again at once from where the hero stands (a continuation,
- * its own line, no camp the chain has taken); the chain is that question answered yes again. Refused, the hero is stock's, whose
- * laning walks it back.
+ * The hold is soft: Valve's attack, item, evasive and defend-ally modes and stock's retreat can take the hero, and the task rides a cut
+ * of up to `RideCut` seconds. The clear's price is the hero's measured one (camp_price.ts), and a guard at each neutral's death ends a
+ * clear whose rest would take the hero under `LeaveHP`.
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
-import { BotMode, Unit, Vector } from "bots/ts_libs/dota";
+import { BotMode, Lane, Unit, UnitType, Vector } from "bots/ts_libs/dota";
 import * as CampClear from "bots/FunLib/humaniser/camp_clear";
 import * as CampPrice from "bots/FunLib/humaniser/camp_price";
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
 import * as Camps from "bots/FunLib/humaniser/camps";
-import { CreepGold } from "bots/FunLib/humaniser/creep_gold";
 import * as HDebug from "bots/FunLib/humaniser/debug";
 import * as Decider from "bots/FunLib/humaniser/decider";
 import * as Drill from "bots/FunLib/humaniser/drill";
@@ -27,58 +24,53 @@ import type * as JobVerbs from "bots/FunLib/humaniser/job_verbs";
 import * as LanePush from "bots/FunLib/humaniser/lane_push";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import { NeutralGold } from "bots/FunLib/humaniser/neutral_gold";
-import * as Ours from "bots/FunLib/humaniser/ours";
 import type { Reads } from "bots/FunLib/humaniser/reads";
 import * as TripTable from "bots/FunLib/humaniser/states/trip_table";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 
-const NAME = "camptake";
+const NAME = "farm_loop";
 
-// All `judgement` except where a source is named.
+// Each is `code` (a bar stock itself uses), `fitted` (oha-camp-chain's fits) or `judgement`.
 export const SETTINGS = {
-    /** Camps of either side are priced within this of the hero, at a first leg and a continuation (the pro read: a position 1's short
-     *  trip walks a median 1,900). The other side's are safe only by the decider's danger read, untested deep in the enemy's jungle. */
-    MaxDist: 2400,
+    /** judgement: game second from which the row is asked. */
+    From: 600,
+    /** judgement: camps within this of the hero are priced. */
+    MaxDist: 2000,
+    /** code: stock's bar for a hero with something to hit; no enemy lane creep alive within this of the hero. */
+    QuietRange: 1600,
+    /** code: ConsiderHelpAlly's radius (mode_team_roam_generic). An allied hero within it that is fighting a hero keeps ours out. */
+    AllyRange: 3500,
+    /** judgement: an ally counts as fighting when it was damaged by a hero within this many seconds. */
+    AllyHit: 2,
+    /** code: a defend-tower, Roshan or assemble desire at this or more (stock's bar) is a call to the team. */
+    YieldAt: 0.75,
+    /** judgement: a hero within this of a lane's front is of that lane (`orig=lane`), else `off`. */
+    LaneNear: 1600,
+    /** judgement: a lane-origin trip is refused when an enemy hero is visible within this of that lane's front. */
+    ContestRange: 1600,
+    /** judgement: a mode cut shorter than this leaves the trip running (counted on its line); a longer one ends it `cut`. */
+    RideCut: 8,
     /** A camp holding fewer neutrals than this is not taken (`why=empty`). */
     MinN: 1,
-    /** No enemy lane creep within this of the hero: the wave is dead (the pro read: 82 to 85% of trips leave a dead wave). */
-    QuietRange: 1200,
-    /** The hero's HP share less the clear's share lost must stay at this or more, and the clear may not cost more than `MaxLoss` of max HP. */
+    /** fitted (oha-camp-chain): the hero's HP share less the clear's share lost must stay at this or more, and the clear may not cost more than `MaxLoss` of max HP. */
     StartHP: 0.4,
     MaxLoss: 0.3,
     /** A clear that would still hold the camp's box this many seconds before the minute mark is not begun: neutrals or a hero in the box
      *  at the mark stop the spawn (cycsmoke: a clear ended at 7:00.3 and the camp stayed empty to 8:00). */
     MarkMargin: 3,
-    /** Under this HP share a running trip ends (`hp`), and a clear whose rest is projected to end under it is left (`guard`). */
+    /** fitted: under this HP share a running trip ends (`hp`), and a clear whose rest is projected to end under it is left (`guard`). */
     LeaveHP: 0.35,
-    /**
-     * fitted (oha-camp-chain, scratch chain/lanefit.js over prc1 and prc1d's draws by hero-game): the hero loses this share of its lane rate
-     * for each second a camp keeps it away beyond going back now. On prc1 the charge on drawn goes averages 1.02 lane last hits against 1.02
-     * lost over 60 s (1.09 against 1.18 over 120 s); on prc1d 0.61 against -0.12 (60 s; too few draws to resolve). A re-entry lag and a
-     * smaller share inside the wave gap (no forecast creep dying while away) fitted worse. The draws' absences were under about 35 s; a
-     * chain's longer absence is charged at the same share.
-     */
-    LaneShare: 0.4,
-    /** Seconds of the hero's lane time its lane rate is over (the fit's window). */
-    LaneWindow: 120,
-    /** Under this many seconds of lane time the rate is not read and the lane charge is 0. */
-    LaneMin: 10,
-    /** A gap between the hero's lane samples longer than this (dead, or the row not asked) adds no lane time. */
-    LaneGap: 10,
-    /** Gold a hit point is worth (a salve's or a tango set's price over what it heals). */
+    /** fitted: gold a hit point is worth (a salve's or a tango set's price over what it heals). */
     HPGold: 0.25,
     /** The hero's regeneration over this many seconds is free: HP it has back before it is needed costs nothing. */
     FreeRegen: 60,
-    /** Net gold the take must clear to go. */
+    /** fitted: net gold (the camp's gold less the HP price) the take must clear to go. */
     MinNet: 15,
+    /** judgement: gold the camp pays for each second of the trip. */
+    MinRate: 2,
     /** The walk's seconds over the straight line's (cycsmoke: seven walks to the first neutral in range took 0.8 to 1.05 of it; the way back is not measured). */
     WalkFactor: 1.1,
-    /** The forecast is asked at most this far ahead (s); it is logged beside the price, which no longer reads it. */
-    Horizon: 60,
-    /** A backstop on the whole chain, from the hero leaving its lane to this leg's walk back to the lane's front (`why=far`); the lane
-     *  charge prices the seconds. Two large camps at the reach's edge fit: walks of about 30 s and two clears of 35. */
-    MaxAway: 100,
     /** One slot, one line: the lane's waves are this far apart. */
     Slot: 30,
     /** Seconds between a hero's reads. */
@@ -92,42 +84,45 @@ export const SETTINGS = {
     /** The backstop: the clear may take this many times its plan, and at least `LateMin` s more than it, before the trip ends `late`. */
     LateMul: 2,
     LateMin: 12,
-    /** `Ours.CampDraw` (test only): the share of slots the row would go in that it goes (the rest are skipped). */
-    DrawGo: 0.5,
 };
 
-/** The modes a trip starts from: the hero is at its lane or farming, and nothing else has it. */
-const START_MODES: Record<number, boolean> = {
-    [BotMode.Laning]: true,
-    [BotMode.Farm]: true,
-    [BotMode.PushTowerTop]: true,
-    [BotMode.PushTowerMid]: true,
-    [BotMode.PushTowerBot]: true,
-};
+/** The defend-tower modes' names to `Chooser.Gate` (`defend` end and gate), and Roshan's and assemble's (`team`). */
+const DEFEND_MODES = ["defend_tower_top", "defend_tower_mid", "defend_tower_bot"];
+const TEAM_MODES = ["roshan", "assemble"];
 
-/** One lane wave is 3 melee and a ranged creep (lane_push WaveAt): the gold of a creep the forecast has dying, whose kind it does not give. */
-const WAVE_GOLD = (3 * CreepGold.m + CreepGold.r) / 4;
+const LANES = [Lane.Top, Lane.Mid, Lane.Bot];
 
-export interface Missed {
-    /** Their lane creeps the forecast has dying within the horizon. */
-    n: number;
-    gold: number;
-    /** The forecast gave an answer. */
-    fc: boolean;
-    /** The horizon asked for. */
-    hz: number;
+/** What the hero's own situation says before any camp is priced. */
+export interface HeroIn {
+    /** Game second. */
+    now: number;
+    /** Enemy lane creeps alive within `QuietRange`. */
+    creeps: number;
+    /** The hero has an attack target. */
+    target: boolean;
+    /** Allied heroes within `AllyRange` that are fighting a hero (`AlliesFighting`). */
+    ally: number;
+    /** The highest raw desire of a defend-tower mode, and of Roshan or assemble, as the gated mode files last returned it (0 when none is fresh). */
+    defend: number;
+    team: number;
+    /** `lane` (within `LaneNear` of a lane's front) or `off`. */
+    orig: string;
+    /** Visible enemy heroes within `ContestRange` of that front (`lane` only). */
+    foes: number;
+    /** Seconds until the origin lane's next two waves are in contact, by the forecast; undefined when it gave none. */
+    meet?: number;
 }
 
-export interface Inputs {
+export interface Inputs extends HeroIn {
+    /** The camp is on our side of the map. */
+    mine: boolean;
+    /** Another hero of ours holds a claim on it. */
+    claimed: boolean;
     /** Neutrals the camp holds, by the record or the look. */
     n: number;
-    /** Straight line from the hero to the camp's box centre, and from there to the lane's front. */
+    /** Straight line from the hero to the camp's box centre, and from there to the front of the origin lane (0 for `off`). */
     dist: number;
     back: number;
-    /** Enemy lane creeps within `QuietRange` of the hero. */
-    creeps: number;
-    /** The hero's mode is one a trip starts from (`START_MODES`). */
-    modeOk: boolean;
     /** Seconds to the next minute mark (the neutral spawn). */
     toMark: number;
     hpShare: number;
@@ -139,110 +134,83 @@ export interface Inputs {
     planHP: number;
     /** Gold of one neutral of the camp's type. */
     gold: number;
-    /** The hero's lane last hits a second of lane time (`LaneRate`), and the straight line from it to its lane's front now. */
-    laneRate: number;
-    backNow: number;
-    /** The hero left this camp on the guard or the HP bar and its HP is not yet back to its share at that leg's start. */
+    /** The hero left this camp on the guard or the HP bar and its HP is not yet back to its share at that trip's start. */
     left: boolean;
-    /** Seconds since the chain left its lane (0 at a first leg). */
-    gone: number;
 }
 
 export interface Verdict {
-    /** `ok`, else the first failing part: `mode`, `empty`, `left`, `far`, `hp`, `price`, `mark`, `quiet`. */
+    /** `ok`, else the first failing part (the closed set on the slot's line): `time`, `creeps`, `target`, `ally`, `defend`, `team`, `none`, `side`, `claim`, `empty`, `left`, `hp`, `cheap`, `contest`, `own`, `mark`. */
     why: string;
-    /** Every part but the wait passes: the trip is wanted, and waits only for the minute mark (`mark`) or for the wave to die (`quiet`). */
+    /** Every part but the wait passes: the trip is wanted, and waits only for the minute mark (`mark`). */
     want: boolean;
     go: boolean;
     walk: number;
     away: number;
-    /** Seconds the camp keeps the hero from its lane beyond going back now, and the lane gold charged for them. */
-    absent: number;
-    charge: number;
-    /** The forecast's creeps dying in the lane within `away` (logged; not in the price). */
-    missed: Missed;
     pay: number;
     hpGold: number;
-    /** Pay less the lane charge less the HP term: the camp against going back now. Camps are ranked by it. */
+    /** Pay less the HP term. Camps that pass are ranked by it. */
     net: number;
+    /** Pay over the seconds away. */
+    rate: number;
 }
 
-/** Seconds away: the walk there, the clear, the walk to the lane's front. */
+/** Seconds away: the walk there, the clear, the walk to the lane's front (`back` 0 for an `off` origin). */
 export function Away(dist: number, back: number, moveSpeed: number, planSecs: number, s: typeof SETTINGS = SETTINGS): number {
     return ((dist + back) * s.WalkFactor) / math.max(moveSpeed, 1) + planSecs;
 }
 
-/**
- * The rule for one camp, the same for a first leg and a continuation: the camp's pay less the HP price less the lane gold the hero misses in
- * the seconds the camp keeps it away beyond walking back now. `missedIn(away)` is the forecast's creeps dying in the hero's lane within
- * `away` seconds, logged beside the price.
- */
-export function Rule(i: Inputs, missedIn: (away: number) => Missed, s: typeof SETTINGS = SETTINGS): Verdict {
+export function HPGoldOf(planHP: number, maxHP: number, regen: number, s: typeof SETTINGS = SETTINGS): number {
+    return s.HPGold * math.max(0, planHP * maxHP - regen * s.FreeRegen);
+}
+
+/** The first of the hero's own gates that fails, the same for every camp; undefined when the hero may be offered one. */
+export function HeroWhy(h: HeroIn, s: typeof SETTINGS = SETTINGS): string | undefined {
+    if (h.now < s.From) return "time";
+    if (h.creeps > 0) return "creeps";
+    if (h.target) return "target";
+    if (h.ally > 0) return "ally";
+    if (h.defend >= s.YieldAt) return "defend";
+    if (h.team >= s.YieldAt) return "team";
+    return undefined;
+}
+
+/** The rule for one camp: the hero's gates, then the camp's. A `lane` origin goes only when no enemy hero holds its front and the trip ends before the lane's waves meet. */
+export function Rule(i: Inputs, s: typeof SETTINGS = SETTINGS): Verdict {
     const speed = math.max(i.moveSpeed, 1);
     const walk = (i.dist * s.WalkFactor) / speed;
     const away = Away(i.dist, i.back, i.moveSpeed, i.planSecs, s);
-    const absent = math.max(0, away - (i.backNow * s.WalkFactor) / speed);
-    const charge = i.laneRate * s.LaneShare * absent * WAVE_GOLD;
-    const missed = missedIn(away);
     const pay = i.n * i.gold;
-    const hpGold = s.HPGold * math.max(0, i.planHP * i.maxHP - i.regen * s.FreeRegen);
-    const net = pay - charge - hpGold;
+    const hpGold = HPGoldOf(i.planHP, i.maxHP, i.regen, s);
+    const net = pay - hpGold;
+    const rate = pay / math.max(away, 1);
     // The hero arrives before the mark and the box would not be free of it and the neutrals by the mark.
     const overMark = walk < i.toMark && walk + i.planSecs + s.MarkMargin > i.toMark;
+    const hero = HeroWhy(i, s);
     let why = "ok";
-    if (!i.modeOk) why = "mode";
+    if (hero !== undefined) why = hero;
+    else if (!i.mine) why = "side";
+    else if (i.claimed) why = "claim";
     else if (i.n < s.MinN) why = "empty";
     else if (i.left) why = "left";
-    else if (i.gone + away > s.MaxAway) why = "far";
     else if (i.planHP > s.MaxLoss || i.hpShare - i.planHP < s.StartHP) why = "hp";
-    else if (net < s.MinNet) why = "price";
+    else if (net < s.MinNet || rate < s.MinRate) why = "cheap";
+    else if (i.orig === "lane" && i.foes > 0) why = "contest";
+    else if (i.orig === "lane" && (i.meet === undefined || i.meet <= away)) why = "own";
     else if (overMark) why = "mark";
-    else if (i.creeps > 0) why = "quiet";
-    return { why, want: WAITS[why] === true || why === "ok", go: why === "ok", walk, away, absent, charge, missed, pay, hpGold, net };
+    return { why, want: why === "ok" || why === "mark", go: why === "ok", walk, away, pay, hpGold, net, rate };
 }
 
-/** The answers of a trip that is wanted and only waits. */
-const WAITS: Record<string, boolean> = { mark: true, quiet: true };
-
 /** How near a verdict came to a go: a slot keeps its highest, and among camps the highest is the one logged. */
-const REACHED: Record<string, number> = { mode: 0, empty: 2, left: 2.5, far: 3, hp: 4, price: 5, mark: 6, quiet: 7, ok: 8 };
+const REACHED: Record<string, number> = {
+    time: 0, creeps: 1, target: 2, ally: 3, defend: 4, team: 5, none: 6, side: 7, claim: 8, empty: 9, left: 9.5, hp: 10, cheap: 11, contest: 12, own: 13, mark: 14, ok: 15,
+};
+const ORDER = ["time", "creeps", "target", "ally", "defend", "team", "none", "side", "claim", "empty", "left", "hp", "cheap", "contest", "own", "mark", "ok"];
 
 /** Whether verdict `a` is the better answer than `b`: the one that came nearer a go, then the higher net. */
 export function Better(a: Verdict, b: Verdict): boolean {
     const ra = REACHED[a.why];
     const rb = REACHED[b.why];
     return ra !== rb ? ra > rb : a.net > b.net;
-}
-
-/** One camp of a two-camp shadow: its pay less its HP price, its clear's seconds and HP share, and its box centre. */
-export interface Leg {
-    idx: number;
-    x: number;
-    y: number;
-    value: number;
-    secs: number;
-    hp: number;
-}
-
-export interface Pair {
-    a: number;
-    b: number;
-    absent: number;
-    net: number;
-}
-
-/**
- * The two-camp shadow (logged; no part of the answer): camp `a` then camp `b`, priced as one absence against going back now. `dist` is the
- * hero to `a`, `back` `b` to the lane's front. Undefined when either clear breaks the rule's HP test, the second from
- * the HP the first leaves.
- */
-export function PairNet(a: Leg, b: Leg, dist: number, back: number, i: Inputs, s: typeof SETTINGS = SETTINGS): Pair | undefined {
-    if (a.hp > s.MaxLoss || b.hp > s.MaxLoss || i.hpShare - a.hp - b.hp < s.StartHP) return undefined;
-    const speed = math.max(i.moveSpeed, 1);
-    const ab = math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
-    const away = ((dist + ab + back) * s.WalkFactor) / speed + a.secs + b.secs;
-    const absent = math.max(0, away - (i.backNow * s.WalkFactor) / speed);
-    return { a: a.idx, b: b.idx, absent, net: a.value + b.value - i.laneRate * s.LaneShare * absent * WAVE_GOLD };
 }
 
 /** Lead creeps this close along the path are in contact. */
@@ -272,120 +240,52 @@ export function WaveMeet(samples: LanePush.Sample[], after: number): number | un
     return undefined;
 }
 
-/** A hero's lane record: lane time is seconds alive and on no trip of this row; lane last hits the last hits gained in it. */
-interface LaneTrack {
-    t: number;
-    lhRaw: number;
-    lt: number;
-    lh: number;
-    /** About one sample a lane second, the oldest `LaneWindow` lane seconds back. */
-    ring: { lt: number; lh: number }[];
-}
-
-const lanes: Record<number, LaneTrack | undefined> = {};
-
-/**
- * Each round the row is asked. A higher row holding the hero (the creep row's swing) skips rounds, so a gap's last hits count and its
- * seconds do too, up to `LaneGap`.
- */
-function noteLane(bot: Unit, now: number, onTrip: boolean): void {
-    if (now < 0) return;
-    const pid = bot.GetPlayerID();
-    const lhRaw = bot.GetLastHits();
-    const k = lanes[pid];
-    if (k === undefined) {
-        lanes[pid] = { t: now, lhRaw, lt: 0, lh: 0, ring: [{ lt: 0, lh: 0 }] };
-        return;
-    }
-    const dt = now - k.t;
-    const dlh = lhRaw - k.lhRaw;
-    k.t = now;
-    k.lhRaw = lhRaw;
-    if (onTrip || !bot.IsAlive()) return;
-    if (dt > 0 && dt <= SETTINGS.LaneGap) k.lt += dt;
-    k.lh += math.max(0, dlh);
-    if (k.lt - k.ring[k.ring.length - 1].lt >= 1) {
-        k.ring.push({ lt: k.lt, lh: k.lh });
-        while (k.ring.length > 2 && k.lt - k.ring[1].lt >= SETTINGS.LaneWindow) k.ring.shift();
-    }
-}
-
-/** The hero's lane last hits a second over its last `LaneWindow` seconds of lane time, and those seconds; 0 under `LaneMin`. */
-export function LaneRate(pid: number): { rate: number; secs: number } {
-    const k = lanes[pid];
-    if (k === undefined) return { rate: 0, secs: 0 };
-    const o = k.ring[0];
-    const secs = k.lt - o.lt;
-    return { rate: secs >= SETTINGS.LaneMin ? (k.lh - o.lh) / secs : 0, secs };
-}
-
 type PlanUsed = CampPrice.PlanUsed;
 
-/** One answer: the best camp at a read, with everything its line carries. */
-interface Read {
-    at: number;
-    key: string;
-    slot: number;
+/** One camp priced at a read. */
+interface Priced {
     c: CampRead.CampAt;
     known: CampRead.CampKnown;
     n: number;
     plan: PlanUsed;
     i: Inputs;
     v: Verdict;
+}
+
+/** One answer: the hero's gates and the best camp at a read (none: no camp in reach), with everything its line carries. */
+interface Read {
+    at: number;
+    key: string;
+    slot: number;
+    h: HeroIn;
+    best?: Priced;
+    v: Verdict;
     /** Camps priced at the read. */
     camps: number;
     mode: number;
     lvl: number;
+    hp: number;
     /** The hero's mana at the read (the factors' casts-on or casts-off set is chosen by it). */
     mp: number;
-    /** The leg this read would begin (1 a first leg) and, for a continuation, its chain's id (the first leg's attempt id). */
-    leg: number;
-    chain?: number;
-    done?: number[];
-    since?: number;
-    /** The hero's lane rate's seconds of lane time, and where it stood. */
-    lsec: number;
+    /** The lane whose front is nearest the hero and the straight line to it. */
+    fl: number;
+    fd: number;
+    /** The lane forecast gave an answer. */
+    fc: boolean;
     x: number;
     y: number;
-    /** The best two-camp shadow from where the hero stood (`PairNet`). */
-    pair?: Pair;
 }
 
-/** A chain waiting on its next leg: the leg's end asked the row again from where the hero stands. */
-interface Cont {
-    key: string;
-    chain: number;
-    leg: number;
-    /** The chain's camps so far: a camp whose leg ended `empty` can still look full to the record, and would be taken again. */
-    done: number[];
-    /** Game second the chain's first leg left. */
-    since: number;
-}
-
-/** A slot's reads counted: how many gave each answer, how many found the wave dead, and of those the one nearest a go. */
-interface Tally {
-    counts: Record<string, number>;
-    dead: number;
-    deadBest?: Read;
-}
-
-/** A hero's reads: the latest, the open slot's best and tally, and the last slot's until its line is written. */
+/** A hero's reads: the latest, the open slot's best and counts of the answers so far, and the last slot's until its line is written. */
 interface Memo {
     readAt: number;
     key?: string;
     cur?: Read;
     best?: Read;
-    tally: Tally;
+    tally: Record<string, number>;
     prev?: Read;
-    prevTally?: Tally;
-    /** `Ours.CampDraw`: the slot drawn and its draw (`go` or `skip`), made once at the slot's first go. */
-    drawKey?: string;
-    draw?: string;
-    /** The chain's next leg, asked once at the last leg's end (`contRead`, with its own draw); no lane slot is read meanwhile. */
-    cont?: Cont;
-    contRead?: Read;
-    contDraw?: string;
-    /** The lane slot a chain ended in: no first leg in it (the hero is on its way back). */
+    prevTally?: Record<string, number>;
+    /** The slot a trip began in: no second trip in it, and its line is the go line. */
     blockKey?: string;
     /** Camps the hero left on the guard or the HP bar, by spawner index: not offered until its HP share is back to this. */
     left: Record<number, number | undefined>;
@@ -394,6 +294,7 @@ interface Memo {
 interface Trip {
     aid?: number;
     r: Read;
+    p: Priced;
     left: number;
     host: number;
     deadline: number;
@@ -417,23 +318,24 @@ interface Trip {
     /** The guard's projected HP share for the rest of the clear when it left. */
     guardOut?: number;
     emptySince?: number;
-    /** The chain's id (the first leg's attempt id) and this leg's number. */
-    chain?: number;
-    leg: number;
+    /** Mode cuts the task rode out (`RideCut`): how many, their seconds, and the start of the one under way. */
+    cuts: number;
+    cutsec: number;
+    cutAt?: number;
 }
 
 const memos: Record<number, Memo | undefined> = {};
 const running: Record<number, Trip | undefined> = {};
 
 export function ResetCache(): void {
-    for (const t of [memos, running, lanes] as Record<number, unknown>[]) for (const [k] of pairs(t)) t[k as number] = undefined;
+    for (const t of [memos, running] as Record<number, unknown>[]) for (const [k] of pairs(t)) t[k as number] = undefined;
     CampPrice.ResetCache();
 }
 
 function memoOf(pid: number): Memo {
     let m = memos[pid];
     if (m === undefined) {
-        m = { readAt: -math.huge, tally: { counts: {}, dead: 0 }, left: {} };
+        m = { readAt: -math.huge, tally: {}, left: {} };
         memos[pid] = m;
     }
     return m;
@@ -441,8 +343,8 @@ function memoOf(pid: number): Memo {
 
 export type Hold = "hard" | "soft";
 
-/** The trip's phases and the hold of each (ARCHITECTURE rule 8): the walk and the clear, both hard, so only stock's retreat takes the hero. */
-export const PHASES: Record<string, Hold> = { go: "hard", farm: "hard" };
+/** The trip's phases and the hold of each (ARCHITECTURE rule 8): the walk and the clear, both soft. */
+export const PHASES: Record<string, Hold> = { go: "soft", farm: "soft" };
 
 function holdOf(phase: string | undefined): Hold {
     return (phase !== undefined ? PHASES[phase] : undefined) ?? "hard";
@@ -468,17 +370,45 @@ function slotOf(now: number): number {
     return math.floor(now / SETTINGS.Slot) * SETTINGS.Slot;
 }
 
-/** The creeps `samples` (one run of the lane's forecast) has dying within `away`, read at the last second it holds that fits. */
-function missedIn(samples: LanePush.Sample[] | undefined, team: number, away: number): Missed {
-    const hz = math.min(away, SETTINGS.Horizon);
-    if (samples === undefined || samples.length === 0) return { n: 0, gold: 0, fc: false, hz };
-    let pick = samples[0];
-    for (const smp of samples) {
-        if (smp.t - samples[0].t > hz) break;
-        pick = smp;
+function dist2(a: { x: number; y: number }, b: { x: number; y: number }): number {
+    return math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
+}
+
+/**
+ * Allied heroes within `AllyRange` of the hero that are fighting a hero: their attack target is an enemy hero, or a hero damaged them
+ * within `AllyHit` s. CANDIDATE(ally-fighting): one consumer (this row), as assist_offer's `attackers` is another's.
+ */
+function alliesFighting(bot: Unit): number {
+    const team = bot.GetTeam();
+    const me = bot.GetLocation();
+    let n = 0;
+    for (let k = 1; k <= 5; k++) {
+        const a = GetTeamMember(k);
+        if (a === undefined || a === null || a.IsNull() || !a.IsAlive() || a.GetPlayerID() === bot.GetPlayerID()) continue;
+        if (dist2(me, a.GetLocation()) > SETTINGS.AllyRange) continue;
+        const tg = a.GetAttackTarget();
+        const onHero = tg !== undefined && tg !== null && !tg.IsNull() && tg.IsHero() && tg.GetTeam() !== team;
+        if (onHero || a.WasRecentlyDamagedByAnyHero(SETTINGS.AllyHit)) n++;
     }
-    const n = pick.dead[team === 2 ? 3 : 2] ?? 0;
-    return { n, gold: n * WAVE_GOLD, fc: true, hz };
+    return n;
+}
+
+/** The highest raw desire the gated mode files of `modes` last returned for the hero (0 when none is fresh). */
+function rawOf(bot: Unit, modes: string[]): number {
+    let top = 0;
+    for (const mode of modes) top = math.max(top, Decider.Raw(bot, mode) ?? 0);
+    return top;
+}
+
+/** Visible enemy heroes within `ContestRange` of `front`. */
+function foesAt(front: Vector): number {
+    let n = 0;
+    for (const e of GetUnitList(UnitType.EnemyHeroes) ?? []) {
+        if (e.IsNull() || !e.IsAlive() || e.IsIllusion() || !e.CanBeSeen()) continue;
+        const l = e.GetLocation();
+        if (l !== undefined && l !== null && dist2(l, front) <= SETTINGS.ContestRange) n++;
+    }
+    return n;
 }
 
 /** The clear's plan for `n` neutrals (CampPrice.PlanFor). */
@@ -487,228 +417,174 @@ function planFor(bot: Unit, spawner: Camps.Spawner, n: number): PlanUsed {
 }
 
 /**
- * One read for a core: every camp within `MaxDist` priced, the best answer kept. Undefined when the hero
- * is in no state to be asked (dead, held by a drill) or no camp is in reach: no opportunity, so no line. The record is peeked; an untouched camp in sight is kept as its
- * make-up for the take's later prices in fog (CampClear.NoteMakeUp), which is all it writes. A continuation (`cont`) prices no camp its
- * chain has taken.
+ * One read for a hero: its own gates, and every camp within `MaxDist` priced, the best answer kept. Undefined when the hero is in no
+ * state to be asked (dead, held by a drill), or when no camp is in reach and the hero's gates fail anyway (no opportunity, so no
+ * line). An idle hero with no camp in reach is `none`. The record is peeked; an untouched camp in sight is kept as its make-up for the
+ * take's later prices in fog (CampClear.NoteMakeUp), which is all it writes.
  */
-function read(bot: Unit, reads: Reads, now: number, m: Memo, cont?: Cont): Read | undefined {
+function read(bot: Unit, reads: Reads, now: number, m: Memo): Read | undefined {
     if (!bot.IsAlive() || Drill.Held(bot)) return undefined;
     const at = bot.GetLocation();
     const camps = reads.camp.InReach(at, SETTINGS.MaxDist);
-    if (camps.length === 0) return undefined;
     const pid = bot.GetPlayerID();
     const team = bot.GetTeam();
-    const lane = bot.GetAssignedLane();
-    const front = GetLaneFrontLocation(team, lane, 0);
-    const backNow = math.sqrt((at.x - front.x) ** 2 + (at.y - front.y) ** 2);
-    const lr = LaneRate(pid);
-    const maxHP = bot.GetMaxHealth();
-    const hp = hpShare(bot);
-    const speed = bot.GetCurrentMovementSpeed();
-    const mode = bot.GetActiveMode();
+    let fl: number = Lane.None;
+    let front = at;
+    let fd = math.huge;
+    for (const lane of LANES) {
+        const f = GetLaneFrontLocation(team, lane, 0);
+        const d = dist2(at, f);
+        if (d < fd) {
+            fd = d;
+            fl = lane;
+            front = f;
+        }
+    }
+    const lane = fd <= SETTINGS.LaneNear;
     let creeps = 0;
     for (const c of bot.GetNearbyLaneCreeps(SETTINGS.QuietRange, true) ?? []) if (c.IsAlive()) creeps++;
-    const priced: { c: CampRead.CampAt; known: CampRead.CampKnown; n: number; plan: PlanUsed; i: Inputs }[] = [];
+    const tg = bot.GetAttackTarget();
+    const h: HeroIn = {
+        now,
+        creeps,
+        target: tg !== undefined && tg !== null && !tg.IsNull(),
+        ally: alliesFighting(bot),
+        defend: rawOf(bot, DEFEND_MODES),
+        team: rawOf(bot, TEAM_MODES),
+        orig: lane ? "lane" : "off",
+        foes: lane ? foesAt(front) : 0,
+    };
+    const hero = HeroWhy(h);
+    const hp = hpShare(bot);
+    const mode = bot.GetActiveMode();
+    const base = { at: now, key: `${slotOf(now)}`, slot: slotOf(now), h, camps: camps.length, mode, lvl: bot.GetLevel(), hp, mp: bot.GetMana(), fl, fd, fc: false, x: at.x, y: at.y };
+    if (camps.length === 0) {
+        if (hero !== undefined) return undefined;
+        return { ...base, v: { why: "none", want: false, go: false, walk: 0, away: 0, pay: 0, hpGold: 0, net: 0, rate: 0 } };
+    }
+    const maxHP = bot.GetMaxHealth();
+    const speed = bot.GetCurrentMovementSpeed();
+    const raw: { c: CampRead.CampAt; known: CampRead.CampKnown; n: number; plan: PlanUsed; claimed: boolean; back: number }[] = [];
     let widest = 0;
     for (const c of camps) {
-        if (cont !== undefined && cont.done.includes(c.spawner.idx)) continue;
         const leftAt = m.left[c.spawner.idx];
         if (leftAt !== undefined && hp >= leftAt) m.left[c.spawner.idx] = undefined;
-        // Another hero of ours is at this camp (a pull, a stack, a take).
-        let taken = false;
-        for (const cl of reads.claims.ClaimsOn(`camp:${c.spawner.idx}`)) if (cl.pid !== pid) taken = true;
-        if (taken) continue;
+        let claimed = false;
+        for (const cl of reads.claims.ClaimsOn(`camp:${c.spawner.idx}`)) if (cl.pid !== pid) claimed = true;
         const known = reads.camp.Peek(c.spawner);
         const look = reads.camp.CampStateOf(c.spawner);
         CampClear.NoteMakeUp(team, c.spawner);
         // The camp's origin in sight and nothing in its box: empty now, whatever the record's rules added.
         const n = look.vis && look.n === 0 ? 0 : math.max(known.n, look.n);
         const plan = planFor(bot, c.spawner, n);
-        const centre = Camps.BoxCenter(c.spawner);
+        const back = lane ? dist2(Camps.BoxCenter(c.spawner), front) : 0;
+        widest = math.max(widest, Away(c.dist, back, speed, plan.secs));
+        raw.push({ c, known, n, plan, claimed, back });
+    }
+    let fc = false;
+    if (lane && hero === undefined) {
+        const [samples] = LanePush.Forecast(team, fl, widest + GameRules.WAVE_EVERY + 5);
+        if (samples !== undefined) {
+            fc = true;
+            h.meet = WaveMeet(samples, 0);
+        }
+    }
+    let best: Priced | undefined;
+    for (const p of raw) {
         const i: Inputs = {
-            n,
-            dist: c.dist,
-            back: math.sqrt((centre.x - front.x) ** 2 + (centre.y - front.y) ** 2),
-            creeps,
-            modeOk: START_MODES[mode] === true,
+            ...h,
+            mine: p.c.spawner.team === team,
+            claimed: p.claimed,
+            n: p.n,
+            dist: p.c.dist,
+            back: p.back,
             toMark: 60 - (now % 60),
             hpShare: hp,
             maxHP,
             regen: bot.GetHealthRegen(),
             moveSpeed: speed,
-            planSecs: plan.secs,
-            planHP: plan.hp,
-            gold: NeutralGold[c.spawner.type],
-            laneRate: lr.rate,
-            backNow,
-            left: m.left[c.spawner.idx] !== undefined,
-            gone: cont !== undefined ? now - cont.since : 0,
+            planSecs: p.plan.secs,
+            planHP: p.plan.hp,
+            gold: NeutralGold[p.c.spawner.type],
+            left: m.left[p.c.spawner.idx] !== undefined,
         };
-        widest = math.max(widest, Away(i.dist, i.back, speed, plan.secs));
-        priced.push({ c, known, n, plan, i });
+        const v = Rule(i);
+        if (best === undefined || Better(v, best.v)) best = { c: p.c, known: p.known, n: p.n, plan: p.plan, i, v };
     }
-    if (priced.length === 0) return undefined;
-    // One run at the widest away; each camp reads its own second of it.
-    const [samples] = LanePush.Forecast(team, lane, math.min(widest, SETTINGS.Horizon));
-    let best: Read | undefined;
-    const key = cont !== undefined ? cont.key : `${slotOf(now)}`;
-    const slot = cont !== undefined ? r1(now) : slotOf(now);
-    for (const p of priced) {
-        const v = Rule(p.i, (away) => missedIn(samples, team, away));
-        if (best === undefined || Better(v, best.v)) {
-            best = {
-                at: now,
-                key,
-                slot,
-                c: p.c,
-                known: p.known,
-                n: p.n,
-                plan: p.plan,
-                i: p.i,
-                v,
-                camps: priced.length,
-                mode,
-                lvl: bot.GetLevel(),
-                mp: bot.GetMana(),
-                leg: cont !== undefined ? cont.leg : 1,
-                chain: cont?.chain,
-                done: cont?.done,
-                since: cont?.since,
-                lsec: lr.secs,
-                x: at.x,
-                y: at.y,
-            };
-        }
-    }
-    if (best !== undefined) best.pair = bestPair(bot, reads, priced, front, best.i);
-    return best;
-}
-
-function hpGoldOf(planHP: number, i: Inputs): number {
-    return SETTINGS.HPGold * math.max(0, planHP * i.maxHP - i.regen * SETTINGS.FreeRegen);
-}
-
-/**
- * The best pair over the read's camps as first camps and, as second, any camp within `MaxDist` of the first as a continuation would see
- * it. `i` is the read's best camp's inputs, for the hero's own terms.
- */
-function bestPair(bot: Unit, reads: Reads, priced: { c: CampRead.CampAt; n: number; plan: PlanUsed; i: Inputs }[], front: Vector, i: Inputs): Pair | undefined {
-    const pid = bot.GetPlayerID();
-    const legs: Record<number, Leg | false> = {};
-    const legOf = (sp: Camps.Spawner, n: number, plan: PlanUsed, left: boolean): Leg | false => {
-        if (n < SETTINGS.MinN || left) return false;
-        const c = Camps.BoxCenter(sp);
-        return { idx: sp.idx, x: c.x, y: c.y, value: n * NeutralGold[sp.type] - hpGoldOf(plan.hp, i), secs: plan.secs, hp: plan.hp };
-    };
-    for (const p of priced) legs[p.c.spawner.idx] = legOf(p.c.spawner, p.n, p.plan, p.i.left);
-    let best: Pair | undefined;
-    for (const p of priced) {
-        const a = legs[p.c.spawner.idx];
-        if (a === false || a === undefined) continue;
-        const centre = Camps.BoxCenter(p.c.spawner);
-        for (const q of reads.camp.InReach(centre, SETTINGS.MaxDist)) {
-            const sp = q.spawner;
-            if (sp.idx === a.idx) continue;
-            let b = legs[sp.idx];
-            if (b === undefined) {
-                let taken = false;
-                for (const cl of reads.claims.ClaimsOn(`camp:${sp.idx}`)) if (cl.pid !== pid) taken = true;
-                const look = reads.camp.CampStateOf(sp);
-                const n = taken ? 0 : look.vis && look.n === 0 ? 0 : math.max(reads.camp.Peek(sp).n, look.n);
-                b = n > 0 ? legOf(sp, n, planFor(bot, sp, n), memoOf(pid).left[sp.idx] !== undefined) : false;
-                legs[sp.idx] = b;
-            }
-            if (b === false) continue;
-            const back = math.sqrt((b.x - front.x) ** 2 + (b.y - front.y) ** 2);
-            const pr = PairNet(a, b, p.c.dist, back, i);
-            if (pr !== undefined && (best === undefined || pr.net > best.net)) best = pr;
-        }
-    }
-    return best;
+    return { ...base, fc, best, v: best!.v };
 }
 
 /** A tally's counts as `why:n` pairs, the answers in the rule's order. */
-function countsOf(t: Tally): string {
+function countsOf(t: Record<string, number>): string {
     const parts: string[] = [];
-    for (const why of ["mode", "empty", "left", "far", "hp", "price", "mark", "quiet", "ok"]) if (t.counts[why] !== undefined) parts.push(`${why}:${t.counts[why]}`);
+    for (const why of ORDER) if (t[why] !== undefined) parts.push(`${why}:${t[why]}`);
     return parts.join(",");
 }
 
-/** The slot's decision line for the decider to write (`Decider.Line`), with the slot's tally so far and its draw. `close`, `late`, `hold`: as the decider reads them. */
-function lineOf(r: Read, t: Tally | undefined, draw: string | undefined, close?: string, late?: boolean, hold?: string): Decider.Line {
-    const { c, i, v, plan, known } = r;
-    const d = t?.deadBest;
-    const f = plan.f;
-    return { kind: NAME, key: r.key, slot: r.slot, want: v.want, close, late, hold, fields: [
-        ["ctwhy", v.why],
+/** The slot's decision line for the decider to write (`Decider.Line`), with the slot's tally so far. `close`, `late`, `hold`: as the decider reads them. */
+function lineOf(r: Read, t: Record<string, number> | undefined, close?: string, late?: boolean, hold?: string): Decider.Line {
+    const h = r.h;
+    const fields: Telemetry.Fields<"choice"> = [
+        ["ctwhy", r.v.why],
         ["ctreads", t !== undefined ? countsOf(t) : undefined],
-        ["ctdead", t?.dead],
-        ["ctdwhy", d?.v.why],
-        ["ctdnet", d !== undefined ? math.floor(d.v.net + 0.5) : undefined],
-        ["ctdmn", d?.v.missed.n],
-        ["ctidx", c.spawner.idx],
-        ["cttype", c.spawner.type],
-        ["ctteam", c.spawner.team],
         ["ctcamps", r.camps],
-        ["ctdist", math.floor(c.dist + 0.5)],
-        ["ctback", math.floor(i.back + 0.5)],
-        ["ctn", r.n],
-        ["ctsrc", known.src],
-        ["ctage", known.age],
-        ["ctsecs", r1(plan.secs)],
-        ["ctphp", r2(plan.hp)],
-        ["ctpath", plan.path],
-        ["ctpn", plan.count],
-        ["ctmsecs", r1(plan.msecs)],
-        ["ctmhp", r2(plan.mhp)],
-        ["ctbase", plan.base],
-        ["ctfs", r2(f.fs)],
-        ["ctfh", f.fh !== undefined ? r2(f.fh) : undefined],
-        ["ctfn", f.n],
-        ["ctfnh", f.nh],
-        ["ctcset", f.set],
-        ["ctmp", math.floor(r.mp + 0.5)],
-        ["ctspend", f.spend !== undefined ? math.floor(f.spend + 0.5) : undefined],
-        ["ctdraw", draw],
-        ["ctwalk", r1(v.walk)],
-        ["ctaway", r1(v.away)],
-        ["ctgold", i.gold],
-        ["ctpay", math.floor(v.pay + 0.5)],
-        ["ctmn", v.missed.n],
-        ["ctmg", math.floor(v.missed.gold + 0.5)],
-        ["ctfc", v.missed.fc ? 1 : 0],
-        ["cthz", r1(v.missed.hz)],
-        ["cthpg", math.floor(v.hpGold + 0.5)],
-        ["ctnet", math.floor(v.net + 0.5)],
-        ["cthp", r2(i.hpShare)],
-        ["ctq", i.creeps],
+        ["ctat", r1(r.at)],
         ["ctmode", HDebug.ModeName(r.mode)],
         ["ctlvl", r.lvl],
-        ["ctat", r1(r.at)],
-        ["ctleg", r.leg],
-        ["ctchain", r.chain],
-        ["ctlr", r2(i.laneRate * 60)],
-        ["ctlsec", math.floor(r.lsec + 0.5)],
-        ["ctbn", math.floor(i.backNow + 0.5)],
-        ["ctabs", r1(v.absent)],
-        ["ctlc", math.floor(v.charge + 0.5)],
-        ["ctgone", r1(i.gone)],
+        ["cthp", r2(r.hp)],
+        ["ctq", h.creeps],
+        ["cttgt", h.target ? 1 : 0],
+        ["ctally", h.ally],
+        ["ctdef", r2(h.defend)],
+        ["cttmd", r2(h.team)],
+        ["ctorig", h.orig],
+        ["ctfl", r.fl],
+        ["ctfd", math.floor(r.fd + 0.5)],
+        ["ctfoe", h.foes],
+        ["ctfc", r.fc ? 1 : 0],
+        ["ctwm", h.meet !== undefined ? r1(h.meet) : undefined],
+        ["ctmp", math.floor(r.mp + 0.5)],
         ["ctx", math.floor(r.x + 0.5)],
         ["cty", math.floor(r.y + 0.5)],
-        ["ct2net", r.pair !== undefined ? math.floor(r.pair.net + 0.5) : undefined],
-        ["ct2a", r.pair?.a],
-        ["ct2b", r.pair?.b],
-        ["ct2abs", r.pair !== undefined ? r1(r.pair.absent) : undefined],
-        ["ct2x", pairSays(r)],
-    ] };
-}
-
-/** `pair` when the best pair clears `MinNet` and the one-camp best does not, `one` the reverse, else nothing. */
-function pairSays(r: Read): string | undefined {
-    const two = r.pair !== undefined && r.pair.net >= SETTINGS.MinNet;
-    const one = r.v.net >= SETTINGS.MinNet;
-    return two && !one ? "pair" : one && !two ? "one" : undefined;
+    ];
+    const b = r.best;
+    if (b !== undefined) {
+        const { c, i, v, plan, known } = b;
+        const f = plan.f;
+        fields.push(
+            ["ctidx", c.spawner.idx],
+            ["cttype", c.spawner.type],
+            ["ctteam", c.spawner.team],
+            ["ctside", i.mine ? 1 : 0],
+            ["ctdist", math.floor(c.dist + 0.5)],
+            ["ctback", math.floor(i.back + 0.5)],
+            ["ctn", b.n],
+            ["ctsrc", known.src],
+            ["ctage", known.age],
+            ["cttom", r1(i.toMark)],
+            ["ctsecs", r1(plan.secs)],
+            ["ctphp", r2(plan.hp)],
+            ["ctpath", plan.path],
+            ["ctpn", plan.count],
+            ["ctmsecs", r1(plan.msecs)],
+            ["ctmhp", r2(plan.mhp)],
+            ["ctbase", plan.base],
+            ["ctfs", r2(f.fs)],
+            ["ctfh", f.fh !== undefined ? r2(f.fh) : undefined],
+            ["ctfn", f.n],
+            ["ctfnh", f.nh],
+            ["ctcset", f.set],
+            ["ctspend", f.spend !== undefined ? math.floor(f.spend + 0.5) : undefined],
+            ["ctwalk", r1(v.walk)],
+            ["ctaway", r1(v.away)],
+            ["ctgold", i.gold],
+            ["ctpay", math.floor(v.pay + 0.5)],
+            ["cthpg", math.floor(v.hpGold + 0.5)],
+            ["ctnet", math.floor(v.net + 0.5)],
+            ["ctrate", r2(v.rate)]
+        );
+    }
+    return { kind: NAME, key: r.key, slot: r.slot, want: r.v.want, close, late, hold, fields };
 }
 
 function jobLine(bot: Unit, t: Trip, phase: string, why: string, cut?: string): void {
@@ -717,7 +593,7 @@ function jobLine(bot: Unit, t: Trip, phase: string, why: string, cut?: string): 
         ["job", NAME],
         ["aid", t.aid],
         ["phase", phase],
-        ["tgt", phase === "start" ? `camp:${t.r.c.spawner.idx}` : undefined],
+        ["tgt", phase === "start" ? `camp:${t.p.c.spawner.idx}` : undefined],
         ["why", why],
         ["host", t.host],
         ["cut", cut],
@@ -725,7 +601,7 @@ function jobLine(bot: Unit, t: Trip, phase: string, why: string, cut?: string): 
     ]);
 }
 
-/** Writes the phase line when the trip enters a phase (`ev=job job=camptake phase=<name> hold=<hard|soft>`). */
+/** Writes the phase line when the trip enters a phase (`ev=job job=farm_loop phase=<name> hold=<hard|soft>`). */
 function notePhase(bot: Unit, t: Trip): void {
     if (t.label === undefined || t.label === t.phase) return;
     t.phase = t.label;
@@ -745,12 +621,15 @@ function cutBy(bot: Unit, r: Lib.Result): string | undefined {
     return HDebug.ModeName(bot.GetActiveMode());
 }
 
-/** The trip's end from a closed set: `cleared`, `empty`, `hp`, `guard`, `late`, `cut`, `dead`; anything else as the engine names it. */
+/** The cancels the row itself raises while a trip runs, named by their message. */
+const CANCELS: Record<string, boolean> = { empty: true, ally: true, defend: true, team: true };
+
+/** The trip's end from a closed set: `cleared`, `empty`, `hp`, `guard`, `late`, `cut`, `dead`, `ally`, `defend`, `team`, `danger:<why>`; anything else as the engine names it. */
 export function EndOf(r: Lib.Result): string {
     if (r.success) return r.message ?? "ok";
     if (r.reason === "interrupted" && (r.message === "hp" || r.message === "guard")) return r.message;
     if (r.reason === "timeout") return "late";
-    if (r.reason === "cancelled" && r.message === "empty") return "empty";
+    if (r.reason === "cancelled" && r.message !== undefined && (CANCELS[r.message] === true || string.sub(r.message, 1, 7) === "danger:")) return r.message;
     if (r.reason === "preempted") return "cut";
     if (r.reason === "dead") return "dead";
     return `${r.reason}${r.message !== undefined ? ":" + r.message : ""}`;
@@ -758,7 +637,7 @@ export function EndOf(r: Lib.Result): string {
 
 /** The camp as the hero standing at it sees it becomes its record. */
 function sight(bot: Unit, t: Trip): CampRead.CampState {
-    const sp = t.r.c.spawner;
+    const sp = t.p.c.spawner;
     const look = CampRead.CampStateOf(sp);
     t.maxN = math.max(t.maxN, look.n);
     CampRead.NoteSighting(sp, look, bot.IsAlive() && GetUnitToLocationDistance(bot, Camps.BoxCenter(sp)) <= SETTINGS.Near);
@@ -775,6 +654,7 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
     const now = DotaTime();
     jobLine(bot, t, "end", why, cutBy(bot, end));
     pcall(sight, bot, t);
+    if (why === "guard" || why === "hp") memoOf(pid).left[t.p.c.spawner.idx] = t.hp0;
     const kills = bot.GetLastHits() - t.lh0;
     const clear = t.engagedAt !== undefined ? now - t.engagedAt : undefined;
     const hpNow = hpShare(bot);
@@ -785,26 +665,28 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
     let spend: number | undefined;
     let learned: { fs: number; fh: number; casts: boolean } | undefined;
     if (eng !== undefined && clear !== undefined && t.hpE !== undefined && t.mpLast !== undefined && eng.model.pool > 0) {
-        const left = why === "cleared" ? 0 : CampClear.PoolOf(eng.units);
+        // The verb ends `cleared` when it finds no neutral at the camp, which after a long cut can be with some alive elsewhere.
+        const left = CampClear.PoolOf(eng.units);
         share = (eng.model.pool - left) / eng.model.pool;
         gross = math.max(0, t.hpE - hpNow) + (bot.GetHealthRegen() * clear) / maxHP;
         spend = t.mpSpent + math.max(0, t.mpLast - bot.GetMana());
         // A neutral out of the engage's sight (fog, a tree line) fought later: the clear is not of the neutrals the model priced.
         const whole = math.max(t.maxN, kills) <= eng.model.n;
         if (LEARNS[why] === true && whole) {
-            learned = CampPrice.Learn(pid, { type: t.r.c.spawner.type, msecs: eng.model.secs, mgross: eng.model.gross, secs: clear, gross, share, spend });
+            learned = CampPrice.Learn(pid, { type: t.p.c.spawner.type, msecs: eng.model.secs, mgross: eng.model.gross, secs: clear, gross, share, spend });
         }
     }
-    const { r } = t;
-    const f = r.plan.f;
+    const { p } = t;
+    const f = p.plan.f;
     const [bsec, wv] = waveReturn(bot);
     Telemetry.Event("camp_trip", [
         ["pid", pid],
         ["aid", t.aid],
         ["pos", LaneConfig.PositionOf(bot)],
         ["lane", bot.GetAssignedLane()],
-        ["camp", r.c.spawner.idx],
-        ["type", r.c.spawner.type],
+        ["orig", t.r.h.orig],
+        ["camp", p.c.spawner.idx],
+        ["type", p.c.spawner.type],
         ["res", end.success ? "ok" : "fail"],
         ["why", why],
         ["n0", t.maxN],
@@ -813,6 +695,8 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
         ["walk", t.engagedAt !== undefined ? r1(t.engagedAt - t.left) : undefined],
         ["clear", clear !== undefined ? r1(clear) : undefined],
         ["away", r1(now - t.left)],
+        ["cuts", t.cuts],
+        ["cutsec", r1(t.cutsec)],
         ["hp0", r2(t.hp0)],
         ["hpe", t.hpE !== undefined ? r2(t.hpE) : undefined],
         ["hp1", r2(hpNow)],
@@ -820,14 +704,14 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
         ["mp0", r2(t.mp0)],
         ["mp1", r2(manaShare(bot))],
         ["lvl", bot.GetLevel()],
-        ["psecs", r1(r.plan.secs)],
-        ["pphp", r2(r.plan.hp)],
-        ["ppath", r.plan.path],
-        ["paway", r1(r.v.away)],
-        ["pnet", math.floor(r.v.net + 0.5)],
-        ["pmsecs", r1(r.plan.msecs)],
-        ["pmhp", r2(r.plan.mhp)],
-        ["pbase", r.plan.base],
+        ["psecs", r1(p.plan.secs)],
+        ["pphp", r2(p.plan.hp)],
+        ["ppath", p.plan.path],
+        ["paway", r1(p.v.away)],
+        ["pnet", math.floor(p.v.net + 0.5)],
+        ["pmsecs", r1(p.plan.msecs)],
+        ["pmhp", r2(p.plan.mhp)],
+        ["pbase", p.plan.base],
         ["fs", r2(f.fs)],
         ["fh", f.fh !== undefined ? r2(f.fh) : undefined],
         ["fn", f.n],
@@ -846,20 +730,11 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
         ["cfs", learned !== undefined ? r2(learned.fs) : undefined],
         ["cfh", learned !== undefined ? r2(learned.fh) : undefined],
         ["gproj", t.guardOut !== undefined ? r2(t.guardOut) : undefined],
-        ["chain", t.chain],
-        ["leg", t.leg],
-        ["lr", r2(r.i.laneRate * 60)],
-        ["lsec", math.floor(r.lsec + 0.5)],
-        ["lc", math.floor(r.v.charge + 0.5)],
-        ["gone", r1(r.i.gone)],
-        ["abs", r1(r.v.absent)],
-        ["bn", math.floor(r.i.backNow + 0.5)],
-        ["x0", math.floor(r.x + 0.5)],
-        ["y0", math.floor(r.y + 0.5)],
+        ["x0", math.floor(t.r.x + 0.5)],
+        ["y0", math.floor(t.r.y + 0.5)],
         ["bsec", bsec !== undefined ? r1(bsec) : undefined],
         ["wv", wv !== undefined ? r1(wv) : undefined],
     ]);
-    chainOn(bot, t, why, now);
 }
 
 /** Seconds the walk from here to the lane's front takes, and the lane forecast's `WaveMeet` from the hero's arrival there. */
@@ -872,30 +747,8 @@ function waveReturn(bot: Unit): LuaMultiReturn<[number | undefined, number | und
     return $multi(back, samples !== undefined ? WaveMeet(samples, back) : undefined);
 }
 
-/** The ends after which the row is asked again at once from where the hero stands: the camp was cleared or found empty. */
-const CONTINUES: Record<string, boolean> = { cleared: true, empty: true };
-
-/**
- * After a leg: a cleared or empty end asks the row again at the next round (the continuation's read is the next `rowTick`), which takes
- * no camp the chain has taken; any other end closes the chain, and a guard or HP end keeps its camp from the hero until its HP is back to
- * the share it began the leg at.
- */
-function chainOn(bot: Unit, t: Trip, why: string, now: number): void {
-    const m = memoOf(bot.GetPlayerID());
-    m.contRead = undefined;
-    m.contDraw = undefined;
-    if (why === "guard" || why === "hp") m.left[t.r.c.spawner.idx] = t.hp0;
-    if (CONTINUES[why] === true && bot.IsAlive() && t.chain !== undefined) {
-        m.cont = { key: `c${t.chain}.${t.leg + 1}`, chain: t.chain, leg: t.leg + 1, done: [...(t.r.done ?? []), t.r.c.spawner.idx], since: t.r.since ?? t.left };
-        m.readAt = -math.huge;
-        return;
-    }
-    m.cont = undefined;
-    m.blockKey = `${slotOf(now)}`;
-}
-
 function* body(bot: Unit, t: Trip, ctx: Lib.Ctx): Lib.TaskBody {
-    const sp = t.r.c.spawner;
+    const sp = t.p.c.spawner;
     const plan: JobVerbs.ClearPlan = {
         at: Camps.BoxCenter(sp),
         deadline: t.deadline,
@@ -939,27 +792,52 @@ function guardAtDeath(bot: Unit, t: Trip): void {
     if (rest !== undefined && hp - rest < SETTINGS.LeaveHP) t.guardOut = rest;
 }
 
-/** The running trip's upkeep: its lowest HP, the mana it spends, the guard, its look at the camp, and on the walk in the end of a trip to a camp seen empty. */
+/** Counts a mode cut the task has ridden out once the host has the hero again; the cut that ends the trip is not counted (`Tick` ends it first). */
+function noteCut(bot: Unit, t: Trip, now: number): void {
+    const cur = Tasks.Running(bot);
+    if (cur === undefined || cur.steps === 0) return;
+    if (bot.GetActiveMode() !== HOST) {
+        t.cutAt ??= now;
+        return;
+    }
+    if (t.cutAt === undefined) return;
+    t.cuts++;
+    t.cutsec += now - t.cutAt;
+    t.cutAt = undefined;
+}
+
+/** The situation's ends, by the same reads as the start: an ally fighting, a call to defend, Roshan or assemble. */
+function endWhy(bot: Unit): string | undefined {
+    if (alliesFighting(bot) > 0) return "ally";
+    if (rawOf(bot, DEFEND_MODES) >= SETTINGS.YieldAt) return "defend";
+    if (rawOf(bot, TEAM_MODES) >= SETTINGS.YieldAt) return "team";
+    return undefined;
+}
+
+/** The running trip's upkeep: its lowest HP, the mana it spends, the cuts it rides, the situation's ends, the guard, its look at the camp, and on the walk in the end of a trip to a camp seen empty. */
 function track(bot: Unit, t: Trip): void {
+    const now = DotaTime();
     t.hpMin = math.min(t.hpMin, hpShare(bot));
     if (t.mpLast !== undefined) {
         const mp = bot.GetMana();
         t.mpSpent += math.max(0, t.mpLast - mp);
         t.mpLast = mp;
     }
+    noteCut(bot, t, now);
+    const end = endWhy(bot);
+    if (end !== undefined) return Tasks.Cancel(bot, "cancelled", end);
     guardAtDeath(bot, t);
     const look = sight(bot, t);
     if (t.engagedAt !== undefined || !look.vis || look.n > 0) {
         t.emptySince = undefined;
         return;
     }
-    const now = DotaTime();
     t.emptySince ??= now;
     if (now - t.emptySince >= SETTINGS.EmptyFor) Tasks.Cancel(bot, "cancelled", "empty");
 }
 
 function rowWho(bot: Unit): boolean {
-    return bot.IsBot() && TripTable.Does("camp_take", LaneConfig.PositionOf(bot));
+    return bot.IsBot() && TripTable.Does("farm_loop", LaneConfig.PositionOf(bot));
 }
 
 /**
@@ -969,14 +847,12 @@ function rowWho(bot: Unit): boolean {
 function rowTick(bot: Unit, reads: Reads, on: boolean): void {
     const pid = bot.GetPlayerID();
     const now = DotaTime();
-    noteLane(bot, now, on && running[pid] !== undefined);
     if (on) {
         Tasks.Tick(bot);
         const cur = running[pid];
         if (cur !== undefined) return track(bot, cur);
     } else if (!Telemetry.IsEnabled()) return;
     const m = memoOf(pid);
-    if (m.cont !== undefined) return contTick(bot, reads, now, m);
     if (now - m.readAt < SETTINGS.Every) return;
     m.readAt = now;
     const key = `${slotOf(now)}`;
@@ -986,7 +862,7 @@ function rowTick(bot: Unit, reads: Reads, on: boolean): void {
         m.prevTally = m.tally;
         m.key = key;
         m.best = undefined;
-        m.tally = { counts: {}, dead: 0 };
+        m.tally = {};
     }
     if (m.prev !== undefined && Decider.Closed(bot, NAME, m.prev.key)) m.prev = undefined;
     if (key === m.blockKey) {
@@ -997,91 +873,31 @@ function rowTick(bot: Unit, reads: Reads, on: boolean): void {
     m.cur = r;
     if (r === undefined) return;
     if (m.best === undefined || !Better(m.best.v, r.v)) m.best = r;
-    const t = m.tally;
-    t.counts[r.v.why] = (t.counts[r.v.why] ?? 0) + 1;
-    if (r.i.creeps === 0) {
-        t.dead++;
-        if (t.deadBest === undefined || !Better(t.deadBest.v, r.v)) t.deadBest = r;
-    }
-    // The judging draw (`Ours.CampDraw`, test only): once a slot, at the first read that would go.
-    if (on && r.v.go && m.drawKey !== key && Ours.On("CampDraw")) {
-        m.drawKey = key;
-        m.draw = RandomFloat(0, 1) < SETTINGS.DrawGo ? "go" : "skip";
-    }
-}
-
-/**
- * A chain's next leg: one read at the first round after the last leg's end, with its own draw (continue or go back, `Ours.CampDraw`);
- * once its line is written and no leg runs, the chain is over and the lane slot it ended in starts no first leg. No camp in reach ends it
- * with no line.
- */
-function contTick(bot: Unit, reads: Reads, now: number, m: Memo): void {
-    const cont = m.cont!;
-    if (m.contRead === undefined) {
-        const r = read(bot, reads, now, m, cont);
-        if (r === undefined) {
-            m.cont = undefined;
-            m.blockKey = `${slotOf(now)}`;
-            return;
-        }
-        m.contRead = r;
-        if (r.v.go && Ours.On("CampDraw")) m.contDraw = RandomFloat(0, 1) < SETTINGS.DrawGo ? "go" : "skip";
-        return;
-    }
-    if (Decider.Closed(bot, NAME, m.contRead.key)) {
-        m.cont = undefined;
-        m.contRead = undefined;
-        m.contDraw = undefined;
-        m.blockKey = `${slotOf(now)}`;
-    }
-}
-
-/** The slot's draw, when one was made for `key`. */
-function drawOf(m: Memo, key: string): string | undefined {
-    return m.drawKey === key ? m.draw : undefined;
+    m.tally[r.v.why] = (m.tally[r.v.why] ?? 0) + 1;
 }
 
 /**
  * The row's `wants`, with no side effects (it answers from the memo `rowTick` keeps): the target while a trip runs; the line of a slot
  * that ended unstarted (`close`, with the reason its best answer stopped at; `late`, so a refusal by acceptance is logged in its place);
- * else the open slot's answer: a start when the rule says go (a slot drawn `skip` closes instead), a `hold` while it only waits (the wave, the
- * minute mark), nothing otherwise. As a shadow: the ended slot's line, or the open slot's at the moment the row would leave.
+ * else the open slot's answer: a start when the rule says go, a `hold` while it only waits for the minute mark, nothing otherwise. As a
+ * shadow: the ended slot's line, or the open slot's at the moment the row would leave.
  */
 function rowWants(bot: Unit, _reads: Reads, shadow?: boolean): Decider.Offer | undefined {
     const pid = bot.GetPlayerID();
     const cur = running[pid];
-    if (cur !== undefined) return { tgt: `camp:${cur.r.c.spawner.idx}` };
+    if (cur !== undefined) return { tgt: `camp:${cur.p.c.spawner.idx}` };
     const m = memos[pid];
     if (m === undefined) return undefined;
-    if (m.cont !== undefined) return contWants(bot, m);
     if (m.prev !== undefined && !Decider.Closed(bot, NAME, m.prev.key)) {
-        return { line: lineOf(m.prev, m.prevTally, drawOf(m, m.prev.key), m.prev.v.go ? "refused" : m.prev.v.why, true) };
+        return { line: lineOf(m.prev, m.prevTally, m.prev.v.go ? "refused" : m.prev.v.why, true) };
     }
     const r = m.cur;
     if (r === undefined || r.key !== m.key || r.key === m.blockKey || DotaTime() - r.at > SETTINGS.Stale || Decider.Closed(bot, NAME, r.key)) return undefined;
-    const draw = drawOf(m, r.key);
-    if (!r.v.go) return shadow !== true && WAITS[r.v.why] === true ? { line: lineOf(r, m.tally, draw, undefined, undefined, r.v.why) } : undefined;
-    if (shadow === true) return { line: lineOf(r, m.tally, undefined) };
-    if (draw === "skip") return { line: lineOf(r, m.tally, draw, "skip") };
-    if (Tasks.Jobs() === undefined) return undefined;
-    // Held for the whole trip; the danger at the camp is asked for those seconds, and refuses the start.
-    return { tgt: `camp:${r.c.spawner.idx}`, at: Camps.BoxCenter(r.c.spawner), secs: r.v.away, guard: true, line: lineOf(r, m.tally, draw), data: r };
-}
-
-/**
- * The continuation's answer: a start when the rule says go and the draw does not say go back; else its one line closes the chain with the
- * rule's reason (no wait: a camp that waits on the mark or a wave is not taken from the jungle), `skip`, or, when acceptance held the start
- * back past `Stale`, its refusal.
- */
-function contWants(bot: Unit, m: Memo): Decider.Offer | undefined {
-    const r = m.contRead;
-    if (r === undefined || Decider.Closed(bot, NAME, r.key)) return undefined;
-    const draw = m.contDraw;
-    if (!r.v.go) return { line: lineOf(r, undefined, draw, r.v.why) };
-    if (draw === "skip") return { line: lineOf(r, undefined, draw, "skip") };
-    if (DotaTime() - r.at > SETTINGS.Stale) return { line: lineOf(r, undefined, draw, "refused", true) };
-    if (Tasks.Jobs() === undefined) return undefined;
-    return { tgt: `camp:${r.c.spawner.idx}`, at: Camps.BoxCenter(r.c.spawner), secs: r.v.away, guard: true, line: lineOf(r, undefined, draw), data: r };
+    if (!r.v.go) return shadow !== true && r.v.why === "mark" ? { line: lineOf(r, m.tally, undefined, undefined, r.v.why) } : undefined;
+    if (shadow === true) return { line: lineOf(r, m.tally) };
+    if (Tasks.Jobs() === undefined || r.best === undefined) return undefined;
+    // Held for the whole trip; the danger at the camp is asked for those seconds at the start and once a second while it runs.
+    return { tgt: `camp:${r.best.c.spawner.idx}`, at: Camps.BoxCenter(r.best.c.spawner), secs: r.v.away, guard: true, watch: 1, line: lineOf(r, m.tally), data: r };
 }
 
 /** The mode the decider hosts its rows in: the engine steps the trip's task under it. */
@@ -1091,39 +907,47 @@ const HOST = BotMode.Farm;
 function rowBegin(bot: Unit, offer: Decider.Offer): boolean {
     const pid = bot.GetPlayerID();
     const r = offer.data as Read | undefined;
-    if (r === undefined) return false;
+    if (r === undefined || r.best === undefined) return false;
+    const p = r.best;
     const now = DotaTime();
     const hp = hpShare(bot);
     const t: Trip = {
         r,
+        p,
         left: now,
         host: HOST,
-        deadline: now + r.v.walk + math.max(r.plan.secs * SETTINGS.LateMul, r.plan.secs + SETTINGS.LateMin),
+        deadline: now + p.v.walk + math.max(p.plan.secs * SETTINGS.LateMul, p.plan.secs + SETTINGS.LateMin),
         hp0: hp,
         mp0: manaShare(bot),
         lh0: bot.GetLastHits(),
         hpMin: hp,
         maxN: 0,
         mpSpent: 0,
-        chain: r.chain,
-        leg: r.leg,
+        cuts: 0,
+        cutsec: 0,
     };
+    // A stall limit under `RideCut` would end a ridden cut as `stalled` first.
     const ok = Tasks.Start(
         bot,
-        { name: NAME, host: HOST, preemptAfter: 1, stallAfter: 4, guard: () => (hpShare(bot) < SETTINGS.LeaveHP ? "hp" : t.guardOut !== undefined ? "guard" : undefined), onEnd: (res) => finish(bot, t, res) },
+        {
+            name: NAME,
+            host: HOST,
+            preemptAfter: SETTINGS.RideCut,
+            stallAfter: SETTINGS.RideCut + 2,
+            guard: () => (hpShare(bot) < SETTINGS.LeaveHP ? "hp" : t.guardOut !== undefined ? "guard" : undefined),
+            onEnd: (res) => finish(bot, t, res),
+        },
         (ctx: Lib.Ctx) => body(bot, t, ctx)
     );
     if (!ok) return false;
     t.aid = Telemetry.NextAid(pid);
-    t.chain ??= t.aid;
     offer.aid = t.aid;
-    // The slot's best is the read just begun: its line is the go line, never a second one at the slot's end. The decider keeps only the
-    // last line's key closed, and a continuation's line follows, so a first leg's slot is held here too.
+    // The slot's best is the read just begun: its line is the go line, never a second one at the slot's end.
     const m = memoOf(pid);
     m.best = undefined;
     m.prev = undefined;
     m.cur = undefined;
-    if (r.leg === 1) m.blockKey = r.key;
+    m.blockKey = r.key;
     running[pid] = t;
     jobLine(bot, t, "start", "trigger");
     return true;
@@ -1135,14 +959,14 @@ function rowStep(bot: Unit): boolean {
     return running[bot.GetPlayerID()] === undefined;
 }
 
-/** The hold of the phase the running trip is in (`PHASES`), asked each decider round; hard with none running. */
+/** The hold of the phase the running trip is in (`PHASES`), asked each decider round; the walk's until the verb has labelled one, hard with none running. */
 function rowSoft(bot: Unit): boolean {
     const t = running[bot.GetPlayerID()];
-    return t !== undefined && holdOf(t.phase) === "soft";
+    return t !== undefined && holdOf(t.phase ?? "go") === "soft";
 }
 
 /** The decider's row (registered in index.ts below the creep row, as the trip table orders it). */
-export const ROW: Decider.Row = { name: NAME, switch: "CampTake", who: rowWho, tick: rowTick, wants: rowWants, begin: rowBegin, step: rowStep, soft: rowSoft };
+export const ROW: Decider.Row = { name: NAME, switch: "FarmLoop", who: rowWho, tick: rowTick, wants: rowWants, begin: rowBegin, step: rowStep, soft: rowSoft };
 
 /** A trip runs for this hero: the camp's neutrals hitting it are the row's own doing (Chooser's hooks into stock's retreat, farm run and idle check). */
 export function Running(bot: Unit): boolean {

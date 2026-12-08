@@ -1,5 +1,5 @@
 /**
- * Gold of a lane creep by kind, the one home for every row that prices a lane creep (creep_row's cast value rule, camp_take's
+ * Gold of a lane creep by kind, the one home for every row that prices a lane creep (creep_row's cast value rule, farm_loop's
  * missed creeps; ARCHITECTURE rules 1 and 3). Data only.
  */
 

@@ -86,13 +86,10 @@ export const DEFAULTS = {
      *  order, channel or cast), and the pull and stack drop their own copies of those checks. Off: the pull and stack check them
      *  as before and the other rows begin from either. On: provisional, read at the next checkpoint batch; the flag deleted there. */
     BusyFirst: true,
-    /** The camp take (camp_take.ts `ROW`, slice oha-camp-cycle, doctrine D14): a core (pos 1 to 3) whose lane's wave is dead walks to a
-     *  neutral camp beside the lane, clears it and goes back when its gold beats the lane creeps it misses. Off, the decider logs the
-     *  row's slots as a shadow (`ev=choice kind=camptake src=shadow`) and stock plays. */
-    CampTake: false,
-    /** Test only (slice oha-camp-price), deleted when the camp take is judged: with `CampTake` on, each slot in which the row would go is
-     *  drawn go or skip at even odds, once; a skip closes the slot (`ev=choice kind=camptake why=skip`), and both carry `ctdraw`. */
-    CampDraw: false,
+    /** The farming loop's camp target (farm_loop.ts `ROW`, slice oha-farm-loop, doctrine D14): from 10:00 a core with nothing to hit walks to a
+     *  neutral camp on its side that is expected alive, clears it and is stock's again, under a soft hold. Off, the decider logs the row's
+     *  slots as a shadow (`ev=choice kind=farm_loop src=shadow`) and stock plays. */
+    FarmLoop: false,
     /** Slice threat (design docs/proposals/2026-11-09-fights-and-retreat.md s5.1-5.2): the missing-hero and visible-threat
      *  gates of the jobs' trip read (SafeGather.TripGate) read Threat.Read (the missing belief, a
      *  weight per unseen hero by game minute, in place of a count) and log ev=threat. */

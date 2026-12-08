@@ -25,7 +25,7 @@ import * as Plays from "bots/FunLib/humaniser/plays/plays";
 import * as PullJob from "bots/FunLib/humaniser/pull_job";
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
 import * as CreepOffer from "bots/FunLib/humaniser/creep_offer";
-import * as CampTake from "bots/FunLib/humaniser/camp_take";
+import * as FarmLoop from "bots/FunLib/humaniser/farm_loop";
 import * as HarassOffer from "bots/FunLib/humaniser/harass_offer";
 import * as AssistOffer from "bots/FunLib/humaniser/assist_offer";
 import * as CreepRow from "bots/FunLib/humaniser/creep_row";
@@ -198,7 +198,7 @@ const rows: [string, Decider.Row][] = [
     ["PullRow", PullJob.ROW],
     ["StackRow", StackJob.ROW],
     ["CreepRow", CreepRow.ROW],
-    ["CampTakeRow", CampTake.ROW],
+    ["FarmLoopRow", FarmLoop.ROW],
     ["HarassRow", HarassRow.ROW],
 ];
 if (Decider.ROWS.indexOf(PullJob.ROW) < 0) {
