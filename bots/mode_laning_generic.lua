@@ -33,6 +33,8 @@ if Utils.BuggyHeroesDueToValveTooLazy[botName] then local_mode_laning_generic = 
 -- under Ours.Sustain or in a drill). Decided once at load: a defined Think replaces Valve's laning for the whole game.
 local bOhaThink = local_mode_laning_generic ~= nil or (J.GetPosition(bot) == 1 and J.IsPosxHuman(5))
 local bOwnsThink = bOhaThink or J.Humaniser.States.MayOwn(bot)
+-- Ours.LaneThink runs the Think at stock's desire: the last-hit lift below is not in it (Valve's laning has none).
+local bLift = bOwnsThink and (bOhaThink or not J.Humaniser.States.StockDesire())
 
 function GetDesire()
 	PickOneAnnouncer()
@@ -105,7 +107,7 @@ function GetDesire()
 	-- 	return 0.2
 	-- end
 
-	if bOwnsThink then
+	if bLift then
 		-- last hit
 		if J.IsInLaningPhase() then
 			local hitCreep, _ = GetBestLastHitCreep(nEnemyCreeps)

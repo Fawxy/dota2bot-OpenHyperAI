@@ -391,6 +391,16 @@
    "rose": "str",
    "end": "str"
   },
+  "poke": {
+   "pid": "num",
+   "epid": "num",
+   "d": "num",
+   "rch": "num",
+   "hp": "num",
+   "ehp": "num",
+   "dur": "num",
+   "end": "str"
+  },
   "swing_probe": {
    "pid": "num",
    "kind": "str",
@@ -2639,6 +2649,9 @@
   "ev_lane_hits_check": {
    "pby": "text",
    "rose": "text",
+   "end": "text"
+  },
+  "ev_poke": {
    "end": "text"
   },
   "ev_swing_probe": {

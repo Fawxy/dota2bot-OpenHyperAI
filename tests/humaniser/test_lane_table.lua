@@ -13,6 +13,11 @@ package.loaded["bots/FunLib/humaniser/sustain_act"] = {
 	Walking = function() return world.sustainWalk == true end,
 	Step = function() world.sustainSteps = (world.sustainSteps or 0) + 1 return world.sustainActs ~= false end,
 }
+package.loaded["bots/FunLib/humaniser/ours"] = { On = function(name) return name == "LaneThink" and world.laneThink == true end }
+package.loaded["bots/FunLib/humaniser/states/lane_poke"] = {
+	Wants = function() world.pokeAsked = (world.pokeAsked or 0) + 1 return world.poke == true end,
+	Step = function() return true end,
+}
 package.loaded["bots/FunLib/humaniser/states/lane_table"] = nil
 local LaneTable = require("bots/FunLib/humaniser/states/lane_table")
 
@@ -43,7 +48,7 @@ local function walk(bot, c) return LaneTable.Walk(bot, c) end
 -- The contract: each position's order, written out. A later row shows up as a diff of these lists.
 do
 	for pos = 1, 5 do
-		check("order, position " .. pos, names(LaneTable.Order(pos, false)) == "sustain,oha_lh,oha_deny,oha_local,oha_pos", names(LaneTable.Order(pos, false)))
+		check("order, position " .. pos, names(LaneTable.Order(pos, false)) == "sustain,oha_lh,oha_deny,poke,oha_local,oha_pos", names(LaneTable.Order(pos, false)))
 		check("order, position " .. pos .. ", lane-only", names(LaneTable.Order(pos, true)) == "sustain,oha_lh,oha_deny,oha_pos", names(LaneTable.Order(pos, true)))
 	end
 	check("an unknown position takes position 1's order", LaneTable.Order(nil, false) == LaneTable.Order(1, false))
@@ -84,6 +89,18 @@ do
 	walk(core, ctx({ ohaLocal = true, log = log }))
 	world.laneOnly = false
 	check("lane-only: the local override does not run", table.concat(log, ",") == "oha_lh,oha_deny,oha_pos", table.concat(log, ","))
+end
+
+-- The poke (Ours.LaneThink): under the host's last hit and deny, over its position; not asked with the switch off or in a drill.
+do
+	world.poke, world.laneThink = true, true
+	check("the poke takes a frame no creep step took", walk(core, ctx({})) == "poke" and walk(support, ctx({})) == "poke")
+	check("a creep comes first", walk(core, ctx({ ohaLastHit = true })) == "oha_lh" and walk(core, ctx({ ohaDeny = true })) == "oha_deny")
+	world.laneThink, world.pokeAsked = false, 0
+	check("switch off: the poke is not asked", walk(core, ctx({})) == "oha_pos" and world.pokeAsked == 0)
+	world.laneThink, world.laneOnly = true, true
+	check("lane-only: no poke", walk(core, ctx({})) == "oha_pos" and world.pokeAsked == 0)
+	world.poke, world.laneThink, world.laneOnly = nil, nil, false
 end
 
 -- The cut line: a change of row at once, the same row quiet for 5 s, then again; a row of ours that wanted the frame and gave no

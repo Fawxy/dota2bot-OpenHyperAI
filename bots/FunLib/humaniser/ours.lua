@@ -83,6 +83,7 @@ ____exports.DEFAULTS = {
     MidWater = false,
     BurstReady = false,
     Sustain = false,
+    LaneThink = false,
     ExitWindow = false,
     IdleBar = false,
     TowerRead = false,

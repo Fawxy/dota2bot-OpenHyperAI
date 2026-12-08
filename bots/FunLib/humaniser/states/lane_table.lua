@@ -1,7 +1,9 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 local ____exports = {}
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
+local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local Overrides = require(GetScriptDirectory().."/FunLib/humaniser/overrides")
+local LanePoke = require(GetScriptDirectory().."/FunLib/humaniser/states/lane_poke")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local SustainAct = require(GetScriptDirectory().."/FunLib/humaniser/sustain_act")
 local function ranks(n, ...)
@@ -61,6 +63,17 @@ local ohaDeny = {
     wants = function() return true end,
     run = function(_bot, ctx) return ctx.ohaDeny() end
 }
+--- `Ours.LaneThink`: one right-click on an enemy hero, as Valve's laning gives, once no creep is the frame's (states/lane_poke).
+local poke = {
+    name = "poke",
+    rank = ranks(
+        110,
+        unpack(all)
+    ),
+    drill = false,
+    wants = function(bot, ctx) return ctx.enabled() and Ours.On("LaneThink") and LanePoke.Wants(bot) end,
+    run = function(bot) return LanePoke.Step(bot) end
+}
 --- The optional local override's Think: runs beside the rows and never ends the frame.
 local ohaLocal = {
     name = "oha_local",
@@ -93,6 +106,7 @@ ____exports.ROWS = {
     sustain,
     ohaLastHit,
     ohaDeny,
+    poke,
     ohaLocal,
     ohaPos
 }
@@ -115,16 +129,16 @@ local function build(pos, laneOnly)
     local out = {}
     for ____, r in ipairs(____exports.ROWS) do
         do
-            local __continue21
+            local __continue23
             repeat
                 if r.rank[pos] == nil or laneOnly and not r.drill then
-                    __continue21 = true
+                    __continue23 = true
                     break
                 end
                 out[#out + 1] = r
-                __continue21 = true
+                __continue23 = true
             until true
-            if not __continue21 then
+            if not __continue23 then
                 break
             end
         end
@@ -211,7 +225,7 @@ function ____exports.Walk(bot, ctx)
     local acted = order[#order].name
     for ____, r in ipairs(order) do
         do
-            local __continue36
+            local __continue38
             repeat
                 local t0 = Telemetry.DeepT0()
                 local wants = r.wants(bot, ctx)
@@ -219,7 +233,7 @@ function ____exports.Walk(bot, ctx)
                     Telemetry.DeepAdd(("lane_table.Walk:" .. r.name) .. ".wants", t0)
                 end
                 if not wants then
-                    __continue36 = true
+                    __continue38 = true
                     break
                 end
                 local t1 = Telemetry.DeepT0()
@@ -236,9 +250,9 @@ function ____exports.Walk(bot, ctx)
                     n = ____n_1 + 1
                     skipScratch[____n_1 + 1] = r.name
                 end
-                __continue36 = true
+                __continue38 = true
             until true
-            if not __continue36 then
+            if not __continue38 then
                 break
             end
         end

@@ -8,7 +8,9 @@
  */
 import { Unit } from "bots/ts_libs/dota";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
+import * as Ours from "bots/FunLib/humaniser/ours";
 import * as Overrides from "bots/FunLib/humaniser/overrides";
+import * as LanePoke from "bots/FunLib/humaniser/states/lane_poke";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as SustainAct from "bots/FunLib/humaniser/sustain_act";
 
@@ -78,6 +80,15 @@ const ohaDeny: Row = {
     run: (_bot, ctx) => ctx.ohaDeny(),
 };
 
+/** `Ours.LaneThink`: one right-click on an enemy hero, as Valve's laning gives, once no creep is the frame's (states/lane_poke). */
+const poke: Row = {
+    name: "poke",
+    rank: ranks(110, ...all),
+    drill: false,
+    wants: (bot, ctx) => ctx.enabled() && Ours.On("LaneThink") && LanePoke.Wants(bot),
+    run: (bot) => LanePoke.Step(bot),
+};
+
 /** The optional local override's Think: runs beside the rows and never ends the frame. */
 const ohaLocal: Row = {
     name: "oha_local",
@@ -102,7 +113,7 @@ const ohaPos: Row = {
     run: (_bot, ctx) => ctx.ohaPosition(),
 };
 
-export const ROWS: Row[] = [sustain, ohaLastHit, ohaDeny, ohaLocal, ohaPos];
+export const ROWS: Row[] = [sustain, ohaLastHit, ohaDeny, poke, ohaLocal, ohaPos];
 
 // An error in a row of ours is reported and the row stands aside, so the rows after it (the host's last hit, deny and position)
 // still run. A failed `wants` on a host row answers true: ours does not own the frame.

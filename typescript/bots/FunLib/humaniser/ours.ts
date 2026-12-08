@@ -113,6 +113,10 @@ export const DEFAULTS = {
      *  purchases, teleport home and courier skip that hero, and the support's pull supply asks it. Off: OHA's, the supply step's
      *  own rule, and retreat's heal floor sends the hero home. */
     Sustain: false,
+    /** Slice oha-lane-think (Route A's probe; master proposal 2026-12-09-route-a-laning-think.md): every hero of the team runs
+     *  mode_laning_generic's Lua Think through the lane table (OHA's last hit, deny and position, and the poke: states/lane_poke.ts) at
+     *  stock's laning desire: the 0.9 last-hit lift stays with OHA's own cases. Off: Valve's laning Think. */
+    LaneThink: false,
     /** Plan after the collapse, variant D (an experiment): the safe read counts an enemy hero that is not hitting us over the
      *  walk out of every reacher's range plus `SafeGather.SETTINGS.ExitTurn`, not the full `KillWindow`. Off: `KillWindow`. */
     ExitWindow: false,

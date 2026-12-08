@@ -39,6 +39,13 @@ do
 	check("unowned laning: a pos 3 keeps upstream's desire", not near(GetDesire(), 0.9), GetDesire())
 	load({ pos = 3, owned = true, enemyCreeps = { creep({ hp = 400 }) } })
 	check("owned laning: nothing killable, no 0.9", not near(GetDesire(), 0.9), GetDesire())
+	-- Ours.LaneThink: the Lua Think at stock's desire. The value Valve's Think gets (the unowned case) with a killable creep.
+	load({ pos = 3, owned = false, enemyCreeps = { c } })
+	local stock = GetDesire()
+	local bot = load({ pos = 3, owned = true, stockDesire = true, enemyCreeps = { c } })
+	check("lane think: a killable creep leaves laning at stock's desire", near(GetDesire(), stock), GetDesire())
+	Think()
+	check("lane think: and the Lua Think still takes the creep", last(bot) ~= nil and last(bot).name == "AttackUnit" and last(bot).args[1] == c, last(bot) and last(bot).name)
 end
 
 do

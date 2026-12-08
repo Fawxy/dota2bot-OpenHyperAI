@@ -87,6 +87,12 @@ function LaningLoad(opts)
 		Walking = function() return opts.sustainWalk == true end,
 		Step = function() return opts.sustainWalk == true end,
 	}
+	-- The poke row (Ours.LaneThink): asked only in a world with stock's desire, and it has no hero to click unless the world says so.
+	package.loaded["bots/FunLib/humaniser/ours"] = { On = function(name) return name == "LaneThink" and opts.stockDesire == true end }
+	package.loaded["bots/FunLib/humaniser/states/lane_poke"] = {
+		Wants = function() return opts.poke == true end,
+		Step = function() return true end,
+	}
 	package.loaded["bots/FunLib/humaniser/states/lane_table"] = nil
 	local LaneTable = require("bots/FunLib/humaniser/states/lane_table")
 	local humaniser = {
@@ -99,6 +105,7 @@ function LaningLoad(opts)
 		ChoiceShadow = { MarkMix = function() bot.mixMarks = (bot.mixMarks or 0) + 1 end },
 		States = {
 			MayOwn = function() return opts.owned == true end,
+			StockDesire = function() return opts.stockDesire == true end,
 			-- The real lane table (states/lane_table) over the stubs above.
 			LaneStep = function(b, cb)
 				return LaneTable.Walk(b, {

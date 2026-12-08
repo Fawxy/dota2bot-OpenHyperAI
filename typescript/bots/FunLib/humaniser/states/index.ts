@@ -16,11 +16,17 @@ export function IsEnabled(): boolean {
 
 /**
  * Whether this bot runs mode_laning_generic's Lua Think where OHA itself would leave Valve's laning: an ally of a human
- * in a drill game or with `Ours.Sustain` on (the lane-only hold and sustain's walk are rows of that Think). Decided once,
- * at the file's load. Off, and for a team with no human, the answer is OHA's own.
+ * in a drill game or with `Ours.Sustain` on (the lane-only hold and sustain's walk are rows of that Think), or any hero
+ * of a team with `Ours.LaneThink` on. Decided once, at the file's load. Otherwise the answer is OHA's own.
  */
 export function MayOwn(bot: Unit): boolean {
-    return IsEnabled() && LaneConfig.IsAllyOfHuman(bot) && (Ours.On("Sustain") || Drill.Active() !== undefined);
+    if (!IsEnabled()) return false;
+    return StockDesire() || (LaneConfig.IsAllyOfHuman(bot) && (Ours.On("Sustain") || Drill.Active() !== undefined));
+}
+
+/** `Ours.LaneThink`: the Lua Think runs at stock's laning desire, so mode_laning_generic leaves out its 0.9 last-hit lift. */
+export function StockDesire(): boolean {
+    return Ours.On("LaneThink");
 }
 
 /** mode_rune_generic: OHA's own wisdom logic stands aside while the rune job holds the shrine for this bot. */

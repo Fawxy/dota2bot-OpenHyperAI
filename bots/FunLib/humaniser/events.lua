@@ -313,6 +313,16 @@ ____exports.EVENTS = {
         rose = "str",
         ["end"] = "str"
     },
+    poke = {
+        pid = "num",
+        epid = "num",
+        d = "num",
+        rch = "num",
+        hp = "num",
+        ehp = "num",
+        dur = "num",
+        ["end"] = "str"
+    },
     swing_probe = {
         pid = "num",
         kind = "str",

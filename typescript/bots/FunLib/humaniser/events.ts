@@ -513,6 +513,22 @@ export const EVENTS = {
         /** `dead`, or `left` (alive, out of the read). */
         end: "str",
     },
+    /** The poke (states/lane_poke.ts, `Ours.LaneThink`): one line per click on an enemy hero from the laning Think, at its end. */
+    poke: {
+        pid: "num",
+        /** The enemy hero's player id. */
+        epid: "num",
+        /** At the start: the distance to the enemy, the hero's attack reach on it, own and the enemy's HP share. */
+        d: "num",
+        rch: "num",
+        hp: "num",
+        ehp: "num",
+        /** Seconds from the start to the end. */
+        dur: "num",
+        /** `fire` (the attack passed its point); `gone` (the enemy dead or unseen); `hp`, `targeted`, `far`, `tower` (the start's rule failed
+         *  before the wind-up); `cut` (another mode took the hero); `late` (unfired past the backstop). */
+        end: "str",
+    },
     /**
      * Overrides.SwingProbe (swing_probe.ts): one own hero's attack on a lane creep, from the first frame its wind-up is seen
      * to its truth. Times in seconds after that frame: `pf`/`pl` the predicted fire and landing by the engine's formula before slice oha-engine-windup (kept for comparison), `fire` the
