@@ -44,7 +44,7 @@ export const DEFAULTS = {
     // A repeating (where, msg) error is reported again at most this often, with its running count.
     LuaErrorRepeat: 10,
     // ev=creep_death (BACKLOG 1.12, WO-025): enemy lane creep deaths near own heroes are logged until this game time.
-    CreepDeathUntil: 720,
+    CreepDeathUntil: 900,
     // Perf probe: CPU time per OHA entry point, in our guarded calls and in event printing (ev=perf, ev=perf_top).
     Perf: false,
     PerfInterval: 10,

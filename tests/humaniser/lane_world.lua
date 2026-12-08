@@ -195,6 +195,7 @@ function UnitMeta:GetAttackSpeed() return self.aspd or 1 end
 function UnitMeta:GetActualIncomingDamage(dmg) return dmg end
 function UnitMeta:GetSecondsPerAttack() return self.spa or 1.7 end
 function UnitMeta:GetHealthRegen() return self.regen or 0 end
+function UnitMeta:GetManaRegen() return self.mregen or 0 end
 -- heroHitAt / towerHitAt: the game time an enemy hero or tower last damaged the unit.
 function UnitMeta:WasRecentlyDamagedByAnyHero(t) return self.heroHitAt ~= nil and T - self.heroHitAt <= t end
 -- hitBy[e]: the game time hero e last damaged the unit.

@@ -195,8 +195,12 @@ Customize.Humaniser = {
 -- BusyFirst (slice oha-busy-first, a flag between two versions of our code): the decider refuses to begin a row while stock's retreat
 -- mode has the hero or its own action (a queued order, channel or cast) is under way; the pull and stack drop their own copies. Off: the
 -- pull and stack check both themselves, other rows begin from either. On by default: provisional, read at the next checkpoint batch.
--- CampTake (slice oha-camp-take-shadow, doctrine D14): a core (pos 1 to 3) walks to a neutral camp beside its lane, clears it and returns when its gold
--- beats the lane creeps it misses (camp_take.ts). Nothing reads the switch yet: the rule is only computed and logged (ev=choice kind=camptake src=shadow).
+-- CampTake (decider row, slice oha-camp-cycle, doctrine D14): a core (pos 1 to 3) whose lane's wave is dead walks to a neutral camp beside the lane, clears
+-- it when its gold beats what the hero's own lane would pay it meanwhile (camp_take.ts); at a camp's end it is asked again from there, so camps
+-- chain (slice oha-camp-chain). Off: stock, and the row's slots logged as a shadow (ev=choice kind=camptake src=shadow).
+-- CampDraw (test only, slice oha-camp-price; deleted when the camp take is judged): with CampTake on, each slot the row would go in is drawn
+-- go or skip at even odds once, and each continuation of a chain continue or go back; a skip closes it (ev=choice kind=camptake why=skip
+-- ctdraw=skip). Off: every go goes.
 -- LaneCreeps (decider row, doctrine D11; no-creep-unpaid proposal s5): a core (pos 1 to 3) last-hits their ranged creep in the
 -- claimed cells (in range or a walk up to 1 s, not out-damaged; a longer walk no enemy hero covers) once it is about to come due,
 -- whether or not stock is attacking it (creep_row). On: it beat the reference arm on its line (batches ceh1, ceh2). Off: the creep offer read logs a shadow (ev=choice kind=creep src=shadow) and stock plays.
@@ -214,7 +218,7 @@ Customize.Humaniser = {
 -- Team (head-to-head scope, unset by default): "radiant" or "dire" (any case, or 2/3) turns every switch above off on the other
 -- team, whose contexts then run OHA's path. Set it per run with
 -- `--set Ours.Team=radiant`; unset or any other value: both teams.
-Customize.Ours = { JobChooser = false, RuneRotation = false, RuneSpawn = false, SupportPull = false, StackSight = false, StackLate = false, LaneCreeps = true, CreepDeny = true, TowerCreeps = true, SupportCreeps = true, CreepSpells = true, AimedCasts = true, TowerStay = true, FightFirst = true, BusyFirst = true, LaneHarass = true, CampTake = false, Threat = false, Retreat = false, MidWater = false, BurstReady = false, Sustain = false, ExitWindow = false, IdleBar = false, TowerRead = false, TripRead = false, ChoiceShadow = false }
+Customize.Ours = { JobChooser = false, RuneRotation = false, RuneSpawn = false, SupportPull = false, StackSight = false, StackLate = false, LaneCreeps = true, CreepDeny = true, TowerCreeps = true, SupportCreeps = true, CreepSpells = true, AimedCasts = true, TowerStay = true, FightFirst = true, BusyFirst = true, LaneHarass = true, CampTake = false, CampDraw = false, Threat = false, Retreat = false, MidWater = false, BurstReady = false, Sustain = false, ExitWindow = false, IdleBar = false, TowerRead = false, TripRead = false, ChoiceShadow = false }
 
 -- Test-harness knobs. ClockOffset (s): added to DotaTime() by the humaniser's game-phase clock (Config.Now) only,
 -- so a scenario can make "is it the mid game" logic think it is later; world-timed code (camps, runes) keeps DotaTime().

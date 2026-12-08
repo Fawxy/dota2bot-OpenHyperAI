@@ -5,11 +5,14 @@
  * Jobs: RuneJob (slice rune-rotation), ranked per hero by states/trip_table; a running job is never interrupted by another.
  * The pull and the stack are rows of the decider (pull_job.ts, stack_job.ts), not jobs here: the hooks OHA's files call for a held
  * hero (HoldsRun, HoldsCasts, HoldsIdle) count their runs too, and farm's run and defend ping end the stack's (Abort).
+ * The camp take (camp_take.ts) is a row as well: HoldsRun, PullsNeutrals and HoldsIdle count its trip; HoldsCasts does not, since its
+ * clear is meant to use the hero's spells and items as OHA casts them.
  */
 import { BotMode, Unit, Vector } from "bots/ts_libs/dota";
 import * as Ours from "bots/FunLib/humaniser/ours";
 import * as Overrides from "bots/FunLib/humaniser/overrides";
 import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
+import * as CampTake from "bots/FunLib/humaniser/camp_take";
 import * as PullJob from "bots/FunLib/humaniser/pull_job";
 import * as RuneJob from "bots/FunLib/humaniser/rune_job";
 import * as StackJob from "bots/FunLib/humaniser/stack_job";
@@ -309,17 +312,17 @@ export function Abort(bot: Unit, why: string): void {
  * retreat. OHA's creep clause (level < 5, hit by a creep, HP < 0.7) cancelled 5 of 9 attempts after the hit (probe s4p4).
  */
 export function HoldsRun(bot: Unit): boolean {
-    return Running(bot);
+    return Running(bot) || CampTake.Running(bot);
 }
 
 /**
  * mode_retreat_generic's creep-damage branch: while the decider's pull or stack runs, the neutrals hitting the hero are the
  * row's own doing and not a reason for stock's retreat (the pull's verb bails from them, the stack walks off from them).
  * Lane creeps and heroes still count. The stack row's (pullstack_smoke1): the decider let go to this branch at the hit of
- * 5 of 11 stacks, `d_retreat` 0.75 to 0.83 at 94% HP.
+ * 5 of 11 stacks, `d_retreat` 0.75 to 0.83 at 94% HP. The camp take's too: its trip ends itself under its own HP bar.
  */
 export function PullsNeutrals(bot: Unit): boolean {
-    return PullJob.Running(bot) || StackJob.Running(bot);
+    return PullJob.Running(bot) || StackJob.Running(bot) || CampTake.Running(bot);
 }
 
 /**
@@ -352,6 +355,8 @@ export function HoldsIdle(bot: Unit): boolean {
         StackJob.NoteIdleHeld(bot);
         return true;
     }
+    // A ranged hero clearing a camp stands still for longer than the check allows.
+    if (CampTake.Running(bot)) return true;
     const cur = runningJob(bot);
     if (cur === undefined) {
         if (!PullJob.Running(bot)) return Drill.IdleStatue(bot);

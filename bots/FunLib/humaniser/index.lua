@@ -117,7 +117,6 @@ local steps = {
     creepOfferShadow = CreepOffer.Shadow,
     harassShadow = HarassOffer.Shadow,
     assistShadow = AssistOffer.Shadow,
-    campTakeShadow = CampTake.Shadow,
     probe = ApiProbe.Tick,
     tasks = Tasks.Tick
 }
@@ -181,7 +180,6 @@ local function tick(bot)
     pcall(steps.creepOfferShadow, bot)
     pcall(steps.harassShadow, bot)
     pcall(steps.assistShadow, bot)
-    pcall(steps.campTakeShadow, bot)
     pcall(steps.probe, bot)
     pcall(VisionMap.Tick, bot)
     steps.tasks(bot)
@@ -263,7 +261,6 @@ if Telemetry.GuardsEnabled() then
     steps.creepOfferShadow = Telemetry.Guard("CreepOffer.Shadow", steps.creepOfferShadow)
     steps.harassShadow = Telemetry.Guard("HarassOffer.Shadow", steps.harassShadow)
     steps.assistShadow = Telemetry.Guard("AssistOffer.Shadow", steps.assistShadow)
-    steps.campTakeShadow = Telemetry.Guard("CampTake.Shadow", steps.campTakeShadow)
 end
 if Telemetry.GuardsEnabled() then
     for k, fn in pairs(steps) do
@@ -271,7 +268,13 @@ if Telemetry.GuardsEnabled() then
     end
 end
 Telemetry.PerfDeepInstall()
-local rows = {{"PullRow", PullJob.ROW}, {"StackRow", StackJob.ROW}, {"CreepRow", CreepRow.ROW}, {"HarassRow", HarassRow.ROW}}
+local rows = {
+    {"PullRow", PullJob.ROW},
+    {"StackRow", StackJob.ROW},
+    {"CreepRow", CreepRow.ROW},
+    {"CampTakeRow", CampTake.ROW},
+    {"HarassRow", HarassRow.ROW}
+}
 if __TS__ArrayIndexOf(Decider.ROWS, PullJob.ROW) < 0 then
     for ____, ____value in ipairs(rows) do
         local where = ____value[1]

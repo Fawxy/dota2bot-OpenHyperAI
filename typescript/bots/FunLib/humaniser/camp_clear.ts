@@ -1,8 +1,7 @@
 /**
- * Whether a core could clear a neutral camp by right-clicks and keep ArriveHP: the clear model of the deleted core camp trip
- * (core_camp.ts, bot repo tag pre-lane-body-cut), kept for its one live reader, the stack job's pos5 double gate
- * (StackJob DoubleNeedsCarry). The trip's learned pace and HP rate are gone with it: no trip runs, so they stayed at their
- * start (1) and the price is the model's own.
+ * The clear model: what a hero's right-clicks on a camp's neutrals cost in seconds and HP (the deleted core camp trip's, core_camp.ts, bot
+ * repo tag pre-lane-body-cut). Read by the stack job's pos5 double gate (`CanClear`, StackJob DoubleNeedsCarry), the camp take's price
+ * (`PlanRead`, scaled by the hero's measured factors in camp_price.ts) and the camp-clear rig.
  */
 import { DamageType, Unit, UnitType, Vector } from "bots/ts_libs/dota";
 import * as Camps from "bots/FunLib/humaniser/camps";
@@ -42,6 +41,7 @@ const lastSeen: Record<number, Record<number, Neutral[]>> = {};
 
 export function ResetCache(): void {
     for (const [k] of pairs(lastSeen)) delete lastSeen[k as number];
+    ResetMakeUps();
 }
 
 function clamp(v: number, r: number[]): number {
@@ -69,19 +69,32 @@ export interface Plan {
     hp: number;
 }
 
+/** The model's answer with what it rests on: `gross` the share of max HP the neutrals deal before regen, `pool` their summed HP, `dps` their summed damage a second on the hero, `n` how many. */
+export interface Model extends Plan {
+    gross: number;
+    pool: number;
+    dps: number;
+    n: number;
+}
+
 /**
  * What `bot` spends clearing `camp`. The neutrals die one at a time in the order that loses the least HP
  * (most damage a second per second of kill time first); each hits until it dies; SwitchSec between kills; the core's regen
  * offsets the loss. Spells and cleave are not in it.
  */
-function clearOf(bot: Unit, camp: Neutral[]): Plan {
+function clearOf(bot: Unit, camp: Neutral[]): Model {
     const hit = bot.GetAttackDamage() / spaOf(bot);
     const foes: { kill: number; dps: number }[] = [];
+    let pool = 0;
+    let dps = 0;
     for (const n of camp) {
-        foes.push({
+        const f = {
             kill: n.hp / math.max(hit * n.take, 1) + SETTINGS.SwitchSec,
             dps: bot.GetActualIncomingDamage(n.dmg, DamageType.Physical) / math.max(n.spa, 0.1),
-        });
+        };
+        foes.push(f);
+        pool += n.hp;
+        dps += f.dps;
     }
     foes.sort((a, b) => b.dps / b.kill - a.dps / a.kill);
     let t = 0;
@@ -90,7 +103,8 @@ function clearOf(bot: Unit, camp: Neutral[]): Plan {
         t += f.kill;
         taken += f.dps * t;
     }
-    return { secs: t, hp: math.max(0, taken - bot.GetHealthRegen() * t) / math.max(bot.GetMaxHealth(), 1) };
+    const maxHP = math.max(bot.GetMaxHealth(), 1);
+    return { secs: t, hp: math.max(0, taken - bot.GetHealthRegen() * t) / maxHP, gross: taken / maxHP, pool, dps, n: camp.length };
 }
 
 /** The camp's live neutrals (the API returns none in fog), and whether every one is at full HP. Reads only. */
@@ -125,6 +139,10 @@ function liveNeutrals(team: number, idx: number, center: Vector): Neutral[] {
 }
 
 /** The type's table: seconds and the share of max HP for a camp of `spawner`'s type holding `stacks` stacks, whatever is in sight. */
+export function TablePlan(bot: Unit, spawner: Camps.Spawner, stacks: number): Plan {
+    return tablePlan(bot, spawner, stacks);
+}
+
 function tablePlan(bot: Unit, spawner: Camps.Spawner, stacks: number): Plan {
     return { secs: (SETTINGS.ClearSecs[spawner.type] ?? SETTINGS.ClearSecs.medium) * (1 + SETTINGS.StackedClearMul * stacks), hp: priorClearHP(spawner.type, bot.GetLevel(), stacks) };
 }
@@ -151,28 +169,66 @@ function sized(list: Neutral[], n: number): Neutral[] {
     return out;
 }
 
-/** `PlanRead`'s answer and how it came: `live` the neutrals in sight, as many as the record holds or more; `live+` a part of the camp in sight, repeated up to the record's count; `seen` the stored sighting, repeated the same way; `table` the type's table (nothing in sight or stored). `count` the neutrals priced. */
-export interface PlanFrom extends Plan {
-    path: "live" | "live+" | "seen" | "table";
+/**
+ * The camp take's own record of make-ups (slice oha-camp-price), apart from `lastSeen` so the stack job's `CanClear` reads as before: each
+ * camp's last untouched make-up, and per team the last untouched make-up of any camp of each type.
+ */
+const madeUp: Record<number, Record<number, Neutral[]>> = {};
+const typeMadeUp: Record<number, Record<string, Neutral[]>> = {};
+
+export function ResetMakeUps(): void {
+    for (const [k] of pairs(madeUp)) delete madeUp[k as number];
+    for (const [k] of pairs(typeMadeUp)) delete typeMadeUp[k as number];
+}
+
+/** Keeps the camp's neutrals in sight as its make-up and its type's, when every one is at full HP and they are no fewer than the camp's last. */
+export function NoteMakeUp(team: number, spawner: Camps.Spawner): void {
+    const { live, untouched } = scanNeutrals(Camps.BoxCenter(spawner));
+    if (live.length === 0 || !untouched) return;
+    const old = madeUp[team]?.[spawner.idx];
+    if (old !== undefined && live.length < old.length) return;
+    (madeUp[team] ??= {})[spawner.idx] = live;
+    (typeMadeUp[team] ??= {})[spawner.type] = live;
+}
+
+/** `PlanRead`'s answer and how it came: `live` the neutrals in sight, as many as the record holds or more; `live+` a part of the camp in sight, repeated up to the record's count; `seen` the camp's stored make-up; `type` the last make-up seen of its type; both sized to the record's count; `table` the type's table (nothing in sight or stored). `count` the neutrals priced. */
+export interface PlanFrom extends Model {
+    path: "live" | "live+" | "seen" | "type" | "table";
     count: number;
 }
 
 /**
- * The plan for a camp holding `n` neutrals on the record, writing nothing (the shadow's read: `Plan` stores the sighting `CanClear` later
- * reads in fog). Fewer neutrals in sight than the record's, all at full HP, are a part of the camp, not a smaller one: they are priced as
- * `n` of that make-up, which `Plan` cannot do without a stored sighting. A stored sighting is sized the same way; the table path takes
- * `stacks` as `Plan` does.
+ * The plan for a camp holding `n` neutrals on the record, writing nothing. Fewer neutrals in sight than the camp's make-up, all at full HP,
+ * are a part of the camp, not a smaller one: they are priced as `n` of that make-up. A stored make-up (the camp's, else its type's) is sized
+ * to `n`; the table path takes `stacks` as `Plan` does, and its `gross` is its HP share.
  */
 export function PlanRead(bot: Unit, spawner: Camps.Spawner, n: number, stacks: number): PlanFrom {
     const { live } = scanNeutrals(Camps.BoxCenter(spawner));
-    const seen = lastSeen[bot.GetTeam()]?.[spawner.idx];
+    const team = bot.GetTeam();
+    const seen = madeUp[team]?.[spawner.idx] ?? lastSeen[team]?.[spawner.idx];
     const partial = seen !== undefined && live.length < seen.length && live.every((u) => u.full);
     if (live.length > 0 && !partial) {
         if (live.length < n && live.every((u) => u.full)) return { ...clearOf(bot, sized(live, n)), path: "live+", count: n };
         return { ...clearOf(bot, live), path: "live", count: live.length };
     }
     if (seen !== undefined) return { ...clearOf(bot, sized(seen, n)), path: "seen", count: math.max(n, seen.length) };
-    return { ...tablePlan(bot, spawner, stacks), path: "table", count: n };
+    const kind = typeMadeUp[team]?.[spawner.type];
+    if (kind !== undefined) return { ...clearOf(bot, sized(kind, n)), path: "type", count: math.max(n, kind.length) };
+    const tp = tablePlan(bot, spawner, stacks);
+    return { ...tp, gross: tp.hp, pool: 0, dps: 0, n, path: "table", count: n };
+}
+
+/** The neutrals of the camp in sight now, as units and as the model prices them (the engage's read: what the hero's factors are measured against). Reads only. */
+export function EngageRead(bot: Unit, spawner: Camps.Spawner): { units: Unit[]; model: Model } {
+    const { live, units } = scanNeutrals(Camps.BoxCenter(spawner));
+    return { units, model: clearOf(bot, live) };
+}
+
+/** The summed HP of `units` still alive. */
+export function PoolOf(units: Unit[]): number {
+    let t = 0;
+    for (const u of units) if (!u.IsNull() && u.IsAlive()) t += u.GetHealth();
+    return t;
 }
 
 /** Whether `core` could clear camp `idx` holding `stacks` stacks and keep ArriveHP of its max HP from full. */
