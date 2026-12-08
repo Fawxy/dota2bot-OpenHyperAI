@@ -24,6 +24,7 @@ import type * as JobVerbs from "bots/FunLib/humaniser/job_verbs";
 import * as LanePush from "bots/FunLib/humaniser/lane_push";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import { NeutralGold } from "bots/FunLib/humaniser/neutral_gold";
+import * as Overrides from "bots/FunLib/humaniser/overrides";
 import type { Reads } from "bots/FunLib/humaniser/reads";
 import * as TripTable from "bots/FunLib/humaniser/states/trip_table";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
@@ -415,6 +416,12 @@ function planFor(bot: Unit, spawner: Camps.Spawner, n: number): PlanUsed {
     return CampPrice.PlanFor(bot, spawner, n, math.max(0, n / CampRead.SETTINGS.SetSize[spawner.type] - 1));
 }
 
+/** `SETTINGS.From`, or the drill's `Overrides.FarmFrom` (drill farm-loop reps run before 10:00; logged as `fr` on its ready line). */
+function fromOf(): number {
+    const f = Overrides.Get("FarmFrom");
+    return typeof f === "number" ? f : SETTINGS.From;
+}
+
 /**
  * One read for a hero: its own gates, and every camp within `MaxDist` priced, the best answer kept. Undefined before `From` (not an opportunity, in either arm), when the hero is in no
  * state to be asked (dead, held by a drill), or when no camp is in reach and the hero's gates fail anyway (no opportunity, so no
@@ -422,7 +429,7 @@ function planFor(bot: Unit, spawner: Camps.Spawner, n: number): PlanUsed {
  * take's later prices in fog (CampClear.NoteMakeUp), which is all it writes.
  */
 function read(bot: Unit, reads: Reads, now: number, m: Memo): Read | undefined {
-    if (!bot.IsAlive() || Drill.Held(bot) || now < SETTINGS.From) return undefined;
+    if (!bot.IsAlive() || Drill.Held(bot) || now < fromOf()) return undefined;
     const at = bot.GetLocation();
     const camps = reads.camp.InReach(at, SETTINGS.MaxDist);
     const pid = bot.GetPlayerID();

@@ -136,6 +136,7 @@ local LanePush = require(GetScriptDirectory().."/FunLib/humaniser/lane_push")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local ____neutral_gold = require(GetScriptDirectory().."/FunLib/humaniser/neutral_gold")
 local NeutralGold = ____neutral_gold.NeutralGold
+local Overrides = require(GetScriptDirectory().."/FunLib/humaniser/overrides")
 local TripTable = require(GetScriptDirectory().."/FunLib/humaniser/states/trip_table")
 local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Tasks = ____tasks.ForOurs
@@ -507,12 +508,17 @@ local function planFor(bot, spawner, n)
         math.max(0, n / CampRead.SETTINGS.SetSize[spawner.type] - 1)
     )
 end
+--- `SETTINGS.From`, or the drill's `Overrides.FarmFrom` (drill farm-loop reps run before 10:00; logged as `fr` on its ready line).
+local function fromOf()
+    local f = Overrides.Get("FarmFrom")
+    return type(f) == "number" and f or ____exports.SETTINGS.From
+end
 --- One read for a hero: its own gates, and every camp within `MaxDist` priced, the best answer kept. Undefined before `From` (not an opportunity, in either arm), when the hero is in no
 -- state to be asked (dead, held by a drill), or when no camp is in reach and the hero's gates fail anyway (no opportunity, so no
 -- line). An idle hero with no camp in reach is `none`. The record is peeked; an untouched camp in sight is kept as its make-up for the
 -- take's later prices in fog (CampClear.NoteMakeUp), which is all it writes.
 local function read(bot, reads, now, m)
-    if not bot:IsAlive() or Drill.Held(bot) or now < ____exports.SETTINGS.From then
+    if not bot:IsAlive() or Drill.Held(bot) or now < fromOf() then
         return nil
     end
     local at = bot:GetLocation()

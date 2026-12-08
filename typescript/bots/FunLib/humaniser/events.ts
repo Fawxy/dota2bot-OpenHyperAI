@@ -1255,6 +1255,11 @@ export const EVENTS = {
         vr: "num",
         /** camp-clear (a rig with a `verb`), on ph=wait and ph=ready: the neutrals counted at the cast's camp (the ready check `camp` needs the kind's count). */
         cn: "num",
+        /** farm-loop (a rig with `farm`), on ph=ready: the cast's distance from its camp's box centre `cd`, the stored record's neutrals for that camp `cr`, the row's `From` in force `fr` (the drill's `Overrides.FarmFrom` when set), and `sw` 1 when `Ours.FarmLoop` is on. */
+        cd: "num",
+        cr: "num",
+        fr: "num",
+        sw: "num",
         /** burst-read: ph=cast per spell order of a `burst` actor `pid` (`spell`, its `lvl`, `s` seconds from the burst's first
          *  order, the actor's `mana`, the target `tgt`); ph=trace every 0.25 s for the rig's `trace` seconds after ready (`s` from
          *  ready, the cast's `hp` and `mhp`, `est` the summed GetEstimatedDamageToTarget(true, cast, 3, all) of the `n` enemy

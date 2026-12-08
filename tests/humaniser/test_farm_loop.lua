@@ -111,6 +111,7 @@ local function world(o)
 	package.loaded["bots/FunLib/engine/tasks"] = nil
 	local H = LaneFresh({ Enable = true }, { skill = 1, telemetry = { Enable = true } })
 	package.loaded["bots/FunLib/custom_loader"].Ours.FarmLoop = o.on ~= false
+	package.loaded["bots/FunLib/custom_loader"].Overrides = o.from ~= nil and { FarmFrom = o.from } or {}
 	CURRENT_TEAM = 2
 	OBSERVER = 1
 	T = o.t or 601
@@ -250,6 +251,14 @@ do -- before 10:00 nothing, in either arm: no line, no offer; at 10:00 the line 
 		check("time: at 10:00 the slot's line appears (" .. (on and "a go" or "the shadow") .. ")", #ch == 1 and field(ch[1], "slot") == "600" and field(ch[1], "go") == (on and "1" or "0")
 			and field(ch[1], "why") == (not on and "off" or nil), table.concat(ch, " | "))
 	end
+end
+
+do -- the drill's clock: Overrides.FarmFrom moves the row's start, nothing else about it
+	local w = world({ t = 301, from = 0 })
+	local ch = choices(run(w, 303))
+	check("from: with FarmFrom 0 the row reads and starts at 5:03", #ch == 1 and field(ch[1], "go") == "1" and w.C.Running(w.core), table.concat(ch, " | "))
+	w = world({ t = 301 })
+	check("from: without it nothing at 5:03", #choices(run(w, 303)) == 0 and not w.C.Running(w.core))
 end
 
 do -- an enemy lane creep within 1,600 stops it; one beyond does not

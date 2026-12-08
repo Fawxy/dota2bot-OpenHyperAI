@@ -369,7 +369,7 @@ do
 			for _, rr in ipairs(r.reps) do
 				for k, steps in pairs(rr.setup) do
 					local last = steps[#steps]:match("^(%a+)")
-					check(name .. "/" .. rr.name .. "/" .. k .. ": the last step stands", last == "stand" or last == "camp" or last == "leave" or last == "front" or last == "lasthit" or last == "hitback", steps[#steps])
+					check(name .. "/" .. rr.name .. "/" .. k .. ": the last step stands", last == "stand" or last == "camp" or last == "campfoe" or last == "strike" or last == "leave" or last == "front" or last == "lasthit" or last == "hitback", steps[#steps])
 					for _, s in ipairs(steps) do
 						local verb, a = s:match("^(%a+)%s*(%S*)")
 						if verb == "stand" or verb == "walk" or (verb == "leave" and a ~= "") then
@@ -381,7 +381,7 @@ do
 						elseif verb == "wait" then
 							check(name .. "/" .. rr.name .. ": the hero waited for is listed", rr.setup[a] ~= nil, s)
 						else
-							check(name .. "/" .. rr.name .. ": known step " .. s, verb == "heal" or verb == "camp" or verb == "buy" or verb == "sell" or verb == "leave" or verb == "front" or verb == "lasthit" or verb == "hitback")
+							check(name .. "/" .. rr.name .. ": known step " .. s, verb == "heal" or verb == "camp" or verb == "campfoe" or verb == "strike" or verb == "buy" or verb == "sell" or verb == "leave" or verb == "front" or verb == "lasthit" or verb == "hitback")
 						end
 					end
 				end
