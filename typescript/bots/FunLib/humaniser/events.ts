@@ -513,6 +513,25 @@ export const EVENTS = {
         /** `dead`, or `left` (alive, out of the read). */
         end: "str",
     },
+    /** The lane's creeps from the laning Think (states/lane_creep.ts, `Ours.LaneThink`): one line per attempt, at its end. */
+    lane_creep: {
+        pid: "num",
+        /** Telemetry.CreepId of the creep. */
+        cid: "num",
+        /** `lh` a last hit on their creep, `dn` a deny. */
+        k: "str",
+        /** At the start: seconds until the swing would be due (or the walk if longer), and the walk into reach. */
+        eta: "num",
+        walk: "num",
+        /** Seconds from the start to the end. */
+        dur: "num",
+        /** 1 when the attempt ended with its swing ordered. */
+        sw: "num",
+        /** `ok` (the hero's count rose), else the engine's reason: `missed`, `taken_by_other`, `denied`, `timeout`, `interrupted`, `preempted`, `dead`. */
+        res: "str",
+        /** With `interrupted`: `sooner` (another creep took its place) or `lost` (its creep left the offers); with `preempted`: the runner's message (`mode=<n>`). */
+        cut: "str",
+    },
     /** The poke (states/lane_poke.ts, `Ours.LaneThink`): one line per click on an enemy hero from the laning Think, at its end. */
     poke: {
         pid: "num",

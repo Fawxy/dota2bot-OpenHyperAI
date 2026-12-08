@@ -3,6 +3,7 @@ local ____exports = {}
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local Overrides = require(GetScriptDirectory().."/FunLib/humaniser/overrides")
+local LaneCreep = require(GetScriptDirectory().."/FunLib/humaniser/states/lane_creep")
 local LanePoke = require(GetScriptDirectory().."/FunLib/humaniser/states/lane_poke")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local SustainAct = require(GetScriptDirectory().."/FunLib/humaniser/sustain_act")
@@ -39,6 +40,22 @@ local sustain = {
     wants = function(bot, ctx) return ctx.enabled() and SustainAct.Walking(bot) end,
     run = function(bot) return SustainAct.Step(bot) end
 }
+--- `Ours.LaneThink`: the lane's creeps are ours (states/lane_creep) and the host's last hit and deny stand aside.
+local function oursCreeps(ctx)
+    return ctx.enabled() and Ours.On("LaneThink")
+end
+--- `Ours.LaneThink`: every enemy lane creep and the deny, by the engine's verbs; an attempt under way keeps the frame.
+local creep = {
+    name = "creep",
+    rank = ranks(
+        20,
+        unpack(all)
+    ),
+    drill = true,
+    scans = true,
+    wants = function(_bot, ctx) return oursCreeps(ctx) end,
+    run = function(bot) return LaneCreep.Step(bot) end
+}
 local ohaLastHit = {
     name = "oha_lh",
     host = true,
@@ -48,7 +65,7 @@ local ohaLastHit = {
         unpack(all)
     ),
     drill = true,
-    wants = function() return true end,
+    wants = function(_bot, ctx) return not oursCreeps(ctx) end,
     run = function(_bot, ctx) return ctx.ohaLastHit() end
 }
 local ohaDeny = {
@@ -60,7 +77,7 @@ local ohaDeny = {
         unpack(all)
     ),
     drill = true,
-    wants = function() return true end,
+    wants = function(_bot, ctx) return not oursCreeps(ctx) end,
     run = function(_bot, ctx) return ctx.ohaDeny() end
 }
 --- `Ours.LaneThink`: one right-click on an enemy hero, as Valve's laning gives, once no creep is the frame's (states/lane_poke).
@@ -104,6 +121,7 @@ local ohaPos = {
 }
 ____exports.ROWS = {
     sustain,
+    creep,
     ohaLastHit,
     ohaDeny,
     poke,
@@ -129,16 +147,16 @@ local function build(pos, laneOnly)
     local out = {}
     for ____, r in ipairs(____exports.ROWS) do
         do
-            local __continue23
+            local __continue26
             repeat
                 if r.rank[pos] == nil or laneOnly and not r.drill then
-                    __continue23 = true
+                    __continue26 = true
                     break
                 end
                 out[#out + 1] = r
-                __continue23 = true
+                __continue26 = true
             until true
-            if not __continue23 then
+            if not __continue26 then
                 break
             end
         end
@@ -225,7 +243,7 @@ function ____exports.Walk(bot, ctx)
     local acted = order[#order].name
     for ____, r in ipairs(order) do
         do
-            local __continue38
+            local __continue41
             repeat
                 local t0 = Telemetry.DeepT0()
                 local wants = r.wants(bot, ctx)
@@ -233,7 +251,7 @@ function ____exports.Walk(bot, ctx)
                     Telemetry.DeepAdd(("lane_table.Walk:" .. r.name) .. ".wants", t0)
                 end
                 if not wants then
-                    __continue38 = true
+                    __continue41 = true
                     break
                 end
                 local t1 = Telemetry.DeepT0()
@@ -250,9 +268,9 @@ function ____exports.Walk(bot, ctx)
                     n = ____n_1 + 1
                     skipScratch[____n_1 + 1] = r.name
                 end
-                __continue38 = true
+                __continue41 = true
             until true
-            if not __continue38 then
+            if not __continue41 then
                 break
             end
         end

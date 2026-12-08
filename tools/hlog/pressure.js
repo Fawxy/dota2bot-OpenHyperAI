@@ -1,7 +1,7 @@
 // The pressure a row took (master docs/proposals/2026-12-02-what-a-row-takes.md s3 item 1): the per-game rows of query
 // pressure_games, paired on against off by lineup, seat and rep, as on minus off a team-game with a 95% t interval.
 // Usage: node pressure.js <run>[,<run>...] [--arm A] [--ref off] [--min-refs N] [--from 0 --to 600] [--group run=run,...]
-//        [--rep run=+N,...] [--bar 0.87] [--no-gold] [--json] [--no-ingest] [--db <store>]
+//        [--rep run=+N,...] [--bar 0.87] [--within] [--no-gold] [--json] [--no-ingest] [--db <store>]
 //   A pair is a game of --arm (default: every arm but the reference) and the --ref game (default off) with the same group,
 //   lineup, seat and rep. --ref takes a comma list (`--ref base,gdeny,nospell`): the reference value of a measure is then the
 //   mean over those arms' games in the cell, and the cell counts only when at least --min-refs of them have a game there
@@ -20,6 +20,11 @@
 //   deaths of each position (pos 1..5, one hero a side), and the gold from lane creeps (gold.js's ledger, line lane_creep:
 //   its per-hero income from creeps the hero last-hit). A game gold.js skips drops out of that row only. --no-gold leaves the
 //   lane-creep row out (about 1 s a game). The tripwire reads the pressure rows only.
+//   --within reads no reference arm: each measure is the test side less the other side of the same game (the other side
+//   being stock in a one-team arm), averaged over a unit (a lineup and rep's Radiant-seat and Dire-seat games, so the seat
+//   cancels) with the t interval over units, beside each side's mean and test over stock. For a batch with no off arm, or a
+//   line whose level moves with the enemy's HP in both teams at once. A cell with one seat is left out and counted. No
+//   tripwire, no lead row (the net worth row is the lead).
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -188,6 +193,69 @@ function text(arms, o) {
     return out.join('\n');
 }
 
+/**
+ * The units of a within-game read: [{ key, arm, games: [{ file, seat, test, opp }] }], one per arm, group, lineup and rep,
+ * holding that cell's Radiant-seat and Dire-seat games. A cell with one seat only is in `oneSeat` and not in `units`: Radiant
+ * out-attacks and out-farms Dire whoever plays it, and only the two seats together cancel that. o: { arm (null: every arm
+ * with a seat), group, rep } as pairUp's.
+ */
+function withinUnits(rows, o) {
+    const games = new Map();
+    for (const r of rows) {
+        if (r.seat_team === null || r.seat_team === undefined || (o.arm && r.arm !== o.arm)) continue;
+        if (!games.has(r.file)) games.set(r.file, { file: r.file, batch: r.batch, lineup: r.lineup, arm: r.arm, seat: r.seat_team, rep: r.rep, teams: {} });
+        games.get(r.file).teams[r.team] = r;
+    }
+    const cells = new Map();
+    for (const g of games.values()) {
+        const key = `${g.arm}|${o.group[g.batch] || g.batch}|${g.lineup}|${Number(g.rep) + Number(o.rep[g.batch] || 0)}`;
+        if (!cells.has(key)) cells.set(key, { key, arm: g.arm, games: [] });
+        const cell = cells.get(key);
+        if (cell.games.some(x => x.seat === g.seat)) throw new Error(`two games share ${key} on seat ${g.seat}: ${cell.games.find(x => x.seat === g.seat).file} and ${g.file}`);
+        cell.games.push({ file: g.file, seat: g.seat, test: g.teams[g.seat], opp: g.teams[5 - g.seat] });
+    }
+    const all = [...cells.values()];
+    return { units: all.filter(u => u.games.length === 2), oneSeat: all.filter(u => u.games.length !== 2).map(u => u.games[0].file) };
+}
+
+/**
+ * The within-game read as data: per arm, each measure's test side less the other side of the same game, averaged over the
+ * unit's two games, with the t interval over units; `test` and `stock` are the two sides' means and `ratio` test over stock.
+ * A pair measure (the lead) is left out: the net worth row here is the lead. A unit with no value in either game drops out
+ * of that measure only.
+ */
+function summariseWithin(units) {
+    const mean = xs => { const v = xs.filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN; };
+    return [...new Set(units.map(u => u.arm))].sort().map(arm => {
+        const us = units.filter(u => u.arm === arm);
+        const read = ([key, name, f]) => {
+            const side = s => us.map(u => mean(u.games.map(g => (g[s] ? f(g[s]) : NaN))));
+            const test = side('test');
+            const stock = side('opp');
+            const both = test.map((t, i) => Number.isFinite(t) && Number.isFinite(stock[i]));
+            const t = mean(test.filter((_, i) => both[i]));
+            const s = mean(stock.filter((_, i) => both[i]));
+            return { key, name, ...paired(test.map((x, i) => (both[i] ? x - stock[i] : NaN))), test: t, stock: s, ratio: s > 0 ? t / s : NaN };
+        };
+        const measures = [...MEASURES, ...GAIN.filter(m => Array.isArray(m) && (m[0] !== 'lane_gold' || us.some(u => u.games.some(g => g.test && g.test.lane_gold !== undefined))))];
+        return { arm, units: us.length, rows: measures.map(read) };
+    });
+}
+
+function textWithin(arms, o) {
+    const out = [`${o.runs.join(',')}: the test side less the other side of the same game, ${o.from} to ${o.to} s, a unit being a lineup and rep's `
+        + `Radiant-seat and Dire-seat games; ± is the 95% t interval over units, * marks one that excludes 0, (k/n) the units up`];
+    if (o.oneSeat) out.push(`${o.oneSeat} cells with one seat only are left out`);
+    for (const a of arms) {
+        out.push('', `arm ${a.arm}: ${a.units} units`);
+        const lines = [['measure', 'test less stock', 'test', 'stock', 'test over stock']];
+        for (const r of a.rows) lines.push([r.name, cellText(r), f0(r.test), f0(r.stock), Number.isFinite(r.ratio) ? r.ratio.toFixed(2) : '-']);
+        const w = lines[0].map((_, i) => Math.max(...lines.map(l => l[i].length)));
+        for (const l of lines) out.push(l.map((c, i) => (i === 0 ? c.padEnd(w[i]) : c.padStart(w[i]))).join(' | '));
+    }
+    return out.join('\n');
+}
+
 /** Sets lane_gold on each row: the team's gold from lane creeps to `at` by gold.js's ledger; null for a game it skips. */
 function addLaneGold(store, rows, at) {
     for (const game of new Set(rows.map(r => r.game_id))) {
@@ -227,6 +295,13 @@ if (require.main === module) {
     };
     const store = new Store(opt('db', DB));
     if (!argv.includes('--no-ingest')) for (const f of store.ingestAll([LOGS, JOBS].filter(d => fs.existsSync(d))).failed) console.error(`not ingested: ${f.file}: ${f.error}`);
+    if (argv.includes('--within')) {
+        const { units, oneSeat } = withinUnits(read(store, runs, o), o);
+        if (!units.length) { console.error('no unit with both seats'); process.exit(1); }
+        const within = summariseWithin(units);
+        console.log(argv.includes('--json') ? JSON.stringify({ arms: within, oneSeat }, null, 1) : textWithin(within, { ...o, oneSeat: oneSeat.length }));
+        process.exit(0);
+    }
     const { pairs, unpaired, dropped } = pairUp(read(store, runs, o), { ...o, ref: ref.split(',') });
     o.dropped = dropped.length;
     if (unpaired.length) console.error(`${unpaired.length} games with no ${o.ref} game to pair: ${unpaired.map(f => path.basename(f)).join(', ')}`);
@@ -236,4 +311,4 @@ if (require.main === module) {
     process.exit(arms.some(a => a.tripwire && a.tripwire.tripped) ? 4 : 0);
 }
 
-module.exports = { pairUp, paired, summarise, text, mapOpt, MEASURES, GAIN, BAR, THIN };
+module.exports = { pairUp, paired, summarise, text, withinUnits, summariseWithin, textWithin, mapOpt, MEASURES, GAIN, BAR, THIN };

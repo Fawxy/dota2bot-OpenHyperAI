@@ -18,6 +18,9 @@ package.loaded["bots/FunLib/humaniser/states/lane_poke"] = {
 	Wants = function() world.pokeAsked = (world.pokeAsked or 0) + 1 return world.poke == true end,
 	Step = function() return true end,
 }
+package.loaded["bots/FunLib/humaniser/states/lane_creep"] = {
+	Step = function() world.creepSteps = (world.creepSteps or 0) + 1 return world.creep == true end,
+}
 package.loaded["bots/FunLib/humaniser/states/lane_table"] = nil
 local LaneTable = require("bots/FunLib/humaniser/states/lane_table")
 
@@ -48,8 +51,8 @@ local function walk(bot, c) return LaneTable.Walk(bot, c) end
 -- The contract: each position's order, written out. A later row shows up as a diff of these lists.
 do
 	for pos = 1, 5 do
-		check("order, position " .. pos, names(LaneTable.Order(pos, false)) == "sustain,oha_lh,oha_deny,poke,oha_local,oha_pos", names(LaneTable.Order(pos, false)))
-		check("order, position " .. pos .. ", lane-only", names(LaneTable.Order(pos, true)) == "sustain,oha_lh,oha_deny,oha_pos", names(LaneTable.Order(pos, true)))
+		check("order, position " .. pos, names(LaneTable.Order(pos, false)) == "sustain,creep,oha_lh,oha_deny,poke,oha_local,oha_pos", names(LaneTable.Order(pos, false)))
+		check("order, position " .. pos .. ", lane-only", names(LaneTable.Order(pos, true)) == "sustain,creep,oha_lh,oha_deny,oha_pos", names(LaneTable.Order(pos, true)))
 	end
 	check("an unknown position takes position 1's order", LaneTable.Order(nil, false) == LaneTable.Order(1, false))
 end
@@ -91,16 +94,25 @@ do
 	check("lane-only: the local override does not run", table.concat(log, ",") == "oha_lh,oha_deny,oha_pos", table.concat(log, ","))
 end
 
--- The poke (Ours.LaneThink): under the host's last hit and deny, over its position; not asked with the switch off or in a drill.
+-- Ours.LaneThink: the lane's creeps are our row's and the host's last hit and deny stand aside; the poke takes a frame the
+-- creep row left, over the host's position. Switch off: neither is asked and the host's steps run.
 do
-	world.poke, world.laneThink = true, true
-	check("the poke takes a frame no creep step took", walk(core, ctx({})) == "poke" and walk(support, ctx({})) == "poke")
-	check("a creep comes first", walk(core, ctx({ ohaLastHit = true })) == "oha_lh" and walk(core, ctx({ ohaDeny = true })) == "oha_deny")
-	world.laneThink, world.pokeAsked = false, 0
-	check("switch off: the poke is not asked", walk(core, ctx({})) == "oha_pos" and world.pokeAsked == 0)
+	world.poke, world.laneThink, world.creep = true, true, true
+	local log = {}
+	check("our creep row takes the frame and the host's last hit and deny are not run",
+		walk(core, ctx({ ohaLastHit = true, ohaDeny = true, log = log })) == "creep" and walk(support, ctx({ ohaLastHit = true, log = log })) == "creep" and #log == 0)
+	world.creep = false
+	log = {}
+	check("no creep to go for: the poke, and still not the host's last hit or deny",
+		walk(core, ctx({ ohaLastHit = true, ohaDeny = true, log = log })) == "poke" and #log == 0)
+	world.poke = false
+	log = {}
+	check("no creep and no poke: the host's position", walk(core, ctx({ ohaLastHit = true, log = log })) == "oha_pos" and table.concat(log, ",") == "oha_local,oha_pos", table.concat(log, ","))
+	world.poke, world.creep, world.laneThink, world.pokeAsked, world.creepSteps = true, true, false, 0, 0
+	check("switch off: neither row of ours is asked and the host's last hit runs", walk(core, ctx({ ohaLastHit = true })) == "oha_lh" and world.pokeAsked == 0 and world.creepSteps == 0)
 	world.laneThink, world.laneOnly = true, true
-	check("lane-only: no poke", walk(core, ctx({})) == "oha_pos" and world.pokeAsked == 0)
-	world.poke, world.laneThink, world.laneOnly = nil, nil, false
+	check("lane-only: our creep row, no poke", walk(core, ctx({})) == "creep" and world.pokeAsked == 0)
+	world.poke, world.creep, world.laneThink, world.laneOnly = nil, nil, nil, false
 end
 
 -- The cut line: a change of row at once, the same row quiet for 5 s, then again; a row of ours that wanted the frame and gave no

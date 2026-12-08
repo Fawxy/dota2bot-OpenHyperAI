@@ -42,10 +42,14 @@ do
 	-- Ours.LaneThink: the Lua Think at stock's desire. The value Valve's Think gets (the unowned case) with a killable creep.
 	load({ pos = 3, owned = false, enemyCreeps = { c } })
 	local stock = GetDesire()
-	local bot = load({ pos = 3, owned = true, stockDesire = true, enemyCreeps = { c } })
+	local bot = load({ pos = 3, owned = true, stockDesire = true, oursCreep = true, enemyCreeps = { c } })
 	check("lane think: a killable creep leaves laning at stock's desire", near(GetDesire(), stock), GetDesire())
 	Think()
-	check("lane think: and the Lua Think still takes the creep", last(bot) ~= nil and last(bot).name == "AttackUnit" and last(bot).args[1] == c, last(bot) and last(bot).name)
+	check("lane think: the creep is our row's, and OHA's last hit gives no order", bot.step == "creep" and last(bot) == nil, bot.step)
+	bot = load({ pos = 3, owned = true, stockDesire = true, enemyCreeps = { c } })
+	GetDesire()
+	Think()
+	check("lane think: with no creep of ours to go for, OHA's position and not its last hit", bot.step == "oha_pos" and last(bot).name == "MoveToLocation", bot.step)
 end
 
 do

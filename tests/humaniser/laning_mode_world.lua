@@ -93,6 +93,7 @@ function LaningLoad(opts)
 		Wants = function() return opts.poke == true end,
 		Step = function() return true end,
 	}
+	package.loaded["bots/FunLib/humaniser/states/lane_creep"] = { Step = function() return opts.oursCreep == true end }
 	package.loaded["bots/FunLib/humaniser/states/lane_table"] = nil
 	local LaneTable = require("bots/FunLib/humaniser/states/lane_table")
 	local humaniser = {

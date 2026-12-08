@@ -28,7 +28,7 @@ export function Enabled(): boolean {
 
 /** A switch whose job runs on the bundle: it loads the bundle through `ForOurs` with the humaniser off. */
 function oursOn(): boolean {
-    return Ours.On("RuneRotation") || Ours.On("SupportPull");
+    return Ours.On("RuneRotation") || Ours.On("SupportPull") || Ours.On("LaneThink");
 }
 
 /** A core counts as able to take a creep this far past its attack range (`judgement`). */

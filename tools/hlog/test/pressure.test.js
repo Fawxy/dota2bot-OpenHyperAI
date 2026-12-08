@@ -2,7 +2,7 @@
 // pressure.js: pairing pressure_games rows on against off, and the paired read with its tripwire.
 const test = require('node:test');
 const assert = require('node:assert');
-const { pairUp, summarise, text } = require('../pressure');
+const { pairUp, summarise, text, withinUnits, summariseWithin, textWithin } = require('../pressure');
 
 const ZERO = { hp: 0, hp_top: 0, hp_mid: 0, hp_bot: 0, hp_away: 0, hp_pct: 0, atk_p1: 0, atk_p2: 0, atk_p3: 0, atk_p4: 0, atk_p5: 0,
     ka: 0, ka_killed: 0, ka_p1: 0, ka_p2: 0, ka_p3: 0, ka_p4: 0, ka_p5: 0, ka_core: 0, ka_sup: 0, kills: 0 };
@@ -139,6 +139,43 @@ test('summarise: net worth lead is the team less the other team, read in the tes
     assert.strictEqual(g('nw_lead').opp.n, 0);
     assert.ok(Math.abs(g('deaths_p4').test.mean - (10 - 22 / 3)) < 1e-9);
     assert.ok(Math.abs(g('nw_p3').test.mean - (1000 - 2200 / 3)) < 1e-9);
+});
+
+test('within: the test side less the other side of the same game, a unit holding both seats so a seat effect cancels', () => {
+    // Radiant attacks 30 s longer than Dire whoever plays it; the test side attacks 10 s less than stock in the same seat.
+    const unit = (lineup, rep, shift = 0) => [
+        ...game('b', lineup, 'on', 2, rep, { atk_p1: 90 + shift, lh: 100 }, { atk_p1: 70, lh: 80 }),
+        ...game('b', lineup, 'on', 3, rep, { atk_p1: 60 + shift, lh: 60 }, { atk_p1: 100, lh: 120 }),
+    ];
+    const rows = [
+        ...unit('A', 1), ...unit('B', 1, -6),
+        ...game('b', 'C', 'on', 2, 1, { atk_p1: 500 }),          // one seat only: its seat effect would read as the arm's
+        ...game('b', 'A', 'off', null, 1, { atk_p1: 999 }),      // no seat: no test side
+    ];
+    const { units, oneSeat } = withinUnits(rows, { arm: null, group: {}, rep: {} });
+    assert.deepStrictEqual([units.map(u => u.key), oneSeat], [['on|b|A|1', 'on|b|B|1'], ['b_C_onrad_1.log']]);
+    const [a] = summariseWithin(units);
+    const core = a.rows.find(r => r.key === 'core_atk');
+    // Unit A: mean(90 - 70, 60 - 100) = -10; unit B: -16. A single game of A alone would have read +20 or -40.
+    assert.deepStrictEqual([a.units, core.n, core.mean, core.test, core.stock], [2, 2, -13, 72, 85]);
+    assert.ok(Math.abs(core.ci - 12.706 * Math.sqrt(18) / Math.sqrt(2)) < 1e-3);
+    assert.ok(Math.abs(core.ratio - 72 / 85) < 1e-9);
+    // A gain measure reads the same way: last hits 80 against 100 a game.
+    assert.deepStrictEqual([a.rows.find(r => r.key === 'lh').mean, a.rows.find(r => r.key === 'lh').ratio], [-20, 0.8]);
+    assert.strictEqual(a.rows.some(r => r.key === 'nw_lead'), false);
+    assert.match(textWithin([a], { runs: ['b'], from: 0, to: 600, oneSeat: 1 }), /cores' seconds attacking a hero +\| +-13 ± 38 \(0\/2\) \| +72 \| +85 \| +0\.85/);
+});
+
+test('within: two games on one cell and seat is an error; --arm keeps one arm; a unit with no value drops from that measure only', () => {
+    const rows = [...game('b', 'A', 'on', 2, 1), ...game('c', 'A', 'on', 2, 1)];
+    assert.throws(() => withinUnits(rows, { arm: null, group: { c: 'b' }, rep: {} }), /two games share on\|b\|A\|1 on seat 2/);
+    const two = [
+        ...game('b', 'A', 'on', 2, 1, { hp: null, ka: 4 }, { hp: 300, ka: 2 }), ...game('b', 'A', 'on', 3, 1, { hp: null, ka: 2 }, { hp: 300, ka: 2 }),
+        ...game('b', 'A', 'other', 2, 1), ...game('b', 'A', 'other', 3, 1),
+    ];
+    const got = summariseWithin(withinUnits(two, { arm: 'on', group: {}, rep: {} }).units);
+    assert.deepStrictEqual(got.map(a => a.arm), ['on']);
+    assert.deepStrictEqual([got[0].rows.find(r => r.key === 'hp').n, got[0].rows.find(r => r.key === 'ka').mean], [0, 1]);
 });
 
 test('text: the header names the reference arms and the cells dropped', () => {

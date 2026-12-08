@@ -313,6 +313,17 @@ ____exports.EVENTS = {
         rose = "str",
         ["end"] = "str"
     },
+    lane_creep = {
+        pid = "num",
+        cid = "num",
+        k = "str",
+        eta = "num",
+        walk = "num",
+        dur = "num",
+        sw = "num",
+        res = "str",
+        cut = "str"
+    },
     poke = {
         pid = "num",
         epid = "num",
