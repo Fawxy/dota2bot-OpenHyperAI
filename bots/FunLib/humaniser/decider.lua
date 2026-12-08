@@ -76,9 +76,9 @@ local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 function refuse(bot, s, r)
     s.refused[r.row] = r
     local key = (((r.row .. "|") .. (r.tgt or "")) .. "|") .. r.why
-    local ____s_15, ____refLines_16 = s, "refLines"
-    if ____s_15[____refLines_16] == nil then
-        ____s_15[____refLines_16] = {}
+    local ____s_17, ____refLines_18 = s, "refLines"
+    if ____s_17[____refLines_18] == nil then
+        ____s_17[____refLines_18] = {}
     end
     local seen = s.refLines
     if seen[key] == true then
@@ -314,6 +314,13 @@ local function begin(bot, s, row, offer)
     end
     s.reserved = nil
     s.refused[row.name] = nil
+    s.watch = offer.watch ~= nil and offer.at ~= nil and ({
+        row = row.name,
+        at = offer.at,
+        secs = offer.secs,
+        every = offer.watch,
+        next = DotaTime() + offer.watch
+    }) or nil
     s.begun = {
         row = row,
         offer = offer,
@@ -329,7 +336,14 @@ end
 --- Tasks' end hook for a row's task: the claim that row's begin took is released (after the row's own end, which may read it).
 local function rowEnded(bot, name)
     local s = heroes[bot:GetPlayerID()]
-    if s == nil or s.claimRow ~= name then
+    if s == nil then
+        return
+    end
+    local ____opt_15 = s.watch
+    if (____opt_15 and ____opt_15.row) == name then
+        s.watch = nil
+    end
+    if s.claimRow ~= name then
         return
     end
     s.claimRow = nil
@@ -357,9 +371,9 @@ local function slotsOf(s, row)
 end
 --- Whether a converted row's slot `key` has had its line for this hero (the row stops offering it).
 function ____exports.Closed(bot, row, key)
-    local ____opt_22 = heroes[bot:GetPlayerID()]
-    local ____opt_20 = ____opt_22 and ____opt_22.slots[row]
-    return (____opt_20 and ____opt_20.closed) == key
+    local ____opt_24 = heroes[bot:GetPlayerID()]
+    local ____opt_22 = ____opt_24 and ____opt_24.slots[row]
+    return (____opt_22 and ____opt_22.closed) == key
 end
 --- Keeps why the open slot `key` was held back this round (the row's own check, or acceptance's refusal).
 local function heldBack(s, row, key, why)
@@ -401,8 +415,8 @@ local function shadow(bot, s, row)
     if not Telemetry.IsEnabled() then
         return
     end
-    local ____opt_24 = row.wants(bot, READS, true)
-    local ln = ____opt_24 and ____opt_24.line
+    local ____opt_26 = row.wants(bot, READS, true)
+    local ln = ____opt_26 and ____opt_26.line
     if ln == nil or slotsOf(s, row).closed == ln.key then
         return
     end
@@ -415,6 +429,66 @@ local function shadow(bot, s, row)
         "off",
         "shadow"
     )
+end
+--- The re-ask of a watched task (`Offer.watch`), due at `s.watch.next`: the danger at the place, as at the begin. On an answer the
+-- task is ended, one line written, and true is returned. A fault of the read leaves only `hit` to answer (the line then carries
+-- `dfail`) and is not retried before the next interval.
+local function watchCut(bot, s, row, offer)
+    local w = s.watch
+    if w == nil or w.row ~= row.name or DotaTime() < w.next then
+        return false
+    end
+    w.next = DotaTime() + w.every
+    local at = offer.at or w.at
+    local ____temp_28
+    if offer.at ~= nil then
+        ____temp_28 = offer.secs
+    else
+        ____temp_28 = w.secs
+    end
+    local secs = ____temp_28
+    local ok, res = pcall(function() return Danger.At(bot, at, secs) end)
+    local ____ok_29
+    if ok then
+        ____ok_29 = res
+    else
+        ____ok_29 = nil
+    end
+    local d = ____ok_29
+    local why = dangerWhy(bot, d)
+    if why == nil then
+        return false
+    end
+    Tasks.ForOurs.Cancel(bot, "cancelled", "danger:" .. why)
+    if Telemetry.IsEnabled() then
+        local fields = {
+            {
+                "pid",
+                bot:GetPlayerID()
+            },
+            {"kind", "decider"},
+            {"dcut", row.name},
+            {"btgt", offer.tgt},
+            {"why", "danger:" .. why},
+            {
+                "bpx",
+                math.floor(at.x)
+            },
+            {
+                "bpy",
+                math.floor(at.y)
+            }
+        }
+        if d ~= nil then
+            for ____, f in ipairs(Danger.Fields(d)) do
+                fields[#fields + 1] = f
+            end
+        else
+            fields[#fields + 1] = {"dfail", 1}
+        end
+        Telemetry.Event("choice", fields)
+    end
+    return true
 end
 --- One row's turn: its offer, and its begin when its task does not run. Undefined when it does not want the hero or the begin was
 -- refused. A converted row (`switch`, `Line`) is shadowed when switched off; its slot's line is written here, once.
@@ -435,7 +509,13 @@ local function turn(bot, s, row)
         return nil
     end
     if runningTask(bot) == row.name then
-        return offer
+        local ____watchCut_result_30
+        if watchCut(bot, s, row, offer) then
+            ____watchCut_result_30 = nil
+        else
+            ____watchCut_result_30 = offer
+        end
+        return ____watchCut_result_30
     end
     local ln = offer.line
     if ln ~= nil then
@@ -444,22 +524,22 @@ local function turn(bot, s, row)
             return nil
         end
         if ln.close ~= nil then
-            local ____slotLine_28 = slotLine
-            local ____array_27 = __TS__SparseArrayNew(
+            local ____slotLine_33 = slotLine
+            local ____array_32 = __TS__SparseArrayNew(
                 bot,
                 s,
                 row,
                 ln,
                 false
             )
-            local ____temp_26
+            local ____temp_31
             if ln.late == true and t.key == ln.key then
-                ____temp_26 = t.why
+                ____temp_31 = t.why
             else
-                ____temp_26 = nil
+                ____temp_31 = nil
             end
-            __TS__SparseArrayPush(____array_27, ____temp_26 or ln.close, "own")
-            ____slotLine_28(__TS__SparseArraySpread(____array_27))
+            __TS__SparseArrayPush(____array_32, ____temp_31 or ln.close, "own")
+            ____slotLine_33(__TS__SparseArraySpread(____array_32))
             return nil
         end
         if ln.hold ~= nil then
@@ -502,8 +582,8 @@ end
 --- A refused begin passes the turn to the next row. A reservation stops the turns at its row: a row below would take the hero and
 -- the reserved claim before the start it is waiting for.
 local function pick(bot, s)
-    local ____opt_29 = s.reserved
-    local rv = ____opt_29 and ____opt_29.row
+    local ____opt_34 = s.reserved
+    local rv = ____opt_34 and ____opt_34.row
     for ____, row in ipairs(____exports.ROWS) do
         if turn(bot, s, row) ~= nil then
             return row
@@ -546,18 +626,18 @@ local function retreatLeads(s)
     end
     for mode, n in pairs(s.seen) do
         do
-            local __continue79
+            local __continue90
             repeat
                 if mode == "retreat" or mode == HOST or now - n.t > FRESH then
-                    __continue79 = true
+                    __continue90 = true
                     break
                 end
                 if n.v > r.v then
                     return nil
                 end
-                __continue79 = true
+                __continue90 = true
             until true
-            if not __continue79 then
+            if not __continue90 then
                 break
             end
         end
@@ -655,20 +735,20 @@ function ____exports.Host(bot, inner)
             s.refLines = nil
         end
         local row = pick(bot, s)
-        local ____temp_33
+        local ____temp_38
         if row ~= nil then
-            ____temp_33 = retreatLeads(s)
+            ____temp_38 = retreatLeads(s)
         else
-            ____temp_33 = nil
+            ____temp_38 = nil
         end
-        s.letAt = ____temp_33
-        local ____temp_34
+        s.letAt = ____temp_38
+        local ____temp_39
         if s.letAt == nil then
-            ____temp_34 = row
+            ____temp_39 = row
         else
-            ____temp_34 = nil
+            ____temp_39 = nil
         end
-        s.held = ____temp_34
+        s.held = ____temp_39
         s.soft = s.held ~= nil and isSoft(s.held, bot)
         pcall(function() return note(bot, s) end)
         if s.held == nil then
@@ -846,13 +926,13 @@ function ____exports.LetGo(bot)
 end
 --- Whether the held row's hold was soft at this hero's last farm desire round (the overlay; the answer `Host` got, so a function-valued `Row.soft` counts).
 function ____exports.Soft(bot)
-    local ____opt_45 = heroes[bot:GetPlayerID()]
-    return (____opt_45 and ____opt_45.soft) == true
+    local ____opt_50 = heroes[bot:GetPlayerID()]
+    return (____opt_50 and ____opt_50.soft) == true
 end
 --- The row that held this hero at its last farm desire round, if any (the overlay).
 function ____exports.Held(bot)
-    local ____opt_47 = heroes[bot:GetPlayerID()]
-    return ____opt_47 and ____opt_47.held
+    local ____opt_52 = heroes[bot:GetPlayerID()]
+    return ____opt_52 and ____opt_52.held
 end
 --- Tests: forget every hero.
 function ____exports.Reset()

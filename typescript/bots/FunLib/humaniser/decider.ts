@@ -44,6 +44,13 @@ export interface Offer {
     secs?: number;
     /** The offer asks acceptance for the danger check (`dangerWhy`): the start is refused on it. */
     guard?: boolean;
+    /**
+     * Seconds between danger re-asks (`dangerWhy` on `Danger.At`, at `at` and `secs`) while the task of the row whose begin took this
+     * offer runs; an answer ends the task. Needs `at`. A row that sets it should also set `guard`, or its next offer begins again
+     * under the same danger. Not asked in a round where a row above holds a reservation (`pick` stops there); in the round of a cut
+     * the turn passes to the rows below.
+     */
+    watch?: number;
     /** A converted row's slot and its decision line (`Line`), which the decider writes. */
     line?: Line;
     /** A converted row's plan for `begin`, handed back to it with the offer. */
@@ -195,6 +202,8 @@ interface Refused {
 
 interface HeroState {
     held?: Row;
+    /** The danger re-ask of the row whose begin took a `watch` offer: its place, the next time to ask, cleared when that row's task ends or any other begin succeeds. */
+    watch?: { row: string; at: Vector; secs?: number; every: number; next: number };
     begun?: Begun;
     /** The row whose begin took the hero's claim (`Claims`), released when that row's task ends (`rowEnded`). */
     claimRow?: string;
@@ -378,6 +387,7 @@ function begin(bot: Unit, s: HeroState, row: Row, offer: Offer): true | string |
     // Any begin ends a reservation: its own row's start took the claim again above, another row's replaced it.
     s.reserved = undefined;
     s.refused[row.name] = undefined;
+    s.watch = offer.watch !== undefined && offer.at !== undefined ? { row: row.name, at: offer.at, secs: offer.secs, every: offer.watch, next: DotaTime() + offer.watch } : undefined;
     s.begun = { row, offer, over, from, v, d, dfail, dg };
     return true;
 }
@@ -385,7 +395,9 @@ function begin(bot: Unit, s: HeroState, row: Row, offer: Offer): true | string |
 /** Tasks' end hook for a row's task: the claim that row's begin took is released (after the row's own end, which may read it). */
 function rowEnded(bot: Unit, name: string): void {
     const s = heroes[bot.GetPlayerID()];
-    if (s === undefined || s.claimRow !== name) return;
+    if (s === undefined) return;
+    if (s.watch?.row === name) s.watch = undefined;
+    if (s.claimRow !== name) return;
     s.claimRow = undefined;
     Claims.Release(bot.GetPlayerID());
 }
@@ -474,6 +486,39 @@ function shadow(bot: Unit, s: HeroState, row: Row): void {
 }
 
 /**
+ * The re-ask of a watched task (`Offer.watch`), due at `s.watch.next`: the danger at the place, as at the begin. On an answer the
+ * task is ended, one line written, and true is returned. A fault of the read leaves only `hit` to answer (the line then carries
+ * `dfail`) and is not retried before the next interval.
+ */
+function watchCut(bot: Unit, s: HeroState, row: Row, offer: Offer): boolean {
+    const w = s.watch;
+    if (w === undefined || w.row !== row.name || DotaTime() < w.next) return false;
+    w.next = DotaTime() + w.every;
+    const at = offer.at ?? w.at;
+    const secs = offer.at !== undefined ? offer.secs : w.secs;
+    const [ok, res] = pcall(() => Danger.At(bot, at, secs));
+    const d: Danger.Parts | undefined = ok ? res : undefined;
+    const why = dangerWhy(bot, d);
+    if (why === undefined) return false;
+    Tasks.ForOurs.Cancel(bot, "cancelled", "danger:" + why);
+    if (Telemetry.IsEnabled()) {
+        const fields: Telemetry.Fields<"choice"> = [
+            ["pid", bot.GetPlayerID()],
+            ["kind", "decider"],
+            ["dcut", row.name],
+            ["btgt", offer.tgt],
+            ["why", "danger:" + why],
+            ["bpx", math.floor(at.x)],
+            ["bpy", math.floor(at.y)],
+        ];
+        if (d !== undefined) for (const f of Danger.Fields(d)) fields.push(f);
+        else fields.push(["dfail", 1]);
+        Telemetry.Event("choice", fields);
+    }
+    return true;
+}
+
+/**
  * One row's turn: its offer, and its begin when its task does not run. Undefined when it does not want the hero or the begin was
  * refused. A converted row (`switch`, `Line`) is shadowed when switched off; its slot's line is written here, once.
  */
@@ -487,7 +532,7 @@ function turn(bot: Unit, s: HeroState, row: Row): Offer | undefined {
     }
     const offer = row.wants(bot, READS);
     if (offer === undefined) return undefined;
-    if (runningTask(bot) === row.name) return offer;
+    if (runningTask(bot) === row.name) return watchCut(bot, s, row, offer) ? undefined : offer;
     const ln = offer.line;
     if (ln !== undefined) {
         const t = slotsOf(s, row);

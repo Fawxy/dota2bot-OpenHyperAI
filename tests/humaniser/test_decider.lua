@@ -575,6 +575,124 @@ do -- a Danger.At that raises: the guarded begin goes, the fault is logged, noth
 		and (lines[1] or ""):find("dfail=1", 1, true) ~= nil, table.concat(lines, " | "))
 end
 
+-- Offer.watch: while a watched row's task runs, the danger check is asked again (at most once per `watch` seconds) and an answer ends it.
+local function watchWorld(o)
+	local H, bot, F = runnerWorld()
+	require("bots/FunLib/humaniser/threat").ResetCache()
+	local row = placedRow(F, "placed")
+	local inner = row.wants
+	row.wants = function(b)
+		local off = inner(b)
+		if off then off.watch = o.watch end
+		return off
+	end
+	bot.maxhp, bot.hp = 600, 600
+	H.Decider.Add(row)
+	local host = H.Decider.Host(bot, function() return 0.4 end)
+	capture(host)
+	return H, bot, F, row, host
+end
+local function addEnemy(burst)
+	local e = MakeUnit({ pid = 10, team = 3, loc = Vector(500, -200, 0) })
+	e.maxhp, e.hp, e.range, e.estDamage = 600, 600, 150, burst
+end
+
+do -- alone at the place with burst of 0.3 or more: the watched task is ended at the re-ask, with one line
+	local _, bot, F, row, host = watchWorld({ watch = 2 })
+	check("watch: the task runs after its begin", F.Running(bot) ~= nil and row.begun == 1, "")
+	addEnemy(200)
+	T = T + 2.5
+	local lines = capture(host)
+	local cuts = 0
+	for _, l in ipairs(lines) do if l:find("dcut=placed", 1, true) then cuts = cuts + 1 end end
+	check("watch: `alone` ends the task with the danger message", row.ends[1] ~= nil and row.ends[1].message == "danger:alone", tostring(row.ends[1] and row.ends[1].message) .. "/" .. #row.ends)
+	check("watch: one line names the row, the reason and the parts", cuts == 1 and #lines >= 1 and lines[1]:find("why=danger:alone", 1, true) and lines[1]:find("dbu=0.33", 1, true), table.concat(lines, " | "))
+end
+do -- hit by a hero, no burst: ended as `hit`
+	local _, bot, F, row, host = watchWorld({ watch = 2 })
+	T = T + 2.5
+	bot.heroHitAt = T - 0.5
+	local lines = capture(host)
+	check("watch: `hit` ends the task", F.Running(bot) == nil and row.ends[1] ~= nil and row.ends[1].message == "danger:hit", tostring(row.ends[1] and row.ends[1].message) .. "/" .. #row.ends)
+	check("watch: the hit line is written", lines[1] ~= nil and lines[1]:find("why=danger:hit", 1, true), table.concat(lines, " | "))
+end
+do -- not asked more often than `watch`: rounds inside the interval ask nothing; the next interval asks once
+	local _, bot, F, row, host = watchWorld({ watch = 2 })
+	local Danger = require("bots/FunLib/humaniser/danger")
+	local at, asked = Danger.At, 0
+	Danger.At = function(...) asked = asked + 1; return at(...) end
+	for _ = 1, 5 do
+		T = T + 0.3
+		capture(host)
+	end
+	local inside = asked
+	T = T + 1
+	capture(host)
+	local after = asked
+	T = T + 0.3
+	capture(host)
+	Danger.At = at
+	check("watch: no ask inside the interval, one at its end, none right after", inside == 0 and after == 1 and asked == 1 and F.Running(bot) ~= nil, inside .. "/" .. after .. "/" .. asked)
+end
+do -- an offer with no `watch`, under the same danger: the task runs on, no line
+	local _, bot, F, row, host = watchWorld({})
+	addEnemy(200)
+	bot.heroHitAt = T + 2.5 - 0.5
+	T = T + 2.5
+	local lines = capture(host)
+	check("watch: an unwatched task is not asked", F.Running(bot) ~= nil and #row.ends == 0 and #lines == 0, table.concat(lines, " | "))
+end
+do -- a Danger.At that raises at the re-ask ends nothing, and is not retried before the next interval
+	local _, bot, F, row, host = watchWorld({ watch = 2 })
+	addEnemy(200)
+	local Danger = require("bots/FunLib/humaniser/danger")
+	local at, asked = Danger.At, 0
+	Danger.At = function() asked = asked + 1; error("boom") end
+	T = T + 2.5
+	local lines = capture(host)
+	T = T + 0.3
+	capture(host)
+	Danger.At = at
+	check("watch: a failed read ends nothing and is asked once", F.Running(bot) ~= nil and #row.ends == 0 and #lines == 0 and asked == 1, asked .. " " .. table.concat(lines, " | "))
+end
+
+do -- the read raises and the hero is hit: `hit` still answers, the task ends and the line says the read failed
+	local _, bot, F, row, host = watchWorld({ watch = 2 })
+	local Danger = require("bots/FunLib/humaniser/danger")
+	local at = Danger.At
+	Danger.At = function() error("boom") end
+	T = T + 2.5
+	bot.heroHitAt = T - 0.5
+	local lines = capture(host)
+	Danger.At = at
+	check("watch: a failed read with a hit ends the task as `hit`, marked dfail", F.Running(bot) == nil and row.ends[1] ~= nil and row.ends[1].message == "danger:hit"
+		and lines[1] ~= nil and lines[1]:find("dfail=1", 1, true) and not lines[1]:find("bsec=", 1, true), table.concat(lines, " | "))
+end
+do -- a cut releases the hero's claim, and the round gives the inner desire, not the cut row's hold
+	local _, bot, F, row, host = watchWorld({ watch = 2 })
+	local C = require("bots/FunLib/humaniser/claims")
+	local before = C.HeldBy(4)
+	addEnemy(200)
+	T = T + 2.5
+	local desire
+	capture(function() desire = host() end)
+	check("watch: the cut releases the claim the begin took", before == "camp:placed" and C.HeldBy(4) == nil, tostring(before) .. "/" .. tostring(C.HeldBy(4)))
+	check("watch: in the round of the cut the row does not hold", desire == 0.4, tostring(desire))
+end
+do -- a later begin of the row with no `watch` clears the watch: the same danger at the old place ends nothing
+	local o = { watch = 2 }
+	local _, bot, F, row, host = watchWorld(o)
+	F.Cancel(bot, "cancelled", "test")
+	o.watch = nil
+	T = T + 0.3
+	capture(host)
+	check("watch: the row began again without a watch", row.begun == 2 and F.Running(bot) ~= nil, tostring(row.begun))
+	addEnemy(200)
+	T = T + 2.5
+	local lines = capture(host)
+	check("watch: the earlier watch does not cut the unwatched task", F.Running(bot) ~= nil and #lines == 0 and row.ends[#row.ends].message ~= "danger:alone", table.concat(lines, " | "))
+end
+
 -- Ours.FightFirst (slice oha-no-start-over-fight): no row begins while Valve has the hero in attack, roam or team roam.
 local function fightWorld(flag)
 	local H, bot, F = runnerWorld()
