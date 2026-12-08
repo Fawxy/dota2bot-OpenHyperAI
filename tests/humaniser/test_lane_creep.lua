@@ -126,5 +126,7 @@ do -- leaving a creep before the swing, never after
 	world.task.verbOpts.onPhase("wait", T)
 	T = T + 0.2
 	check("back to waiting, it may be left again", leave() == true)
+	ends({ success = false, reason = "interrupted" })
+	check("an attempt that swung and went back to waiting is logged as having swung", lines[1]:find("sw=1", 1, true) ~= nil, lines[1])
 end
 finish()

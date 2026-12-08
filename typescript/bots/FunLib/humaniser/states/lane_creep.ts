@@ -58,6 +58,8 @@ interface Attempt {
     walk: number;
     scanAt: number;
     swinging: boolean;
+    /** A swing was ordered at some point of the attempt (`sw`); `swinging` falls back when the verb waits again. */
+    swung: boolean;
     /** Why the attempt's own rule ended it: `sooner` (another creep took its place), `lost` (its creep left the offers). */
     cut?: string;
 }
@@ -98,7 +100,7 @@ function finish(bot: Unit, r: Lib.Result): void {
         ["eta", math.floor(a.eta * 100) / 100],
         ["walk", math.floor(a.walk * 100) / 100],
         ["dur", math.floor((DotaTime() - a.t0) * 100) / 100],
-        ["sw", a.swinging ? 1 : 0],
+        ["sw", a.swung ? 1 : 0],
         ["res", r.success ? "ok" : r.reason],
         ["cut", r.reason === "interrupted" ? a.cut : r.reason === "preempted" ? r.message : undefined],
     ]);
@@ -116,6 +118,7 @@ function begin(bot: Unit, t: Target): boolean {
         walk: t.walk,
         scanAt: now,
         swinging: false,
+        swung: false,
     };
     const ok = Tasks.Start(bot, { name: NAME, host: HOST, preemptAfter: 1, stallAfter: 4, onEnd: (r) => finish(bot, r) }, (ctx: Lib.Ctx) => {
         const opts = {
@@ -124,6 +127,7 @@ function begin(bot: Unit, t: Target): boolean {
             interruptIf: () => leave(bot, a),
             onPhase: (p: Lib.Verbs.LastHitPhase) => {
                 a.swinging = p === "swing";
+                if (a.swinging) a.swung = true;
             },
         };
         if (a.kind === "deny") return ctx.deny(opts);

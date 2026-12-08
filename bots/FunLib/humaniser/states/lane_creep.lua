@@ -129,7 +129,7 @@ local function finish(bot, r)
             "dur",
             math.floor((DotaTime() - a.t0) * 100) / 100
         },
-        {"sw", a.swinging and 1 or 0},
+        {"sw", a.swung and 1 or 0},
         {"res", r.success and "ok" or r.reason}
     )
     local ____temp_1
@@ -161,7 +161,8 @@ local function begin(bot, t)
         eta = t.eta,
         walk = t.walk,
         scanAt = now,
-        swinging = false
+        swinging = false,
+        swung = false
     }
     local ok = Tasks.Start(
         bot,
@@ -179,6 +180,9 @@ local function begin(bot, t)
                 interruptIf = function() return leave(bot, a) end,
                 onPhase = function(p)
                     a.swinging = p == "swing"
+                    if a.swinging then
+                        a.swung = true
+                    end
                 end
             }
             if a.kind == "deny" then
