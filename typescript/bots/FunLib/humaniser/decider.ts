@@ -47,7 +47,8 @@ export interface Offer {
     /**
      * Seconds between danger re-asks (`dangerWhy` on `Danger.At`, at `at` and `secs`) while the task of the row whose begin took this
      * offer runs; an answer ends the task. Needs `at`. A row that sets it should also set `guard`, or its next offer begins again
-     * under the same danger.
+     * under the same danger. Not asked in a round where a row above holds a reservation (`pick` stops there); in the round of a cut
+     * the turn passes to the rows below.
      */
     watch?: number;
     /** A converted row's slot and its decision line (`Line`), which the decider writes. */
@@ -486,7 +487,8 @@ function shadow(bot: Unit, s: HeroState, row: Row): void {
 
 /**
  * The re-ask of a watched task (`Offer.watch`), due at `s.watch.next`: the danger at the place, as at the begin. On an answer the
- * task is ended, one line written, and true is returned. A fault of the read is not retried before the next time and ends nothing.
+ * task is ended, one line written, and true is returned. A fault of the read leaves only `hit` to answer (the line then carries
+ * `dfail`) and is not retried before the next interval.
  */
 function watchCut(bot: Unit, s: HeroState, row: Row, offer: Offer): boolean {
     const w = s.watch;

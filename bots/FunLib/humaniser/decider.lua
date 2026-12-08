@@ -431,7 +431,8 @@ local function shadow(bot, s, row)
     )
 end
 --- The re-ask of a watched task (`Offer.watch`), due at `s.watch.next`: the danger at the place, as at the begin. On an answer the
--- task is ended, one line written, and true is returned. A fault of the read is not retried before the next time and ends nothing.
+-- task is ended, one line written, and true is returned. A fault of the read leaves only `hit` to answer (the line then carries
+-- `dfail`) and is not retried before the next interval.
 local function watchCut(bot, s, row, offer)
     local w = s.watch
     if w == nil or w.row ~= row.name or DotaTime() < w.next then

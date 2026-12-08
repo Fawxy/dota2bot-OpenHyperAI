@@ -656,6 +656,43 @@ do -- a Danger.At that raises at the re-ask ends nothing, and is not retried bef
 	check("watch: a failed read ends nothing and is asked once", F.Running(bot) ~= nil and #row.ends == 0 and #lines == 0 and asked == 1, asked .. " " .. table.concat(lines, " | "))
 end
 
+do -- the read raises and the hero is hit: `hit` still answers, the task ends and the line says the read failed
+	local _, bot, F, row, host = watchWorld({ watch = 2 })
+	local Danger = require("bots/FunLib/humaniser/danger")
+	local at = Danger.At
+	Danger.At = function() error("boom") end
+	T = T + 2.5
+	bot.heroHitAt = T - 0.5
+	local lines = capture(host)
+	Danger.At = at
+	check("watch: a failed read with a hit ends the task as `hit`, marked dfail", F.Running(bot) == nil and row.ends[1] ~= nil and row.ends[1].message == "danger:hit"
+		and lines[1] ~= nil and lines[1]:find("dfail=1", 1, true) and not lines[1]:find("bsec=", 1, true), table.concat(lines, " | "))
+end
+do -- a cut releases the hero's claim, and the round gives the inner desire, not the cut row's hold
+	local _, bot, F, row, host = watchWorld({ watch = 2 })
+	local C = require("bots/FunLib/humaniser/claims")
+	local before = C.HeldBy(4)
+	addEnemy(200)
+	T = T + 2.5
+	local desire
+	capture(function() desire = host() end)
+	check("watch: the cut releases the claim the begin took", before == "camp:placed" and C.HeldBy(4) == nil, tostring(before) .. "/" .. tostring(C.HeldBy(4)))
+	check("watch: in the round of the cut the row does not hold", desire == 0.4, tostring(desire))
+end
+do -- a later begin of the row with no `watch` clears the watch: the same danger at the old place ends nothing
+	local o = { watch = 2 }
+	local _, bot, F, row, host = watchWorld(o)
+	F.Cancel(bot, "cancelled", "test")
+	o.watch = nil
+	T = T + 0.3
+	capture(host)
+	check("watch: the row began again without a watch", row.begun == 2 and F.Running(bot) ~= nil, tostring(row.begun))
+	addEnemy(200)
+	T = T + 2.5
+	local lines = capture(host)
+	check("watch: the earlier watch does not cut the unwatched task", F.Running(bot) ~= nil and #lines == 0 and row.ends[#row.ends].message ~= "danger:alone", table.concat(lines, " | "))
+end
+
 -- Ours.FightFirst (slice oha-no-start-over-fight): no row begins while Valve has the hero in attack, roam or team roam.
 local function fightWorld(flag)
 	local H, bot, F = runnerWorld()
