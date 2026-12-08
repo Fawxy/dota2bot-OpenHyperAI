@@ -59,6 +59,16 @@ function expandIncludes(sql, seen, done) {
         return expandIncludes(text, [...seen, name], done);
     }).replace(/,(\s*\n(?:\s*--[^\n]*\n)*)(?=SELECT\b)/g, '$1'); // fragments end with a comma: it is no use before a final SELECT
 }
+/** `-- default: from=600 until=1200` in a query's header gives a param its value when the caller passes none (an included fragment
+ *  has its own `coalesce(:from, 0)`, so only a default given here reaches it). */
+function withDefaults(sql, args) {
+    const found = [...sql.matchAll(/^-- default:((?:[^\S\n]+\w+=[^\s,]+)+)[^\S\n]*$/gm)].flatMap(m => [...m[1].matchAll(/(\w+)=(\S+)/g)]);
+    if (found.length === 0) return args;
+    const p = { ...(args[0] && typeof args[0] === 'object' ? args[0] : {}) };
+    for (const [, k, v] of found) if (p[k] === undefined || p[k] === null) p[k] = Number(v);
+    return [p, ...args.slice(args[0] && typeof args[0] === 'object' ? 1 : 0)];
+}
+
 // Bump when ingest changes what it writes or the tables' shape (or a declared text column must become a number again):
 // the next open starts a new, empty store file.
 const INGEST_VERSION = 7;
@@ -655,6 +665,7 @@ class Store {
 
     query(sql, ...args) {
         sql = include(sql);
+        args = withDefaults(sql, args);
         if (/\bhero_base\b/.test(sql)) this.heroBaseTable();
         if (/\bhero_sec\b/.test(sql)) {
             // Only the games a `like` or `file` param names are filled: filling a whole store takes minutes and locks it, so SQL
