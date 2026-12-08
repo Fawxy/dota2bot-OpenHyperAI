@@ -38,7 +38,6 @@ end
 
 -- Each control changes one input of the go case and fails for its own reason.
 do
-	check("time: 599 s is not 10:00, 600 is", why({ now = 599 }) == "time" and why({ now = 600 }) == "ok")
 	check("creeps: an enemy lane creep alive in range", why({ creeps = 1 }) == "creeps")
 	check("target: the hero has something to hit", why({ target = true }) == "target")
 	check("ally: an allied hero fighting a hero within range", why({ ally = 1 }) == "ally")
@@ -49,7 +48,7 @@ do
 	check("empty: a camp holding nothing", why({ n = 0 }) == "empty")
 	check("left: a camp the hero left on the guard, not yet healed", why({ left = true }) == "left")
 	check("hp: 0.65 less the clear's 0.3 is under 0.4; a clear over 0.3 of max HP is not begun at full HP either", why({ hpShare = 0.65 }) == "hp" and why({ planHP = 0.35 }) == "hp")
-	check("order: the hero's gates come before the camp's", why({ creeps = 1, mine = false }) == "creeps" and why({ now = 100, creeps = 1 }) == "time")
+	check("order: the hero's gates come before the camp's", why({ creeps = 1, mine = false }) == "creeps" )
 end
 
 do -- the price: net over MinNet, and the camp's gold over the trip's seconds over MinRate
@@ -240,14 +239,17 @@ do -- the trip: started on a quiet camp at 10:00, walked, cleared, logged, and t
 		#ch == 1 and field(ch[1], "ctcset") == "off" and field(ch[1], "ctfn") == "1" and field(ch[1], "ctfnh") == "1" and field(ch[1], "ctbase") == "model" and math.abs(secs - msecs * cfs) < 0.15 and secs < msecs, table.concat(choices(out), " | "))
 end
 
-do -- before 10:00 nothing: the slot says `time`, and the same world at 10:00 goes
-	local w = world({ t = 590 })
-	local out = run(w, 599)
-	check("time: at 9:59 the camp is full and in reach and nothing starts", #lines(out, "ev=job ") == 0 and not w.C.Running(w.core) and w.desire == 0)
-	out = run(w, 603)
-	local ch = choices(out)
-	check("time: the slot that ended before 10:00 is one line why=time, and the first one after is a go", #ch == 2 and field(ch[1], "why") == "time" and field(ch[1], "go") == "0"
-		and field(ch[1], "slot") == "570" and field(ch[2], "go") == "1" and field(ch[2], "slot") == "600" and w.C.Running(w.core), table.concat(ch, " | "))
+do -- before 10:00 nothing, in either arm: no line, no offer; at 10:00 the line appears
+	for _, on in ipairs({ true, false }) do
+		local w = world({ t = 590, on = on })
+		local out = run(w, 599)
+		check("time: at 9:59 with the camp full and in reach and the switch " .. (on and "on" or "off") .. ", no line, no start, no offer",
+			#choices(out) == 0 and #lines(out, "ev=job ") == 0 and not w.C.Running(w.core) and w.desire == 0 and w.C.ROW.wants(w.core, require("bots/FunLib/humaniser/reads").READS, not on) == nil)
+		out = run(w, 603)
+		local ch = choices(out)
+		check("time: at 10:00 the slot's line appears (" .. (on and "a go" or "the shadow") .. ")", #ch == 1 and field(ch[1], "slot") == "600" and field(ch[1], "go") == (on and "1" or "0")
+			and field(ch[1], "why") == (not on and "off" or nil), table.concat(ch, " | "))
+	end
 end
 
 do -- an enemy lane creep within 1,600 stops it; one beyond does not

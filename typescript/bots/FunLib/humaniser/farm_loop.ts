@@ -139,7 +139,7 @@ export interface Inputs extends HeroIn {
 }
 
 export interface Verdict {
-    /** `ok`, else the first failing part (the closed set on the slot's line): `time`, `creeps`, `target`, `ally`, `defend`, `team`, `none`, `side`, `claim`, `empty`, `left`, `hp`, `cheap`, `contest`, `own`, `mark`. */
+    /** `ok`, else the first failing part (the closed set on the slot's line): `creeps`, `target`, `ally`, `defend`, `team`, `none`, `side`, `claim`, `empty`, `left`, `hp`, `cheap`, `contest`, `own`, `mark`. */
     why: string;
     /** Every part but the wait passes: the trip is wanted, and waits only for the minute mark (`mark`). */
     want: boolean;
@@ -165,7 +165,6 @@ export function HPGoldOf(planHP: number, maxHP: number, regen: number, s: typeof
 
 /** The first of the hero's own gates that fails, the same for every camp; undefined when the hero may be offered one. */
 export function HeroWhy(h: HeroIn, s: typeof SETTINGS = SETTINGS): string | undefined {
-    if (h.now < s.From) return "time";
     if (h.creeps > 0) return "creeps";
     if (h.target) return "target";
     if (h.ally > 0) return "ally";
@@ -202,9 +201,9 @@ export function Rule(i: Inputs, s: typeof SETTINGS = SETTINGS): Verdict {
 
 /** How near a verdict came to a go: a slot keeps its highest, and among camps the highest is the one logged. */
 const REACHED: Record<string, number> = {
-    time: 0, creeps: 1, target: 2, ally: 3, defend: 4, team: 5, none: 6, side: 7, claim: 8, empty: 9, left: 9.5, hp: 10, cheap: 11, contest: 12, own: 13, mark: 14, ok: 15,
+    creeps: 1, target: 2, ally: 3, defend: 4, team: 5, none: 6, side: 7, claim: 8, empty: 9, left: 9.5, hp: 10, cheap: 11, contest: 12, own: 13, mark: 14, ok: 15,
 };
-const ORDER = ["time", "creeps", "target", "ally", "defend", "team", "none", "side", "claim", "empty", "left", "hp", "cheap", "contest", "own", "mark", "ok"];
+const ORDER = ["creeps", "target", "ally", "defend", "team", "none", "side", "claim", "empty", "left", "hp", "cheap", "contest", "own", "mark", "ok"];
 
 /** Whether verdict `a` is the better answer than `b`: the one that came nearer a go, then the higher net. */
 export function Better(a: Verdict, b: Verdict): boolean {
@@ -417,13 +416,13 @@ function planFor(bot: Unit, spawner: Camps.Spawner, n: number): PlanUsed {
 }
 
 /**
- * One read for a hero: its own gates, and every camp within `MaxDist` priced, the best answer kept. Undefined when the hero is in no
+ * One read for a hero: its own gates, and every camp within `MaxDist` priced, the best answer kept. Undefined before `From` (not an opportunity, in either arm), when the hero is in no
  * state to be asked (dead, held by a drill), or when no camp is in reach and the hero's gates fail anyway (no opportunity, so no
  * line). An idle hero with no camp in reach is `none`. The record is peeked; an untouched camp in sight is kept as its make-up for the
  * take's later prices in fog (CampClear.NoteMakeUp), which is all it writes.
  */
 function read(bot: Unit, reads: Reads, now: number, m: Memo): Read | undefined {
-    if (!bot.IsAlive() || Drill.Held(bot)) return undefined;
+    if (!bot.IsAlive() || Drill.Held(bot) || now < SETTINGS.From) return undefined;
     const at = bot.GetLocation();
     const camps = reads.camp.InReach(at, SETTINGS.MaxDist);
     const pid = bot.GetPlayerID();

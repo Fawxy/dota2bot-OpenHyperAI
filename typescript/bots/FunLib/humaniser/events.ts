@@ -3479,7 +3479,7 @@ export const EVENTS = {
         /**
          * kind=farm_loop (farm_loop.ts, the farming loop's camp target, slice oha-farm-loop): one line per core and half-minute slot in which a
          * camp was in reach, or the hero was idle with none (`why=none`), written by the decider: `go=1` with `aid` at a start; `go=0 src=own`
-         * when the slot ended unstarted, `why` the first part its best answer failed: `time` (before 10:00), `creeps` (an enemy lane creep alive
+         * when the slot ended unstarted, `why` the first part its best answer failed: `creeps` (an enemy lane creep alive
          * within 1,600), `target` (an attack target), `ally` (an allied hero within 3,500 fighting a hero), `defend` (a defend-tower desire of
          * 0.75 or more), `team` (Roshan or assemble at 0.75 or more), `none` (no camp within 2,000), `side` (the other side's camp), `claim`
          * (another hero of ours holds it), `empty`, `left` (a camp the hero left on the guard or the HP bar, until its HP share is back), `hp` (the
@@ -3505,7 +3505,7 @@ export const EVENTS = {
          * (distance over move speed times 1.1), `ctaway` the walk there, the clear and, for a `lane` origin, the walk to its front. The price:
          * `ctgold` a neutral's gold (NeutralGold by type), `ctpay` `ctn` times it, `cthpg` the HP term (0.25 gold a hit point lost beyond a
          * minute's regeneration), `ctnet` = `ctpay` - `cthpg`, `ctrate` `ctpay` over `ctaway`. `cthp` the hero's HP share, `ctmode` its mode,
-         * `ctlvl` its level, `ctx`, `cty` where it stood. Logs before 10/12/2026 hold the earlier camp take row's lines (its name had no underscore): lane charge, chain
+         * `ctlvl` its level, `ctx`, `cty` where it stood. Logs before 10/12/2026 hold `why=time` lines for slots before 10:00 and the earlier camp take row's lines (its name had no underscore): lane charge, chain
          * and two-camp fields (`ctleg`, `ctchain`, `ctlr`, `ctlsec`, `ctbn`, `ctabs`, `ctlc`, `ctgone`, `ct2*`, `ctdraw`) and the dead-wave and
          * forecast fields (`ctdead`, `ctdwhy`, `ctdnet`, `ctdmn`, `ctmn`, `ctmg`, `cthz`). Logs before the camp take (slices oha-camp-take-shadow
          * and oha-camp-take-wave) hold the shadow's lines instead: one per hero and camp each time an answer changed, always `src=shadow`, `why` its

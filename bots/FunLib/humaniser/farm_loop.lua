@@ -151,7 +151,7 @@ function ____exports.WaveMeet(samples, after)
     local start
     for ____, smp in ipairs(samples) do
         do
-            local __continue25
+            local __continue24
             repeat
                 local a = smp.front[2]
                 local b = smp.front[3]
@@ -159,7 +159,7 @@ function ____exports.WaveMeet(samples, after)
                 local rel = smp.t - t0
                 if not on then
                     start = nil
-                    __continue25 = true
+                    __continue24 = true
                     break
                 end
                 if start == nil then
@@ -168,9 +168,9 @@ function ____exports.WaveMeet(samples, after)
                 if rel >= after then
                     return start - after
                 end
-                __continue25 = true
+                __continue24 = true
             until true
-            if not __continue25 then
+            if not __continue24 then
                 break
             end
         end
@@ -255,9 +255,6 @@ function ____exports.HeroWhy(h, s)
     if s == nil then
         s = ____exports.SETTINGS
     end
-    if h.now < s.From then
-        return "time"
-    end
     if h.creeps > 0 then
         return "creeps"
     end
@@ -331,7 +328,6 @@ function ____exports.Rule(i, s)
 end
 --- How near a verdict came to a go: a slot keeps its highest, and among camps the highest is the one logged.
 local REACHED = {
-    time = 0,
     creeps = 1,
     target = 2,
     ally = 3,
@@ -350,7 +346,6 @@ local REACHED = {
     ok = 15
 }
 local ORDER = {
-    "time",
     "creeps",
     "target",
     "ally",
@@ -438,18 +433,18 @@ local function alliesFighting(bot)
         local k = 1
         while k <= 5 do
             do
-                local __continue43
+                local __continue42
                 repeat
                     local a = GetTeamMember(k)
                     if a == nil or a == nil or a:IsNull() or not a:IsAlive() or a:GetPlayerID() == bot:GetPlayerID() then
-                        __continue43 = true
+                        __continue42 = true
                         break
                     end
                     if dist2(
                         me,
                         a:GetLocation()
                     ) > ____exports.SETTINGS.AllyRange then
-                        __continue43 = true
+                        __continue42 = true
                         break
                     end
                     local tg = a:GetAttackTarget()
@@ -457,9 +452,9 @@ local function alliesFighting(bot)
                     if onHero or a:WasRecentlyDamagedByAnyHero(____exports.SETTINGS.AllyHit) then
                         n = n + 1
                     end
-                    __continue43 = true
+                    __continue42 = true
                 until true
-                if not __continue43 then
+                if not __continue42 then
                     break
                 end
             end
@@ -484,19 +479,19 @@ local function foesAt(front)
     local n = 0
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue51
+            local __continue50
             repeat
                 if e:IsNull() or not e:IsAlive() or e:IsIllusion() or not e:CanBeSeen() then
-                    __continue51 = true
+                    __continue50 = true
                     break
                 end
                 local l = e:GetLocation()
                 if l ~= nil and l ~= nil and dist2(l, front) <= ____exports.SETTINGS.ContestRange then
                     n = n + 1
                 end
-                __continue51 = true
+                __continue50 = true
             until true
-            if not __continue51 then
+            if not __continue50 then
                 break
             end
         end
@@ -512,12 +507,12 @@ local function planFor(bot, spawner, n)
         math.max(0, n / CampRead.SETTINGS.SetSize[spawner.type] - 1)
     )
 end
---- One read for a hero: its own gates, and every camp within `MaxDist` priced, the best answer kept. Undefined when the hero is in no
+--- One read for a hero: its own gates, and every camp within `MaxDist` priced, the best answer kept. Undefined before `From` (not an opportunity, in either arm), when the hero is in no
 -- state to be asked (dead, held by a drill), or when no camp is in reach and the hero's gates fail anyway (no opportunity, so no
 -- line). An idle hero with no camp in reach is `none`. The record is peeked; an untouched camp in sight is kept as its make-up for the
 -- take's later prices in fog (CampClear.NoteMakeUp), which is all it writes.
 local function read(bot, reads, now, m)
-    if not bot:IsAlive() or Drill.Held(bot) then
+    if not bot:IsAlive() or Drill.Held(bot) or now < ____exports.SETTINGS.From then
         return nil
     end
     local at = bot:GetLocation()
