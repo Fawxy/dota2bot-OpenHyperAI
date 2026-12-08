@@ -1,11 +1,11 @@
 /**
  * Danger at a place (offers-and-the-decider s5): for a walk from where the hero is to the place an offer names, over the offer's
- * seconds, the parts and no verdict. The decider asks it once for every offer it begins and logs the parts beside the begin, so
+ * seconds, the parts and no verdict. The decider asks it for every offer it begins and logs the parts beside the begin, so
  * hlog can set them against what happened (`q @offer_danger`); it refuses nothing until the shadow is graded (route step 8).
  *
  * One home: the heroes, allies, tower cover and sightings are `Threat.Reader`'s per-team frame; each reacher's seconds of the walk
  * inside its range are `Offer.PathCost`'s (creep proposal s4a). Nothing here reads the game that those two do not.
- * CANDIDATE(danger): one consumer (the decider) until the danger re-ask while a row holds (s5) or the first refusal rule.
+ * CANDIDATE(danger): one consumer (the decider), which asks it at a begin and, for an offer that sets `watch`, again while that row's task runs.
  */
 import { Unit, Vector } from "bots/ts_libs/dota";
 import * as Offer from "bots/FunLib/humaniser/offer";

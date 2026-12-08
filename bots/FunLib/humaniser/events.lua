@@ -1746,6 +1746,7 @@ ____exports.EVENTS = {
         dun = "str",
         dnos = "num",
         dfail = "num",
+        dcut = "str",
         go = "num",
         want = "num",
         why = "str",

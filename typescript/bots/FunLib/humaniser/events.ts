@@ -2965,6 +2965,8 @@ export const EVENTS = {
         dnos: "num",
         /** kind=decider, with `beg` and a place: 1 when `Danger.At` raised an error, so the begin carries no danger parts (`bsec` absent). */
         dfail: "num",
+        /** kind=decider: the row whose running task the decider ended on the danger re-ask (`Offer.watch`), with `btgt` its target, `why` `danger:<alone|hit|alone+hit>`, `bpx`/`bpy` the place asked, and the danger parts (`bsec`, `dn`, `dre`, `dbu`, `dal`, `dtw`, `dun`, `dnos`; `dfail` 1 and no parts when the read raised). No `held`, `win` or `beg` on that line. */
+        dcut: "str",
         /** 1 when the pull started. */
         go: "num",
         /** 1 when the reading wanted a pull. */
