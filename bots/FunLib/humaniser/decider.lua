@@ -620,6 +620,12 @@ function ____exports.NoteDesire(bot, mode, v)
         n.t = DotaTime()
     end
 end
+--- The desire `mode`'s gated file last returned for this hero (as returned, before `Cap`), when it is fresh; undefined otherwise.
+function ____exports.Raw(bot, mode)
+    local ____opt_36 = heroes[bot:GetPlayerID()]
+    local n = ____opt_36 and ____opt_36.seen[mode]
+    return n ~= nil and DotaTime() - n.t <= FRESH and n.v or nil
+end
 --- Plan s3, user 23/11/2026: stock would retreat when the retreat file's desire leads every other mode the hold outbids. Each
 -- value is the file's latest within FRESH, as Valve's order of calls gives it, so the read can lag the retreat call by a
 -- round. Valve-only modes (attack for most heroes, item, evasive) have no file and are not seen. Every error of this read
@@ -633,18 +639,18 @@ local function retreatLeads(s)
     end
     for mode, n in pairs(s.seen) do
         do
-            local __continue90
+            local __continue91
             repeat
                 if mode == "retreat" or mode == HOST or now - n.t > FRESH then
-                    __continue90 = true
+                    __continue91 = true
                     break
                 end
                 if n.v > r.v then
                     return nil
                 end
-                __continue90 = true
+                __continue91 = true
             until true
-            if not __continue90 then
+            if not __continue91 then
                 break
             end
         end
@@ -742,20 +748,20 @@ function ____exports.Host(bot, inner)
             s.refLines = nil
         end
         local row = pick(bot, s)
-        local ____temp_38
+        local ____temp_40
         if row ~= nil then
-            ____temp_38 = retreatLeads(s)
+            ____temp_40 = retreatLeads(s)
         else
-            ____temp_38 = nil
+            ____temp_40 = nil
         end
-        s.letAt = ____temp_38
-        local ____temp_39
+        s.letAt = ____temp_40
+        local ____temp_41
         if s.letAt == nil then
-            ____temp_39 = row
+            ____temp_41 = row
         else
-            ____temp_39 = nil
+            ____temp_41 = nil
         end
-        s.held = ____temp_39
+        s.held = ____temp_41
         s.soft = s.held ~= nil and isSoft(s.held, bot)
         pcall(function() return note(bot, s) end)
         if s.held == nil then
@@ -933,13 +939,13 @@ function ____exports.LetGo(bot)
 end
 --- Whether the held row's hold was soft at this hero's last farm desire round (the overlay; the answer `Host` got, so a function-valued `Row.soft` counts).
 function ____exports.Soft(bot)
-    local ____opt_50 = heroes[bot:GetPlayerID()]
-    return (____opt_50 and ____opt_50.soft) == true
+    local ____opt_52 = heroes[bot:GetPlayerID()]
+    return (____opt_52 and ____opt_52.soft) == true
 end
 --- The row that held this hero at its last farm desire round, if any (the overlay).
 function ____exports.Held(bot)
-    local ____opt_52 = heroes[bot:GetPlayerID()]
-    return ____opt_52 and ____opt_52.held
+    local ____opt_54 = heroes[bot:GetPlayerID()]
+    return ____opt_54 and ____opt_54.held
 end
 --- Tests: forget every hero.
 function ____exports.Reset()

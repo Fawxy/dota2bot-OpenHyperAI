@@ -1163,4 +1163,16 @@ do
 	package.loaded["bots/FunLib/custom_loader"].Ours.FightFirst = nil
 end
 
+do -- Raw: the desire a gated mode file last returned, while it is fresh
+	local H, bot = world()
+	H.Decider.NoteDesire(bot, "defend_tower_mid", 0.8)
+	check("raw: a mode just asked answers the value it returned", H.Decider.Raw(bot, "defend_tower_mid") == 0.8)
+	check("raw: a mode never asked has none", H.Decider.Raw(bot, "roshan") == nil)
+	T = T + 0.6
+	check("raw: a value older than the freshness window is no read", H.Decider.Raw(bot, "defend_tower_mid") == nil)
+	H.Decider.NoteDesire(bot, "defend_tower_mid", 0.8)
+	H.Decider.NoteDesire(bot, "defend_tower_mid", nil)
+	check("raw: a call that fell through to Valve's own desire is forgotten", H.Decider.Raw(bot, "defend_tower_mid") == nil)
+end
+
 finish()

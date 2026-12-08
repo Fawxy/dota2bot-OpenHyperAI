@@ -591,6 +591,12 @@ export function NoteDesire(bot: Unit, mode: string, v: any): void {
     }
 }
 
+/** The desire `mode`'s gated file last returned for this hero (as returned, before `Cap`), when it is fresh; undefined otherwise. */
+export function Raw(bot: Unit, mode: string): number | undefined {
+    const n = heroes[bot.GetPlayerID()]?.seen[mode];
+    return n !== undefined && DotaTime() - n.t <= FRESH ? n.v : undefined;
+}
+
 /**
  * Plan s3, user 23/11/2026: stock would retreat when the retreat file's desire leads every other mode the hold outbids. Each
  * value is the file's latest within FRESH, as Valve's order of calls gives it, so the read can lag the retreat call by a
