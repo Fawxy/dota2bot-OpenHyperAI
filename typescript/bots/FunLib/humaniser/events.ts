@@ -2805,7 +2805,7 @@ export const EVENTS = {
         type: "str",
         /** `ok` (the verb ended `cleared` or `empty`) or `fail`. */
         res: "str",
-        /** How it ended: `cleared`; `empty` (nothing there on arrival, or the origin in sight with an empty box on the walk in); `hp` (HP share under 0.35); `guard` (at a neutral's death the rest of the camp, projected from this clear's HP lost per HP of the pool killed, would take the hero under 0.35: `gproj`); `late` (the backstop: twice the planned clear, or 12 s over it); `cut` (a mode took the hero: `ev=job` end `cut`); `dead`; else the engine's reason. */
+        /** How it ended: `cleared`; `empty` (nothing there on arrival, or the origin in sight with an empty box on the walk in); `moved` (before the engage the hero stood 800 farther from the camp than the trip began: a teleport or a displacement); `hp` (HP share under 0.35); `guard` (at a neutral's death the rest of the camp, projected from this clear's HP lost per HP of the pool killed, would take the hero under 0.35: `gproj`); `late` (the backstop: twice the planned clear, or 12 s over it); `cut` (a mode took the hero: `ev=job` end `cut`); `dead`; else the engine's reason. */
         why: "str",
         /** The most neutrals seen in the camp's box during the trip, and the hero's last hits gained over it. */
         n0: "num",

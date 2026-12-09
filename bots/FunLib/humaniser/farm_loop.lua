@@ -231,6 +231,7 @@ ____exports.SETTINGS = {
     Stale = 2.5,
     EmptyFor = 0.6,
     Near = 600,
+    Moved = 800,
     LateMul = 2,
     LateMin = 12
 }
@@ -900,8 +901,14 @@ local function cutBy(bot, r)
     return HDebug.ModeName(bot:GetActiveMode())
 end
 --- The cancels the row itself raises while a trip runs, named by their message.
-local CANCELS = {empty = true, ally = true, defend = true, team = true}
---- The trip's end from a closed set: `cleared`, `empty`, `hp`, `guard`, `late`, `cut`, `dead`, `ally`, `defend`, `team`, `danger:<why>`; anything else as the engine names it.
+local CANCELS = {
+    empty = true,
+    moved = true,
+    ally = true,
+    defend = true,
+    team = true
+}
+--- The trip's end from a closed set: `cleared`, `empty`, `moved`, `hp`, `guard`, `late`, `cut`, `dead`, `ally`, `defend`, `team`, `danger:<why>`; anything else as the engine names it.
 function ____exports.EndOf(r)
     if r.success then
         return r.message or "ok"
@@ -923,18 +930,20 @@ function ____exports.EndOf(r)
     end
     return r.reason .. (r.message ~= nil and ":" .. r.message or "")
 end
---- The camp as the hero standing at it sees it becomes its record.
-local function sight(bot, t)
+--- The camp as the hero standing at it sees it becomes its record. `final`: the look at the end of a trip that fought the camp to its end or found it
+-- empty, which is a full look at the camp whatever the hero's distance from a large box's centre: an empty box then replaces the record (otherwise the
+-- rules' set stays on it and the camp is offered again the same minute).
+local function sight(bot, t, final)
     local sp = t.p.c.spawner
     local look = CampRead.CampStateOf(sp)
     t.maxN = math.max(t.maxN, look.n)
     CampRead.NoteSighting(
         sp,
         look,
-        bot:IsAlive() and GetUnitToLocationDistance(
+        bot:IsAlive() and (final == true or GetUnitToLocationDistance(
             bot,
             Camps.BoxCenter(sp)
-        ) <= ____exports.SETTINGS.Near
+        ) <= ____exports.SETTINGS.Near)
     )
     return look
 end
@@ -952,7 +961,7 @@ local function finish(bot, t, ____end)
         why,
         cutBy(bot, ____end)
     )
-    pcall(sight, bot, t)
+    pcall(sight, bot, t, why == "cleared" or why == "empty")
     if why == "guard" or why == "hp" then
         memoOf(pid).left[t.p.c.spawner.idx] = t.hp0
     end
@@ -1267,6 +1276,12 @@ local function track(bot, t)
         return Tasks.Cancel(bot, "cancelled", ____end)
     end
     guardAtDeath(bot, t)
+    if t.engagedAt == nil and t.cutAt == nil and GetUnitToLocationDistance(
+        bot,
+        Camps.BoxCenter(t.p.c.spawner)
+    ) > t.p.c.dist + ____exports.SETTINGS.Moved then
+        return Tasks.Cancel(bot, "cancelled", "moved")
+    end
     local look = sight(bot, t)
     if t.engagedAt ~= nil or not look.vis or look.n > 0 then
         t.emptySince = nil

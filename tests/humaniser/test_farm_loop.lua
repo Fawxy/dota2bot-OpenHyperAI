@@ -482,6 +482,37 @@ do -- a camp the rules filled but something else emptied: seen empty on the walk
 		#trip == 1 and field(trip[1], "why") == "empty" and field(trip[1], "n0") == "0" and tonumber(field(trip[1], "away")) < 3, table.concat(trip, " | "))
 end
 
+do -- the end of a trip is a full look at the camp: a hero that clears a large box from beyond Near leaves the record empty, so the camp is not offered again the same minute
+	local w = world()
+	-- The hero ends 245 from the box's centre, which a large box makes "not near" (Near is 600 on a real map): Near 100 here. The box's corners are out of sight; its origin is in sight.
+	local near = w.C.SETTINGS.Near
+	w.C.SETTINGS.Near = 100
+	FOGGED = function(v) return math.abs(v.x - SMALL.x) > 140 or math.abs(v.y - SMALL.y) > 140 end
+	local out = run(w, 603)
+	check("record: the trip starts", w.C.Running(w.core), table.concat(choices(out), " | "))
+	out = ticking(w, function() return not w.C.Running(w.core) end, 640)
+	local trip = lines(out, "ev=camp_trip")
+	local sp = require("bots/FunLib/humaniser/camps").Spawners()[1]
+	local gone = GetUnitToLocationDistance(w.core, require("bots/FunLib/humaniser/camps").BoxCenter(sp))
+	check("record: a clear from a ranged hero's distance, cleared", #trip == 1 and field(trip[1], "why") == "cleared" and gone > 100, tostring(gone) .. " " .. table.concat(trip, " | "))
+	check("record: the camp reads empty at the trip's end, not the rules' three", w.CR.Peek(sp).n == 0, w.CR.Peek(sp).n)
+	local after = choices(run(w, 662))
+	check("record: the next slot offers nothing at the camp until its spawn", #after == 1 and field(after[1], "go") == "0" and field(after[1], "why") == "empty", table.concat(after, " | "))
+	FOGGED = nil
+	w.C.SETTINGS.Near = near
+end
+
+do -- a hero taken from the walk (a teleport): the trip ends `moved` at once, not at its backstop
+	local w = world()
+	run(w, 601.5)
+	check("moved: the trip is walking", w.C.Running(w.core))
+	w.core.loc = Vector(-3500, -5000)
+	local out = run(w, 604)
+	local trip = lines(out, "ev=camp_trip")
+	check("moved: ended `moved` within the second, nothing engaged, the claim released", #trip == 1 and field(trip[1], "why") == "moved" and field(trip[1], "kills") == "0"
+		and tonumber(field(trip[1], "away")) < 3 and not w.C.Running(w.core) and #require("bots/FunLib/humaniser/claims").ClaimsOn("camp:1") == 0, table.concat(trip, " | "))
+end
+
 do -- the hold is soft in both phases: a Lua mode's desire is capped while the trip runs, and the hold ends with it
 	local w = world()
 	w.kills = false

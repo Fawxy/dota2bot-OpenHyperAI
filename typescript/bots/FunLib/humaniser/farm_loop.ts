@@ -82,6 +82,8 @@ export const SETTINGS = {
     EmptyFor: 0.6,
     /** Within this of the camp's centre the hero's look is the camp's record. */
     Near: 600,
+    /** A trip that has not engaged ends `moved` when the hero stands this much farther from the camp than the trip began (a teleport or a displacement, not a walk: a path's detour is shorter). `judgement`. */
+    Moved: 800,
     /** The backstop: the clear may take this many times its plan, and at least `LateMin` s more than it, before the trip ends `late`. */
     LateMul: 2,
     LateMin: 12,
@@ -628,9 +630,9 @@ function cutBy(bot: Unit, r: Lib.Result): string | undefined {
 }
 
 /** The cancels the row itself raises while a trip runs, named by their message. */
-const CANCELS: Record<string, boolean> = { empty: true, ally: true, defend: true, team: true };
+const CANCELS: Record<string, boolean> = { empty: true, moved: true, ally: true, defend: true, team: true };
 
-/** The trip's end from a closed set: `cleared`, `empty`, `hp`, `guard`, `late`, `cut`, `dead`, `ally`, `defend`, `team`, `danger:<why>`; anything else as the engine names it. */
+/** The trip's end from a closed set: `cleared`, `empty`, `moved`, `hp`, `guard`, `late`, `cut`, `dead`, `ally`, `defend`, `team`, `danger:<why>`; anything else as the engine names it. */
 export function EndOf(r: Lib.Result): string {
     if (r.success) return r.message ?? "ok";
     if (r.reason === "interrupted" && (r.message === "hp" || r.message === "guard")) return r.message;
@@ -641,12 +643,16 @@ export function EndOf(r: Lib.Result): string {
     return `${r.reason}${r.message !== undefined ? ":" + r.message : ""}`;
 }
 
-/** The camp as the hero standing at it sees it becomes its record. */
-function sight(bot: Unit, t: Trip): CampRead.CampState {
+/**
+ * The camp as the hero standing at it sees it becomes its record. `final`: the look at the end of a trip that fought the camp to its end or found it
+ * empty, which is a full look at the camp whatever the hero's distance from a large box's centre: an empty box then replaces the record (otherwise the
+ * rules' set stays on it and the camp is offered again the same minute).
+ */
+function sight(bot: Unit, t: Trip, final?: boolean): CampRead.CampState {
     const sp = t.p.c.spawner;
     const look = CampRead.CampStateOf(sp);
     t.maxN = math.max(t.maxN, look.n);
-    CampRead.NoteSighting(sp, look, bot.IsAlive() && GetUnitToLocationDistance(bot, Camps.BoxCenter(sp)) <= SETTINGS.Near);
+    CampRead.NoteSighting(sp, look, bot.IsAlive() && (final === true || GetUnitToLocationDistance(bot, Camps.BoxCenter(sp)) <= SETTINGS.Near));
     return look;
 }
 
@@ -659,7 +665,7 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
     const why = EndOf(end);
     const now = DotaTime();
     jobLine(bot, t, "end", why, cutBy(bot, end));
-    pcall(sight, bot, t);
+    pcall(sight, bot, t, why === "cleared" || why === "empty");
     if (why === "guard" || why === "hp") memoOf(pid).left[t.p.c.spawner.idx] = t.hp0;
     const kills = bot.GetLastHits() - t.lh0;
     const clear = t.engagedAt !== undefined ? now - t.engagedAt : undefined;
@@ -833,6 +839,7 @@ function track(bot: Unit, t: Trip): void {
     const end = endWhy(bot);
     if (end !== undefined) return Tasks.Cancel(bot, "cancelled", end);
     guardAtDeath(bot, t);
+    if (t.engagedAt === undefined && t.cutAt === undefined && GetUnitToLocationDistance(bot, Camps.BoxCenter(t.p.c.spawner)) > t.p.c.dist + SETTINGS.Moved) return Tasks.Cancel(bot, "cancelled", "moved");
     const look = sight(bot, t);
     if (t.engagedAt !== undefined || !look.vis || look.n > 0) {
         t.emptySince = undefined;
