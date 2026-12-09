@@ -2348,7 +2348,7 @@ ____exports.TABLE = {
             half = "execution",
             switch = "TowerHit",
             window = 3600,
-            spots = {rhit = {"d:bot1", 0, -1500}, rin = {"d:bot1", 0, -450}, dhit = {"r:top1", 0, 1500}, din = {"r:top1", 0, 450}},
+            spots = {rhit = {"d:bot1", 0, -1100}, rin = {"d:bot1", 0, -450}, dhit = {"r:top1", 0, 1100}, din = {"r:top1", 0, 450}},
             timeout = 40,
             keeps = {"levelup"},
             release = {modes = {"farm", "idle"}},

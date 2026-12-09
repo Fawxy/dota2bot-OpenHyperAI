@@ -556,9 +556,9 @@ export const TABLE: Record<string, Entry> = {
             switch: "TowerHit",
             window: 3600,
             spots: {
-                rhit: ["d:bot1", 0, -1500],
+                rhit: ["d:bot1", 0, -1100],
                 rin: ["d:bot1", 0, -450],
-                dhit: ["r:top1", 0, 1500],
+                dhit: ["r:top1", 0, 1100],
                 din: ["r:top1", 0, 450],
             },
             timeout: 40,

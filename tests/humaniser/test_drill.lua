@@ -1259,7 +1259,7 @@ do
 	end
 	-- Rep 1 `hit`, no creep of ours in range.
 	local r, f, p = rep(1)
-	check("tower-hit rig: the hit spot is 1,500 south of the Dire bottom tier-1", p ~= nil and math.abs(p.x - 2800) < 1 and math.abs(p.y - (-5000 - 1500)) < 1, p and (p.x .. "," .. p.y))
+	check("tower-hit rig: the hit spot is 1,100 south of the Dire bottom tier-1", p ~= nil and math.abs(p.x - 2800) < 1 and math.abs(p.y - (-5000 - 1100)) < 1, p and (p.x .. "," .. p.y))
 	check("tower-hit hit: no creep of ours in the tower's range: not ready (towerwave)", r == nil and f == "towerwave", f)
 	-- Rep 2 `aggro`: the wave is there, the tower attacks nothing.
 	setCreeps(2)
