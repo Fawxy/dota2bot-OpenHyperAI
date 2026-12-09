@@ -122,8 +122,6 @@ local ____exports = {}
 local finish
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
-local Lane = ____dota.Lane
-local Team = ____dota.Team
 local CampClear = require(GetScriptDirectory().."/FunLib/humaniser/camp_clear")
 local CampPrice = require(GetScriptDirectory().."/FunLib/humaniser/camp_price")
 local ____farm_loop = require(GetScriptDirectory().."/FunLib/humaniser/farm_loop")
@@ -279,17 +277,6 @@ end
 --- The side of the box the cast stands on, east for Radiant's camp and west for Dire's: the open side by `tools/map/map.js seen` (a tree
 -- line hides the camp from the fountain side: the first run saw none from there, cn 0 in every rep).
 local OPEN_SIDE = {[2] = 1, [3] = -1}
---- The pull camp of a team's safe lane (Radiant's is the bottom lane's, Dire's the top's): the camp the rig's cast of that team plays at.
-function ____exports.CampOfTeam(team)
-    local camp = Camps.PullCampsFor(team, team == Team.Radiant and Lane.Bot or Lane.Top)[1]
-    local ____temp_2
-    if camp ~= nil then
-        ____temp_2 = Camps.SpawnerByIdx(camp.campIdx)
-    else
-        ____temp_2 = nil
-    end
-    return ____temp_2
-end
 --- `dist` from the camp's box centre on its open side.
 local function standOf(sp, team, dist)
     local c = Camps.BoxCenter(sp)
@@ -301,33 +288,54 @@ function ____exports.Stand(bot, dist)
         dist = ____exports.SETTINGS.StandOff
     end
     local sp = CampRead.SpawnerFor(bot)
-    local ____temp_3
+    local ____temp_2
     if sp == nil then
-        ____temp_3 = nil
+        ____temp_2 = nil
     else
-        ____temp_3 = standOf(
+        ____temp_2 = standOf(
             sp,
             bot:GetTeam(),
             dist
         )
     end
-    return ____temp_3
+    return ____temp_2
 end
---- Where an actor of the other team stands `dist` from the cast's camp (the camp of the team that is not the actor's), on the cast's side of it.
-function ____exports.FoeStand(bot, dist)
-    local castTeam = bot:GetTeam() == Team.Radiant and Team.Dire or Team.Radiant
-    local sp = ____exports.CampOfTeam(castTeam)
-    local ____temp_4
-    if sp == nil then
-        ____temp_4 = nil
-    else
-        ____temp_4 = standOf(sp, castTeam, dist)
+--- The row's own question, asked of the hero's reach: the nearest camp of its side within `MaxDist` that holds one or more on the stored record or in sight.
+local function rowCamp(bot)
+    for ____, c in ipairs(CampRead.InReach(
+        bot:GetLocation(),
+        TAKE.MaxDist
+    )) do
+        do
+            local __continue38
+            repeat
+                if c.spawner.team ~= bot:GetTeam() then
+                    __continue38 = true
+                    break
+                end
+                local seen = CampClear.SeenAt(c.spawner)
+                local n = math.max(
+                    seen,
+                    CampRead.Peek(c.spawner).n
+                )
+                if n >= 1 then
+                    return {
+                        idx = c.spawner.idx,
+                        n = n,
+                        vis = seen > 0 or CampRead.CampStateOf(c.spawner).vis
+                    }
+                end
+                __continue38 = true
+            until true
+            if not __continue38 then
+                break
+            end
+        end
     end
-    return ____temp_4
+    return nil
 end
---- Drill farm-loop's ready checks for the cast: it stands `dist` [min, max] from its camp's box centre, has no attack target, and no lane
--- creep is within the row's quiet range. `sight`: the camp shows 3 or 4 neutrals in sight. `fog`: the camp is out of sight and the hero's
--- stored record holds three or more (what the row's offer is made from), nothing seen there since.
+--- Drill farm-loop's ready checks for the cast: it stands `dist` [min, max] from its safe lane's small camp's box centre, has no attack target, no lane
+-- creep is within the row's quiet range, and the row's own question holds (`rowCamp`). `fog`: that small camp is also out of sight.
 function ____exports.FarmReady(bot, mode, dist)
     local sp = CampRead.SpawnerFor(bot)
     if sp == nil then
@@ -350,31 +358,19 @@ function ____exports.FarmReady(bot, mode, dist)
             end
         end
     end
-    local seen = CampClear.SeenAt(sp)
-    if mode == "sight" then
-        local ____temp_5
-        if seen >= 3 and seen <= 4 then
-            ____temp_5 = nil
-        else
-            ____temp_5 = "camp"
-        end
-        return ____temp_5
+    if rowCamp(bot) == nil then
+        return "camp"
     end
-    if seen > 0 or CampRead.CampStateOf(sp).vis then
+    if mode == "fog" and (CampClear.SeenAt(sp) > 0 or CampRead.CampStateOf(sp).vis) then
         return "insight"
     end
-    local ____temp_6
-    if CampRead.Peek(sp).n >= 3 then
-        ____temp_6 = nil
-    else
-        ____temp_6 = "record"
-    end
-    return ____temp_6
+    return nil
 end
---- The facts drill farm-loop logs on the cast's ready line: the camp's distance, the stored record's count, the row's `From` and its switch.
+--- The facts drill farm-loop logs on the cast's ready line: the placement, the record of its small camp, the row's `From` and its switch, the row's camp, the level and the items held.
 function ____exports.Facts(bot)
     local sp = CampRead.SpawnerFor(bot)
     local from = Overrides.Get("FarmFrom")
+    local rc = rowCamp(bot)
     return {
         cd = sp ~= nil and math.floor(GetUnitToLocationDistance(
             bot,
@@ -382,7 +378,12 @@ function ____exports.Facts(bot)
         ) + 0.5) or nil,
         cr = sp ~= nil and CampRead.Peek(sp).n or nil,
         fr = type(from) == "number" and from or TAKE.From,
-        sw = Ours.On("FarmLoop") and 1 or 0
+        sw = Ours.On("FarmLoop") and 1 or 0,
+        rci = rc and rc.idx,
+        rcn = rc and rc.n,
+        rcv = rc ~= nil and (rc.vis and 1 or 0) or nil,
+        rlv = bot:GetLevel(),
+        riw = bot:GetNetWorth() - bot:GetGold()
     }
 end
 local function endOf(r)
@@ -649,18 +650,18 @@ local function result(bot, run)
         local i = 0
         while i < ____exports.SETTINGS.Slots do
             do
-                local __continue82
+                local __continue85
                 repeat
                     local n = run.casts[i]
                     if n == nil then
-                        __continue82 = true
+                        __continue85 = true
                         break
                     end
                     casts = casts + n
                     names[#names + 1] = ((run.slotName[i] or i) .. ":") .. tostring(n)
-                    __continue82 = true
+                    __continue85 = true
                 until true
-                if not __continue82 then
+                if not __continue85 then
                     break
                 end
             end

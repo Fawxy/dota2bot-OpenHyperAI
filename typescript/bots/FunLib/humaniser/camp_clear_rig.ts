@@ -7,7 +7,7 @@
  * take's guard ends a clear whose rest it projects under the take's `LeaveHP` (`end=guard`).
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
-import { Ability, BotMode, Lane, Team, Unit, Vector } from "bots/ts_libs/dota";
+import { Ability, BotMode, Unit, Vector } from "bots/ts_libs/dota";
 import * as CampClear from "bots/FunLib/humaniser/camp_clear";
 import * as CampPrice from "bots/FunLib/humaniser/camp_price";
 import { SETTINGS as TAKE } from "bots/FunLib/humaniser/farm_loop";
@@ -197,12 +197,6 @@ export function Ready(bot: Unit, n: number): string | undefined {
  */
 const OPEN_SIDE: Record<number, number> = { 2: 1, 3: -1 };
 
-/** The pull camp of a team's safe lane (Radiant's is the bottom lane's, Dire's the top's): the camp the rig's cast of that team plays at. */
-export function CampOfTeam(team: number): Camps.Spawner | undefined {
-    const camp = Camps.PullCampsFor(team, team === Team.Radiant ? Lane.Bot : Lane.Top)[0];
-    return camp !== undefined ? Camps.SpawnerByIdx(camp.campIdx) : undefined;
-}
-
 /** `dist` from the camp's box centre on its open side. */
 function standOf(sp: Camps.Spawner, team: number, dist: number): Vector | undefined {
     const c = Camps.BoxCenter(sp);
@@ -215,40 +209,48 @@ export function Stand(bot: Unit, dist: number = SETTINGS.StandOff): Vector | und
     return sp === undefined ? undefined : standOf(sp, bot.GetTeam(), dist);
 }
 
-/** Where an actor of the other team stands `dist` from the cast's camp (the camp of the team that is not the actor's), on the cast's side of it. */
-export function FoeStand(bot: Unit, dist: number): Vector | undefined {
-    const castTeam = bot.GetTeam() === Team.Radiant ? Team.Dire : Team.Radiant;
-    const sp = CampOfTeam(castTeam);
-    return sp === undefined ? undefined : standOf(sp, castTeam, dist);
+/** The row's own question, asked of the hero's reach: the nearest camp of its side within `MaxDist` that holds one or more on the stored record or in sight. */
+function rowCamp(bot: Unit): { idx: number; n: number; vis: boolean } | undefined {
+    for (const c of CampRead.InReach(bot.GetLocation(), TAKE.MaxDist)) {
+        if (c.spawner.team !== bot.GetTeam()) continue;
+        const seen = CampClear.SeenAt(c.spawner);
+        const n = math.max(seen, CampRead.Peek(c.spawner).n);
+        if (n >= 1) return { idx: c.spawner.idx, n, vis: seen > 0 || CampRead.CampStateOf(c.spawner).vis };
+    }
+    return undefined;
 }
 
 /**
- * Drill farm-loop's ready checks for the cast: it stands `dist` [min, max] from its camp's box centre, has no attack target, and no lane
- * creep is within the row's quiet range. `sight`: the camp shows 3 or 4 neutrals in sight. `fog`: the camp is out of sight and the hero's
- * stored record holds three or more (what the row's offer is made from), nothing seen there since.
+ * Drill farm-loop's ready checks for the cast: it stands `dist` [min, max] from its safe lane's small camp's box centre, has no attack target, no lane
+ * creep is within the row's quiet range, and the row's own question holds (`rowCamp`). `fog`: that small camp is also out of sight.
  */
-export function FarmReady(bot: Unit, mode: "sight" | "fog", dist: [number, number]): string | undefined {
+export function FarmReady(bot: Unit, mode: "any" | "fog", dist: [number, number]): string | undefined {
     const sp = CampRead.SpawnerFor(bot);
     if (sp === undefined) return "nocamp";
     const d = GetUnitToLocationDistance(bot, Camps.BoxCenter(sp));
     if (d < dist[0] || d > dist[1]) return "dist";
     if (bot.GetAttackTarget() !== null && bot.GetAttackTarget() !== undefined) return "target";
     for (const enemy of [true, false]) for (const c of bot.GetNearbyLaneCreeps(TAKE.QuietRange, enemy) ?? []) if (c.IsAlive()) return "lane";
-    const seen = CampClear.SeenAt(sp);
-    if (mode === "sight") return seen >= 3 && seen <= 4 ? undefined : "camp";
-    if (seen > 0 || CampRead.CampStateOf(sp).vis) return "insight";
-    return CampRead.Peek(sp).n >= 3 ? undefined : "record";
+    if (rowCamp(bot) === undefined) return "camp";
+    if (mode === "fog" && (CampClear.SeenAt(sp) > 0 || CampRead.CampStateOf(sp).vis)) return "insight";
+    return undefined;
 }
 
-/** The facts drill farm-loop logs on the cast's ready line: the camp's distance, the stored record's count, the row's `From` and its switch. */
-export function Facts(bot: Unit): { cd?: number; cr?: number; fr: number; sw: number } {
+/** The facts drill farm-loop logs on the cast's ready line: the placement, the record of its small camp, the row's `From` and its switch, the row's camp, the level and the items held. */
+export function Facts(bot: Unit): { cd?: number; cr?: number; fr: number; sw: number; rci?: number; rcn?: number; rcv?: number; rlv: number; riw: number } {
     const sp = CampRead.SpawnerFor(bot);
     const from = Overrides.Get("FarmFrom");
+    const rc = rowCamp(bot);
     return {
         cd: sp !== undefined ? math.floor(GetUnitToLocationDistance(bot, Camps.BoxCenter(sp)) + 0.5) : undefined,
         cr: sp !== undefined ? CampRead.Peek(sp).n : undefined,
         fr: typeof from === "number" ? from : TAKE.From,
         sw: Ours.On("FarmLoop") ? 1 : 0,
+        rci: rc?.idx,
+        rcn: rc?.n,
+        rcv: rc !== undefined ? (rc.vis ? 1 : 0) : undefined,
+        rlv: bot.GetLevel(),
+        riw: bot.GetNetWorth() - bot.GetGold(),
     };
 }
 

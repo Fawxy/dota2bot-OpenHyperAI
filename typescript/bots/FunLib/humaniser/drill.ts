@@ -563,29 +563,26 @@ export const TABLE: Record<string, Entry> = {
             ],
         },
     },
-    // The farm loop's execution rig (slice oha-farm-loop, `Ours.FarmLoop`): with the situation's facts forced, the real row (`farm_loop`: its own wants, begin
-    // and verb, under its soft hold; no scripted verb) walks to its camp and clears it. Cast: each side's pos 1, at its own safe lane's small camp, which
-    // the other side cannot reach (the camp-price rig's); others benched, but each side's pos 3 is the other side's enemy hero in kinds `hit` and
-    // `foe`. Released modes `farm` (the decider's host) and `idle`, with the hero's own abilities (levels are OHA's); no item, purchase or courier.
-    // The clock: the row starts at `From` 600; `overrides.FarmFrom` 0 moves it for this drill alone (a ready fact, logged `fr` on the ready line,
-    // never a change to the default). Facts, each checked at ready and logged (`ph=ready`: `sw` the switch, `fr`, `cd`, `cr`, `hp`, `mp`, `cn`):
-    // the switch on for the cast's team (also `ev=bot ours`), alive, HP and mana 0.95 or more, no lane creep within 1,600 (`rig_creep_guard` keeps both
-    // camps free of them), no attack target, the camp made with 3 neutrals (killed 25 s before the rep, the spawn armed for its first second as the
-    // camp-clear rig does), the hero placed at the kind's distance, no enemy hero in sight or last seen within 1,600 (but `foe`).
-    // Kinds, six to the cycle (`near, far, hit, near, far, foe`): `near` the hero 1,000 from the box centre, the camp in sight; `far` 1,900, the
-    // camp out of sight, so the offer is made from the stored record (the hero saw the camp made at 600 on its way out: the record holds the
-    // three; `cr` is the record's count at ready); `hit` as near, with the other side's pos 3 held 2,800 from the camp (a statue, put there by the
-    // recipe's `rig_pos` and walking the rest) that attacks the nearest enemy hero it sees from `strike` 22 s into the rep, for 8 s: the cast is
-    // released at 18 s (`after`), so the hit lands about 5 s into its clear; expected and read apart: the trip ends `danger:hit` and the row does not
-    // take the hero back while it is hit; `foe` (control) as near with that pos 3 a statue 450 from the box centre, in sight: the begin is refused
-    // `alone`, no trip. Between reps the recipe's console steps kill every neutral (rep -25 s), arm the spawn (-3 s), heal and fill the cast and place it
-    // 600 from the camp (+2, +3 s); the setup `camp 3 <dist>` then walks it to the kind's distance. A rep ends at its clock (120 s from 1:00), so it
-    // starts on a minute mark and the clear ends well before the next (`MarkMargin`). The stored record holds the made camp because the hero saw it
-    // made at 600; the spawn rule adds three at a minute mark for a camp the hero saw empty. The off arm (`--rig-check`, switch off): the shadow line
-    // and stock's play: the rule fails if stock clears a camp in the rep (expected: none). Level: `dota_bot_give_level 2` (level 3 at the first
-    // rep, 4 to 6 over the game from the clears' XP; read `lvl` on the trip line).
+    // The farm loop's execution rig (slice oha-farm-loop, `Ours.FarmLoop`): the real row (`farm_loop`: its own wants, begin and verb, under its soft
+    // hold; no scripted verb) in a 10:00 state, graded per trip begun. Cast: each side's pos 1, nobody else plays (the rest benched); the camps are the
+    // game's own, spawned each minute, and the row chooses its camp freely.
+    // The 10:00 state: pregame `dota_bot_give_level 9` (level 10) and `dota_bot_give_gold 6000`; the cast's purchases and courier are OHA's (`keeps`), so the
+    // gold is spent on items before rep 1, and its item and ability use are released. Ready facts, each checked and logged on `ev=drill ph=ready`:
+    // level 10 or more (`rlv`), items held worth 4,000 or more (net worth less gold, `riw`), HP and mana 0.95 or more, no enemy hero in sight within 1,600,
+    // no lane creep within 1,600, no attack target, the placement (`cd`, from the safe lane's small camp's box centre), the row's own question (a camp
+    // of the cast's side within its reach holds one or more on the stored record or in sight: `rci` its idx, `rcn` the count, `rcv` 1 in sight), the
+    // switch (`sw`) and the clock (`fr`: `overrides.FarmFrom` 0 moves the row's `From` for this drill alone; the default is untouched).
+    // Kinds, 120 s reps from 1:00, 21 of them (until 43:00): `near` (the hero 1,000 from the box centre), `far` (1,900, the small camp out of sight, so
+    // the offer comes from the stored record), `hit`: as near, and a setter hits the cast (`rig_hero_hit_window <victim> <attacker> 40 6 42 20`: 40 pure
+    // damage from an enemy hero entity every 6 s for 42 s, starting 20 s after the step lands, on the server's game clock) so the hero can begin between
+    // two hits and a later one lands on a running trip: expected, the decider's `dcut` within about 1.3 s and the trip ends `danger:hit`. Whether the engine
+    // registers a scripted ApplyDamage as a hero's hit (`WasRecentlyDamagedByAnyHero`) is read from the first `hit` rep. Fallback if it does not: an enemy
+    // bot, over-levelled, ordered to attack the cast for the whole window (not built). Console steps cost about 7 game seconds each at 8x, so the recipe sends
+    // one per rep (`rig_rep`: full HP and mana and the placement of both casts, 600 from their camps) at the rep's start, and for a `hit` rep one window step
+    // per side; ready waits for its facts, so a late landing only delays ready. The setup step `camp 3 <dist>` walks the hero to the kind's distance. The off
+    // arm (switch false): the shadow line and stock's play; the rule fails if stock clears a camp in the rep.
     "farm-loop": {
-        note: "rig: each side's pos 1 at its safe lane's small camp, the real farm loop row (no scripted verb) under its soft hold; kinds near (1,000), far (1,900, from the stored record), hit (the other side's pos 3 attacks mid-clear), foe (that pos 3 a statue beside the camp: refused alone); From forced to 0; 120 s reps from 1:00",
+        note: "rig: each side's pos 1 at a 10:00 state (level 10, 6,000 gold of items), the real farm loop row under its soft hold on the game's own camps, graded per trip begun; kinds near (1,000 from its safe lane's small camp), far (1,900, out of sight, from the record), hit (a setter hits it 40 pure every 6 s from 20 s); From forced to 0; 120 s reps from 1:00",
         cast: { r: [1], d: [1] },
         others: "bench",
         rep: { every: 120, from: 60 },
@@ -597,23 +594,12 @@ export const TABLE: Record<string, Entry> = {
             spots: {},
             timeout: 60,
             camps: true,
-            keeps: ["levelup"],
-            release: { modes: ["farm", "idle"], abilities: true },
+            keeps: ["levelup", "purchase", "courier"],
+            release: { modes: ["farm", "idle"], items: true, abilities: true },
             reps: [
-                { name: "near", setup: { r1: ["camp 3 1000"], d1: ["camp 3 1000"] }, ready: { farm: ["sight", 800, 1150], hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
-                { name: "far", setup: { r1: ["camp 3 1900"], d1: ["camp 3 1900"] }, ready: { farm: ["fog", 1700, 2050], hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
-                {
-                    name: "hit",
-                    setup: { r1: ["camp 3 1000"], d1: ["camp 3 1000"], r3: ["campfoe 2800", "strike 22 2800"], d3: ["campfoe 2800", "strike 22 2800"] },
-                    ready: { farm: ["sight", 800, 1150], hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600, after: 18 },
-                },
-                { name: "near", setup: { r1: ["camp 3 1000"], d1: ["camp 3 1000"] }, ready: { farm: ["sight", 800, 1150], hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
-                { name: "far", setup: { r1: ["camp 3 1900"], d1: ["camp 3 1900"] }, ready: { farm: ["fog", 1700, 2050], hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
-                {
-                    name: "foe",
-                    setup: { r1: ["camp 3 1000"], d1: ["camp 3 1000"], r3: ["campfoe 450"], d3: ["campfoe 450"] },
-                    ready: { farm: ["sight", 800, 1150], hpAtLeast: 0.95, mpAtLeast: 0.95, near: 1500, after: 14 },
-                },
+                { name: "near", setup: { r1: ["camp 3 1000"], d1: ["camp 3 1000"] }, ready: { farm: ["any", 800, 1150], lvlAtLeast: 10, itemsAtLeast: 4000, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
+                { name: "far", setup: { r1: ["camp 3 1900"], d1: ["camp 3 1900"] }, ready: { farm: ["fog", 1700, 2050], lvlAtLeast: 10, itemsAtLeast: 4000, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
+                { name: "hit", setup: { r1: ["camp 3 1000"], d1: ["camp 3 1000"] }, ready: { farm: ["any", 800, 1150], lvlAtLeast: 10, itemsAtLeast: 4000, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
             ],
         },
     },
@@ -1311,11 +1297,16 @@ export interface RigReady {
      */
     camp?: number;
     /**
-     * The farm-loop rig's camp facts (camp_clear_rig.ts `FarmReady`), [mode, min, max]: the cast stands min to max from its camp's box centre with
-     * no attack target and no lane creep within the row's quiet range; `sight` the camp shows 3 or 4 neutrals in sight, `fog` it is out of
-     * sight and the stored record holds three or more. Fails `dist`, `target`, `lane`, `camp`, `insight` or `record`.
+     * The farm-loop rig's camp facts (camp_clear_rig.ts `FarmReady`), [mode, min, max]: the cast stands min to max from its safe lane's small camp's
+     * box centre with no attack target and no lane creep within the row's quiet range, and the row's own question holds: a camp of the cast's side
+     * within the row's reach has a stored or seen count of 1 or more. `fog`: that small camp is also out of sight. Fails `dist`, `target`, `lane`,
+     * `camp` or `insight`.
      */
-    farm?: ["sight" | "fog", number, number];
+    farm?: ["any" | "fog", number, number];
+    /** The cast's level is at least this. Fails `lvl`. */
+    lvlAtLeast?: number;
+    /** The cast's net worth less its unspent gold (the items it holds) is at least this. Fails `items`. */
+    itemsAtLeast?: number;
     /**
      * The primed harass's situation (D18, `Ours.LaneHarass`): the row's stage-1 read (HarassOffer.ReadNow: an enemy hero seen
      * within the walk, a spot in our reach that their creeps would not answer, no own last hit due inside the quiet, not deadly)
@@ -1411,7 +1402,7 @@ export interface Rig {
      * `cn` of the wait and ready lines.
      */
     verb?: "camp-clear";
-    /** The rig uses camp_clear_rig.ts's camp steps and ready facts (`camp <secs> <dist>`, `campfoe`, `strike`, `farm`) without its verb: the real row runs. */
+    /** The rig uses camp_clear_rig.ts's camp steps and ready facts (`camp <secs> <dist>`, `farm`) without its verb: the real row runs. */
     camps?: true;
     /** The switch the rig tests (`Ours.<Name>`), off for the rig check (dotactl recipe `rig.override`). `none`: a rig of a measurement. */
     switch: string;
@@ -1454,8 +1445,6 @@ interface RigState {
     answer: Record<number, { h: Unit; at: number }>;
     /** Per watched cast pid: GameTime at its last watch frame, and its GetLastAttackTime then. */
     watchAt: Record<number, [number, number]>;
-    /** Per `strike` actor pid: the DotaTime of its first attack order this rep. */
-    strike: Record<number, number>;
 }
 
 let rig: RigState | undefined;
@@ -1499,7 +1488,7 @@ function rigState(): RigState | undefined {
     const n = RepAt(DotaTime());
     if (n === 0) return undefined;
     if (rig === undefined || rig.rep !== n) {
-        rig = { rep: n, start: d!.rep.from + (n - 1) * d!.rep.every, step: {}, placed: {}, phase: {}, bought: {}, waiting: {}, idleAt: {}, hpMet: {}, mpMet: {}, atk: {}, inPlace: {}, burst: {}, readyAt: {}, tracedAt: {}, swing: {}, answer: {}, watchAt: {}, strike: {} };
+        rig = { rep: n, start: d!.rep.from + (n - 1) * d!.rep.every, step: {}, placed: {}, phase: {}, bought: {}, waiting: {}, idleAt: {}, hpMet: {}, mpMet: {}, atk: {}, inPlace: {}, burst: {}, readyAt: {}, tracedAt: {}, swing: {}, answer: {}, watchAt: {} };
     }
     return rig;
 }
@@ -1764,11 +1753,6 @@ interface ShopBot extends Unit {
 const RIG_SHOP_REACH = 400;
 /** A `buy` step gives up after this many seconds of tries (no gold, or the shop refuses). `judgement`. */
 const RIG_BUY_SECS = 10;
-/** A `strike` actor attacks for this many seconds from its first order, for the nearest enemy hero in sight within this, walking to this far from the cast's camp until it sees one. `judgement`. */
-const RIG_STRIKE_SECS = 8;
-const RIG_STRIKE_SIGHT = 1800;
-const RIG_STRIKE_TOWARD = 400;
-
 /** `heal` ends at this HP share. `judgement`. */
 const RIG_FULL_HP = 0.95;
 /** A hero stands at a point within this. */
@@ -2051,46 +2035,6 @@ function rigStep(bot: Unit, st: RigState, step: string, last: boolean): boolean 
         st.placed[pid] = last && GetUnitToLocationDistance(bot, p) <= RIG_PLACED;
         return false;
     }
-    if (verb === "campfoe") {
-        // An actor of the other team, `dist` from the cast's camp on the cast's side: a statue there when last, else it walks there and the step ends.
-        const p = rigCamps()?.FoeStand(bot, tonumber(words[1]) ?? 0);
-        if (p === undefined) return false;
-        if (!last) {
-            if (GetUnitToLocationDistance(bot, p) <= RIG_AT) return true;
-            bot.Action_MoveToLocation(p);
-            return false;
-        }
-        standAt(bot, p);
-        st.placed[pid] = GetUnitToLocationDistance(bot, p) <= RIG_PLACED;
-        return false;
-    }
-    if (verb === "strike") {
-        // `strike <secs> <dist>`: a statue `dist` from the cast's camp until `secs` into the rep, then it attacks the nearest enemy hero in sight, walking
-        // toward the cast's side of the camp until one is, for RIG_STRIKE_SECS from its first order. Placed from the start: the cast does not wait for it.
-        st.placed[pid] = true;
-        const hold = rigCamps()?.FoeStand(bot, tonumber(words[2]) ?? 0);
-        const now = DotaTime();
-        const began = st.strike[pid];
-        if (now - st.start < (tonumber(words[1]) ?? 0) || (began !== undefined && now - began > RIG_STRIKE_SECS)) {
-            if (hold !== undefined) standAt(bot, began === undefined ? hold : bot.GetLocation());
-            return false;
-        }
-        let target: Unit | undefined;
-        let best = RIG_STRIKE_SIGHT;
-        for (const h of GetUnitList(UnitType.EnemyHeroes) ?? []) {
-            if (!h.IsAlive() || h.GetLocation() === undefined || !h.CanBeSeen()) continue;
-            const d = GetUnitToUnitDistance(bot, h);
-            if (d < best) {
-                best = d;
-                target = h;
-            }
-        }
-        st.strike[pid] = began ?? now;
-        const toward = rigCamps()?.FoeStand(bot, RIG_STRIKE_TOWARD);
-        if (target !== undefined) bot.Action_AttackUnit(target, true);
-        else if (toward !== undefined) bot.Action_MoveToLocation(toward);
-        return false;
-    }
     if (verb === "wait") {
         // pair-kill fix3: the Warlock hit the Lich low before Witch Doctor was back from healing or Omniknight had walked
         // in, and the Lich regenerated past the ready bar while they came.
@@ -2351,6 +2295,8 @@ function failingCheck(bot: Unit, st: RigState, rr: RigRep): string | undefined {
         const f = rigVerb()?.Ready(bot, r.camp);
         if (f !== undefined) return f;
     }
+    if (r.lvlAtLeast !== undefined && bot.GetLevel() < r.lvlAtLeast) return "lvl";
+    if (r.itemsAtLeast !== undefined && bot.GetNetWorth() - bot.GetGold() < r.itemsAtLeast) return "items";
     if (r.farm !== undefined) {
         const f = rigCamps()?.FarmReady(bot, r.farm[0], [r.farm[1], r.farm[2]]);
         if (f !== undefined) return f;
@@ -2601,6 +2547,11 @@ function rigTick(bot: Unit): void {
         ["cr", facts?.cr],
         ["fr", facts?.fr],
         ["sw", facts?.sw],
+        ["rci", facts?.rci],
+        ["rcn", facts?.rcn],
+        ["rcv", facts?.rcv],
+        ["rlv", facts?.rlv],
+        ["riw", facts?.riw],
     ]);
     if (fail === undefined) rigVerb()?.Release(bot, st.rep, rr.name);
     if (r.grid !== undefined) {

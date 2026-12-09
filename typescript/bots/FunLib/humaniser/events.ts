@@ -1260,6 +1260,12 @@ export const EVENTS = {
         cr: "num",
         fr: "num",
         sw: "num",
+        /** farm-loop, on ph=ready: the row's own camp (a camp of the cast's side within its reach holding one or more) `rci` idx, `rcn` count, `rcv` 1 in sight; `rlv` the cast's level, `riw` its net worth less unspent gold (the items held). */
+        rci: "num",
+        rcn: "num",
+        rcv: "num",
+        rlv: "num",
+        riw: "num",
         /** burst-read: ph=cast per spell order of a `burst` actor `pid` (`spell`, its `lvl`, `s` seconds from the burst's first
          *  order, the actor's `mana`, the target `tgt`); ph=trace every 0.25 s for the rig's `trace` seconds after ready (`s` from
          *  ready, the cast's `hp` and `mhp`, `est` the summed GetEstimatedDamageToTarget(true, cast, 3, all) of the `n` enemy
