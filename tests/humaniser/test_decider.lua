@@ -616,6 +616,22 @@ do -- hit by a hero, no burst: ended as `hit`
 	check("watch: `hit` ends the task", F.Running(bot) == nil and row.ends[1] ~= nil and row.ends[1].message == "danger:hit", tostring(row.ends[1] and row.ends[1].message) .. "/" .. #row.ends)
 	check("watch: the hit line is written", lines[1] ~= nil and lines[1]:find("why=danger:hit", 1, true), table.concat(lines, " | "))
 end
+do -- a hit older than the 1 s window but after the begin's ask is still an answer: asks are over a second apart (farm-loop rig5: 7 of 13 hits on a running trip missed)
+	local _, bot, F, row, host = watchWorld({ watch = 2 })
+	T = T + 0.3
+	bot.heroHitAt = T
+	T = T + 2
+	local lines = capture(host)
+	check("watch: a hit between two asks ends the task", F.Running(bot) == nil and row.ends[1] ~= nil and row.ends[1].message == "danger:hit", tostring(row.ends[1] and row.ends[1].message) .. "/" .. #row.ends)
+	check("watch: its line is written", lines[1] ~= nil and lines[1]:find("why=danger:hit", 1, true), table.concat(lines, " | "))
+end
+do -- a hit before the begin's own ask window is not carried into the watch: the begin judged it
+	local _, bot, F, row, host = watchWorld({ watch = 2 })
+	bot.heroHitAt = T - 1.5
+	T = T + 2.1
+	local lines = capture(host)
+	check("watch: a hit from before the begin does not end the task", F.Running(bot) ~= nil and #row.ends == 0 and #lines == 0, table.concat(lines, " | "))
+end
 do -- not asked more often than `watch`: rounds inside the interval ask nothing; the next interval asks once
 	local _, bot, F, row, host = watchWorld({ watch = 2 })
 	local Danger = require("bots/FunLib/humaniser/danger")

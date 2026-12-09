@@ -190,13 +190,18 @@ local function busyWhy(bot, mode)
 end
 --- The danger check's windows: a hero damaged by a hero within `HitWindow` s is under attack (judgement).
 local HitWindow = 1
+--- Added to a re-ask's look back to its last ask, so a hit in the frame of that ask is not lost between the two.
+local HitSlack = 0.1
 --- The burst share of HP, with no ally able to reach the place, at which a start is refused: fitted on rt2def's 9 deaths (oha-danger-start), the pro-replay read of 30/11/2026 put harmed and unharmed walk-ins apart near it.
 local AloneBurst = 0.3
 --- The danger check (acceptance step 4) for a hero and the danger parts at its place: `alone` (no ally reaches the place and the
 -- enemy heroes in reach can deal `AloneBurst` of its HP), `hit` (an enemy hero damaged it within `HitWindow`; needs no place), both
 -- as `alone+hit`. Undefined when neither holds or the parts are absent.
-local function dangerWhy(bot, parts)
-    local hit = bot:WasRecentlyDamagedByAnyHero(HitWindow)
+local function dangerWhy(bot, parts, window)
+    if window == nil then
+        window = HitWindow
+    end
+    local hit = bot:WasRecentlyDamagedByAnyHero(window)
     local alone = parts ~= nil and parts.allies == 0 and parts.burst >= AloneBurst
     if alone and hit then
         return "alone+hit"
@@ -319,7 +324,8 @@ local function begin(bot, s, row, offer)
         at = offer.at,
         secs = offer.secs,
         every = offer.watch,
-        next = DotaTime() + offer.watch
+        next = DotaTime() + offer.watch,
+        asked = DotaTime()
     }) or nil
     s.begun = {
         row = row,
@@ -435,10 +441,13 @@ end
 -- `dfail`) and is not retried before the next interval.
 local function watchCut(bot, s, row, offer)
     local w = s.watch
-    if w == nil or w.row ~= row.name or DotaTime() < w.next then
+    local now = DotaTime()
+    if w == nil or w.row ~= row.name or now < w.next then
         return false
     end
-    w.next = DotaTime() + w.every
+    local since = now - w.asked + HitSlack
+    w.asked = now
+    w.next = now + w.every
     local at = offer.at or w.at
     local ____temp_28
     if offer.at ~= nil then
@@ -455,7 +464,11 @@ local function watchCut(bot, s, row, offer)
         ____ok_29 = nil
     end
     local d = ____ok_29
-    local why = dangerWhy(bot, d)
+    local why = dangerWhy(
+        bot,
+        d,
+        math.max(HitWindow, since)
+    )
     if why == nil then
         return false
     end
