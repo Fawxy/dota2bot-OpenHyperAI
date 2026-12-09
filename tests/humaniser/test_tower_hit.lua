@@ -322,4 +322,20 @@ do
 	check("end cut: a mode that keeps the hero past the ride ends the task, naming it", e ~= nil and field(e, "why") == "cut" and field(e, "cut") ~= nil, e)
 end
 
+-- While the task runs, wants answers the running tower alone: no new slot, no line, even with another open tower nearer or a new run of creeps.
+do
+	local w = world({ heroAt = Vector(2150, -5000) })
+	run(w, 0.5)
+	local row
+	for _, r in ipairs(w.H.Decider.ROWS) do if r.name == "tower_hit" then row = r end end
+	local reads = require("bots/FunLib/humaniser/reads").READS
+	local near = TOWERS_W[3][Tower.Mid1]
+	near.loc = Vector(2200, -5000)
+	local c = MakeCreep({ team = 2, x = 2300, y = -5000 })
+	local offer = row.wants(w.hero, reads)
+	check("running: wants answers the running tower's target alone (no line, no place)", offer ~= nil and offer.tgt == "tower:2:" .. Tower.Bot1 and offer.line == nil and offer.at == nil, offer and offer.tgt)
+	local out = run(w, 2)
+	check("running: no second start while the task runs, however many towers are in reach", #lines(out, "choice", "tower_hit") == 0 and #lines(out, "job") == 0, lines(out, "job")[1])
+end
+
 finish()
