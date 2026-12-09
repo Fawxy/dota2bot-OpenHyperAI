@@ -1285,6 +1285,7 @@ function J.GetUnitListTotalAttackDamage(bot, tUnits, fTimeInterval)
 	return dmg
 end
 function J.IsTargetedByEnemyWithModifier(tUnits, sModifierName)
+    local bot = GetBot()
     for _, enemyHero in pairs(tUnits) do
         if J.IsValidHero(enemyHero)
         and enemyHero:HasModifier(sModifierName)
