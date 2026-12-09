@@ -1053,6 +1053,24 @@ function X.BestRolesByHero(heroNames, weights)
 	return best, bestScore
 end
 
+-- Test harness (a named lineup): Customize.Overrides.RoleOf.<hero short name> = position gives that hero that position.
+-- A forced hero's weight outweighs any sum of real weights (at most 500 a team), so BestRolesByHero places it first and
+-- the heroes not named still take the best of what is left.
+function X.WeightsWithForcedRoles(heroNames, weights, roleOf)
+	if type(roleOf) ~= 'table' or next(roleOf) == nil then return weights end
+	local out = {}
+	for _, name in pairs(heroNames) do
+		local pos = tonumber(roleOf[string.gsub(name, 'npc_dota_hero_', '')])
+		if pos then
+			out[name] = { 0, 0, 0, 0, 0 }
+			out[name][pos] = 1000
+		else
+			out[name] = weights[name]
+		end
+	end
+	return out
+end
+
 -- True only when both teams report five players and all are bots. A practice game's bot-only team can see an empty
 -- player list for the other team, so an empty list counts as "maybe a human" and keeps OHA's slot order there.
 local function IsAllBotGame()
@@ -1077,7 +1095,7 @@ local function AssignRolesByHero(team)
 		if name == nil or name == '' then return end
 		names[i] = name
 	end
-	local roles, score = X.BestRolesByHero(names, HeroPositionMap)
+	local roles, score = X.BestRolesByHero(names, X.WeightsWithForcedRoles(names, HeroPositionMap, Customize.Overrides.RoleOf))
 	for i = 1, 5 do Role.RoleAssignment[team][i] = roles[i] end
 	if GetTeam() == TEAM_RADIANT then CorrectRadiantAssignedLanes = false else CorrectDireAssignedLanes = false end
 	-- AllPickHeros shuffles an all-bot team's roles and lanes once; mark it done so it cannot undo this assignment.
