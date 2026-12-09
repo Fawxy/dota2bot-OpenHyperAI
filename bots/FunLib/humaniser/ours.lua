@@ -78,6 +78,7 @@ ____exports.DEFAULTS = {
     FightFirst = true,
     BusyFirst = true,
     CampTake = false,
+    TowerHit = false,
     Threat = false,
     Retreat = false,
     MidWater = false,

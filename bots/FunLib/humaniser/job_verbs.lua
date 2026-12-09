@@ -1,11 +1,5 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 -- Lua Library inline imports
-local function __TS__StringAccess(self, index)
-    if index >= 0 and index < #self then
-        return string.sub(self, index + 1, index + 1)
-    end
-end
-
 local __TS__Symbol, Symbol
 do
     local symbolMetatable = {__tostring = function(self)
@@ -22,41 +16,6 @@ do
         species = __TS__Symbol("Symbol.species"),
         toStringTag = __TS__Symbol("Symbol.toStringTag")
     }
-end
-
-local function __TS__DelegatedYield(iterable)
-    if type(iterable) == "string" then
-        for index = 0, #iterable - 1 do
-            coroutine.yield(__TS__StringAccess(iterable, index))
-        end
-    elseif iterable.____coroutine ~= nil then
-        local co = iterable.____coroutine
-        while true do
-            local status, value = coroutine.resume(co)
-            if not status then
-                error(value, 0)
-            end
-            if coroutine.status(co) == "dead" then
-                return value
-            else
-                coroutine.yield(value)
-            end
-        end
-    elseif iterable[Symbol.iterator] then
-        local iterator = iterable[Symbol.iterator](iterable)
-        while true do
-            local result = iterator:next()
-            if result.done then
-                return result.value
-            else
-                coroutine.yield(result.value)
-            end
-        end
-    else
-        for ____, value in ipairs(iterable) do
-            coroutine.yield(value)
-        end
-    end
 end
 
 local function __TS__CountVarargs(...)
@@ -93,6 +52,47 @@ do
                 [Symbol.iterator] = generatorIterator,
                 next = generatorNext
             }
+        end
+    end
+end
+
+local function __TS__StringAccess(self, index)
+    if index >= 0 and index < #self then
+        return string.sub(self, index + 1, index + 1)
+    end
+end
+
+local function __TS__DelegatedYield(iterable)
+    if type(iterable) == "string" then
+        for index = 0, #iterable - 1 do
+            coroutine.yield(__TS__StringAccess(iterable, index))
+        end
+    elseif iterable.____coroutine ~= nil then
+        local co = iterable.____coroutine
+        while true do
+            local status, value = coroutine.resume(co)
+            if not status then
+                error(value, 0)
+            end
+            if coroutine.status(co) == "dead" then
+                return value
+            else
+                coroutine.yield(value)
+            end
+        end
+    elseif iterable[Symbol.iterator] then
+        local iterator = iterable[Symbol.iterator](iterable)
+        while true do
+            local result = iterator:next()
+            if result.done then
+                return result.value
+            else
+                coroutine.yield(result.value)
+            end
+        end
+    else
+        for ____, value in ipairs(iterable) do
+            coroutine.yield(value)
         end
     end
 end
@@ -153,6 +153,20 @@ local function __TS__ArraySome(self, callbackfn, thisArg)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
+local hpOf, lowestHp
+function hpOf(n)
+    local c = n
+    return c.GetHealth ~= nil and c:GetHealth() or 0
+end
+function lowestHp(list)
+    local best
+    for ____, n in ipairs(list) do
+        if best == nil or hpOf(n) < hpOf(best) then
+            best = n
+        end
+    end
+    return best
+end
 local engine
 local host
 --- The loaded bundle and the adapter it was initialised with: the clock and hold these bodies use.
@@ -209,6 +223,148 @@ local function hold(bot, tag)
         host.hold(bot, tag)
     end
 end
+local WAVE_GONE = 2
+local BACK_OFF = 250
+--- A point differing from the ordered one by more than this is a new order.
+local POINT_MOVED = 100
+--- judgement: an unchanged order is not repeated within this many seconds, whatever the hero's action reads (an order takes a frame to show).
+local ORDER_GRACE = 0.5
+--- Within this of a move's point the hero has arrived and no order is given.
+local ARRIVED = 50
+--- `GetCurrentActionType` values (events.ts `act`): move to, move directly, attack.
+local ACT_MOVE_TO = 2
+local ACT_MOVE_DIRECT = 3
+local ACT_ATTACK = 4
+--- The tower hit: while the tower targets the hero, steps to the point `range + backOff` from the tower on the line from it through the hero and
+-- stays; else attacks the lowest-HP creep `foes` gives; else walks (label `go`) until the tower is within the hero's attack reach, then (label
+-- `hit`) attacks it. Ends ok `fallen` (tower gone), `shielded` (no longer open), `wave` (none of our creeps in its range for `waveGone` s); `dead`;
+-- `timeout` "late" past `deadline`. An order is repeated only when its target or point changed or the hero's action is not that order.
+____exports.towerHit = __TS__Generator(function(bot, p, h)
+    if h == nil then
+        h = {}
+    end
+    local phase = "go"
+    local ____opt_0 = h.label
+    if ____opt_0 ~= nil then
+        ____opt_0(phase)
+    end
+    local lastCreeps = now()
+    local kind
+    local aimed
+    local point
+    local orderedAt = -math.huge
+    local function act()
+        local ____this_3
+        ____this_3 = bot
+        local ____opt_2 = ____this_3.GetCurrentActionType
+        return ____opt_2 and ____opt_2(____this_3) or 0
+    end
+    local function label(l)
+        if l == phase then
+            return
+        end
+        phase = l
+        local ____opt_4 = h.label
+        if ____opt_4 ~= nil then
+            ____opt_4(l)
+        end
+    end
+    local function moveTo(to)
+        local a = act()
+        local same = kind == "move" and point ~= nil and dist(point, to) <= POINT_MOVED
+        if same and (a == ACT_MOVE_TO or a == ACT_MOVE_DIRECT or now() - orderedAt < ORDER_GRACE) then
+            return
+        end
+        if dist(
+            bot:GetLocation(),
+            to
+        ) <= ARRIVED then
+            return
+        end
+        bot:Action_MoveToLocation(to)
+        kind = "move"
+        point = to
+        aimed = nil
+        orderedAt = now()
+    end
+    local function attack(t)
+        local a = act()
+        local ____this_7
+        ____this_7 = bot
+        local ____opt_6 = ____this_7.GetAttackTarget
+        local on = ____opt_6 and ____opt_6(____this_7)
+        local same = kind == "attack" and aimed == t
+        if same and (a == ACT_ATTACK and on == t or now() - orderedAt < ORDER_GRACE) then
+            return
+        end
+        bot:Action_AttackUnit(t, false)
+        kind = "attack"
+        aimed = t
+        point = nil
+        orderedAt = now()
+    end
+    while true do
+        do
+            local __continue19
+            repeat
+                if not bot:IsAlive() then
+                    return fail("dead")
+                end
+                local t = now()
+                if t >= p.deadline then
+                    return fail("timeout", "late")
+                end
+                local tw = p.read()
+                if tw == nil then
+                    return ok("fallen")
+                end
+                if not tw.open then
+                    return ok("shielded")
+                end
+                if tw.creeps > 0 then
+                    lastCreeps = t
+                elseif t - lastCreeps >= (p.waveGone or WAVE_GONE) then
+                    return ok("wave")
+                end
+                local me = bot:GetLocation()
+                if tw.on == bot then
+                    local away = math.max(
+                        1,
+                        dist(me, tw.at)
+                    )
+                    local r = tw.range + (p.backOff or BACK_OFF)
+                    local f = away >= r and 1 or r / away
+                    moveTo(Vector(tw.at.x + (me.x - tw.at.x) * f, tw.at.y + (me.y - tw.at.y) * f, me.z or 0))
+                    coroutine.yield()
+                    __continue19 = true
+                    break
+                end
+                local foe = lowestHp(p.foes(tw))
+                if foe ~= nil then
+                    attack(foe)
+                    coroutine.yield()
+                    __continue19 = true
+                    break
+                end
+                local reach = E().Verbs.attackReach(bot, tw.unit)
+                local away = dist(me, tw.at)
+                if away > reach then
+                    label("go")
+                    local f = (reach - ARRIVED) / math.max(1, away)
+                    moveTo(Vector(tw.at.x + (me.x - tw.at.x) * f, tw.at.y + (me.y - tw.at.y) * f, me.z or 0))
+                else
+                    label("hit")
+                    attack(tw.unit)
+                end
+                coroutine.yield()
+                __continue19 = true
+            until true
+            if not __continue19 then
+                break
+            end
+        end
+    end
+end)
 local function inBox(b, p, m)
     return p.x >= b.min.x - m and p.x <= b.max.x + m and p.y >= b.min.y - m and p.y <= b.max.y + m
 end
@@ -224,35 +380,35 @@ function ____exports.campNeutral(bot, camp)
     local bestD = math.huge
     for ____, n in ipairs(bot:GetNearbyNeutralCreeps(camp.search or NEUTRAL_SEARCH) or ({})) do
         do
-            local __continue13
+            local __continue33
             repeat
-                local ____opt_0 = n.IsNull
-                local ____temp_2 = ____opt_0 and ____opt_0(n)
-                if ____temp_2 == nil then
-                    ____temp_2 = false
+                local ____opt_8 = n.IsNull
+                local ____temp_10 = ____opt_8 and ____opt_8(n)
+                if ____temp_10 == nil then
+                    ____temp_10 = false
                 end
-                local ____temp_6 = ____temp_2 or not n:IsAlive()
-                if not ____temp_6 then
-                    local ____opt_3 = n.CanBeSeen
-                    local ____temp_5 = ____opt_3 and ____opt_3(n)
-                    if ____temp_5 == nil then
-                        ____temp_5 = true
+                local ____temp_14 = ____temp_10 or not n:IsAlive()
+                if not ____temp_14 then
+                    local ____opt_11 = n.CanBeSeen
+                    local ____temp_13 = ____opt_11 and ____opt_11(n)
+                    if ____temp_13 == nil then
+                        ____temp_13 = true
                     end
-                    ____temp_6 = not ____temp_5
+                    ____temp_14 = not ____temp_13
                 end
-                if ____temp_6 then
-                    __continue13 = true
+                if ____temp_14 then
+                    __continue33 = true
                     break
                 end
                 local p = n:GetLocation()
-                local ____temp_7
+                local ____temp_15
                 if camp.box ~= nil then
-                    ____temp_7 = not inBox(camp.box, p, m)
+                    ____temp_15 = not inBox(camp.box, p, m)
                 else
-                    ____temp_7 = camp.origin ~= nil and dist(p, camp.origin) > m
+                    ____temp_15 = camp.origin ~= nil and dist(p, camp.origin) > m
                 end
-                if ____temp_7 then
-                    __continue13 = true
+                if ____temp_15 then
+                    __continue33 = true
                     break
                 end
                 local d = dist(here, p)
@@ -260,9 +416,9 @@ function ____exports.campNeutral(bot, camp)
                     best = n
                     bestD = d
                 end
-                __continue13 = true
+                __continue33 = true
             until true
-            if not __continue13 then
+            if not __continue33 then
                 break
             end
         end
@@ -278,17 +434,17 @@ function ____exports.aggroLead(bot, target)
         bot:GetLocation(),
         target:GetLocation()
     )
-    local ____math_max_result_11 = math.max(
+    local ____math_max_result_19 = math.max(
         0,
         d - bot:GetAttackRange()
     )
-    local ____math_max_10 = math.max
-    local ____this_9
-    ____this_9 = bot
-    local ____opt_8 = ____this_9.GetCurrentMovementSpeed
-    local walk = ____math_max_result_11 / ____math_max_10(
+    local ____math_max_18 = math.max
+    local ____this_17
+    ____this_17 = bot
+    local ____opt_16 = ____this_17.GetCurrentMovementSpeed
+    local walk = ____math_max_result_19 / ____math_max_18(
         1,
-        ____opt_8 and ____opt_8(____this_9) or 300
+        ____opt_16 and ____opt_16(____this_17) or 300
     )
     local hit = E().Verbs.ownHitTime(bot, target)
     return math.max(
@@ -328,9 +484,9 @@ local aggroCamp = __TS__Generator(function(bot, camp, planned, err, o, h)
     end
     local reached = false
     local waiting = false
-    local ____opt_12 = h.label
-    if ____opt_12 ~= nil then
-        ____opt_12("travel")
+    local ____opt_20 = h.label
+    if ____opt_20 ~= nil then
+        ____opt_20("travel")
     end
     while true do
         if not bot:IsAlive() then
@@ -365,9 +521,9 @@ local aggroCamp = __TS__Generator(function(bot, camp, planned, err, o, h)
             bot:Action_MoveToLocation(stand)
         else
             if not waiting then
-                local ____opt_14 = h.label
-                if ____opt_14 ~= nil then
-                    ____opt_14("wait")
+                local ____opt_22 = h.label
+                if ____opt_22 ~= nil then
+                    ____opt_22("wait")
                 end
             end
             waiting = true
@@ -375,9 +531,9 @@ local aggroCamp = __TS__Generator(function(bot, camp, planned, err, o, h)
         end
         coroutine.yield()
     end
-    local ____opt_16 = h.label
-    if ____opt_16 ~= nil then
-        ____opt_16("aggro")
+    local ____opt_24 = h.label
+    if ____opt_24 ~= nil then
+        ____opt_24("aggro")
     end
     local orderedAt
     local target
@@ -388,9 +544,9 @@ local aggroCamp = __TS__Generator(function(bot, camp, planned, err, o, h)
         end
         if n ~= nil then
             target = n
-            local ____opt_18 = o.onTarget
-            if ____opt_18 ~= nil then
-                ____opt_18(n)
+            local ____opt_26 = o.onTarget
+            if ____opt_26 ~= nil then
+                ____opt_26(n)
             end
         end
         return n
@@ -415,9 +571,9 @@ local aggroCamp = __TS__Generator(function(bot, camp, planned, err, o, h)
     if not hit.success then
         return fail(hit.reason, "mistake:no-aggro")
     end
-    local ____opt_20 = o.onAggro
-    if ____opt_20 ~= nil then
-        ____opt_20({
+    local ____opt_28 = o.onAggro
+    if ____opt_28 ~= nil then
+        ____opt_28({
             camp = camp,
             planned = planned,
             error = err,
@@ -436,9 +592,9 @@ ____exports.stack = __TS__Generator(function(bot, p, h)
         h = {}
     end
     local err = p.timingError or E().Skill.timingError(bot)
-    local ____opt_22 = h.urgent
-    if ____opt_22 ~= nil then
-        ____opt_22(true)
+    local ____opt_30 = h.urgent
+    if ____opt_30 ~= nil then
+        ____opt_30(true)
     end
     local r = __TS__DelegatedYield(aggroCamp(
         bot,
@@ -451,23 +607,23 @@ ____exports.stack = __TS__Generator(function(bot, p, h)
     if not r.success then
         return r
     end
-    local ____opt_24 = h.urgent
-    if ____opt_24 ~= nil then
-        ____opt_24(false)
+    local ____opt_32 = h.urgent
+    if ____opt_32 ~= nil then
+        ____opt_32(false)
     end
-    local ____temp_26
+    local ____temp_34
     if p.exitPick ~= nil then
-        ____temp_26 = p:exitPick()
+        ____temp_34 = p:exitPick()
     else
-        ____temp_26 = p.exitPath
+        ____temp_34 = p.exitPath
     end
-    local path = ____temp_26
+    local path = ____temp_34
     if path == nil then
         return fail("cancelled", "seen")
     end
-    local ____opt_27 = h.label
-    if ____opt_27 ~= nil then
-        ____opt_27("exit")
+    local ____opt_35 = h.label
+    if ____opt_35 ~= nil then
+        ____opt_35("exit")
     end
     local arrive = p.arrive or ARRIVE
     __TS__DelegatedYield(E().Verbs.walkPath(bot, path, {tolerance = arrive, timeout = math.huge, stuckSecs = math.huge, deadline = p.exitUntil}))
@@ -475,9 +631,9 @@ ____exports.stack = __TS__Generator(function(bot, p, h)
     return held.success and ok() or held
 end)
 local stepBack = __TS__Generator(function(bot, p, h)
-    local ____opt_29 = h.label
-    if ____opt_29 ~= nil then
-        ____opt_29("bail")
+    local ____opt_37 = h.label
+    if ____opt_37 ~= nil then
+        ____opt_37("bail")
     end
     local ____until = now() + (p.bailFor or BAIL_FOR)
     while now() < ____until do
@@ -502,9 +658,9 @@ ____exports.pull = __TS__Generator(function(bot, p, h)
         h = {}
     end
     local err = p.timingError or E().Skill.timingError(bot)
-    local ____opt_31 = h.urgent
-    if ____opt_31 ~= nil then
-        ____opt_31(true)
+    local ____opt_39 = h.urgent
+    if ____opt_39 ~= nil then
+        ____opt_39(true)
     end
     if p.first ~= nil then
         local r = __TS__DelegatedYield(aggroCamp(
@@ -530,9 +686,9 @@ ____exports.pull = __TS__Generator(function(bot, p, h)
     if not r.success then
         return r
     end
-    local ____opt_33 = h.label
-    if ____opt_33 ~= nil then
-        ____opt_33("lead")
+    local ____opt_41 = h.label
+    if ____opt_41 ~= nil then
+        ____opt_41("lead")
     end
     local arrive = p.arrive or ARRIVE
     if #p.lead > 0 then
@@ -554,13 +710,13 @@ ____exports.pull = __TS__Generator(function(bot, p, h)
             return fail(led.reason, "lead")
         end
     end
-    local ____opt_35 = h.urgent
-    if ____opt_35 ~= nil then
-        ____opt_35(false)
+    local ____opt_43 = h.urgent
+    if ____opt_43 ~= nil then
+        ____opt_43(false)
     end
-    local ____opt_37 = h.label
-    if ____opt_37 ~= nil then
-        ____opt_37("watch")
+    local ____opt_45 = h.label
+    if ____opt_45 ~= nil then
+        ____opt_45("watch")
     end
     local spot = #p.lead > 0 and p.lead[#p.lead] or bot:GetLocation()
     local least = now() + (p.watchSec or WATCH_SEC)
@@ -568,25 +724,25 @@ ____exports.pull = __TS__Generator(function(bot, p, h)
         if not bot:IsAlive() then
             return fail("dead")
         end
-        local ____temp_39
+        local ____temp_47
         if type(p.watchUntil) == "function" then
-            ____temp_39 = p.watchUntil()
+            ____temp_47 = p.watchUntil()
         else
-            ____temp_39 = p.watchUntil
+            ____temp_47 = p.watchUntil
         end
-        local w = ____temp_39
+        local w = ____temp_47
         if now() >= math.max(least, w or 0) then
             return ok("timer")
         end
         if p.bail ~= nil and p.bail() ~= nil then
             return __TS__DelegatedYield(stepBack(bot, p, h))
         end
-        local ____opt_40 = p.watchDone
-        if (____opt_40 and ____opt_40()) == true then
+        local ____opt_48 = p.watchDone
+        if (____opt_48 and ____opt_48()) == true then
             return ok("done")
         end
-        local ____opt_42 = p.watchAt
-        local at = ____opt_42 and ____opt_42()
+        local ____opt_50 = p.watchAt
+        local at = ____opt_50 and ____opt_50()
         local to = at or spot
         if dist(
             bot:GetLocation(),
@@ -616,13 +772,13 @@ function ____exports.runeArriveBy(bot, p)
 end
 --- When to start `runeRun` to arrive by `runeArriveBy`, from the straight-line walk at the current speed.
 function ____exports.runeLeaveAt(bot, p)
-    local ____math_max_46 = math.max
-    local ____this_45
-    ____this_45 = bot
-    local ____opt_44 = ____this_45.GetCurrentMovementSpeed
-    local speed = ____math_max_46(
+    local ____math_max_54 = math.max
+    local ____this_53
+    ____this_53 = bot
+    local ____opt_52 = ____this_53.GetCurrentMovementSpeed
+    local speed = ____math_max_54(
         1,
-        ____opt_44 and ____opt_44(____this_45) or 300
+        ____opt_52 and ____opt_52(____this_53) or 300
     )
     return ____exports.runeArriveBy(bot, p) - dist(
         bot:GetLocation(),
@@ -638,13 +794,13 @@ ____exports.runeRun = __TS__Generator(function(bot, p, h)
         h = {}
     end
     local tolerance = p.tolerance or 150
-    local ____opt_47 = h.label
-    if ____opt_47 ~= nil then
-        ____opt_47("travel")
+    local ____opt_55 = h.label
+    if ____opt_55 ~= nil then
+        ____opt_55("travel")
     end
-    local ____array_49 = __TS__SparseArrayNew(unpack(p.via or ({})))
-    __TS__SparseArrayPush(____array_49, p.at)
-    local legs = {__TS__SparseArraySpread(____array_49)}
+    local ____array_57 = __TS__SparseArrayNew(unpack(p.via or ({})))
+    __TS__SparseArrayPush(____array_57, p.at)
+    local legs = {__TS__SparseArraySpread(____array_57)}
     do
         local i = 0
         while i < #legs do
@@ -655,9 +811,9 @@ ____exports.runeRun = __TS__Generator(function(bot, p, h)
             i = i + 1
         end
     end
-    local ____opt_50 = h.label
-    if ____opt_50 ~= nil then
-        ____opt_50("wait")
+    local ____opt_58 = h.label
+    if ____opt_58 ~= nil then
+        ____opt_58("wait")
     end
     local go = math.max(
         p.spawnAt,
@@ -679,9 +835,9 @@ ____exports.runeRun = __TS__Generator(function(bot, p, h)
     end
     local giveUp = p.spawnAt + (p.pickupFor or RUNE_PICKUP_FOR)
     if p.channel ~= nil then
-        local ____opt_52 = h.label
-        if ____opt_52 ~= nil then
-            ____opt_52("channel")
+        local ____opt_60 = h.label
+        if ____opt_60 ~= nil then
+            ____opt_60("channel")
         end
         local radius = p.radius or SHRINE_RADIUS
         local from
@@ -690,8 +846,8 @@ ____exports.runeRun = __TS__Generator(function(bot, p, h)
                 return fail("dead")
             end
             local t = now()
-            local ____opt_54 = p.confirmed
-            if (____opt_54 and ____opt_54()) == true then
+            local ____opt_62 = p.confirmed
+            if (____opt_62 and ____opt_62()) == true then
                 return ok()
             end
             if dist(
@@ -718,9 +874,9 @@ ____exports.runeRun = __TS__Generator(function(bot, p, h)
     if p.rune == nil then
         return fail("no_target", "no rune")
     end
-    local ____opt_56 = h.label
-    if ____opt_56 ~= nil then
-        ____opt_56("pickup")
+    local ____opt_64 = h.label
+    if ____opt_64 ~= nil then
+        ____opt_64("pickup")
     end
     local graceUntil = go + RUNE_GRACE
     while true do
@@ -753,25 +909,25 @@ ____exports.runeSpawnRun = __TS__Generator(function(bot, p, h)
         h = {}
     end
     local function speed()
-        local ____math_max_60 = math.max
-        local ____this_59
-        ____this_59 = bot
-        local ____opt_58 = ____this_59.GetCurrentMovementSpeed
-        return ____math_max_60(
+        local ____math_max_68 = math.max
+        local ____this_67
+        ____this_67 = bot
+        local ____opt_66 = ____this_67.GetCurrentMovementSpeed
+        return ____math_max_68(
             1,
-            ____opt_58 and ____opt_58(____this_59) or 300
+            ____opt_66 and ____opt_66(____this_67) or 300
         )
     end
     local function walkInAt()
         return p.spawnAt - p.early - dist(p.stand, p.at) / speed()
     end
-    local ____opt_61 = h.label
-    if ____opt_61 ~= nil then
-        ____opt_61("stand")
+    local ____opt_69 = h.label
+    if ____opt_69 ~= nil then
+        ____opt_69("stand")
     end
-    local ____opt_63 = p.phase
-    if ____opt_63 ~= nil then
-        ____opt_63("stand")
+    local ____opt_71 = p.phase
+    if ____opt_71 ~= nil then
+        ____opt_71("stand")
     end
     local stood = __TS__DelegatedYield(E().Verbs.walkTo(
         bot,
@@ -787,13 +943,13 @@ ____exports.runeSpawnRun = __TS__Generator(function(bot, p, h)
         return stood
     end
     if stood.success then
-        local ____opt_65 = h.label
-        if ____opt_65 ~= nil then
-            ____opt_65("hide")
+        local ____opt_73 = h.label
+        if ____opt_73 ~= nil then
+            ____opt_73("hide")
         end
-        local ____opt_67 = p.phase
-        if ____opt_67 ~= nil then
-            ____opt_67("hide")
+        local ____opt_75 = p.phase
+        if ____opt_75 ~= nil then
+            ____opt_75("hide")
         end
         while now() < walkInAt() do
             if not bot:IsAlive() then
@@ -810,13 +966,13 @@ ____exports.runeSpawnRun = __TS__Generator(function(bot, p, h)
             coroutine.yield()
         end
     end
-    local ____opt_69 = h.label
-    if ____opt_69 ~= nil then
-        ____opt_69("walk")
+    local ____opt_77 = h.label
+    if ____opt_77 ~= nil then
+        ____opt_77("walk")
     end
-    local ____opt_71 = p.phase
-    if ____opt_71 ~= nil then
-        ____opt_71("walk")
+    local ____opt_79 = p.phase
+    if ____opt_79 ~= nil then
+        ____opt_79("walk")
     end
     local walked = __TS__DelegatedYield(E().Verbs.walkTo(bot, p.at, {tolerance = 150, timeout = math.huge, stuckSecs = math.huge, deadline = p.spawnAt + RUNE_LATE_BY}))
     if not walked.success then
@@ -833,9 +989,9 @@ ____exports.runeSpawnRun = __TS__Generator(function(bot, p, h)
         hold(bot, "rune_wait")
         coroutine.yield()
     end
-    local ____opt_73 = h.label
-    if ____opt_73 ~= nil then
-        ____opt_73("decide")
+    local ____opt_81 = h.label
+    if ____opt_81 ~= nil then
+        ____opt_81("decide")
     end
     local act = "none"
     local ____until = now() + (p.decideFor or RUNE_GRACE)
@@ -850,30 +1006,30 @@ ____exports.runeSpawnRun = __TS__Generator(function(bot, p, h)
         hold(bot, "rune_wait")
         coroutine.yield()
     end
-    local ____opt_75 = p.phase
-    if ____opt_75 ~= nil then
-        ____opt_75("decide", act)
+    local ____opt_83 = p.phase
+    if ____opt_83 ~= nil then
+        ____opt_83("decide", act)
     end
     if act == "take" or act == "cross" then
-        local ____opt_77 = h.label
-        if ____opt_77 ~= nil then
-            ____opt_77("pickup")
+        local ____opt_85 = h.label
+        if ____opt_85 ~= nil then
+            ____opt_85("pickup")
         end
         local rune = act == "take" and p.rune or p.otherRune
         return __TS__DelegatedYield(E().Verbs.pickUpRune(bot, rune, {at = act == "take" and p.at or p.otherAt, timeout = RUNE_PICKUP_FOR}))
     end
     if act == "deny" then
-        local ____opt_79 = h.label
-        if ____opt_79 ~= nil then
-            ____opt_79("deny")
+        local ____opt_87 = h.label
+        if ____opt_87 ~= nil then
+            ____opt_87("deny")
         end
         local ____end = now() + (p.denyFor or 3)
         while now() < ____end do
             if not bot:IsAlive() then
                 return fail("dead")
             end
-            local ____opt_81 = p.denyResult
-            local r = ____opt_81 and ____opt_81()
+            local ____opt_89 = p.denyResult
+            local r = ____opt_89 and ____opt_89()
             if r == "gone" then
                 return ok()
             end
@@ -911,24 +1067,24 @@ local function campOf(bot, p)
     local r = p.radius or CLEAR_RADIUS
     for ____, n in ipairs(bot:GetNearbyNeutralCreeps(p.search or CLEAR_SEARCH) or ({})) do
         do
-            local __continue108
+            local __continue128
             repeat
-                local ____opt_83 = n.IsNull
-                local ____temp_85 = ____opt_83 and ____opt_83(n)
-                if ____temp_85 == nil then
-                    ____temp_85 = false
+                local ____opt_91 = n.IsNull
+                local ____temp_93 = ____opt_91 and ____opt_91(n)
+                if ____temp_93 == nil then
+                    ____temp_93 = false
                 end
-                local ____temp_89 = ____temp_85 or not n:IsAlive()
-                if not ____temp_89 then
-                    local ____opt_86 = n.CanBeSeen
-                    local ____temp_88 = ____opt_86 and ____opt_86(n)
-                    if ____temp_88 == nil then
-                        ____temp_88 = true
+                local ____temp_97 = ____temp_93 or not n:IsAlive()
+                if not ____temp_97 then
+                    local ____opt_94 = n.CanBeSeen
+                    local ____temp_96 = ____opt_94 and ____opt_94(n)
+                    if ____temp_96 == nil then
+                        ____temp_96 = true
                     end
-                    ____temp_89 = not ____temp_88
+                    ____temp_97 = not ____temp_96
                 end
-                if ____temp_89 then
-                    __continue108 = true
+                if ____temp_97 then
+                    __continue128 = true
                     break
                 end
                 if dist(
@@ -937,27 +1093,14 @@ local function campOf(bot, p)
                 ) <= r then
                     out[#out + 1] = n
                 end
-                __continue108 = true
+                __continue128 = true
             until true
-            if not __continue108 then
+            if not __continue128 then
                 break
             end
         end
     end
     return out
-end
-local function hpOf(n)
-    local c = n
-    return c.GetHealth ~= nil and c:GetHealth() or 0
-end
-local function lowestHp(list)
-    local best
-    for ____, n in ipairs(list) do
-        if best == nil or hpOf(n) < hpOf(best) then
-            best = n
-        end
-    end
-    return best
 end
 --- Where a step away from the camp's neutrals ends: `len` from the bot, directly away from their centre; a point past the ring
 -- round `at` is swapped for the nearest of the turned directions that stays inside it (else the one closest to `at`).
@@ -1033,17 +1176,17 @@ ____exports.clearCamp = __TS__Generator(function(bot, p, h)
     local targetAt
     local plain = {}
     local stepping = false
-    local ____this_91
-    ____this_91 = bot
-    local ____opt_90 = ____this_91.GetLastAttackTime
-    local fireBase = ____opt_90 and ____opt_90(____this_91) or 0
-    local ____opt_92 = h.label
-    if ____opt_92 ~= nil then
-        ____opt_92("go")
+    local ____this_99
+    ____this_99 = bot
+    local ____opt_98 = ____this_99.GetLastAttackTime
+    local fireBase = ____opt_98 and ____opt_98(____this_99) or 0
+    local ____opt_100 = h.label
+    if ____opt_100 ~= nil then
+        ____opt_100("go")
     end
     while true do
         do
-            local __continue126
+            local __continue146
             repeat
                 if not bot:IsAlive() then
                     return fail("dead")
@@ -1056,45 +1199,45 @@ ____exports.clearCamp = __TS__Generator(function(bot, p, h)
                 local kept = {}
                 for ____, e in ipairs(seen) do
                     do
-                        local __continue129
+                        local __continue149
                         repeat
-                            local ____this_95
-                            ____this_95 = e.n
-                            local ____opt_94 = ____this_95.IsNull
-                            local ____temp_96 = ____opt_94 and ____opt_94(____this_95)
-                            if ____temp_96 == nil then
-                                ____temp_96 = false
+                            local ____this_103
+                            ____this_103 = e.n
+                            local ____opt_102 = ____this_103.IsNull
+                            local ____temp_104 = ____opt_102 and ____opt_102(____this_103)
+                            if ____temp_104 == nil then
+                                ____temp_104 = false
                             end
-                            local alive = not ____temp_96 and e.n:IsAlive()
+                            local alive = not ____temp_104 and e.n:IsAlive()
                             if not alive then
-                                __continue129 = true
+                                __continue149 = true
                                 break
                             end
                             local inCamp = __TS__ArrayIndexOf(camp, e.n) >= 0
-                            local ____inCamp_100 = inCamp
-                            if not ____inCamp_100 then
-                                local ____this_98
-                                ____this_98 = e.n
-                                local ____opt_97 = ____this_98.CanBeSeen
-                                local ____temp_99 = ____opt_97 and ____opt_97(____this_98)
-                                if ____temp_99 == nil then
-                                    ____temp_99 = true
+                            local ____inCamp_108 = inCamp
+                            if not ____inCamp_108 then
+                                local ____this_106
+                                ____this_106 = e.n
+                                local ____opt_105 = ____this_106.CanBeSeen
+                                local ____temp_107 = ____opt_105 and ____opt_105(____this_106)
+                                if ____temp_107 == nil then
+                                    ____temp_107 = true
                                 end
-                                ____inCamp_100 = ____temp_99
+                                ____inCamp_108 = ____temp_107
                             end
-                            local visibleNow = ____inCamp_100
+                            local visibleNow = ____inCamp_108
                             local at = visibleNow and t or e.at
                             if t - at > CLEAR_LOST then
-                                __continue129 = true
+                                __continue149 = true
                                 break
                             end
                             if not inCamp and visibleNow then
                                 camp[#camp + 1] = e.n
                             end
                             kept[#kept + 1] = {n = e.n, at = at}
-                            __continue129 = true
+                            __continue149 = true
                         until true
-                        if not __continue129 then
+                        if not __continue149 then
                             break
                         end
                     end
@@ -1110,9 +1253,9 @@ ____exports.clearCamp = __TS__Generator(function(bot, p, h)
                 seen = kept
                 if target ~= nil and __TS__ArrayIndexOf(camp, target) < 0 then
                     if targetAt ~= nil then
-                        local ____opt_101 = p.onGone
-                        if ____opt_101 ~= nil then
-                            ____opt_101(target, targetAt, #camp)
+                        local ____opt_109 = p.onGone
+                        if ____opt_109 ~= nil then
+                            ____opt_109(target, targetAt, #camp)
                         end
                     end
                     target = nil
@@ -1136,14 +1279,14 @@ ____exports.clearCamp = __TS__Generator(function(bot, p, h)
                         hold(bot, "camp_look")
                     end
                     coroutine.yield()
-                    __continue126 = true
+                    __continue146 = true
                     break
                 end
                 emptySince = nil
                 if not sighted then
                     sighted = true
-                    local ____opt_103 = p.admit
-                    if (____opt_103 and ____opt_103(t, camp)) == false then
+                    local ____opt_111 = p.admit
+                    if (____opt_111 and ____opt_111(t, camp)) == false then
                         return fail("cancelled", "price")
                     end
                 end
@@ -1151,20 +1294,20 @@ ____exports.clearCamp = __TS__Generator(function(bot, p, h)
                 if t < nextOrderAt then
                     hold(bot, "camp_react")
                     coroutine.yield()
-                    __continue126 = true
+                    __continue146 = true
                     break
                 end
-                local ____target_106 = target
-                if ____target_106 == nil then
-                    local ____temp_105
+                local ____target_114 = target
+                if ____target_114 == nil then
+                    local ____temp_113
                     if p.pick ~= nil then
-                        ____temp_105 = p.pick(camp)
+                        ____temp_113 = p.pick(camp)
                     else
-                        ____temp_105 = nil
+                        ____temp_113 = nil
                     end
-                    ____target_106 = ____temp_105
+                    ____target_114 = ____temp_113
                 end
-                local next = ____target_106 or lowestHp(camp)
+                local next = ____target_114 or lowestHp(camp)
                 local fresh = next ~= target
                 target = next
                 targetAt = next:GetLocation()
@@ -1172,40 +1315,40 @@ ____exports.clearCamp = __TS__Generator(function(bot, p, h)
                     bot:GetLocation(),
                     next:GetLocation()
                 ) <= bot:GetAttackRange() + ENGAGE_SLACK then
-                    local ____opt_107 = p.admit
-                    if (____opt_107 and ____opt_107(t, camp)) == false then
+                    local ____opt_115 = p.admit
+                    if (____opt_115 and ____opt_115(t, camp)) == false then
                         return fail("cancelled", "price")
                     end
                     engaged = true
-                    local ____opt_109 = h.label
-                    if ____opt_109 ~= nil then
-                        ____opt_109("farm")
+                    local ____opt_117 = h.label
+                    if ____opt_117 ~= nil then
+                        ____opt_117("farm")
                     end
-                    local ____opt_111 = p.onEngage
-                    if ____opt_111 ~= nil then
-                        ____opt_111(t)
+                    local ____opt_119 = p.onEngage
+                    if ____opt_119 ~= nil then
+                        ____opt_119(t)
                     end
                 end
-                local ____temp_115
+                local ____temp_123
                 if p.step == true then
-                    local ____this_114
-                    ____this_114 = bot
-                    local ____opt_113 = ____this_114.GetLastAttackTime
-                    ____temp_115 = ____opt_113 and ____opt_113(____this_114)
+                    local ____this_122
+                    ____this_122 = bot
+                    local ____opt_121 = ____this_122.GetLastAttackTime
+                    ____temp_123 = ____opt_121 and ____opt_121(____this_122)
                 else
-                    ____temp_115 = nil
+                    ____temp_123 = nil
                 end
-                local last = ____temp_115
+                local last = ____temp_123
                 if last ~= nil and host.attackClock ~= nil and engaged then
                     if not stepping and last > fireBase then
                         stepping = true
-                        local ____math_max_118 = math.max
-                        local ____this_117
-                        ____this_117 = bot
-                        local ____opt_116 = ____this_117.GetCurrentMovementSpeed
-                        local speed = ____math_max_118(
+                        local ____math_max_126 = math.max
+                        local ____this_125
+                        ____this_125 = bot
+                        local ____opt_124 = ____this_125.GetCurrentMovementSpeed
+                        local speed = ____math_max_126(
                             1,
-                            ____opt_116 and ____opt_116(____this_117) or 300
+                            ____opt_124 and ____opt_124(____this_125) or 300
                         )
                         local len = math.min(
                             STEP_MAX,
@@ -1221,19 +1364,19 @@ ____exports.clearCamp = __TS__Generator(function(bot, p, h)
                             p.stepRing or STEP_RING,
                             len
                         ))
-                        local ____opt_119 = p.onStep
-                        if ____opt_119 ~= nil then
-                            ____opt_119(t)
+                        local ____opt_127 = p.onStep
+                        if ____opt_127 ~= nil then
+                            ____opt_127(t)
                         end
                     end
                     if stepping then
-                        local ____math_max_123 = math.max
-                        local ____this_122
-                        ____this_122 = bot
-                        local ____opt_121 = ____this_122.GetCurrentMovementSpeed
-                        local speed = ____math_max_123(
+                        local ____math_max_131 = math.max
+                        local ____this_130
+                        ____this_130 = bot
+                        local ____opt_129 = ____this_130.GetCurrentMovementSpeed
+                        local speed = ____math_max_131(
                             1,
-                            ____opt_121 and ____opt_121(____this_122) or 300
+                            ____opt_129 and ____opt_129(____this_130) or 300
                         )
                         local reach = E().Verbs.attackReach(bot, next)
                         local back = math.max(
@@ -1246,7 +1389,7 @@ ____exports.clearCamp = __TS__Generator(function(bot, p, h)
                         if E().Verbs.cooldownLeft(bot) > back then
                             hold(bot, "camp_step")
                             coroutine.yield()
-                            __continue126 = true
+                            __continue146 = true
                             break
                         end
                         stepping = false
@@ -1257,9 +1400,9 @@ ____exports.clearCamp = __TS__Generator(function(bot, p, h)
                 if p.lastHit ~= nil and __TS__ArrayIndexOf(plain, next) < 0 and p.lastHit(next, camp) then
                     local campN = #camp
                     local r = __TS__DelegatedYield(E().Verbs.lastHit(bot, {target = next, maxWait = CLEAR_LH_WAIT, deadline = p.deadline, hold = "camp_lasthit"}))
-                    local ____opt_124 = p.onLastHit
-                    if ____opt_124 ~= nil then
-                        ____opt_124(next, r, campN)
+                    local ____opt_132 = p.onLastHit
+                    if ____opt_132 ~= nil then
+                        ____opt_132(next, r, campN)
                     end
                     if not r.success and (r.reason == "etiquette" or r.reason == "unsupported") then
                         plain[#plain + 1] = next
@@ -1268,7 +1411,7 @@ ____exports.clearCamp = __TS__Generator(function(bot, p, h)
                     if r.reason == "unsupported" or r.reason == "etiquette" then
                         coroutine.yield()
                     end
-                    __continue126 = true
+                    __continue146 = true
                     break
                 end
                 if fresh or t - orderedAt >= (p.reorder or CLEAR_REORDER) then
@@ -1276,9 +1419,9 @@ ____exports.clearCamp = __TS__Generator(function(bot, p, h)
                     orderedAt = t
                 end
                 coroutine.yield()
-                __continue126 = true
+                __continue146 = true
             until true
-            if not __continue126 then
+            if not __continue146 then
                 break
             end
         end
@@ -1289,29 +1432,29 @@ local GANK_LOST_GRACE = 2
 local GANK_ENGAGE_FOR = 8
 local GANK_REORDER = 1
 local function visible(t)
-    local ____temp_129 = t ~= nil
-    if ____temp_129 then
-        local ____this_127
-        ____this_127 = t
-        local ____opt_126 = ____this_127.IsNull
-        local ____temp_128 = ____opt_126 and ____opt_126(____this_127)
-        if ____temp_128 == nil then
-            ____temp_128 = false
+    local ____temp_137 = t ~= nil
+    if ____temp_137 then
+        local ____this_135
+        ____this_135 = t
+        local ____opt_134 = ____this_135.IsNull
+        local ____temp_136 = ____opt_134 and ____opt_134(____this_135)
+        if ____temp_136 == nil then
+            ____temp_136 = false
         end
-        ____temp_129 = not ____temp_128
+        ____temp_137 = not ____temp_136
     end
-    local ____temp_133 = ____temp_129 and t:IsAlive()
-    if ____temp_133 then
-        local ____this_131
-        ____this_131 = t
-        local ____opt_130 = ____this_131.CanBeSeen
-        local ____temp_132 = ____opt_130 and ____opt_130(____this_131)
-        if ____temp_132 == nil then
-            ____temp_132 = true
+    local ____temp_141 = ____temp_137 and t:IsAlive()
+    if ____temp_141 then
+        local ____this_139
+        ____this_139 = t
+        local ____opt_138 = ____this_139.CanBeSeen
+        local ____temp_140 = ____opt_138 and ____opt_138(____this_139)
+        if ____temp_140 == nil then
+            ____temp_140 = true
         end
-        ____temp_133 = ____temp_132
+        ____temp_141 = ____temp_140
     end
-    return ____temp_133
+    return ____temp_141
 end
 local function pathLeft(from, path, i, ____end)
     local d = 0
@@ -1337,13 +1480,13 @@ ____exports.gank = __TS__Generator(function(bot, p, h)
     end
     local range = p.engageRange or GANK_ENGAGE
     local function speed()
-        local ____math_max_136 = math.max
-        local ____this_135
-        ____this_135 = bot
-        local ____opt_134 = ____this_135.GetCurrentMovementSpeed
-        return ____math_max_136(
+        local ____math_max_144 = math.max
+        local ____this_143
+        ____this_143 = bot
+        local ____opt_142 = ____this_143.GetCurrentMovementSpeed
+        return ____math_max_144(
             1,
-            ____opt_134 and ____opt_134(____this_135) or 300
+            ____opt_142 and ____opt_142(____this_143) or 300
         )
     end
     local wp = 0
@@ -1353,31 +1496,31 @@ ____exports.gank = __TS__Generator(function(bot, p, h)
     local engagedAt
     local attackAt
     local orderedAt = -math.huge
-    local ____opt_137 = h.label
-    if ____opt_137 ~= nil then
-        ____opt_137("travel")
+    local ____opt_145 = h.label
+    if ____opt_145 ~= nil then
+        ____opt_145("travel")
     end
     while true do
         if not bot:IsAlive() then
             return fail("dead")
         end
         local t = now()
-        local ____opt_139 = p.commit
-        local why = ____opt_139 and ____opt_139()
+        local ____opt_147 = p.commit
+        local why = ____opt_147 and ____opt_147()
         if why ~= nil then
             return fail("interrupted", why)
         end
         local target = p.target()
-        local ____temp_144 = target ~= nil
-        if ____temp_144 then
-            local ____opt_141 = target.IsNull
-            local ____temp_143 = ____opt_141 and ____opt_141(target)
-            if ____temp_143 == nil then
-                ____temp_143 = false
+        local ____temp_152 = target ~= nil
+        if ____temp_152 then
+            local ____opt_149 = target.IsNull
+            local ____temp_151 = ____opt_149 and ____opt_149(target)
+            if ____temp_151 == nil then
+                ____temp_151 = false
             end
-            ____temp_144 = not ____temp_143
+            ____temp_152 = not ____temp_151
         end
-        if ____temp_144 and not target:IsAlive() then
+        if ____temp_152 and not target:IsAlive() then
             return {success = true, reason = "ok", message = "kill"}
         end
         if visible(target) then
@@ -1417,17 +1560,17 @@ ____exports.gank = __TS__Generator(function(bot, p, h)
             if engagedAt == nil then
                 engagedAt = t
                 attackAt = t + E().Skill.react(bot)
-                local ____opt_145 = h.label
-                if ____opt_145 ~= nil then
-                    ____opt_145("engage")
+                local ____opt_153 = h.label
+                if ____opt_153 ~= nil then
+                    ____opt_153("engage")
                 end
-                local ____opt_147 = h.urgent
-                if ____opt_147 ~= nil then
-                    ____opt_147(true)
+                local ____opt_155 = h.urgent
+                if ____opt_155 ~= nil then
+                    ____opt_155(true)
                 end
-                local ____opt_149 = p.onEngage
-                if ____opt_149 ~= nil then
-                    ____opt_149(t)
+                local ____opt_157 = p.onEngage
+                if ____opt_157 ~= nil then
+                    ____opt_157(t)
                 end
             end
             if t >= attackAt and t - orderedAt >= (p.reorder or GANK_REORDER) then

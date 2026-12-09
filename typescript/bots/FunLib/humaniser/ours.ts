@@ -91,6 +91,10 @@ export const DEFAULTS = {
      *  Nothing reads the switch yet: the rule is computed and logged for every core in the laning stage (`ev=choice kind=camptake src=shadow`)
      *  with the switch either way. A later slice makes it the row's switch. */
     CampTake: false,
+    /** The tower hit, a decider row (tower_hit.ts, slice oha-tower-hit): from 10:00 a hero within reach of an attackable enemy tower that has
+     *  our lane creeps inside its range walks to it, clears the enemy lane creeps there and hits the tower, stepping out of its range while it
+     *  targets the hero. Off: the row logs each opportunity as a shadow and stock plays. */
+    TowerHit: false,
     /** Slice threat (design docs/proposals/2026-11-09-fights-and-retreat.md s5.1-5.2): the missing-hero and visible-threat
      *  gates of the jobs' trip read (SafeGather.TripGate) read Threat.Read (the missing belief, a
      *  weight per unseen hero by game minute, in place of a count) and log ev=threat. */

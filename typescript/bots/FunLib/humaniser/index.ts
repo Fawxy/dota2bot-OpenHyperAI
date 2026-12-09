@@ -30,6 +30,7 @@ import * as HarassOffer from "bots/FunLib/humaniser/harass_offer";
 import * as AssistOffer from "bots/FunLib/humaniser/assist_offer";
 import * as CreepRow from "bots/FunLib/humaniser/creep_row";
 import * as HarassRow from "bots/FunLib/humaniser/harass_row";
+import * as TowerHit from "bots/FunLib/humaniser/tower_hit";
 import * as Chooser from "bots/FunLib/humaniser/chooser";
 import * as Decider from "bots/FunLib/humaniser/decider";
 import * as ChoiceShadow from "bots/FunLib/humaniser/choice_shadow";
@@ -202,6 +203,7 @@ const rows: [string, Decider.Row][] = [
     ["PullRow", PullJob.ROW],
     ["StackRow", StackJob.ROW],
     ["CreepRow", CreepRow.ROW],
+    ["TowerHitRow", TowerHit.ROW],
     ["HarassRow", HarassRow.ROW],
 ];
 if (Decider.ROWS.indexOf(PullJob.ROW) < 0) {

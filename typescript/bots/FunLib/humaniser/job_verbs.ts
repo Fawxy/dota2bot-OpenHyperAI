@@ -80,6 +80,126 @@ function hold(bot: TaskUnit, tag: string): void {
     if (host!.hold !== undefined) host!.hold(bot, tag);
 }
 
+/** The tower as the row's read gives it this frame (`towerHit` re-reads it every frame). */
+export interface TowerView {
+    unit: TaskCreep;
+    at: Vec;
+    range: number;
+    open: boolean;
+    /** Our lane creeps inside its range (the read's `HullSlack` included). */
+    creeps: number;
+    /** What it attacks now. */
+    on: unknown;
+}
+
+export interface TowerHitPlan {
+    /** The tower now; undefined once it has fallen (or is no longer the lane's lowest standing tower). */
+    read: (this: void) => TowerView | undefined;
+    /** Their lane creeps and summons (no neutrals) worth attacking before the tower, as the host reads them. */
+    foes: (this: void, tower: TowerView) => TaskCreep[];
+    /** Absolute time past which the verb fails `timeout` "late". */
+    deadline: number;
+    /** judgement: seconds with none of our creeps in the tower's range before the verb ends `wave`. Default 2. */
+    waveGone?: number;
+    /** judgement: how far past the tower's attack range the hero stands while the tower targets it. Default 250. */
+    backOff?: number;
+}
+
+const WAVE_GONE = 2;
+const BACK_OFF = 250;
+/** A point differing from the ordered one by more than this is a new order. */
+const POINT_MOVED = 100;
+/** judgement: an unchanged order is not repeated within this many seconds, whatever the hero's action reads (an order takes a frame to show). */
+const ORDER_GRACE = 0.5;
+/** Within this of a move's point the hero has arrived and no order is given. */
+const ARRIVED = 50;
+/** `GetCurrentActionType` values (events.ts `act`): move to, move directly, attack. */
+const ACT_MOVE_TO = 2;
+const ACT_MOVE_DIRECT = 3;
+const ACT_ATTACK = 4;
+
+/**
+ * The tower hit: while the tower targets the hero, steps to the point `range + backOff` from the tower on the line from it through the hero and
+ * stays; else attacks the lowest-HP creep `foes` gives; else walks (label `go`) until the tower is within the hero's attack reach, then (label
+ * `hit`) attacks it. Ends ok `fallen` (tower gone), `shielded` (no longer open), `wave` (none of our creeps in its range for `waveGone` s); `dead`;
+ * `timeout` "late" past `deadline`. An order is repeated only when its target or point changed or the hero's action is not that order.
+ */
+export function* towerHit(bot: TaskUnit, p: TowerHitPlan, h: JobHooks = {}): TaskBody {
+    let phase = "go";
+    h.label?.(phase);
+    let lastCreeps = now();
+    let kind: "move" | "attack" | undefined;
+    let aimed: unknown;
+    let point: Vec | undefined;
+    let orderedAt = -math.huge;
+    const act = (): number => (bot as unknown as { GetCurrentActionType?(): number }).GetCurrentActionType?.() ?? 0;
+    const label = (l: string): void => {
+        if (l === phase) return;
+        phase = l;
+        h.label?.(l);
+    };
+    const moveTo = (to: Vec): void => {
+        const a = act();
+        const same = kind === "move" && point !== undefined && dist(point, to) <= POINT_MOVED;
+        if (same && (a === ACT_MOVE_TO || a === ACT_MOVE_DIRECT || now() - orderedAt < ORDER_GRACE)) return;
+        if (dist(bot.GetLocation(), to) <= ARRIVED) return;
+        bot.Action_MoveToLocation(to);
+        kind = "move";
+        point = to;
+        aimed = undefined;
+        orderedAt = now();
+    };
+    const attack = (t: unknown): void => {
+        const a = act();
+        const on = (bot as unknown as { GetAttackTarget?(): unknown }).GetAttackTarget?.();
+        const same = kind === "attack" && aimed === t;
+        if (same && ((a === ACT_ATTACK && on === t) || now() - orderedAt < ORDER_GRACE)) return;
+        bot.Action_AttackUnit(t, false);
+        kind = "attack";
+        aimed = t;
+        point = undefined;
+        orderedAt = now();
+    };
+    while (true) {
+        if (!bot.IsAlive()) return fail("dead");
+        const t = now();
+        if (t >= p.deadline) return fail("timeout", "late");
+        const tw = p.read();
+        if (tw === undefined) return ok("fallen");
+        if (!tw.open) return ok("shielded");
+        if (tw.creeps > 0) lastCreeps = t;
+        else if (t - lastCreeps >= (p.waveGone ?? WAVE_GONE)) return ok("wave");
+        const me = bot.GetLocation();
+        if (tw.on === bot) {
+            const away = math.max(1, dist(me, tw.at));
+            const r = tw.range + (p.backOff ?? BACK_OFF);
+            // Already past the line: the point is where the hero stands, so no order is given.
+            const f = away >= r ? 1 : r / away;
+            moveTo(Vector(tw.at.x + (me.x - tw.at.x) * f, tw.at.y + (me.y - tw.at.y) * f, me.z ?? 0) as unknown as Vec);
+            yield;
+            continue;
+        }
+        const foe = lowestHp(p.foes(tw));
+        if (foe !== undefined) {
+            attack(foe);
+            yield;
+            continue;
+        }
+        const reach = E().Verbs.attackReach(bot, tw.unit);
+        const away = dist(me, tw.at);
+        if (away > reach) {
+            label("go");
+            // A stand point just inside reach on the hero's side, so the walk ends in range.
+            const f = (reach - ARRIVED) / math.max(1, away);
+            moveTo(Vector(tw.at.x + (me.x - tw.at.x) * f, tw.at.y + (me.y - tw.at.y) * f, me.z ?? 0) as unknown as Vec);
+        } else {
+            label("hit");
+            attack(tw.unit);
+        }
+        yield;
+    }
+}
+
 /** Task controls a job reports its phases through (pass the task's `ctx.label` and `ctx.urgent`). */
 export interface JobHooks {
     label?: (this: void, label: string) => void;

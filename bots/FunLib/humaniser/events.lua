@@ -1991,7 +1991,13 @@ ____exports.EVENTS = {
         ctpayw = "num",
         cthpgw = "num",
         ctawayw = "num",
-        ctmgw = "num"
+        ctmgw = "num",
+        twid = "num",
+        twtier = "num",
+        twd = "num",
+        twnc = "num",
+        twat = "str",
+        twmode = "str"
     },
     harass_window = {
         pid = "num",

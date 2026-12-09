@@ -53,6 +53,7 @@ local HarassOffer = require(GetScriptDirectory().."/FunLib/humaniser/harass_offe
 local AssistOffer = require(GetScriptDirectory().."/FunLib/humaniser/assist_offer")
 local CreepRow = require(GetScriptDirectory().."/FunLib/humaniser/creep_row")
 local HarassRow = require(GetScriptDirectory().."/FunLib/humaniser/harass_row")
+local TowerHit = require(GetScriptDirectory().."/FunLib/humaniser/tower_hit")
 local Chooser = require(GetScriptDirectory().."/FunLib/humaniser/chooser")
 local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
 local ChoiceShadow = require(GetScriptDirectory().."/FunLib/humaniser/choice_shadow")
@@ -271,7 +272,13 @@ if Telemetry.GuardsEnabled() then
     end
 end
 Telemetry.PerfDeepInstall()
-local rows = {{"PullRow", PullJob.ROW}, {"StackRow", StackJob.ROW}, {"CreepRow", CreepRow.ROW}, {"HarassRow", HarassRow.ROW}}
+local rows = {
+    {"PullRow", PullJob.ROW},
+    {"StackRow", StackJob.ROW},
+    {"CreepRow", CreepRow.ROW},
+    {"TowerHitRow", TowerHit.ROW},
+    {"HarassRow", HarassRow.ROW}
+}
 if __TS__ArrayIndexOf(Decider.ROWS, PullJob.ROW) < 0 then
     for ____, ____value in ipairs(rows) do
         local where = ____value[1]
