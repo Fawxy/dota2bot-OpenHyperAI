@@ -60,9 +60,12 @@ export const BOT = {
     /**
      * Damage sources, all game (view `hp_loss`): raw HP; damaged in the last second by a hero, a creep, a tower (the API's
      * flags); enemy heroes, enemy lane creeps, neutrals and enemy towers within 1,600 whose attack target is this bot.
+     * `hit` is the API's any-hero flag, also set by a hero's damage to itself (Pudge's Rot); `hite` is `HeroHit.By` over the same
+     * second (hero_hit.ts): 1 an enemy player's units did the damage, 2 only a listed enemy hero did, 0 none (absent in logs before it).
      */
     hv: "num",
     hit: "bool",
+    hite: "num",
     hc: "bool",
     ht: "bool",
     ah: "num",

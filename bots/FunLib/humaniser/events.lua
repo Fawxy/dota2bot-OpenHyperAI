@@ -51,6 +51,7 @@ ____exports.BOT = __TS__ObjectAssign({}, ____exports.UNIT, {
     ed = "num",
     hv = "num",
     hit = "bool",
+    hite = "num",
     hc = "bool",
     ht = "bool",
     ah = "num",

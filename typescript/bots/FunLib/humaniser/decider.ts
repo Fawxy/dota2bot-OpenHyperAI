@@ -20,6 +20,7 @@
 import { BotMode, Unit, Vector } from "bots/ts_libs/dota";
 import * as Claims from "bots/FunLib/humaniser/claims";
 import * as Danger from "bots/FunLib/humaniser/danger";
+import * as HeroHit from "bots/FunLib/humaniser/hero_hit";
 import * as HDebug from "bots/FunLib/humaniser/debug";
 import { On as OursOn } from "bots/FunLib/humaniser/ours";
 import type { Feature } from "bots/FunLib/humaniser/ours";
@@ -299,7 +300,7 @@ const AloneBurst = 0.3;
  * as `alone+hit`. Undefined when neither holds or the parts are absent.
  */
 function dangerWhy(bot: Unit, parts: Danger.Parts | undefined, window = HitWindow): string | undefined {
-    const hit = bot.WasRecentlyDamagedByAnyHero(window);
+    const hit = HeroHit.Recent(bot, window);
     const alone = parts !== undefined && parts.allies === 0 && parts.burst >= AloneBurst;
     if (alone && hit) return "alone+hit";
     if (alone) return "alone";

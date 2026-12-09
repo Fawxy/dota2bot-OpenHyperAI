@@ -140,6 +140,7 @@ local CampPrice = require(GetScriptDirectory().."/FunLib/humaniser/camp_price")
 local CampRead = require(GetScriptDirectory().."/FunLib/humaniser/camp_read")
 local Camps = require(GetScriptDirectory().."/FunLib/humaniser/camps")
 local HDebug = require(GetScriptDirectory().."/FunLib/humaniser/debug")
+local HeroHit = require(GetScriptDirectory().."/FunLib/humaniser/hero_hit")
 local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
 local GameRules = require(GetScriptDirectory().."/FunLib/humaniser/game_rules")
@@ -450,7 +451,7 @@ local function alliesFighting(bot)
                     end
                     local tg = a:GetAttackTarget()
                     local onHero = tg ~= nil and tg ~= nil and not tg:IsNull() and tg:IsHero() and tg:GetTeam() ~= team
-                    if onHero or a:WasRecentlyDamagedByAnyHero(____exports.SETTINGS.AllyHit) then
+                    if onHero or HeroHit.Recent(a, ____exports.SETTINGS.AllyHit) then
                         n = n + 1
                     end
                     __continue42 = true

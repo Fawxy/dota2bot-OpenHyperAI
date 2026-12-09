@@ -326,8 +326,12 @@ do -- an ally fighting within 3,500: no start, and a running trip ends
 		and not w.C.Running(w.core), table.concat(ch, " | "))
 	w = world()
 	local ally = MakeUnit({ pid = 2, team = 2, bot = true, loc = Vector(0, -3000) })
-	ally.heroHitAt = 1e9
+	HeroHit(ally, 1e9)
 	check("ally: an allied hero a hero hit within 2 s counts too", field(choices(run(w, 633))[1], "why") == "ally")
+	w = world()
+	ally = MakeUnit({ pid = 2, team = 2, bot = true, loc = Vector(0, -3000) })
+	ally.selfHitAt = 1e9
+	check("control ally: an allied hero hurt only by its own damage (Rot) is not fighting", #lines(choices(run(w, 603)), "go=1") == 1 and w.C.Running(w.core))
 	w = world()
 	ally = fighter(w, true)
 	check("control ally: the same fight 7,000 away is not the hero's", #lines(choices(run(w, 603)), "go=1") == 1 and w.C.Running(w.core))
@@ -694,7 +698,7 @@ end
 
 do -- danger: the offer asks the decider's check at the start and again while it runs
 	local w = world()
-	w.core.heroHitAt = 1e9
+	HeroHit(w.core, 1e9)
 	local out = run(w, 603)
 	local READS = require("bots/FunLib/humaniser/reads").READS
 	local offer = w.C.ROW.wants(w.core, READS)
@@ -704,11 +708,17 @@ do -- danger: the offer asks the decider's check at the start and again while it
 	w.kills = false
 	run(w, 604)
 	check("watch: the trip runs", w.C.Running(w.core))
-	w.core.heroHitAt = 1e9
+	HeroHit(w.core, 1e9)
 	out = run(w, 606)
 	local trip = lines(out, "ev=camp_trip")
 	check("watch: hit by an enemy hero mid-trip ends it `danger:hit`, in the trip line and the job's end", #trip == 1 and field(trip[1], "why") == "danger:hit" and field(lines(out, "phase=end")[1], "why") == "danger:hit" and not w.C.Running(w.core), table.concat(trip, " | "))
 	check("watch: the claim on the camp is released with the danger end", #require("bots/FunLib/humaniser/claims").ClaimsOn("camp:1") == 0)
+	-- The smoke of 10/12/2026: Pudge's Rot set the API's any-hero flag and ended three of his trips `danger:hit` within 0.4 s of the engage.
+	w = world()
+	w.kills = false
+	w.core.selfHitAt = 1e9
+	out = run(w, 606)
+	check("watch: the hero's own damage refuses no start and ends no trip", #lines(out, "ref=farm_loop") == 0 and #lines(out, "ev=camp_trip") == 0 and w.C.Running(w.core), table.concat(lines(out, "ev=camp_trip"), " | "))
 end
 
 do -- a camp the guard left is not offered again until the hero's HP is back to its share at that trip's start

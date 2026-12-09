@@ -17,6 +17,7 @@ import * as CampPrice from "bots/FunLib/humaniser/camp_price";
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
 import * as Camps from "bots/FunLib/humaniser/camps";
 import * as HDebug from "bots/FunLib/humaniser/debug";
+import * as HeroHit from "bots/FunLib/humaniser/hero_hit";
 import * as Decider from "bots/FunLib/humaniser/decider";
 import * as Drill from "bots/FunLib/humaniser/drill";
 import * as GameRules from "bots/FunLib/humaniser/game_rules";
@@ -391,7 +392,7 @@ function alliesFighting(bot: Unit): number {
         if (dist2(me, a.GetLocation()) > SETTINGS.AllyRange) continue;
         const tg = a.GetAttackTarget();
         const onHero = tg !== undefined && tg !== null && !tg.IsNull() && tg.IsHero() && tg.GetTeam() !== team;
-        if (onHero || a.WasRecentlyDamagedByAnyHero(SETTINGS.AllyHit)) n++;
+        if (onHero || HeroHit.Recent(a, SETTINGS.AllyHit)) n++;
     }
     return n;
 }

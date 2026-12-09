@@ -66,6 +66,7 @@ local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local Claims = require(GetScriptDirectory().."/FunLib/humaniser/claims")
 local Danger = require(GetScriptDirectory().."/FunLib/humaniser/danger")
+local HeroHit = require(GetScriptDirectory().."/FunLib/humaniser/hero_hit")
 local HDebug = require(GetScriptDirectory().."/FunLib/humaniser/debug")
 local ____ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local OursOn = ____ours.On
@@ -202,7 +203,7 @@ local function dangerWhy(bot, parts, window)
     if window == nil then
         window = HitWindow
     end
-    local hit = bot:WasRecentlyDamagedByAnyHero(window)
+    local hit = HeroHit.Recent(bot, window)
     local alone = parts ~= nil and parts.allies == 0 and parts.burst >= AloneBurst
     if alone and hit then
         return "alone+hit"

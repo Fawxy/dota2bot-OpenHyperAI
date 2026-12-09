@@ -75,7 +75,7 @@ Team-wide: written once per module instance, de-duplicated by `parse.js` within 
 
 ## mark_state
 
-`n` num, `pid` num, `hero` str, `competing` str, `x` num, `y` num, `alive` bool, `hp` num, `mp` num, `mpm` num, `lvl` num, `kills` num, `deaths` num, `gold` num, `od` num, `ed` num, `hit` bool, `hc` bool, `ht` bool, `ah` num, `ac` num, `an` num, `at` num, `cr` num, `co` num, `ced` num, `cod` num, `order` str
+`n` num, `pid` num, `hero` str, `competing` str, `x` num, `y` num, `alive` bool, `hp` num, `mp` num, `mpm` num, `lvl` num, `kills` num, `deaths` num, `gold` num, `od` num, `ed` num, `hit` bool, `hite` num, `hc` bool, `ht` bool, `ah` num, `ac` num, `an` num, `at` num, `cr` num, `co` num, `ced` num, `cod` num, `order` str
 
 - `hpm` num: Max HP and max mana, absolute (`hp`, `mp` are percentages of them).
 - `lh` num: The hero's last-hit count (`GetLastHits`).
@@ -93,7 +93,7 @@ Team-wide: written once per module instance, de-duplicated by `parse.js` within 
 - `lf` str: Laning body's last-hit scan (states/lane_pick Describe): phase, scan and pick ages, distance to the spot, offers.
 - `ol` num: What the bot could do this second, up to 12:00, both arms (slice lane-activity): reachable last hits and denies offered.
 - `ar` num: Attack range, nearest visible enemy hero within 1,200 (absent if none).
-- `hv` num: Damage sources, all game (view `hp_loss`): raw HP; damaged in the last second by a hero, a creep, a tower (the API's flags); enemy heroes, enemy lane creeps, neutrals and enemy towers within 1,600 whose attack target is this bot.
+- `hv` num: Damage sources, all game (view `hp_loss`): raw HP; damaged in the last second by a hero, a creep, a tower (the API's flags); enemy heroes, enemy lane creeps, neutrals and enemy towers within 1,600 whose attack target is this bot. `hit` is the API's any-hero flag, also set by a hero's damage to itself (Pudge's Rot); `hite` is `HeroHit.By` over the same second (hero_hit.ts): 1 an enemy player's units did the damage, 2 only a listed enemy hero did, 0 none (absent in logs before it).
 - `ce` num: Where the hero stands against the lane creeps, to 12:00 (slice snap-creeps): enemy lane creeps within 500 (protective aggro: an attack on an enemy hero draws its creeps within 500 of the attacker) and within attack range + 48 (centre to centre), own lane creeps within 500, and the distance to the nearest enemy and own lane creep within 1,600 (absent if none).
 - `step` str: Which step of mode_laning_generic's Think acted most recently since the previous snapshot (slice step-telemetry): `body_hit` the laning body's running last-hit or deny swing, `support_hit` / `support_aggro` / `support_hold` a support's lane rows (states/lane_table), `drill_hold` / `drill_aggro` a lane-only core's wave hold and lane aggro, `aggro` a core's lane aggro or the wave hold, `etiquette` Ours.LeaveCoreCreep's cancel (with OHA's move), `oha_lh` / `oha_deny` / `oha_hold` OHA's last hit, deny and hold-for-the-hit, `body` the laning body's step, `oha_pos` OHA's PositionThink; `none` when the Lua Think did not run since the previous snapshot, `valve` for a bot whose laning is Valve's C++ one (no Lua Think). Bots only.
 - `by` str: Who holds the hero, as `<mode> <desire> by <source>`; the source is empty where the mode is one of Valve's built-ins. Read by `lane_activity` and `@mode_hold`.
@@ -225,7 +225,7 @@ The human player's state, printed every frame (noisy). Bots log `snap` instead.
 
 A hero's snapshot, about once a second, for bots and humans. Read by `hero_minute`, `lane_activity`, `hp_loss` and most views.
 
-`pid` num, `human` bool, `x` num, `y` num, `alive` bool, `hp` num, `mp` num, `mpm` num, `lvl` num, `kills` num, `deaths` num, `gold` num, `od` num, `ed` num, `hit` bool, `hc` bool, `ht` bool, `ah` num, `ac` num, `an` num, `at` num, `cr` num, `co` num, `ced` num, `cod` num, `order` str
+`pid` num, `human` bool, `x` num, `y` num, `alive` bool, `hp` num, `mp` num, `mpm` num, `lvl` num, `kills` num, `deaths` num, `gold` num, `od` num, `ed` num, `hit` bool, `hite` num, `hc` bool, `ht` bool, `ah` num, `ac` num, `an` num, `at` num, `cr` num, `co` num, `ced` num, `cod` num, `order` str
 
 - `hpm` num: Max HP and max mana, absolute (`hp`, `mp` are percentages of them).
 - `lh` num: The hero's last-hit count (`GetLastHits`).
@@ -243,7 +243,7 @@ A hero's snapshot, about once a second, for bots and humans. Read by `hero_minut
 - `lf` str: Laning body's last-hit scan (states/lane_pick Describe): phase, scan and pick ages, distance to the spot, offers.
 - `ol` num: What the bot could do this second, up to 12:00, both arms (slice lane-activity): reachable last hits and denies offered.
 - `ar` num: Attack range, nearest visible enemy hero within 1,200 (absent if none).
-- `hv` num: Damage sources, all game (view `hp_loss`): raw HP; damaged in the last second by a hero, a creep, a tower (the API's flags); enemy heroes, enemy lane creeps, neutrals and enemy towers within 1,600 whose attack target is this bot.
+- `hv` num: Damage sources, all game (view `hp_loss`): raw HP; damaged in the last second by a hero, a creep, a tower (the API's flags); enemy heroes, enemy lane creeps, neutrals and enemy towers within 1,600 whose attack target is this bot. `hit` is the API's any-hero flag, also set by a hero's damage to itself (Pudge's Rot); `hite` is `HeroHit.By` over the same second (hero_hit.ts): 1 an enemy player's units did the damage, 2 only a listed enemy hero did, 0 none (absent in logs before it).
 - `ce` num: Where the hero stands against the lane creeps, to 12:00 (slice snap-creeps): enemy lane creeps within 500 (protective aggro: an attack on an enemy hero draws its creeps within 500 of the attacker) and within attack range + 48 (centre to centre), own lane creeps within 500, and the distance to the nearest enemy and own lane creep within 1,600 (absent if none).
 - `step` str: Which step of mode_laning_generic's Think acted most recently since the previous snapshot (slice step-telemetry): `body_hit` the laning body's running last-hit or deny swing, `support_hit` / `support_aggro` / `support_hold` a support's lane rows (states/lane_table), `drill_hold` / `drill_aggro` a lane-only core's wave hold and lane aggro, `aggro` a core's lane aggro or the wave hold, `etiquette` Ours.LeaveCoreCreep's cancel (with OHA's move), `oha_lh` / `oha_deny` / `oha_hold` OHA's last hit, deny and hold-for-the-hit, `body` the laning body's step, `oha_pos` OHA's PositionThink; `none` when the Lua Think did not run since the previous snapshot, `valve` for a bot whose laning is Valve's C++ one (no Lua Think). Bots only.
 - `by` str: Who holds the hero, as `<mode> <desire> by <source>`; the source is empty where the mode is one of Valve's built-ins. Read by `lane_activity` and `@mode_hold`.

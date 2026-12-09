@@ -508,7 +508,7 @@ local function dangerWorld(o)
 		local a = MakeUnit({ pid = 5, team = 2, loc = Vector(300, -200, 0) })
 		a.maxhp, a.hp = 600, 600
 	end
-	if o.hit then bot.heroHitAt = T - 0.5 end
+	if o.hit then HeroHit(bot, T - 0.5) end
 	H.Decider.Add(row)
 	return H, bot, F, row
 end
@@ -611,15 +611,22 @@ end
 do -- hit by a hero, no burst: ended as `hit`
 	local _, bot, F, row, host = watchWorld({ watch = 2 })
 	T = T + 2.5
-	bot.heroHitAt = T - 0.5
+	HeroHit(bot, T - 0.5)
 	local lines = capture(host)
 	check("watch: `hit` ends the task", F.Running(bot) == nil and row.ends[1] ~= nil and row.ends[1].message == "danger:hit", tostring(row.ends[1] and row.ends[1].message) .. "/" .. #row.ends)
 	check("watch: the hit line is written", lines[1] ~= nil and lines[1]:find("why=danger:hit", 1, true), table.concat(lines, " | "))
 end
+do -- the hero's own damage sets the API's any-hero flag and is no enemy's hit (hero_hit.ts): the same re-ask ends nothing
+	local _, bot, F, row, host = watchWorld({ watch = 2 })
+	T = T + 2.5
+	bot.selfHitAt = T - 0.5
+	capture(host)
+	check("watch: the hero's own damage ends nothing", F.Running(bot) ~= nil and row.ends[1] == nil, tostring(row.ends[1] and row.ends[1].message))
+end
 do -- a hit older than the 1 s window but after the begin's ask is still an answer: asks are over a second apart (farm-loop rig5: 7 of 13 hits on a running trip missed)
 	local _, bot, F, row, host = watchWorld({ watch = 2 })
 	T = T + 0.3
-	bot.heroHitAt = T
+	HeroHit(bot, T)
 	T = T + 2
 	local lines = capture(host)
 	check("watch: a hit between two asks ends the task", F.Running(bot) == nil and row.ends[1] ~= nil and row.ends[1].message == "danger:hit", tostring(row.ends[1] and row.ends[1].message) .. "/" .. #row.ends)
@@ -636,7 +643,7 @@ do -- a hit just before the begin is the begin's to judge (this unguarded offer 
 		return off
 	end
 	bot.maxhp, bot.hp = 600, 600
-	bot.heroHitAt = T - 0.05
+	HeroHit(bot, T - 0.05)
 	H.Decider.Add(row)
 	local host = H.Decider.Host(bot, function() return 0.4 end)
 	capture(host)
@@ -650,7 +657,7 @@ do -- the second ask looks back to the first, not to the begin
 	T = T + 2.1
 	capture(host)
 	T = T + 0.3
-	bot.heroHitAt = T
+	HeroHit(bot, T)
 	T = T + 1.9
 	local lines = capture(host)
 	check("watch: a hit after the first ask ends the task at the second", F.Running(bot) == nil and row.ends[1] ~= nil and row.ends[1].message == "danger:hit" and lines[1] ~= nil, tostring(row.ends[1] and row.ends[1].message))
@@ -658,7 +665,7 @@ end
 do -- asks skipped for longer than the cap (`watch` + 1 s) do not bring back an old hit
 	local _, bot, F, row, host = watchWorld({ watch = 2 })
 	T = T + 0.3
-	bot.heroHitAt = T
+	HeroHit(bot, T)
 	T = T + 5
 	local lines = capture(host)
 	check("watch: a hit older than the cap does not end the task", F.Running(bot) ~= nil and #row.ends == 0 and #lines == 0, table.concat(lines, " | "))
@@ -684,7 +691,7 @@ end
 do -- an offer with no `watch`, under the same danger: the task runs on, no line
 	local _, bot, F, row, host = watchWorld({})
 	addEnemy(200)
-	bot.heroHitAt = T + 2.5 - 0.5
+	HeroHit(bot, T + 2.5 - 0.5)
 	T = T + 2.5
 	local lines = capture(host)
 	check("watch: an unwatched task is not asked", F.Running(bot) ~= nil and #row.ends == 0 and #lines == 0, table.concat(lines, " | "))
@@ -709,7 +716,7 @@ do -- the read raises and the hero is hit: `hit` still answers, the task ends an
 	local at = Danger.At
 	Danger.At = function() error("boom") end
 	T = T + 2.5
-	bot.heroHitAt = T - 0.5
+	HeroHit(bot, T - 0.5)
 	local lines = capture(host)
 	Danger.At = at
 	check("watch: a failed read with a hit ends the task as `hit`, marked dfail", F.Running(bot) == nil and row.ends[1] ~= nil and row.ends[1].message == "danger:hit"
