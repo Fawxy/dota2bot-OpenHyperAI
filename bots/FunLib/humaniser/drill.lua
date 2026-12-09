@@ -2442,19 +2442,19 @@ ____exports.TABLE = {
             keeps = {"levelup"},
             release = {modes = {"farm", "idle"}, abilities = true},
             reps = {
-                {name = "near", setup = {r1 = {"camp 3 1000"}, d1 = {"camp 3 1000"}}, ready = {farm = {"sight", 880, 1120}, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1600}},
-                {name = "far", setup = {r1 = {"camp 3 1900"}, d1 = {"camp 3 1900"}}, ready = {farm = {"fog", 1780, 2020}, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1600}},
+                {name = "near", setup = {r1 = {"camp 3 1000"}, d1 = {"camp 3 1000"}}, ready = {farm = {"sight", 800, 1150}, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1600}},
+                {name = "far", setup = {r1 = {"camp 3 1900"}, d1 = {"camp 3 1900"}}, ready = {farm = {"fog", 1700, 2050}, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1600}},
                 {name = "hit", setup = {r1 = {"camp 3 1000"}, d1 = {"camp 3 1000"}, r3 = {"campfoe 2800", "strike 22 2800"}, d3 = {"campfoe 2800", "strike 22 2800"}}, ready = {
-                    farm = {"sight", 880, 1120},
+                    farm = {"sight", 800, 1150},
                     hpAtLeast = 0.95,
                     mpAtLeast = 0.95,
                     clear = 1600,
                     after = 18
                 }},
-                {name = "near", setup = {r1 = {"camp 3 1000"}, d1 = {"camp 3 1000"}}, ready = {farm = {"sight", 880, 1120}, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1600}},
-                {name = "far", setup = {r1 = {"camp 3 1900"}, d1 = {"camp 3 1900"}}, ready = {farm = {"fog", 1780, 2020}, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1600}},
+                {name = "near", setup = {r1 = {"camp 3 1000"}, d1 = {"camp 3 1000"}}, ready = {farm = {"sight", 800, 1150}, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1600}},
+                {name = "far", setup = {r1 = {"camp 3 1900"}, d1 = {"camp 3 1900"}}, ready = {farm = {"fog", 1700, 2050}, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1600}},
                 {name = "foe", setup = {r1 = {"camp 3 1000"}, d1 = {"camp 3 1000"}, r3 = {"campfoe 450"}, d3 = {"campfoe 450"}}, ready = {
-                    farm = {"sight", 880, 1120},
+                    farm = {"sight", 800, 1150},
                     hpAtLeast = 0.95,
                     mpAtLeast = 0.95,
                     near = 1500,
@@ -3600,7 +3600,7 @@ local function rigTick(bot)
                 sightField(bot, st, rr)
             }
         )
-        local ____opt_117 = rigVerb()
+        local ____opt_117 = rigCamps()
         __TS__SparseArrayPush(
             ____array_119,
             {
@@ -3690,7 +3690,7 @@ local function rigTick(bot)
             GetHeightLevel(bot:GetLocation())
         }
     )
-    local ____opt_126 = rigVerb()
+    local ____opt_126 = rigCamps()
     __TS__SparseArrayPush(
         ____array_136,
         {

@@ -600,19 +600,19 @@ export const TABLE: Record<string, Entry> = {
             keeps: ["levelup"],
             release: { modes: ["farm", "idle"], abilities: true },
             reps: [
-                { name: "near", setup: { r1: ["camp 3 1000"], d1: ["camp 3 1000"] }, ready: { farm: ["sight", 880, 1120], hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
-                { name: "far", setup: { r1: ["camp 3 1900"], d1: ["camp 3 1900"] }, ready: { farm: ["fog", 1780, 2020], hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
+                { name: "near", setup: { r1: ["camp 3 1000"], d1: ["camp 3 1000"] }, ready: { farm: ["sight", 800, 1150], hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
+                { name: "far", setup: { r1: ["camp 3 1900"], d1: ["camp 3 1900"] }, ready: { farm: ["fog", 1700, 2050], hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
                 {
                     name: "hit",
                     setup: { r1: ["camp 3 1000"], d1: ["camp 3 1000"], r3: ["campfoe 2800", "strike 22 2800"], d3: ["campfoe 2800", "strike 22 2800"] },
-                    ready: { farm: ["sight", 880, 1120], hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600, after: 18 },
+                    ready: { farm: ["sight", 800, 1150], hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600, after: 18 },
                 },
-                { name: "near", setup: { r1: ["camp 3 1000"], d1: ["camp 3 1000"] }, ready: { farm: ["sight", 880, 1120], hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
-                { name: "far", setup: { r1: ["camp 3 1900"], d1: ["camp 3 1900"] }, ready: { farm: ["fog", 1780, 2020], hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
+                { name: "near", setup: { r1: ["camp 3 1000"], d1: ["camp 3 1000"] }, ready: { farm: ["sight", 800, 1150], hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
+                { name: "far", setup: { r1: ["camp 3 1900"], d1: ["camp 3 1900"] }, ready: { farm: ["fog", 1700, 2050], hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
                 {
                     name: "foe",
                     setup: { r1: ["camp 3 1000"], d1: ["camp 3 1000"], r3: ["campfoe 450"], d3: ["campfoe 450"] },
-                    ready: { farm: ["sight", 880, 1120], hpAtLeast: 0.95, mpAtLeast: 0.95, near: 1500, after: 14 },
+                    ready: { farm: ["sight", 800, 1150], hpAtLeast: 0.95, mpAtLeast: 0.95, near: 1500, after: 14 },
                 },
             ],
         },
@@ -2571,7 +2571,7 @@ function rigTick(bot: Unit): void {
     // Each change of the first failing check is logged, so a rep that times out shows what held it and when.
     if (fail !== undefined && st.waiting[pid] !== fail) {
         st.waiting[pid] = fail;
-        Telemetry.Event("drill", [["ph", "wait"], ["name", Name()], ["pid", pid], ["rep", st.rep], ["fail", fail], ["secs", math.floor(secs * 10 + 0.5) / 10], ["hp", math.floor(hpShare(bot) * 100 + 0.5) / 100], ["d", nearestPast(bot)], ["bu", burstField(bot, rr)], ["sight", sightField(bot, st, rr)], ["cn", rigVerb()?.Count(bot)]]);
+        Telemetry.Event("drill", [["ph", "wait"], ["name", Name()], ["pid", pid], ["rep", st.rep], ["fail", fail], ["secs", math.floor(secs * 10 + 0.5) / 10], ["hp", math.floor(hpShare(bot) * 100 + 0.5) / 100], ["d", nearestPast(bot)], ["bu", burstField(bot, rr)], ["sight", sightField(bot, st, rr)], ["cn", rigCamps()?.Count(bot)]]);
     }
     if (fail !== undefined && secs < r.timeout) return;
     st.phase[pid] = fail === undefined ? "released" : "invalid";
@@ -2596,7 +2596,7 @@ function rigTick(bot: Unit): void {
         ["rel", r.release.modes.filter((m) => m !== "idle").join(",")],
         ["sight", sightField(bot, st, rr)],
         ["hl", GetHeightLevel(bot.GetLocation())],
-        ["cn", rigVerb()?.Count(bot)],
+        ["cn", rigCamps()?.Count(bot)],
         ["cd", facts?.cd],
         ["cr", facts?.cr],
         ["fr", facts?.fr],
