@@ -46,7 +46,7 @@ export interface Offer {
     guard?: boolean;
     /**
      * Seconds between danger re-asks (`dangerWhy` on `Danger.At`, at `at` and `secs`) while the task of the row whose begin took this
-     * offer runs; an answer ends the task. A re-ask counts a hero's hit since the last ask (the begin's, at first). Needs `at`. A row that sets it should also set `guard`, or its next offer begins again
+     * offer runs; an answer ends the task. A re-ask counts a hero's hit since the last ask (since the begin, at first), at most `watch` + 1 s back. Needs `at`. A row that sets it should also set `guard`, or its next offer begins again
      * under the same danger. Not asked in a round where a row above holds a reservation (`pick` stops there); in the round of a cut
      * the turn passes to the rows below.
      */
@@ -286,7 +286,7 @@ function busyWhy(bot: Unit, mode: number): string | undefined {
 
 /** The danger check's windows: a hero damaged by a hero within `HitWindow` s is under attack (judgement). */
 const HitWindow = 1;
-/** Added to a re-ask's look back to its last ask, so a hit in the frame of that ask is not lost between the two. */
+/** Added to a re-ask's look back to its last ask, so a hit in the frame of that ask is not lost between the two (judgement: about three frames). */
 const HitSlack = 0.1;
 /** The burst share of HP, with no ally able to reach the place, at which a start is refused: fitted on rt2def's 9 deaths (oha-danger-start), the pro-replay read of 30/11/2026 put harmed and unharmed walk-ins apart near it. */
 const AloneBurst = 0.3;
@@ -389,7 +389,7 @@ function begin(bot: Unit, s: HeroState, row: Row, offer: Offer): true | string |
     // Any begin ends a reservation: its own row's start took the claim again above, another row's replaced it.
     s.reserved = undefined;
     s.refused[row.name] = undefined;
-    s.watch = offer.watch !== undefined && offer.at !== undefined ? { row: row.name, at: offer.at, secs: offer.secs, every: offer.watch, next: DotaTime() + offer.watch, asked: DotaTime() } : undefined;
+    s.watch = offer.watch !== undefined && offer.at !== undefined ? { row: row.name, at: offer.at, secs: offer.secs, every: offer.watch, next: DotaTime() + offer.watch, asked: DotaTime() + HitSlack } : undefined; // the first look back starts at the begin: what came before it the begin judged
     s.begun = { row, offer, over, from, v, d, dfail, dg };
     return true;
 }
@@ -496,8 +496,9 @@ function watchCut(bot: Unit, s: HeroState, row: Row, offer: Offer): boolean {
     const w = s.watch;
     const now = DotaTime();
     if (w === undefined || w.row !== row.name || now < w.next) return false;
-    // Asks are a round or more over `every` apart, so a hit is looked for since the last ask, not within `HitWindow`.
-    const since = now - w.asked + HitSlack;
+    // Asks are a round or more over `every` apart, so a hit is looked for since the last ask, not within `HitWindow`. Capped, so
+    // asks skipped for a while (a reservation above, a row that stopped offering) do not bring back an old hit.
+    const since = math.min(now - w.asked + HitSlack, w.every + HitWindow);
     w.asked = now;
     w.next = now + w.every;
     const at = offer.at ?? w.at;

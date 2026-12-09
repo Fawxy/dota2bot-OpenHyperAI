@@ -190,7 +190,7 @@ local function busyWhy(bot, mode)
 end
 --- The danger check's windows: a hero damaged by a hero within `HitWindow` s is under attack (judgement).
 local HitWindow = 1
---- Added to a re-ask's look back to its last ask, so a hit in the frame of that ask is not lost between the two.
+--- Added to a re-ask's look back to its last ask, so a hit in the frame of that ask is not lost between the two (judgement: about three frames).
 local HitSlack = 0.1
 --- The burst share of HP, with no ally able to reach the place, at which a start is refused: fitted on rt2def's 9 deaths (oha-danger-start), the pro-replay read of 30/11/2026 put harmed and unharmed walk-ins apart near it.
 local AloneBurst = 0.3
@@ -325,7 +325,7 @@ local function begin(bot, s, row, offer)
         secs = offer.secs,
         every = offer.watch,
         next = DotaTime() + offer.watch,
-        asked = DotaTime()
+        asked = DotaTime() + HitSlack
     }) or nil
     s.begun = {
         row = row,
@@ -445,7 +445,7 @@ local function watchCut(bot, s, row, offer)
     if w == nil or w.row ~= row.name or now < w.next then
         return false
     end
-    local since = now - w.asked + HitSlack
+    local since = math.min(now - w.asked + HitSlack, w.every + HitWindow)
     w.asked = now
     w.next = now + w.every
     local at = offer.at or w.at

@@ -625,12 +625,43 @@ do -- a hit older than the 1 s window but after the begin's ask is still an answ
 	check("watch: a hit between two asks ends the task", F.Running(bot) == nil and row.ends[1] ~= nil and row.ends[1].message == "danger:hit", tostring(row.ends[1] and row.ends[1].message) .. "/" .. #row.ends)
 	check("watch: its line is written", lines[1] ~= nil and lines[1]:find("why=danger:hit", 1, true), table.concat(lines, " | "))
 end
-do -- a hit before the begin's own ask window is not carried into the watch: the begin judged it
-	local _, bot, F, row, host = watchWorld({ watch = 2 })
-	bot.heroHitAt = T - 1.5
-	T = T + 2.1
+do -- a hit just before the begin is the begin's to judge (this unguarded offer began anyway): the first look back starts at the begin
+	local H, bot, F = runnerWorld()
+	require("bots/FunLib/humaniser/threat").ResetCache()
+	local row = placedRow(F, "placed")
+	local inner = row.wants
+	row.wants = function(b)
+		local off = inner(b)
+		if off then off.watch = 2 end
+		return off
+	end
+	bot.maxhp, bot.hp = 600, 600
+	bot.heroHitAt = T - 0.05
+	H.Decider.Add(row)
+	local host = H.Decider.Host(bot, function() return 0.4 end)
+	capture(host)
+	check("watch: the unguarded offer began under the hit", F.Running(bot) ~= nil and row.begun == 1, tostring(row.begun))
+	T = T + 2.01
 	local lines = capture(host)
 	check("watch: a hit from before the begin does not end the task", F.Running(bot) ~= nil and #row.ends == 0 and #lines == 0, table.concat(lines, " | "))
+end
+do -- the second ask looks back to the first, not to the begin
+	local _, bot, F, row, host = watchWorld({ watch = 2 })
+	T = T + 2.1
+	capture(host)
+	T = T + 0.3
+	bot.heroHitAt = T
+	T = T + 1.9
+	local lines = capture(host)
+	check("watch: a hit after the first ask ends the task at the second", F.Running(bot) == nil and row.ends[1] ~= nil and row.ends[1].message == "danger:hit" and lines[1] ~= nil, tostring(row.ends[1] and row.ends[1].message))
+end
+do -- asks skipped for longer than the cap (`watch` + 1 s) do not bring back an old hit
+	local _, bot, F, row, host = watchWorld({ watch = 2 })
+	T = T + 0.3
+	bot.heroHitAt = T
+	T = T + 5
+	local lines = capture(host)
+	check("watch: a hit older than the cap does not end the task", F.Running(bot) ~= nil and #row.ends == 0 and #lines == 0, table.concat(lines, " | "))
 end
 do -- not asked more often than `watch`: rounds inside the interval ask nothing; the next interval asks once
 	local _, bot, F, row, host = watchWorld({ watch = 2 })
