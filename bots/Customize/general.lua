@@ -219,6 +219,8 @@ Customize.Ours = { JobChooser = false, RuneRotation = false, RuneSpawn = false, 
 -- Test-harness knobs. ClockOffset (s): added to DotaTime() by the humaniser's game-phase clock (Config.Now) only,
 -- so a scenario can make "is it the mid game" logic think it is later; world-timed code (camps, runes) keeps DotaTime().
 -- RoleByHero: all-bot teams take positions by hero weight, not slot order (dota_bot_populate lineups; hero_selection.lua).
+-- RoleOf ({} = off): a hero's short name to the position RoleByHero must give it ("--set Overrides.RoleOf.earthshaker=2"), for a
+-- named lineup played in the positions of the game it came from; heroes not named keep the best fit of the rest.
 -- Drill (name, "" = off): a drill from humaniser/drill.ts's table (who plays, who is benched in the fountain, a statue in
 -- lane or lane-only, the reps and the forced context; dotactl --drill <name> sets it; drills replaced the old Solo,
 -- StackEvery and LaneOnly knobs).
@@ -226,7 +228,7 @@ Customize.Ours = { JobChooser = false, RuneRotation = false, RuneSpawn = false, 
 -- hard camp).
 -- Label ("" = off): the run's label, written by dotactl every turn (--no-overlay leaves it out); while set, the on-screen
 -- overlay (humaniser/overlay.ts) draws the label, each team's Ours switches and each hero's job or mode. Draws only.
-Customize.Overrides = { ClockOffset = 0, RoleByHero = true, Drill = "", PullCamp = "", Label = "" }
+Customize.Overrides = { ClockOffset = 0, RoleByHero = true, RoleOf = {}, Drill = "", PullCamp = "", Label = "" }
 
 -- Per-turn overrides written by dotactl (--set / --scenario): Customize/override.lua returns
 -- { ["Ours.Sustain"] = false, ... }. Loaded last so it wins; a missing file is the normal case.
