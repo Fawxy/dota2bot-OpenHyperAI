@@ -3,6 +3,9 @@
 // names its file and function locals in lowercase (bot, botTarget, nEnemyHeroes) and Dota's API in PascalCase or
 // UPPER_CASE, so a free lowercase read is almost always a local the code forgot to declare, and is nil in the game.
 // Each 7.40 neutral item that read one (pollen bag, Flayer's Bota, Mandible, Minotaur Horn) threw or never fired.
+// A lowercase global assigned anywhere in the file clears every read of that name in it, before the assignment and
+// in other functions too: in ability_item_usage_generic.lua shouldTp, farmTpLoc, hEffectTarget and nInRangeEnemy
+// are such names, and none of them hides a nil read today.
 const fs = require('fs'), path = require('path'), luaparse = require('luaparse');
 
 const BUILTIN = new Set(('pairs ipairs next type tostring tonumber print require select unpack string math table os debug '
@@ -28,6 +31,7 @@ function freeNames(src) {
             if (k === 'loc' || k === 'range') continue;
             if (n.type === 'MemberExpression' && k === 'identifier') continue;
             if (n.type === 'TableKeyString' && k === 'key') continue;
+            if ((n.type === 'GotoStatement' || n.type === 'LabelStatement') && k === 'label') continue;
             walk(n[k]);
         }
     })(ast);
