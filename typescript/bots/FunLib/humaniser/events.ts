@@ -88,6 +88,14 @@ export const BOT = {
      * `valve` for a bot whose laning is Valve's C++ one (no Lua Think). Bots only.
      */
     step: "str",
+    /**
+     * `PushThink`'s exits (aba_push) since the previous snapshot, as `<exit>:<thinks>` joined by `;`, most first: `cant`
+     * (`CanNotUseAction`), `busy` (`IsBotThinkingMeaningfulAction`: running, attacking, casting or a queued action), `backoff`
+     * (the walk back from tower aggro), `ancient`, `creep` (attack an enemy creep), `bhit` (attack the building target),
+     * `bwalk` (walk to it), `fwalk` (walk to the wave front), `famove` (attack-move near it), `fwait` (the shared
+     * attack-move timer not due: no order). Absent when push did not think. Bots only.
+     */
+    pb: "str",
     /** Who holds the hero, as `<mode> <desire> by <source>`; the source is empty where the mode is one of Valve's built-ins. Read by `lane_activity` and `@mode_hold`. */
     by: "str",
     order: "str",
@@ -240,6 +248,18 @@ export const EVENTS = {
         id: "num",
         /** Tower tier 1-3; 4 is the base. */
         tier: "num",
+    },
+    /**
+     * At 1 Hz per team: one of the team's own towers at its first read (the baseline, a line per standing tower) and whenever
+     * its HP changes; `hp` 0 (and no `mx`) once, when it falls. The HP lost is the drop between a tower's lines. Read by
+     * `@tower_damage`.
+     */
+    tower_hp: {
+        team: "num",
+        /** The API's tower constant, as on `building_fall`. */
+        id: "num",
+        hp: "num",
+        mx: "num",
     },
     /** `GetRoshanKillTime()` increased (checked at 1 Hz). Both teams log it; de-duplicate on `at`. */
     roshan_kill: {

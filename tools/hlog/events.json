@@ -130,6 +130,7 @@
    "ced": "num",
    "cod": "num",
    "step": "str",
+   "pb": "str",
    "by": "str",
    "order": "str",
    "rdy": "str"
@@ -154,6 +155,12 @@
    "kind": "str",
    "id": "num",
    "tier": "num"
+  },
+  "tower_hp": {
+   "team": "num",
+   "id": "num",
+   "hp": "num",
+   "mx": "num"
   },
   "roshan_kill": {
    "team": "num",
@@ -279,6 +286,7 @@
    "ced": "num",
    "cod": "num",
    "step": "str",
+   "pb": "str",
    "by": "str",
    "order": "str",
    "rdy": "str"
@@ -2565,6 +2573,7 @@
    "mode": "text",
    "lf": "text",
    "step": "text",
+   "pb": "text",
    "by": "text",
    "order": "text",
    "rdy": "text"
@@ -2600,6 +2609,7 @@
    "mode": "text",
    "lf": "text",
    "step": "text",
+   "pb": "text",
    "by": "text",
    "order": "text",
    "rdy": "text"
