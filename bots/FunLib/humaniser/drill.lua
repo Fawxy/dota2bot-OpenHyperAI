@@ -1767,40 +1767,14 @@ function ____exports.LowFacts(bot, low)
     local allies = 0
     for ____, h in ipairs(GetUnitList(UnitType.AlliedHeroes) or ({})) do
         do
-            local __continue383
+            local __continue387
             repeat
                 if h:GetPlayerID() == bot:GetPlayerID() or not h:IsAlive() or h:GetLocation() == nil or h:IsIllusion() then
-                    __continue383 = true
+                    __continue387 = true
                     break
                 end
                 if GetUnitToUnitDistance(bot, h) <= 1200 then
                     allies = allies + 1
-                end
-                __continue383 = true
-            until true
-            if not __continue383 then
-                break
-            end
-        end
-    end
-    for ____, h in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
-        do
-            local __continue387
-            repeat
-                if not h:IsAlive() or h:GetLocation() == nil or not h:CanBeSeen() or h:IsIllusion() then
-                    __continue387 = true
-                    break
-                end
-                if GetUnitToUnitDistance(bot, h) <= 1200 then
-                    foes = foes + 1
-                end
-                if low == nil or hpShare(h) > low[1] then
-                    __continue387 = true
-                    break
-                end
-                local p = pastReach(bot, h)
-                if p >= low[2] and p <= low[3] then
-                    found = true
                 end
                 __continue387 = true
             until true
@@ -1809,29 +1783,75 @@ function ____exports.LowFacts(bot, low)
             end
         end
     end
+    for ____, h in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
+        do
+            local __continue391
+            repeat
+                if not h:IsAlive() or h:GetLocation() == nil or not h:CanBeSeen() or h:IsIllusion() then
+                    __continue391 = true
+                    break
+                end
+                if GetUnitToUnitDistance(bot, h) <= 1200 then
+                    foes = foes + 1
+                end
+                if low == nil or hpShare(h) > low[1] then
+                    __continue391 = true
+                    break
+                end
+                local p = pastReach(bot, h)
+                if p >= low[2] and p <= low[3] then
+                    found = true
+                end
+                __continue391 = true
+            until true
+            if not __continue391 then
+                break
+            end
+        end
+    end
     return found, foes, allies
+end
+--- RigReady `towerWave`, `towerOn` and `noWave`, from the tower read (`Reads.tower`, asked, not re-scanned): `wave` the nearest enemy tower
+-- within `reach` of the bot that the read calls open with our creeps in its range; `any` whether an enemy tower within `none` of the bot has
+-- any of our creeps in its range.
+function ____exports.TowerFacts(bot, reach, none)
+    local TR = require(GetScriptDirectory().."/FunLib/humaniser/tower_read")
+    local wave
+    local waveD = math.huge
+    local any = false
+    for ____, t in ipairs(TR.Of(bot:GetTeam())) do
+        local d = GetUnitToLocationDistance(bot, t.at)
+        if t.open and t.creeps > 0 and d <= reach and d < waveD then
+            wave = t
+            waveD = d
+        end
+        if t.creeps > 0 and d <= none then
+            any = true
+        end
+    end
+    return {wave = wave, any = any}
 end
 --- An own tower within 1,200 of the bot is attacking an enemy lane creep within `d` of it (RigReady `towerCreep`).
 function ____exports.TowerOnCreep(bot, d)
     for ____, tower in ipairs(bot:GetNearbyTowers(1200, false) or ({})) do
         do
-            local __continue394
+            local __continue403
             repeat
                 local t = tower:GetAttackTarget()
                 if t == nil or t == nil or t:IsNull() or not t:IsAlive() then
-                    __continue394 = true
+                    __continue403 = true
                     break
                 end
                 if t:GetTeam() == bot:GetTeam() or not t:IsCreep() or t:IsHero() then
-                    __continue394 = true
+                    __continue403 = true
                     break
                 end
                 if GetUnitToUnitDistance(bot, t) <= d then
                     return true
                 end
-                __continue394 = true
+                __continue403 = true
             until true
-            if not __continue394 then
+            if not __continue403 then
                 break
             end
         end
@@ -1849,18 +1869,18 @@ function pairFacts(bot, ally, foe)
     local hit
     for ____, a in ipairs(allies) do
         do
-            local __continue402
+            local __continue411
             repeat
                 if GetUnitToUnitDistance(a, bot) > ally or not a:WasRecentlyDamagedByAnyHero(1) then
-                    __continue402 = true
+                    __continue411 = true
                     break
                 end
                 if hit == nil or hpShare(a) < hpShare(hit) then
                     hit = a
                 end
-                __continue402 = true
+                __continue411 = true
             until true
-            if not __continue402 then
+            if not __continue411 then
                 break
             end
         end
@@ -2317,6 +2337,22 @@ ____exports.TABLE = {
             keeps = {"levelup"},
             release = {modes = {"idle"}},
             reps = {{name = "n3", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}}, {name = "n3k", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}}, {name = "n3w", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}}, {name = "n3s", setup = {r1 = {"camp 3"}, d1 = {"camp 3"}}, ready = {camp = 3, hpAtLeast = 0.95, mpAtLeast = 0.95, clear = 1500}, abilities = true}}
+        }
+    },
+    ["tower-hit"] = {
+        note = "rig: each side's pos 1 near the other side's lane tier-1 tower with its own lane creeps spawned in the tower's range: 1,500 away (hit), inside the tower's range with the tower on it (aggro), the wave kept dead (nowave, the control); everyone else benched; 60 s reps from 1:00",
+        cast = {r = {1}, d = {1}},
+        others = "bench",
+        rep = {every = 60, from = 60},
+        rig = {
+            half = "execution",
+            switch = "TowerHit",
+            window = 3600,
+            spots = {rhit = {"d:bot1", 0, -1500}, rin = {"d:bot1", 0, -450}, dhit = {"r:top1", 0, 1500}, din = {"r:top1", 0, 450}},
+            timeout = 40,
+            keeps = {"levelup"},
+            release = {modes = {"farm", "idle"}},
+            reps = {{name = "hit", setup = {r1 = {"heal", "stand rhit"}, d1 = {"heal", "stand dhit"}}, ready = {towerWave = 2000}}, {name = "aggro", setup = {r1 = {"heal", "stand rin"}, d1 = {"heal", "stand din"}}, ready = {towerWave = 2000, towerOn = true}}, {name = "nowave", setup = {r1 = {"heal", "stand rhit"}, d1 = {"heal", "stand dhit"}}, ready = {noWave = 2000}}}
         }
     },
     ["pull-stack-row"] = {
@@ -3153,6 +3189,18 @@ local function failingCheck(bot, st, rr)
             return "towercreep"
         end
     end
+    if r.towerWave ~= nil or r.towerOn == true or r.noWave ~= nil then
+        local f = ____exports.TowerFacts(bot, r.towerWave or 2000, r.noWave or 0)
+        if r.towerWave ~= nil and f.wave == nil then
+            return "towerwave"
+        end
+        if r.towerOn == true and not (f.wave ~= nil and f.wave.on == bot) then
+            return "toweron"
+        end
+        if r.noWave ~= nil and f.any then
+            return "wave"
+        end
+    end
     if r.low ~= nil or r.foes ~= nil or r.foesAtMost ~= nil or r.alliesAtMost ~= nil then
         local low, foes, allies = ____exports.LowFacts(bot, r.low)
         if r.low ~= nil and not low then
@@ -3207,10 +3255,10 @@ local function rigTrace(bot, st, secs)
     local near
     for ____, h in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue421
+            local __continue430
             repeat
                 if not h:IsAlive() or h:GetLocation() == nil or not h:CanBeSeen() or GetUnitToUnitDistance(bot, h) > RIG_TRACE_REACH then
-                    __continue421 = true
+                    __continue430 = true
                     break
                 end
                 n = n + 1
@@ -3218,9 +3266,9 @@ local function rigTrace(bot, st, secs)
                 if near == nil or GetUnitToUnitDistance(bot, h) < GetUnitToUnitDistance(bot, near) then
                     near = h
                 end
-                __continue421 = true
+                __continue430 = true
             until true
-            if not __continue421 then
+            if not __continue430 then
                 break
             end
         end

@@ -537,6 +537,40 @@ export const TABLE: Record<string, Entry> = {
             ],
         },
     },
+    // The tower hit (Ours.TowerHit, tower_hit.ts): each side's pos 1 near the other side's lane tier-1 tower (Radiant at Dire's bottom, Dire at
+    // Radiant's top), reached from the south (Radiant) or the north (Dire) along the lane. Facts forced by the recipe's console steps: the
+    // towers healed each rep (`rig_tower_hp`), the cast healed (`heal`, or `rig_hp_all`: a walk to the fountain is 40 s), and our lane creeps
+    // spawned inside the tower's range on the cast's side (`rig_creep`); the `nowave` kind has them killed (`rig_kill_creeps` every 10 s).
+    // The row's 10:00 start reads `Config.Now()`: `Overrides.ClockOffset` is not implied by this entry (Config.Now reads Customize.Overrides
+    // directly, not `Overrides.Get`), so the run passes `--set Overrides.ClockOffset=600`.
+    //   hit: the cast 1,500 from the tower with the wave in its range: the row walks in, clears, hits.
+    //   aggro: the cast 450 from it inside its range with the tower attacking it: the row backs off first.
+    //   nowave: as hit, the wave kept dead: the control, no offer.
+    "tower-hit": {
+        note: "rig: each side's pos 1 near the other side's lane tier-1 tower with its own lane creeps spawned in the tower's range: 1,500 away (hit), inside the tower's range with the tower on it (aggro), the wave kept dead (nowave, the control); everyone else benched; 60 s reps from 1:00",
+        cast: { r: [1], d: [1] },
+        others: "bench",
+        rep: { every: 60, from: 60 },
+        rig: {
+            half: "execution",
+            switch: "TowerHit",
+            window: 3600,
+            spots: {
+                rhit: ["d:bot1", 0, -1500],
+                rin: ["d:bot1", 0, -450],
+                dhit: ["r:top1", 0, 1500],
+                din: ["r:top1", 0, 450],
+            },
+            timeout: 40,
+            keeps: ["levelup"],
+            release: { modes: ["farm", "idle"] },
+            reps: [
+                { name: "hit", setup: { r1: ["heal", "stand rhit"], d1: ["heal", "stand dhit"] }, ready: { towerWave: 2000 } },
+                { name: "aggro", setup: { r1: ["heal", "stand rin"], d1: ["heal", "stand din"] }, ready: { towerWave: 2000, towerOn: true } },
+                { name: "nowave", setup: { r1: ["heal", "stand rhit"], d1: ["heal", "stand dhit"] }, ready: { noWave: 2000 } },
+            ],
+        },
+    },
     // The stack-then-pull group's rig (families proposal s5, with an enemy hero): both pos5s play their safe lane with the
     // decider's stack and pull rows (Ours.SupportPull), nothing forced: the camp is stacked while the
     // pos5's record of it is under the bar and pulled into a wanted slot once strong. Both pos1s and the enemy pos3s play the
@@ -1186,6 +1220,15 @@ export interface RigReady {
      * within this distance of the cast (the pre-hit's TOWER_RADIUS and its walk). Fails `towercreep`.
      */
     towerCreep?: number;
+    /**
+     * The tower hit's situation (`Ours.TowerHit`, the tower read `Reads.tower`): an enemy tower within this of the cast that the read calls open
+     * with some of our lane creeps in its range. Fails `towerwave`.
+     */
+    towerWave?: number;
+    /** With `towerWave` (else the nearest such tower within 2,000): that tower's attack target is the cast. Fails `toweron`. */
+    towerOn?: boolean;
+    /** No enemy tower within this of the cast has any lane creep of ours in its range (the control). Fails `wave`. */
+    noWave?: number;
     /**
      * The commit's reach (slice trade-reach, D19), [hp, min, max]: a live enemy hero in sight at this HP share or under stands
      * min to max past the cast's trade reach (`pastReach`). Fails `low`.
@@ -2247,6 +2290,12 @@ function failingCheck(bot: Unit, st: RigState, rr: RigRep): string | undefined {
         if ((bot.GetNearbyTowers(1200, false) ?? []).length === 0) return "notower";
         if (!TowerOnCreep(bot, r.towerCreep)) return "towercreep";
     }
+    if (r.towerWave !== undefined || r.towerOn === true || r.noWave !== undefined) {
+        const f = TowerFacts(bot, r.towerWave ?? 2000, r.noWave ?? 0);
+        if (r.towerWave !== undefined && f.wave === undefined) return "towerwave";
+        if (r.towerOn === true && !(f.wave !== undefined && f.wave.on === (bot as unknown))) return "toweron";
+        if (r.noWave !== undefined && f.any) return "wave";
+    }
     if (r.low !== undefined || r.foes !== undefined || r.foesAtMost !== undefined || r.alliesAtMost !== undefined) {
         const [low, foes, allies] = LowFacts(bot, r.low);
         if (r.low !== undefined && !low) return "low";
@@ -2279,6 +2328,29 @@ export function LowFacts(bot: Unit, low: [number, number, number] | undefined): 
     }
     return $multi(found, foes, allies);
 }
+
+/**
+ * RigReady `towerWave`, `towerOn` and `noWave`, from the tower read (`Reads.tower`, asked, not re-scanned): `wave` the nearest enemy tower
+ * within `reach` of the bot that the read calls open with our creeps in its range; `any` whether an enemy tower within `none` of the bot has
+ * any of our creeps in its range.
+ */
+export function TowerFacts(bot: Unit, reach: number, none: number): { wave?: TowerAtRead; any: boolean } {
+    // Lazy: tower_read is the row's read, and the drill is imported by the modules that read it.
+    const TR = require("bots/FunLib/humaniser/tower_read") as typeof import("bots/FunLib/humaniser/tower_read");
+    let wave: TowerAtRead | undefined;
+    let waveD = math.huge;
+    let any = false;
+    for (const t of TR.Of(bot.GetTeam())) {
+        const d = GetUnitToLocationDistance(bot, t.at);
+        if (t.open && t.creeps > 0 && d <= reach && d < waveD) {
+            wave = t;
+            waveD = d;
+        }
+        if (t.creeps > 0 && d <= none) any = true;
+    }
+    return { wave, any };
+}
+type TowerAtRead = import("bots/FunLib/humaniser/tower_read").TowerAt;
 
 /** An own tower within 1,200 of the bot is attacking an enemy lane creep within `d` of it (RigReady `towerCreep`). */
 export function TowerOnCreep(bot: Unit, d: number): boolean {
