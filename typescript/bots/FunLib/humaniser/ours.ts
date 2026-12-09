@@ -88,8 +88,9 @@ export const DEFAULTS = {
     BusyFirst: true,
     /** The farming loop's camp target (farm_loop.ts `ROW`, slice oha-farm-loop, doctrine D14): from 10:00 a core with nothing to hit walks to a
      *  neutral camp on its side that is expected alive, clears it and is stock's again, under a soft hold. Off, the decider logs the row's
-     *  slots as a shadow (`ev=choice kind=farm_loop src=shadow`) and stock plays. */
-    FarmLoop: false,
+     *  slots as a shadow (`ev=choice kind=farm_loop src=shadow`) and stock plays. On: it beat the off arm on its line (the team's neutral last
+     *  hits, 10:00 to 20:00) in its own batch. */
+    FarmLoop: true,
     /** Slice threat (design docs/proposals/2026-11-09-fights-and-retreat.md s5.1-5.2): the missing-hero and visible-threat
      *  gates of the jobs' trip read (SafeGather.TripGate) read Threat.Read (the missing belief, a
      *  weight per unseen hero by game minute, in place of a count) and log ev=threat. */
