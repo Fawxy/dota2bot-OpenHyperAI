@@ -659,13 +659,16 @@ const LEARNS: Record<string, boolean> = { cleared: true, hp: true, guard: true, 
 function finish(bot: Unit, t: Trip, end: Lib.Result): void {
     const pid = bot.GetPlayerID();
     running[pid] = undefined;
-    const why = EndOf(end);
+    const kills = bot.GetLastHits() - t.lh0;
+    // The hero's own cast can kill the camp from range on the walk in, before the verb has it in reach: the box is then empty, and the trip is a clear
+    // (rig7 aid 28, rig5 aid 32: every neutral seen was last hit by the hero, logged `empty`).
+    const cast = EndOf(end) === "empty" && t.maxN >= 1 && kills >= t.maxN;
+    const why = cast ? "cleared" : EndOf(end);
     const now = DotaTime();
     jobLine(bot, t, "end", why, cutBy(bot, end));
     pcall(sight, bot, t, why === "cleared");
     if (why === "empty") memoOf(pid).gone[t.p.c.spawner.idx] = (math.floor(now / GameRules.NEUTRAL_EVERY) + 1) * GameRules.NEUTRAL_EVERY;
     if (why === "guard" || why === "hp") memoOf(pid).left[t.p.c.spawner.idx] = t.hp0;
-    const kills = bot.GetLastHits() - t.lh0;
     const clear = t.engagedAt !== undefined ? now - t.engagedAt : undefined;
     const hpNow = hpShare(bot);
     const maxHP = math.max(bot.GetMaxHealth(), 1);
@@ -697,7 +700,7 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
         ["orig", t.r.h.orig],
         ["camp", p.c.spawner.idx],
         ["type", p.c.spawner.type],
-        ["res", end.success ? "ok" : "fail"],
+        ["res", end.success || cast ? "ok" : "fail"],
         ["why", why],
         ["n0", t.maxN],
         ["kills", kills],
@@ -912,11 +915,12 @@ function rowTick(bot: Unit, reads: Reads, on: boolean): void {
         m.tally = {};
     }
     if (m.prev !== undefined && Decider.Closed(bot, NAME, m.prev.key)) m.prev = undefined;
+    // Before the slot's block: a camp killed under stock's farm mode in the slot a trip began in was offered again in the next (rig7: 5 of 7).
+    if (on) noteNear(bot, reads);
     if (key === m.blockKey) {
         m.cur = undefined;
         return;
     }
-    if (on) noteNear(bot, reads);
     const r = read(bot, reads, now, m);
     m.cur = r;
     if (r === undefined) return;
@@ -941,6 +945,8 @@ function rowWants(bot: Unit, _reads: Reads, shadow?: boolean): Decider.Offer | u
     }
     const r = m.cur;
     if (r === undefined || r.key !== m.key || r.key === m.blockKey || DotaTime() - r.at > SETTINGS.Stale || Decider.Closed(bot, NAME, r.key)) return undefined;
+    // A read from before a teleport landed prices camps from where the hero no longer is (rig7: two trips begun as stock's scroll landed ended `moved`).
+    if (dist2(bot.GetLocation(), r) > SETTINGS.Moved) return undefined;
     if (!r.v.go) return shadow !== true && r.v.why === "mark" ? { line: lineOf(r, m.tally, undefined, undefined, r.v.why) } : undefined;
     if (shadow === true) return { line: lineOf(r, m.tally) };
     if (Tasks.Jobs() === undefined || r.best === undefined) return undefined;

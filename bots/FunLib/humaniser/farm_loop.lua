@@ -940,7 +940,9 @@ local LEARNS = {cleared = true, hp = true, guard = true, late = true}
 local function finish(bot, t, ____end)
     local pid = bot:GetPlayerID()
     running[pid] = nil
-    local why = ____exports.EndOf(____end)
+    local kills = bot:GetLastHits() - t.lh0
+    local cast = ____exports.EndOf(____end) == "empty" and t.maxN >= 1 and kills >= t.maxN
+    local why = cast and "cleared" or ____exports.EndOf(____end)
     local now = DotaTime()
     jobLine(
         bot,
@@ -956,7 +958,6 @@ local function finish(bot, t, ____end)
     if why == "guard" or why == "hp" then
         memoOf(pid).left[t.p.c.spawner.idx] = t.hp0
     end
-    local kills = bot:GetLastHits() - t.lh0
     local clear = t.engagedAt ~= nil and now - t.engagedAt or nil
     local hpNow = hpShare(bot)
     local maxHP = math.max(
@@ -1009,7 +1010,7 @@ local function finish(bot, t, ____end)
             {"orig", t.r.h.orig},
             {"camp", p.c.spawner.idx},
             {"type", p.c.spawner.type},
-            {"res", ____end.success and "ok" or "fail"},
+            {"res", (____end.success or cast) and "ok" or "fail"},
             {"why", why},
             {"n0", t.maxN},
             {"kills", kills},
@@ -1382,12 +1383,12 @@ local function rowTick(bot, reads, on)
     if m.prev ~= nil and Decider.Closed(bot, NAME, m.prev.key) then
         m.prev = nil
     end
+    if on then
+        noteNear(bot, reads)
+    end
     if key == m.blockKey then
         m.cur = nil
         return
-    end
-    if on then
-        noteNear(bot, reads)
     end
     local r = read(bot, reads, now, m)
     m.cur = r
@@ -1418,6 +1419,12 @@ local function rowWants(bot, _reads, shadow)
     end
     local r = m.cur
     if r == nil or r.key ~= m.key or r.key == m.blockKey or DotaTime() - r.at > ____exports.SETTINGS.Stale or Decider.Closed(bot, NAME, r.key) then
+        return nil
+    end
+    if dist2(
+        bot:GetLocation(),
+        r
+    ) > ____exports.SETTINGS.Moved then
         return nil
     end
     if not r.v.go then

@@ -56,13 +56,19 @@ Convars:RegisterCommand("rig_rep", function(_, pa, xa, ya, pb, xb, yb)
 	local out = {}
 	for _, v in ipairs({ { pa, xa, ya }, { pb, xb, yb } }) do
 		local h = hero(v[1])
-		if h ~= nil then
+		-- A dead hero given health and a place reads alive to the bot API but stays dead to the game until its respawn: it walks with no vision
+		-- and finds every camp empty (farm-loop rig5 and rig7). It is respawned first; one that cannot be is left for the game to respawn.
+		local was = h ~= nil and not h:IsAlive()
+		if was then pcall(function() h:RespawnHero(false, false) end) end
+		if h ~= nil and h:IsAlive() then
 			h:SetHealth(h:GetMaxHealth())
 			h:SetMana(h:GetMaxMana())
 			FindClearSpaceForUnit(h, Vector(tonumber(v[2]), tonumber(v[3]), 0), true)
 			h:Stop()
 			local o = h:GetAbsOrigin()
-			table.insert(out, string.format("pid=%s x=%d y=%d", tostring(v[1]), o.x, o.y))
+			table.insert(out, string.format("pid=%s x=%d y=%d%s", tostring(v[1]), o.x, o.y, was and " respawned=1" or ""))
+		elseif h ~= nil then
+			table.insert(out, "pid=" .. tostring(v[1]) .. " dead=1")
 		else
 			table.insert(out, "pid=" .. tostring(v[1]) .. " none")
 		end

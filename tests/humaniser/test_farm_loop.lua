@@ -551,6 +551,55 @@ do -- a hero taken from the walk (a teleport): the trip ends `moved` at once, no
 		and tonumber(field(trip[1], "away")) < 3 and not w.C.Running(w.core) and #require("bots/FunLib/humaniser/claims").ClaimsOn("camp:1") == 0, table.concat(trip, " | "))
 end
 
+do -- a read taken before a teleport landed starts no trip after it (rig7: stock's scroll landed, the trip began on the old place's read and ended `moved`)
+	local w = world()
+	package.loaded["bots/FunLib/custom_loader"].Ours.BusyFirst = true
+	w.core.channeling = true
+	run(w, 601.6)
+	check("teleport: no trip begins over the hero's own channel", not w.C.Running(w.core))
+	w.core.loc = Vector(-6000, -5000)
+	w.core.channeling = false
+	-- Before the next read (one a second): the memo still holds the read from the old place, 1,265 from the camp.
+	local out = run(w, 601.9)
+	check("teleport: the read from before the landing is not begun", not w.C.Running(w.core) and #lines(out, "ev=camp_trip") == 0, table.concat(lines(out, "ev=camp_trip"), " | "))
+	out = run(w, 632)
+	check("teleport: from the landing no camp is in reach, so no trip and no `moved` end", #lines(out, "ev=camp_trip") == 0 and #lines(choices(out), "go=1") == 0, table.concat(choices(out), " | "))
+	package.loaded["bots/FunLib/custom_loader"].Ours.BusyFirst = nil
+end
+
+do -- the hero's own cast kills the camp from range on the walk in: the box is empty when the verb would reach it, and the trip is a clear, not `empty`
+	local function castOnTheWalk(lastHits)
+		local w = world()
+		local sp = require("bots/FunLib/humaniser/camps").Spawners()[1]
+		-- The verb is not stepped while OHA's cast runs, so it never has the neutrals; the row's look at the box counts them.
+		local nearby = w.core.GetNearbyNeutralCreeps
+		w.core.GetNearbyNeutralCreeps = function() return {} end
+		run(w, 602)
+		for k = #NEUTRALS, 1, -1 do NEUTRALS[k].hp = 0 NEUTRALS[k].removed = true table.remove(NEUTRALS, k) end
+		w.core.lh = (w.core.lh or 0) + lastHits
+		w.core.GetNearbyNeutralCreeps = nearby
+		local trip = lines(ticking(w, function() return not w.C.Running(w.core) end, 625), "ev=camp_trip")
+		return w, sp, trip
+	end
+	local w, sp, trip = castOnTheWalk(3)
+	check("cast: all three seen and last hit by the hero before the engage: `cleared`, res ok", #trip == 1 and field(trip[1], "why") == "cleared" and field(trip[1], "res") == "ok"
+		and field(trip[1], "n0") == "3" and field(trip[1], "kills") == "3", table.concat(trip, " | "))
+	check("cast: the camp's record is empty, so it is not offered again this minute", w.CR.Peek(sp).n == 0, w.CR.Peek(sp).n)
+	w, sp, trip = castOnTheWalk(1)
+	check("cast, control: one of three last hit and the rest gone to something else stays `empty`", #trip == 1 and field(trip[1], "why") == "empty" and field(trip[1], "res") == "fail", table.concat(trip, " | "))
+end
+
+do -- the outside-trip record is written in a slot a trip began in too (rig7: five camps killed under stock's farm mode after a trip in the same half-minute were offered again)
+	local w = world()
+	local large = require("bots/FunLib/humaniser/camps").Spawners()[2]
+	ticking(w, function() return w.C.Running(w.core) end, 605)
+	ticking(w, function() return not w.C.Running(w.core) end, 625)
+	check("outside, same slot: the trip began and ended inside the 600 slot, and the large camp is the rules' three", T < 628 and not w.C.Running(w.core) and w.CR.Peek(large).n == 3, T .. " " .. w.CR.Peek(large).n)
+	w.core.loc = Vector(3000, -5300)
+	run(w, T + 1.5)
+	check("outside, same slot: the hero stands at the large camp with nothing in it before the slot ends: its record is empty", T < 630 and w.CR.Peek(large).n == 0, T .. " " .. w.CR.Peek(large).n)
+end
+
 do -- the hold is soft in both phases: a Lua mode's desire is capped while the trip runs, and the hold ends with it
 	local w = world()
 	w.kills = false
