@@ -11,7 +11,7 @@
  * clear whose rest would take the hero under `LeaveHP`.
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
-import { BotMode, Lane, Unit, UnitType, Vector } from "bots/ts_libs/dota";
+import { BotMode, Lane, Unit, Vector } from "bots/ts_libs/dota";
 import * as CampClear from "bots/FunLib/humaniser/camp_clear";
 import * as CampPrice from "bots/FunLib/humaniser/camp_price";
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
@@ -28,6 +28,8 @@ import * as Overrides from "bots/FunLib/humaniser/overrides";
 import type { Reads } from "bots/FunLib/humaniser/reads";
 import * as TripTable from "bots/FunLib/humaniser/states/trip_table";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
+import * as Walk from "bots/FunLib/humaniser/walk";
+import * as FR from "bots/FunLib/humaniser/fight_readings";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 
 const NAME = "farm_loop";
@@ -52,39 +54,37 @@ export const SETTINGS = {
     ContestRange: 1600,
     /** judgement: a mode cut shorter than this leaves the trip running (counted on its line); a longer one ends it `cut`. */
     RideCut: 8,
-    /** A camp holding fewer neutrals than this is not taken (`why=empty`). */
+    /** judgement: a camp holding fewer neutrals than this is not taken (`why=empty`). */
     MinN: 1,
     /** fitted (oha-camp-chain): the hero's HP share less the clear's share lost must stay at this or more, and the clear may not cost more than `MaxLoss` of max HP. */
     StartHP: 0.4,
     MaxLoss: 0.3,
-    /** A clear that would still hold the camp's box this many seconds before the minute mark is not begun: neutrals or a hero in the box
+    /** judgement: a clear that would still hold the camp's box this many seconds before the minute mark is not begun: neutrals or a hero in the box
      *  at the mark stop the spawn (cycsmoke: a clear ended at 7:00.3 and the camp stayed empty to 8:00). */
     MarkMargin: 3,
     /** fitted: under this HP share a running trip ends (`hp`), and a clear whose rest is projected to end under it is left (`guard`). */
     LeaveHP: 0.35,
     /** fitted: gold a hit point is worth (a salve's or a tango set's price over what it heals). */
     HPGold: 0.25,
-    /** The hero's regeneration over this many seconds is free: HP it has back before it is needed costs nothing. */
+    /** judgement: the hero's regeneration over this many seconds is free: HP it has back before it is needed costs nothing. */
     FreeRegen: 60,
     /** fitted: net gold (the camp's gold less the HP price) the take must clear to go. */
     MinNet: 15,
     /** judgement: gold the camp pays for each second of the trip. */
     MinRate: 2,
-    /** The walk's seconds over the straight line's (cycsmoke: seven walks to the first neutral in range took 0.8 to 1.05 of it; the way back is not measured). */
-    WalkFactor: 1.1,
-    /** One slot, one line: the lane's waves are this far apart. */
-    Slot: 30,
-    /** Seconds between a hero's reads. */
+    /** code: one slot, one line: the lane's waves are this far apart. */
+    Slot: GameRules.WAVE_EVERY,
+    /** judgement: seconds between a hero's reads. */
     Every: 1,
-    /** A read older than this is not offered. */
+    /** judgement: a read older than this is not offered. */
     Stale: 2.5,
-    /** On the walk in, the camp's origin in sight with no neutral in its box for this long ends the trip (`empty`). */
+    /** judgement: on the walk in, the camp's origin in sight with no neutral in its box for this long ends the trip (`empty`). */
     EmptyFor: 0.6,
-    /** Within this of the camp's centre the hero's look is the camp's record. */
+    /** judgement: within this of the camp's centre the hero's look is the camp's record. */
     Near: 600,
     /** A trip that has not engaged ends `moved` when the hero stands this much farther from the camp than the trip began (a teleport or a displacement, not a walk: a path's detour is shorter). `judgement`. */
     Moved: 800,
-    /** The backstop: the clear may take this many times its plan, and at least `LateMin` s more than it, before the trip ends `late`. */
+    /** judgement: the backstop: the clear may take this many times its plan, and at least `LateMin` s more than it, before the trip ends `late`. */
     LateMul: 2,
     LateMin: 12,
 };
@@ -158,8 +158,8 @@ export interface Verdict {
 }
 
 /** Seconds away: the walk there, the clear, the walk to the lane's front (`back` 0 for an `off` origin). */
-export function Away(dist: number, back: number, moveSpeed: number, planSecs: number, s: typeof SETTINGS = SETTINGS): number {
-    return ((dist + back) * s.WalkFactor) / math.max(moveSpeed, 1) + planSecs;
+export function Away(dist: number, back: number, moveSpeed: number, planSecs: number): number {
+    return Walk.Secs(dist + back, moveSpeed) + planSecs;
 }
 
 export function HPGoldOf(planHP: number, maxHP: number, regen: number, s: typeof SETTINGS = SETTINGS): number {
@@ -178,9 +178,8 @@ export function HeroWhy(h: HeroIn, s: typeof SETTINGS = SETTINGS): string | unde
 
 /** The rule for one camp: the hero's gates, then the camp's. A `lane` origin goes only when no enemy hero holds its front and the trip ends before the lane's waves meet. */
 export function Rule(i: Inputs, s: typeof SETTINGS = SETTINGS): Verdict {
-    const speed = math.max(i.moveSpeed, 1);
-    const walk = (i.dist * s.WalkFactor) / speed;
-    const away = Away(i.dist, i.back, i.moveSpeed, i.planSecs, s);
+    const walk = Walk.Secs(i.dist, i.moveSpeed);
+    const away = Away(i.dist, i.back, i.moveSpeed, i.planSecs);
     const pay = i.n * i.gold;
     const hpGold = HPGoldOf(i.planHP, i.maxHP, i.regen, s);
     const net = pay - hpGold;
@@ -291,6 +290,8 @@ interface Memo {
     blockKey?: string;
     /** Camps the hero left on the guard or the HP bar, by spawner index: not offered until its HP share is back to this. */
     left: Record<number, number | undefined>;
+    /** Camps the hero found empty on a partial look, by spawner index: the DotaTime of the next minute mark, when the record's rules take over again. */
+    gone: Record<number, number | undefined>;
 }
 
 interface Trip {
@@ -337,7 +338,7 @@ export function ResetCache(): void {
 function memoOf(pid: number): Memo {
     let m = memos[pid];
     if (m === undefined) {
-        m = { readAt: -math.huge, tally: {}, left: {} };
+        m = { readAt: -math.huge, tally: {}, left: {}, gone: {} };
         memos[pid] = m;
     }
     return m;
@@ -402,15 +403,9 @@ function rawOf(bot: Unit, modes: string[]): number {
     return top;
 }
 
-/** Visible enemy heroes within `ContestRange` of `front`. */
+/** Visible enemy heroes within `ContestRange` of `front` (the shared read: fight_readings `EnemiesNear`). */
 function foesAt(front: Vector): number {
-    let n = 0;
-    for (const e of GetUnitList(UnitType.EnemyHeroes) ?? []) {
-        if (e.IsNull() || !e.IsAlive() || e.IsIllusion() || !e.CanBeSeen()) continue;
-        const l = e.GetLocation();
-        if (l !== undefined && l !== null && dist2(l, front) <= SETTINGS.ContestRange) n++;
-    }
-    return n;
+    return FR.EnemiesNear(front, SETTINGS.ContestRange).filter((e) => e.CanBeSeen()).length;
 }
 
 /** The clear's plan for `n` neutrals (CampPrice.PlanFor). */
@@ -427,8 +422,8 @@ function fromOf(): number {
 /**
  * One read for a hero: its own gates, and every camp within `MaxDist` priced, the best answer kept. Undefined before `From` (not an opportunity, in either arm), when the hero is in no
  * state to be asked (dead, held by a drill), or when no camp is in reach and the hero's gates fail anyway (no opportunity, so no
- * line). An idle hero with no camp in reach is `none`. The record is peeked; an untouched camp in sight is kept as its make-up for the
- * take's later prices in fog (CampClear.NoteMakeUp), which is all it writes.
+ * line). An idle hero with no camp in reach is `none`. The record is peeked, never written here (`noteNear` and `sight`
+ * write it); an untouched camp in sight is kept as its make-up for the later prices in fog (CampClear.NoteMakeUp), which is all `read` writes.
  */
 function read(bot: Unit, reads: Reads, now: number, m: Memo): Read | undefined {
     if (!bot.IsAlive() || Drill.Held(bot) || now < fromOf()) return undefined;
@@ -483,7 +478,9 @@ function read(bot: Unit, reads: Reads, now: number, m: Memo): Read | undefined {
         const look = reads.camp.CampStateOf(c.spawner);
         CampClear.NoteMakeUp(team, c.spawner);
         // The camp's origin in sight and nothing in its box: empty now, whatever the record's rules added.
-        const n = look.vis && look.n === 0 ? 0 : math.max(known.n, look.n);
+        const goneAt = m.gone[c.spawner.idx];
+        if (goneAt !== undefined && now >= goneAt) m.gone[c.spawner.idx] = undefined;
+        const n = (look.vis && look.n === 0) || (goneAt !== undefined && now < goneAt) ? 0 : math.max(known.n, look.n);
         const plan = planFor(bot, c.spawner, n);
         const back = lane ? dist2(Camps.BoxCenter(c.spawner), front) : 0;
         widest = math.max(widest, Away(c.dist, back, speed, plan.secs));
@@ -506,7 +503,7 @@ function read(bot: Unit, reads: Reads, now: number, m: Memo): Read | undefined {
             n: p.n,
             dist: p.c.dist,
             back: p.back,
-            toMark: 60 - (now % 60),
+            toMark: GameRules.NEUTRAL_EVERY - (now % GameRules.NEUTRAL_EVERY),
             hpShare: hp,
             maxHP,
             regen: bot.GetHealthRegen(),
@@ -630,7 +627,7 @@ function cutBy(bot: Unit, r: Lib.Result): string | undefined {
 }
 
 /** The cancels the row itself raises while a trip runs, named by their message. */
-const CANCELS: Record<string, boolean> = { empty: true, moved: true, ally: true, defend: true, team: true };
+const CANCELS: Record<string, boolean> = { empty: true, moved: true, hp: true, late: true, ally: true, defend: true, team: true };
 
 /** The trip's end from a closed set: `cleared`, `empty`, `moved`, `hp`, `guard`, `late`, `cut`, `dead`, `ally`, `defend`, `team`, `danger:<why>`; anything else as the engine names it. */
 export function EndOf(r: Lib.Result): string {
@@ -644,9 +641,9 @@ export function EndOf(r: Lib.Result): string {
 }
 
 /**
- * The camp as the hero standing at it sees it becomes its record. `final`: the look at the end of a trip that fought the camp to its end or found it
- * empty, which is a full look at the camp whatever the hero's distance from a large box's centre: an empty box then replaces the record (otherwise the
- * rules' set stays on it and the camp is offered again the same minute).
+ * The camp as the hero standing at it sees it becomes its record. `final`: the look at the end of a trip that fought the camp to its end, which is a full
+ * look at the camp whatever the hero's distance from a large box's centre: an empty box then replaces the record (otherwise the rules' set stays on it and the
+ * camp is offered again the same minute). A trip that ended `empty` on a partial look leaves the shared record alone (`Memo.gone` closes the camp for this hero).
  */
 function sight(bot: Unit, t: Trip, final?: boolean): CampRead.CampState {
     const sp = t.p.c.spawner;
@@ -665,7 +662,8 @@ function finish(bot: Unit, t: Trip, end: Lib.Result): void {
     const why = EndOf(end);
     const now = DotaTime();
     jobLine(bot, t, "end", why, cutBy(bot, end));
-    pcall(sight, bot, t, why === "cleared" || why === "empty");
+    pcall(sight, bot, t, why === "cleared");
+    if (why === "empty") memoOf(pid).gone[t.p.c.spawner.idx] = (math.floor(now / GameRules.NEUTRAL_EVERY) + 1) * GameRules.NEUTRAL_EVERY;
     if (why === "guard" || why === "hp") memoOf(pid).left[t.p.c.spawner.idx] = t.hp0;
     const kills = bot.GetLastHits() - t.lh0;
     const clear = t.engagedAt !== undefined ? now - t.engagedAt : undefined;
@@ -754,7 +752,7 @@ function waveReturn(bot: Unit): LuaMultiReturn<[number | undefined, number | und
     if (!bot.IsAlive()) return $multi(undefined, undefined);
     const lane = bot.GetAssignedLane();
     const front = GetLaneFrontLocation(bot.GetTeam(), lane, 0);
-    const back = (GetUnitToLocationDistance(bot, front) * SETTINGS.WalkFactor) / math.max(bot.GetCurrentMovementSpeed(), 1);
+    const back = Walk.Eta(bot, front);
     const [samples] = LanePush.Forecast(bot.GetTeam(), lane, back + GameRules.WAVE_EVERY + 5);
     return $multi(back, samples !== undefined ? WaveMeet(samples, back) : undefined);
 }
@@ -805,17 +803,41 @@ function guardAtDeath(bot: Unit, t: Trip): void {
 }
 
 /** Counts a mode cut the task has ridden out once the host has the hero again; the cut that ends the trip is not counted (`Tick` ends it first). */
-function noteCut(bot: Unit, t: Trip, now: number): void {
+function noteCut(bot: Unit, t: Trip, now: number): boolean {
     const cur = Tasks.Running(bot);
-    if (cur === undefined || cur.steps === 0) return;
+    if (cur === undefined || cur.steps === 0) return false;
     if (bot.GetActiveMode() !== HOST) {
         t.cutAt ??= now;
-        return;
+        return false;
     }
-    if (t.cutAt === undefined) return;
+    if (t.cutAt === undefined) return false;
     t.cuts++;
     t.cutsec += now - t.cutAt;
     t.cutAt = undefined;
+    return true;
+}
+
+/**
+ * The go rule's bounds asked again when a ridden cut ends and the trip would resume, with the trip's facts now: `hp` when the hero's HP share less the rest
+ * of the clear (the plan's HP for the share of the camp's pool still alive) is under `StartHP` or the rest alone over `MaxLoss`; `late` when the rest of the
+ * walk and clear would hold the camp's box inside `MarkMargin` of the next minute mark, or, for a `lane` origin, would not be back before the waves meet
+ * (the forecast's contact from the start's read, aged by the time since). Undefined: the trip resumes.
+ */
+function resumeWhy(bot: Unit, t: Trip, now: number): string | undefined {
+    const i = t.p.i;
+    const rem = t.eng !== undefined && t.eng.model.pool > 0 ? CampClear.PoolOf(t.eng.units) / t.eng.model.pool : 1;
+    const planHP = i.planHP * rem;
+    if (planHP > SETTINGS.MaxLoss || hpShare(bot) - planHP < SETTINGS.StartHP) return "hp";
+    const speed = bot.GetCurrentMovementSpeed();
+    const walk = t.engagedAt !== undefined ? 0 : Walk.Secs(GetUnitToLocationDistance(bot, Camps.BoxCenter(t.p.c.spawner)), speed);
+    const secs = i.planSecs * rem;
+    const toMark = GameRules.NEUTRAL_EVERY - (now % GameRules.NEUTRAL_EVERY);
+    if (walk < toMark && walk + secs + SETTINGS.MarkMargin > toMark) return "late";
+    if (t.r.h.orig === "lane") {
+        const meet = t.r.h.meet === undefined ? undefined : t.r.h.meet - (now - t.r.at);
+        if (meet === undefined || meet <= walk + secs + Walk.Secs(i.back, speed)) return "late";
+    }
+    return undefined;
 }
 
 /** The situation's ends, by the same reads as the start: an ally fighting, a call to defend, Roshan or assemble. */
@@ -835,7 +857,10 @@ function track(bot: Unit, t: Trip): void {
         t.mpSpent += math.max(0, t.mpLast - mp);
         t.mpLast = mp;
     }
-    noteCut(bot, t, now);
+    if (noteCut(bot, t, now)) {
+        const again = resumeWhy(bot, t, now);
+        if (again !== undefined) return Tasks.Cancel(bot, "cancelled", again);
+    }
     const end = endWhy(bot);
     if (end !== undefined) return Tasks.Cancel(bot, "cancelled", end);
     guardAtDeath(bot, t);
@@ -851,6 +876,15 @@ function track(bot: Unit, t: Trip): void {
 
 function rowWho(bot: Unit): boolean {
     return bot.IsBot() && TripTable.Does("farm_loop", LaneConfig.PositionOf(bot));
+}
+
+/**
+ * With the switch on and no trip running, the look of each camp the hero stands within `Near` of becomes its record, so a camp it killed under stock's
+ * farm mode is not offered again until its next spawn. Never with the switch off (the off arm stays stock; the pull and stack rows read this record).
+ */
+function noteNear(bot: Unit, reads: Reads): void {
+    if (!bot.IsAlive()) return;
+    for (const c of reads.camp.InReach(bot.GetLocation(), SETTINGS.Near)) reads.camp.NoteSighting(c.spawner, reads.camp.CampStateOf(c.spawner), true);
 }
 
 /**
@@ -882,6 +916,7 @@ function rowTick(bot: Unit, reads: Reads, on: boolean): void {
         m.cur = undefined;
         return;
     }
+    if (on) noteNear(bot, reads);
     const r = read(bot, reads, now, m);
     m.cur = r;
     if (r === undefined) return;

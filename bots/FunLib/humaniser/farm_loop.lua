@@ -1,5 +1,17 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 -- Lua Library inline imports
+local function __TS__ArrayFilter(self, callbackfn, thisArg)
+    local result = {}
+    local len = 0
+    for i = 1, #self do
+        if callbackfn(thisArg, self[i], i - 1, self) then
+            len = len + 1
+            result[len] = self[i]
+        end
+    end
+    return result
+end
+
 local function __TS__ObjectAssign(target, ...)
     local sources = {...}
     for i = 1, #sources do
@@ -123,7 +135,6 @@ local waveReturn, CONTACT, HOST
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local Lane = ____dota.Lane
-local UnitType = ____dota.UnitType
 local CampClear = require(GetScriptDirectory().."/FunLib/humaniser/camp_clear")
 local CampPrice = require(GetScriptDirectory().."/FunLib/humaniser/camp_price")
 local CampRead = require(GetScriptDirectory().."/FunLib/humaniser/camp_read")
@@ -140,6 +151,8 @@ local Overrides = require(GetScriptDirectory().."/FunLib/humaniser/overrides")
 local TripTable = require(GetScriptDirectory().."/FunLib/humaniser/states/trip_table")
 local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Tasks = ____tasks.ForOurs
+local Walk = require(GetScriptDirectory().."/FunLib/humaniser/walk")
+local FR = require(GetScriptDirectory().."/FunLib/humaniser/fight_readings")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 --- Seconds from `after` (seconds past the run's first sample) until the two waves are in contact in `samples`: positive when the next
 -- contact begins later, negative when they are already in contact then (back to that contact's first sample), undefined when the run
@@ -188,10 +201,7 @@ function waveReturn(bot)
         lane,
         0
     )
-    local back = GetUnitToLocationDistance(bot, front) * ____exports.SETTINGS.WalkFactor / math.max(
-        bot:GetCurrentMovementSpeed(),
-        1
-    )
+    local back = Walk.Eta(bot, front)
     local samples = LanePush.Forecast(
         bot:GetTeam(),
         lane,
@@ -225,8 +235,7 @@ ____exports.SETTINGS = {
     FreeRegen = 60,
     MinNet = 15,
     MinRate = 2,
-    WalkFactor = 1.1,
-    Slot = 30,
+    Slot = GameRules.WAVE_EVERY,
     Every = 1,
     Stale = 2.5,
     EmptyFor = 0.6,
@@ -240,11 +249,8 @@ local DEFEND_MODES = {"defend_tower_top", "defend_tower_mid", "defend_tower_bot"
 local TEAM_MODES = {"roshan", "assemble"}
 local LANES = {Lane.Top, Lane.Mid, Lane.Bot}
 --- Seconds away: the walk there, the clear, the walk to the lane's front (`back` 0 for an `off` origin).
-function ____exports.Away(dist, back, moveSpeed, planSecs, s)
-    if s == nil then
-        s = ____exports.SETTINGS
-    end
-    return (dist + back) * s.WalkFactor / math.max(moveSpeed, 1) + planSecs
+function ____exports.Away(dist, back, moveSpeed, planSecs)
+    return Walk.Secs(dist + back, moveSpeed) + planSecs
 end
 function ____exports.HPGoldOf(planHP, maxHP, regen, s)
     if s == nil then
@@ -279,15 +285,8 @@ function ____exports.Rule(i, s)
     if s == nil then
         s = ____exports.SETTINGS
     end
-    local speed = math.max(i.moveSpeed, 1)
-    local walk = i.dist * s.WalkFactor / speed
-    local away = ____exports.Away(
-        i.dist,
-        i.back,
-        i.moveSpeed,
-        i.planSecs,
-        s
-    )
+    local walk = Walk.Secs(i.dist, i.moveSpeed)
+    local away = ____exports.Away(i.dist, i.back, i.moveSpeed, i.planSecs)
     local pay = i.n * i.gold
     local hpGold = ____exports.HPGoldOf(i.planHP, i.maxHP, i.regen, s)
     local net = pay - hpGold
@@ -391,7 +390,7 @@ end
 local function memoOf(pid)
     local m = memos[pid]
     if m == nil then
-        m = {readAt = -math.huge, tally = {}, left = {}}
+        m = {readAt = -math.huge, tally = {}, left = {}, gone = {}}
         memos[pid] = m
     end
     return m
@@ -476,29 +475,12 @@ local function rawOf(bot, modes)
     end
     return top
 end
---- Visible enemy heroes within `ContestRange` of `front`.
+--- Visible enemy heroes within `ContestRange` of `front` (the shared read: fight_readings `EnemiesNear`).
 local function foesAt(front)
-    local n = 0
-    for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
-        do
-            local __continue50
-            repeat
-                if e:IsNull() or not e:IsAlive() or e:IsIllusion() or not e:CanBeSeen() then
-                    __continue50 = true
-                    break
-                end
-                local l = e:GetLocation()
-                if l ~= nil and l ~= nil and dist2(l, front) <= ____exports.SETTINGS.ContestRange then
-                    n = n + 1
-                end
-                __continue50 = true
-            until true
-            if not __continue50 then
-                break
-            end
-        end
-    end
-    return n
+    return #__TS__ArrayFilter(
+        FR.EnemiesNear(front, ____exports.SETTINGS.ContestRange),
+        function(____, e) return e:CanBeSeen() end
+    )
 end
 --- The clear's plan for `n` neutrals (CampPrice.PlanFor).
 local function planFor(bot, spawner, n)
@@ -516,8 +498,8 @@ local function fromOf()
 end
 --- One read for a hero: its own gates, and every camp within `MaxDist` priced, the best answer kept. Undefined before `From` (not an opportunity, in either arm), when the hero is in no
 -- state to be asked (dead, held by a drill), or when no camp is in reach and the hero's gates fail anyway (no opportunity, so no
--- line). An idle hero with no camp in reach is `none`. The record is peeked; an untouched camp in sight is kept as its make-up for the
--- take's later prices in fog (CampClear.NoteMakeUp), which is all it writes.
+-- line). An idle hero with no camp in reach is `none`. The record is peeked, never written here (`noteNear` and `sight`
+-- write it); an untouched camp in sight is kept as its make-up for the later prices in fog (CampClear.NoteMakeUp), which is all `read` writes.
 local function read(bot, reads, now, m)
     if not bot:IsAlive() or Drill.Held(bot) or now < fromOf() then
         return nil
@@ -609,7 +591,11 @@ local function read(bot, reads, now, m)
         local known = reads.camp.Peek(c.spawner)
         local look = reads.camp.CampStateOf(c.spawner)
         CampClear.NoteMakeUp(team, c.spawner)
-        local n = look.vis and look.n == 0 and 0 or math.max(known.n, look.n)
+        local goneAt = m.gone[c.spawner.idx]
+        if goneAt ~= nil and now >= goneAt then
+            m.gone[c.spawner.idx] = nil
+        end
+        local n = (look.vis and look.n == 0 or goneAt ~= nil and now < goneAt) and 0 or math.max(known.n, look.n)
         local plan = planFor(bot, c.spawner, n)
         local back = lane and dist2(
             Camps.BoxCenter(c.spawner),
@@ -647,7 +633,7 @@ local function read(bot, reads, now, m)
                 n = p.n,
                 dist = p.c.dist,
                 back = p.back,
-                toMark = 60 - now % 60,
+                toMark = GameRules.NEUTRAL_EVERY - now % GameRules.NEUTRAL_EVERY,
                 hpShare = hp,
                 maxHP = maxHP,
                 regen = bot:GetHealthRegen(),
@@ -904,6 +890,8 @@ end
 local CANCELS = {
     empty = true,
     moved = true,
+    hp = true,
+    late = true,
     ally = true,
     defend = true,
     team = true
@@ -930,9 +918,9 @@ function ____exports.EndOf(r)
     end
     return r.reason .. (r.message ~= nil and ":" .. r.message or "")
 end
---- The camp as the hero standing at it sees it becomes its record. `final`: the look at the end of a trip that fought the camp to its end or found it
--- empty, which is a full look at the camp whatever the hero's distance from a large box's centre: an empty box then replaces the record (otherwise the
--- rules' set stays on it and the camp is offered again the same minute).
+--- The camp as the hero standing at it sees it becomes its record. `final`: the look at the end of a trip that fought the camp to its end, which is a full
+-- look at the camp whatever the hero's distance from a large box's centre: an empty box then replaces the record (otherwise the rules' set stays on it and the
+-- camp is offered again the same minute). A trip that ended `empty` on a partial look leaves the shared record alone (`Memo.gone` closes the camp for this hero).
 local function sight(bot, t, final)
     local sp = t.p.c.spawner
     local look = CampRead.CampStateOf(sp)
@@ -961,7 +949,10 @@ local function finish(bot, t, ____end)
         why,
         cutBy(bot, ____end)
     )
-    pcall(sight, bot, t, why == "cleared" or why == "empty")
+    pcall(sight, bot, t, why == "cleared")
+    if why == "empty" then
+        memoOf(pid).gone[t.p.c.spawner.idx] = (math.floor(now / GameRules.NEUTRAL_EVERY) + 1) * GameRules.NEUTRAL_EVERY
+    end
     if why == "guard" or why == "hp" then
         memoOf(pid).left[t.p.c.spawner.idx] = t.hp0
     end
@@ -1230,20 +1221,59 @@ end
 local function noteCut(bot, t, now)
     local cur = Tasks.Running(bot)
     if cur == nil or cur.steps == 0 then
-        return
+        return false
     end
     if bot:GetActiveMode() ~= HOST then
         if t.cutAt == nil then
             t.cutAt = now
         end
-        return
+        return false
     end
     if t.cutAt == nil then
-        return
+        return false
     end
     t.cuts = t.cuts + 1
     t.cutsec = t.cutsec + (now - t.cutAt)
     t.cutAt = nil
+    return true
+end
+--- The go rule's bounds asked again when a ridden cut ends and the trip would resume, with the trip's facts now: `hp` when the hero's HP share less the rest
+-- of the clear (the plan's HP for the share of the camp's pool still alive) is under `StartHP` or the rest alone over `MaxLoss`; `late` when the rest of the
+-- walk and clear would hold the camp's box inside `MarkMargin` of the next minute mark, or, for a `lane` origin, would not be back before the waves meet
+-- (the forecast's contact from the start's read, aged by the time since). Undefined: the trip resumes.
+local function resumeWhy(bot, t, now)
+    local i = t.p.i
+    local rem = t.eng ~= nil and t.eng.model.pool > 0 and CampClear.PoolOf(t.eng.units) / t.eng.model.pool or 1
+    local planHP = i.planHP * rem
+    if planHP > ____exports.SETTINGS.MaxLoss or hpShare(bot) - planHP < ____exports.SETTINGS.StartHP then
+        return "hp"
+    end
+    local speed = bot:GetCurrentMovementSpeed()
+    local walk = t.engagedAt ~= nil and 0 or Walk.Secs(
+        GetUnitToLocationDistance(
+            bot,
+            Camps.BoxCenter(t.p.c.spawner)
+        ),
+        speed
+    )
+    local secs = i.planSecs * rem
+    local toMark = GameRules.NEUTRAL_EVERY - now % GameRules.NEUTRAL_EVERY
+    if walk < toMark and walk + secs + ____exports.SETTINGS.MarkMargin > toMark then
+        return "late"
+    end
+    if t.r.h.orig == "lane" then
+        local ____temp_5
+        if t.r.h.meet == nil then
+            ____temp_5 = nil
+        else
+            ____temp_5 = t.r.h.meet - (now - t.r.at)
+        end
+        local meet = ____temp_5
+        if meet == nil or meet <= walk + secs + Walk.Secs(i.back, speed) then
+            return "late"
+        end
+    end
+    return nil
 end
 --- The situation's ends, by the same reads as the start: an ally fighting, a call to defend, Roshan or assemble.
 local function endWhy(bot)
@@ -1270,7 +1300,12 @@ local function track(bot, t)
         t.mpSpent = t.mpSpent + math.max(0, t.mpLast - mp)
         t.mpLast = mp
     end
-    noteCut(bot, t, now)
+    if noteCut(bot, t, now) then
+        local again = resumeWhy(bot, t, now)
+        if again ~= nil then
+            return Tasks.Cancel(bot, "cancelled", again)
+        end
+    end
     local ____end = endWhy(bot)
     if ____end ~= nil then
         return Tasks.Cancel(bot, "cancelled", ____end)
@@ -1299,6 +1334,23 @@ local function rowWho(bot)
         "farm_loop",
         LaneConfig.PositionOf(bot)
     )
+end
+--- With the switch on and no trip running, the look of each camp the hero stands within `Near` of becomes its record, so a camp it killed under stock's
+-- farm mode is not offered again until its next spawn. Never with the switch off (the off arm stays stock; the pull and stack rows read this record).
+local function noteNear(bot, reads)
+    if not bot:IsAlive() then
+        return
+    end
+    for ____, c in ipairs(reads.camp.InReach(
+        bot:GetLocation(),
+        ____exports.SETTINGS.Near
+    )) do
+        reads.camp.NoteSighting(
+            c.spawner,
+            reads.camp.CampStateOf(c.spawner),
+            true
+        )
+    end
 end
 --- The row's upkeep each decider round, before `wants`: the runner's tick and the running trip's track; else, every `Every` s, the read
 -- (`read`) into the hero's memo, which `wants` answers from. Switched off, the read alone, and only with telemetry on (the shadow's line).
@@ -1333,6 +1385,9 @@ local function rowTick(bot, reads, on)
     if key == m.blockKey then
         m.cur = nil
         return
+    end
+    if on then
+        noteNear(bot, reads)
     end
     local r = read(bot, reads, now, m)
     m.cur = r

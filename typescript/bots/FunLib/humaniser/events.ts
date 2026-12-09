@@ -3516,7 +3516,7 @@ export const EVENTS = {
          * (distance over move speed times 1.1), `ctaway` the walk there, the clear and, for a `lane` origin, the walk to its front. The price:
          * `ctgold` a neutral's gold (NeutralGold by type), `ctpay` `ctn` times it, `cthpg` the HP term (0.25 gold a hit point lost beyond a
          * minute's regeneration), `ctnet` = `ctpay` - `cthpg`, `ctrate` `ctpay` over `ctaway`. `cthp` the hero's HP share, `ctmode` its mode,
-         * `ctlvl` its level, `ctx`, `cty` where it stood. Logs before 10/12/2026 hold `why=time` lines for slots before 10:00 and the earlier camp take row's lines (its name had no underscore): lane charge, chain
+         * `ctlvl` its level, `ctx`, `cty` where it stood. Logs of builds before the farm loop hold `why=time` lines for slots before 10:00 and the earlier camp take row's lines (its name had no underscore): lane charge, chain
          * and two-camp fields (`ctleg`, `ctchain`, `ctlr`, `ctlsec`, `ctbn`, `ctabs`, `ctlc`, `ctgone`, `ct2*`, `ctdraw`) and the dead-wave and
          * forecast fields (`ctdead`, `ctdwhy`, `ctdnet`, `ctdmn`, `ctmn`, `ctmg`, `cthz`). Logs before the camp take (slices oha-camp-take-shadow
          * and oha-camp-take-wave) hold the shadow's lines instead: one per hero and camp each time an answer changed, always `src=shadow`, `why` its

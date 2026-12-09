@@ -2333,7 +2333,7 @@ ____exports.TABLE = {
         }
     },
     ["camp-price"] = {
-        note = "rig: each side's pos 1 clears its safe lane's small camp by right-click as camp-clear, priced, learned and guarded as the camp take; kinds n3, n3, n3g (HP 0.45); 120 s reps from 1:00",
+        note = "rig: each side's pos 1 clears its safe lane's small camp by right-click as camp-clear, priced, learned and guarded as the farm loop; kinds n3, n3, n3g (HP 0.45); 120 s reps from 1:00",
         cast = {r = {1}, d = {1}},
         others = "bench",
         rep = {every = 120, from = 60},

@@ -537,13 +537,13 @@ export const TABLE: Record<string, Entry> = {
             ],
         },
     },
-    // The camp take's price on the camp-clear rig (slice oha-camp-price): as `camp-clear`, and each clear is priced as the camp take prices
-    // it, teaches the hero's factors (camp_price.ts) and runs the take's guard (camp_clear_rig.ts under this name). Kinds cycle `n3`, `n3`
+    // The farm loop's price on the camp-clear rig (slice oha-camp-price): as `camp-clear`, and each clear is priced as the farm loop prices
+    // it, teaches the hero's factors (camp_price.ts) and runs the farm loop's guard (camp_clear_rig.ts under this name). Kinds cycle `n3`, `n3`
     // (the second priced with what the first taught) and `n3g`, a clear set up to go wrong: the recipe's `--every 6:00@5:05 rig_hp_share <pid>
-    // 0.45` sets the hero's HP to 0.45 (ready 0.4 to 0.55) after the rep's full-HP step, so the take's 0.35 floor is near. The level is the
+    // 0.45` sets the hero's HP to 0.45 (ready 0.4 to 0.55) after the rep's full-HP step, so the farm loop's 0.35 floor is near. The level is the
     // recipe's (`dota_bot_give_level 2` at -1:00 for levels 3 to 5).
     "camp-price": {
-        note: "rig: each side's pos 1 clears its safe lane's small camp by right-click as camp-clear, priced, learned and guarded as the camp take; kinds n3, n3, n3g (HP 0.45); 120 s reps from 1:00",
+        note: "rig: each side's pos 1 clears its safe lane's small camp by right-click as camp-clear, priced, learned and guarded as the farm loop; kinds n3, n3, n3g (HP 0.45); 120 s reps from 1:00",
         cast: { r: [1], d: [1] },
         others: "bench",
         rep: { every: 120, from: 60 },

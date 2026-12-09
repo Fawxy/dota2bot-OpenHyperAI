@@ -1,6 +1,6 @@
 dofile(HARNESS_DIR .. "/lane_world.lua")
 -- The farm loop's camp target (farm_loop.ts, slice oha-farm-loop): the rule as a pure function, then the row under the decider in a lane
--- world, then the camp reads it rests on (camp_read's Peek, InReach and WaveAt).
+-- world, then the camp reads it rests on (camp_read's Peek and InReach).
 local dota = require("bots/ts_libs/dota/index")
 local Lane, FARM, LANING, RETREAT, ATTACK = dota.Lane, dota.BotMode.Farm, dota.BotMode.Laning, dota.BotMode.Retreat, dota.BotMode.Attack
 
@@ -32,8 +32,8 @@ local function why(o) return FL.Rule(inputs(o)).why end
 do -- the go case
 	local v = FL.Rule(inputs())
 	check("go: a camp on the hero's side holding neutrals, nothing to hit, healthy, paying over the bars", v.go and v.want and v.why == "ok", v.why)
-	check("go: an off-lane trip is the walk there and the clear, no walk back", math.abs(v.away - 16.4) < 1e-6, v.away)
-	check("go: the net is the camp's gold less the HP beyond a minute's regeneration, the rate the camp's gold over the seconds", math.abs(v.net - (109.5 - 45)) < 1e-6 and math.abs(v.rate - 109.5 / 16.4) < 1e-6, v.net)
+	check("go: an off-lane trip is the walk there and the clear, no walk back", math.abs(v.away - 16.8) < 1e-6, v.away)
+	check("go: the net is the camp's gold less the HP beyond a minute's regeneration, the rate the camp's gold over the seconds", math.abs(v.net - (109.5 - 45)) < 1e-6 and math.abs(v.rate - 109.5 / 16.8) < 1e-6, v.net)
 end
 
 -- Each control changes one input of the go case and fails for its own reason.
@@ -60,8 +60,8 @@ do -- the price: net over MinNet, and the camp's gold over the trip's seconds ov
 end
 
 do -- the origin: a lane origin goes only with no enemy hero at its front and back before the lane's waves meet; an off origin has no lane rule
-	check("lane: back 1,200 on, away 20.8 s; the waves meeting in 30 s is after it", FL.Rule(inputs({ orig = "lane", back = 1200, meet = 30 })).go and math.abs(FL.Rule(inputs({ orig = "lane", back = 1200, meet = 30 })).away - 20.8) < 1e-6)
-	check("own: the waves meeting at 20 s, before the trip is back at 20.8 s", why({ orig = "lane", back = 1200, meet = 20 }) == "own")
+	check("lane: back 1,200 on, away 21.6 s; the waves meeting in 30 s is after it", FL.Rule(inputs({ orig = "lane", back = 1200, meet = 30 })).go and math.abs(FL.Rule(inputs({ orig = "lane", back = 1200, meet = 30 })).away - 21.6) < 1e-6)
+	check("own: the waves meeting at 20 s, before the trip is back at 21.6 s", why({ orig = "lane", back = 1200, meet = 20 }) == "own")
 	check("own: the waves already in contact (negative) or no forecast answer", why({ orig = "lane", back = 1200, meet = -5 }) == "own" and why({ orig = "lane", back = 1200, meet = nil }) == "own")
 	check("contest: an enemy hero visible at the front", why({ orig = "lane", back = 1200, meet = 30, foes = 1 }) == "contest" and why({ orig = "lane", back = 1200, meet = nil, foes = 1 }) == "contest")
 	check("control off: the same enemy hero and no forecast are no reason to an off origin", why({ orig = "off", foes = 1, meet = nil }) == "ok")
@@ -69,8 +69,8 @@ end
 
 do -- the minute mark: a clear that would hold the box at the spawn waits; one that ends before it, or begins after it, goes
 	local v = FL.Rule(inputs({ toMark = 15 }))
-	check("mark: arriving at 4.4 s and clearing to 16.4 s with the mark at 15 s is wanted and waits", not v.go and v.want and v.why == "mark", v.why)
-	check("mark: 3 s of margin for the hero to leave the box", why({ toMark = 19 }) == "mark" and why({ toMark = 19.5 }) == "ok")
+	check("mark: arriving at 4.8 s and clearing to 16.8 s with the mark at 15 s is wanted and waits", not v.go and v.want and v.why == "mark", v.why)
+	check("mark: 3 s of margin for the hero to leave the box", why({ toMark = 19 }) == "mark" and why({ toMark = 20 }) == "ok")
 	check("mark: a hero that arrives after the mark clears the fresh camp", why({ toMark = 4 }) == "ok")
 	check("mark: the wait is asked last, so a camp that fails anything else does not wait", why({ toMark = 15, creeps = 2 }) == "creeps" and why({ toMark = 15, orig = "lane", back = 1200, foes = 1 }) == "contest")
 end
@@ -421,6 +421,7 @@ do -- the HP bar ends a running trip
 		and not w.C.Running(w.core) and w.desire == 0, table.concat(trip, " | "))
 	local ends = lines(out, "phase=end")
 	check("hp: the job's end carries the same reason", #ends == 1 and field(ends[1], "why") == "hp", ends[1])
+	check("hp: the claim on the camp is released", #require("bots/FunLib/humaniser/claims").ClaimsOn("camp:1") == 0)
 end
 
 do -- the guard: at a neutral's death the rest is projected from what the clear has cost per HP of pool killed
@@ -502,6 +503,43 @@ do -- the end of a trip is a full look at the camp: a hero that clears a large b
 	w.C.SETTINGS.Near = near
 end
 
+do -- a trip that ends `empty` on a partial look (the camp's centre alone in sight, from afar) does not set the shared record: the hero alone remembers the camp empty until the next mark
+	local w = world({ camp = false })
+	local near = w.C.SETTINGS.Near
+	w.C.SETTINGS.Near = 100
+	local sp = require("bots/FunLib/humaniser/camps").Spawners()[1]
+	FOGGED = function(v) return math.abs(v.x - SMALL.x) < 600 and math.abs(v.y - SMALL.y) < 600 end
+	run(w, 602)
+	check("empty, partial: the trip starts on trust of the record", w.C.Running(w.core))
+	FOGGED = function(v) return math.abs(v.x - SMALL.x) > 1 or math.abs(v.y - SMALL.y) > 1 end
+	local trip = lines(run(w, 606), "ev=camp_trip")
+	check("empty, partial: the trip ends `empty` on the centre's look", #trip == 1 and field(trip[1], "why") == "empty", table.concat(trip, " | "))
+	check("empty, partial: the shared record still holds the rules' three: a look that sees the box's centre only is not the camp's count", w.CR.Peek(sp).n == 3, w.CR.Peek(sp).n)
+	FOGGED = function() return true end
+	local after = choices(run(w, 662))
+	check("empty, partial: the hero, seeing nothing of the camp, is not offered the camp again the same minute, the slot says why=empty", #after >= 1 and field(after[1], "slot") == "630" and field(after[1], "go") == "0" and field(after[1], "why") == "empty", table.concat(after, " | "))
+	FOGGED = nil
+	w.C.SETTINGS.Near = near
+end
+
+do -- a camp the hero emptied outside any trip (stock's farm mode) is the hero's record once it has walked off: it is not offered again until the next spawn
+	local function emptiedThenAway(on)
+		local w = world({ camp = false, on = on })
+		local sp = require("bots/FunLib/humaniser/camps").Spawners()[1]
+		w.core.loc = Vector(1200, -5300)
+		run(w, 602)
+		w.core.loc = Vector(0, -5000)
+		FOGGED = function() return true end
+		local after = choices(run(w, 662))
+		FOGGED = nil
+		return w, sp, after
+	end
+	local w, sp, after = emptiedThenAway(true)
+	check("outside: the hero stood at the camp with nothing in it, then walked off: the camp is not offered at the next slot", #after >= 1 and field(after[1], "go") == "0" and field(after[1], "why") == "empty" and field(after[1], "ctn") == "0", table.concat(after, " | "))
+	w, sp, after = emptiedThenAway(false)
+	check("outside, switch off: the tick writes nothing, the record keeps the rules' three and the walked-off hero is offered the camp", #after >= 1 and field(after[1], "ctn") == "3" and field(after[1], "ctsrc") == "rules", table.concat(after, " | "))
+end
+
 do -- a hero taken from the walk (a teleport): the trip ends `moved` at once, not at its backstop
 	local w = world()
 	run(w, 601.5)
@@ -547,6 +585,7 @@ do -- a mode cut shorter than RideCut leaves the trip running, counted; a longer
 	local ends = lines(out, "phase=end")
 	check("cut: nine seconds under it end the trip `cut`, the job's end naming the mode, and the cut is not counted as ridden", #trip == 1 and field(trip[1], "why") == "cut" and field(ends[1], "cut") == "attack"
 		and field(trip[1], "cuts") == "0" and not w.C.Running(w.core), table.concat(trip, " | ") .. " / " .. tostring(ends[1]))
+	check("cut: the claim on the camp is released", #require("bots/FunLib/humaniser/claims").ClaimsOn("camp:1") == 0)
 	w = world()
 	w.kills = false
 	run(w, 604)
@@ -564,6 +603,44 @@ do -- a mode cut shorter than RideCut leaves the trip running, counted; a longer
 	out = run(w, 614)
 	ends = lines(out, "phase=end")
 	check("retreat: a retreat that holds the hero past RideCut ends the trip, the end naming the retreat", #ends == 1 and field(ends[1], "cut") == "retreat" and field(lines(out, "ev=camp_trip")[1], "why") == "cut", table.concat(ends, " | "))
+	w = world()
+	w.kills = false
+	ticking(w, function() return label(w) == "farm" end, 625)
+	check("cut after the engage: the trip is clearing", label(w) == "farm" and #require("bots/FunLib/humaniser/claims").ClaimsOn("camp:1") == 1)
+	w.cut = ATTACK
+	out = run(w, T + 10)
+	trip = lines(out, "ev=camp_trip")
+	check("cut after the engage: nine seconds under Valve's attack end the trip `cut` with the camp engaged, and release the claim", #trip == 1 and field(trip[1], "why") == "cut" and tonumber(field(trip[1], "away")) > 5
+		and not w.C.Running(w.core) and #require("bots/FunLib/humaniser/claims").ClaimsOn("camp:1") == 0, table.concat(trip, " | "))
+	w = world()
+	w.kills = false
+	run(w, 604)
+	w.retreat = 1.1
+	run(w, 607)
+	w.core.hp = 380
+	w.retreat = nil
+	out = run(w, 609)
+	trip = lines(out, "ev=camp_trip")
+	check("resume: the retreat ridden, the hero at 0.38 is under the go rule's HP bound (0.4 less the clear's share) though over the 0.35 floor: the trip ends `hp` and does not walk back in",
+		#trip == 1 and field(trip[1], "why") == "hp" and field(trip[1], "cuts") == "1" and not w.C.Running(w.core), table.concat(trip, " | "))
+	check("resume: the claim is released with it", #require("bots/FunLib/humaniser/claims").ClaimsOn("camp:1") == 0)
+	w = world({ lane = true, meet = 17.6 })
+	w.kills = false
+	run(w, 602)
+	check("resume, lane: the trip goes with the waves meeting in 17.6 s, against a 17.1 s trip: back in time with 0.5 s to spare", w.C.Running(w.core))
+	w.retreat = 1.1
+	run(w, 607)
+	w.retreat = nil
+	trip = lines(run(w, 610), "ev=camp_trip")
+	check("resume, lane: five seconds of retreat ridden, the trip would no longer be back before the waves meet: it ends `late`", #trip == 1 and field(trip[1], "why") == "late" and not w.C.Running(w.core), table.concat(trip, " | "))
+	w = world({ lane = true, meet = 60 })
+	w.kills = false
+	run(w, 602)
+	w.retreat = 1.1
+	run(w, 607)
+	w.retreat = nil
+	run(w, 610)
+	check("resume, lane control: the same cut with the waves 60 s away, the trip resumes", w.C.Running(w.core))
 end
 
 do -- danger: the offer asks the decider's check at the start and again while it runs
@@ -582,6 +659,7 @@ do -- danger: the offer asks the decider's check at the start and again while it
 	out = run(w, 606)
 	local trip = lines(out, "ev=camp_trip")
 	check("watch: hit by an enemy hero mid-trip ends it `danger:hit`, in the trip line and the job's end", #trip == 1 and field(trip[1], "why") == "danger:hit" and field(lines(out, "phase=end")[1], "why") == "danger:hit" and not w.C.Running(w.core), table.concat(trip, " | "))
+	check("watch: the claim on the camp is released with the danger end", #require("bots/FunLib/humaniser/claims").ClaimsOn("camp:1") == 0)
 end
 
 do -- a camp the guard left is not offered again until the hero's HP is back to its share at that trip's start
@@ -680,25 +758,6 @@ do -- the camps in reach of a point, nearest first
 	local both = w.CR.InReach(Vector(0, -5000), 4000)
 	check("in reach: both within 4,000, the nearer first", #both == 2 and both[1].spawner.idx == 1 and both[1].dist < both[2].dist)
 	check("in reach: the distance is to the box centre", math.abs(both[1].dist - math.sqrt(1200 ^ 2 + 400 ^ 2)) < 1e-6, both[1].dist)
-end
-
-do -- the frame's census: one scan of each list for every asker, a new one when the clock moves, and their unseen creeps are not counted
-	local w = campWorld()
-	local sps = require("bots/FunLib/humaniser/camps").Spawners()
-	MakeCreep({ team = 2, x = 1200, y = -5300, hp = 500, name = "npc_dota_creep_goodguys_melee" })
-	MakeCreep({ team = 3, x = 1100, y = -5300, hp = 500, name = "npc_dota_creep_badguys_melee" })
-	MakeCreep({ team = 3, x = 1150, y = -5350, hp = 500, name = "npc_dota_creep_badguys_melee" }).unseen = true
-	MakeCreep({ team = 2, x = 2100, y = -5300, hp = 500, name = "npc_dota_creep_goodguys_melee" })
-	local UT = require("bots/ts_libs/dota/index").UnitType
-	GETUNITLIST_CALLS = {}
-	T = T + 1
-	local a, b = w.CR.WaveAt(sps[1]), w.CR.WaveAt(sps[2])
-	check("census: two askers in a frame scan each list once", GETUNITLIST_CALLS[UT.AlliedCreeps] == 1 and GETUNITLIST_CALLS[UT.EnemyCreeps] == 1, tostring(GETUNITLIST_CALLS[UT.AlliedCreeps]) .. "/" .. tostring(GETUNITLIST_CALLS[UT.EnemyCreeps]))
-	check("census: one of ours and one seen creep of theirs within 700 of the near camp, none at the far one; the unseen one and the one 900 from both are left out", a.own == 1 and a.foe == 1 and b.own == 0 and b.foe == 0, a.own .. "/" .. a.foe)
-	MakeCreep({ team = 2, x = 1250, y = -5300, hp = 500, name = "npc_dota_creep_goodguys_melee" })
-	check("census: the same frame answers from its scan, not a new one", w.CR.WaveAt(sps[1]).own == 1)
-	T = T + 0.1
-	check("census: a later frame scans again and sees the creep that came", w.CR.WaveAt(sps[1]).own == 2 and GETUNITLIST_CALLS[UT.AlliedCreeps] == 2, GETUNITLIST_CALLS[UT.AlliedCreeps])
 end
 
 finish()

@@ -6,7 +6,7 @@
  * camps where one a type missed 0.040. Clears that spent mana and clears that did not are kept apart for the seconds: a hero with less mana
  * than its casting clears spent is priced from the clears without casts. A hero with no factor yet is priced from the type's table with a
  * margin on its HP: the model's HP over-reads a right-click clear (camp-clear rig 04/12/2026, three small neutrals at level 6: model 0.28 to
- * 0.67 of max HP, real 0 to 0.59), so with a margin on it no first clear would pass the take's HP bars and no factor would ever be learned.
+ * 0.67 of max HP, real 0 to 0.59), so with a margin on it no first clear would pass the farm loop's HP bars and no factor would ever be learned.
  * A hero with a seconds factor and no clear of the camp's type takes the seconds from the model and the HP from the table.
  * Read by the farm loop (farm_loop.ts) and the camp-clear rig.
  */
@@ -20,7 +20,7 @@ export const SETTINGS = {
     /** With no factor, under the table's fitted levels (CampClear HPRefLevel), the table's HP is taken times this (`judgement`: the first
      *  smoke's clears at levels 2 to 4 cost 0.48 to 0.67 of max HP against table plans of 0.29 to 0.55; a self-damaging hero two to three
      *  times its plan, which the guard bounds). From those levels the table is taken as it is: it over-read cyc1 and cyc1d's cleared trips
-     *  (large 0.25 planned, 0.18 lost), and with the margin a large camp, 0.35 x 0.6 x 1.5 at best, is over the take's 0.3 at every level
+     *  (large 0.25 planned, 0.18 lost), and with the margin a large camp, 0.35 x 0.6 x 1.5 at best, is over the farm loop's 0.3 at every level
      *  (smoke 07/12/2026: the mid, with only large camps in reach, never took one). */
     FirstHP: 1.5,
     /** Mana spent over a clear, net of regen, from which it counts as a clear with casts (`judgement`: under the cheapest key spells). */

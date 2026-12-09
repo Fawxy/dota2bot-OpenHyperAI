@@ -1,6 +1,6 @@
 /**
  * The clear model: what a hero's right-clicks on a camp's neutrals cost in seconds and HP (the deleted core camp trip's, core_camp.ts, bot
- * repo tag pre-lane-body-cut). Read by the stack job's pos5 double gate (`CanClear`, StackJob DoubleNeedsCarry), the camp take's price
+ * repo tag pre-lane-body-cut). Read by the stack job's pos5 double gate (`CanClear`, StackJob DoubleNeedsCarry), the farm loop's price
  * (`PlanRead`, scaled by the hero's measured factors in camp_price.ts) and the camp-clear rig.
  */
 import { DamageType, Unit, UnitType, Vector } from "bots/ts_libs/dota";
@@ -170,7 +170,7 @@ function sized(list: Neutral[], n: number): Neutral[] {
 }
 
 /**
- * The camp take's own record of make-ups (slice oha-camp-price), apart from `lastSeen` so the stack job's `CanClear` reads as before: each
+ * The farm loop's own record of make-ups (slice oha-camp-price), apart from `lastSeen` so the stack job's `CanClear` reads as before: each
  * camp's last untouched make-up, and per team the last untouched make-up of any camp of each type.
  */
 const madeUp: Record<number, Record<number, Neutral[]>> = {};

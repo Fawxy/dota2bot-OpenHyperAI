@@ -4,7 +4,7 @@
  * `clearCamp` verb; the model's two paths are logged at release and the clear's own numbers at its end (`ev=camp_clear`).
  * Nothing here runs outside that drill, and nothing is stored in the model: `PlanPaths` reads only. Under drill `camp-price` (slice
  * oha-camp-price) the clear is also priced as the farm loop prices it (camp_price.ts), the hero's factors learned from each clear, and the
- * take's guard ends a clear whose rest it projects under the take's `LeaveHP` (`end=guard`).
+ * the farm loop's guard ends a clear whose rest it projects under the farm loop's `LeaveHP` (`end=guard`).
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
 import { Ability, BotMode, Unit, Vector } from "bots/ts_libs/dota";
@@ -100,7 +100,7 @@ interface Run {
     deadAt?: number;
     end?: string;
     logged: boolean;
-    /** Drill camp-price: the take's price at release, the model's answer for the neutrals then, mana at the last frame, the engage's neutrals
+    /** Drill camp-price: the farm loop's price at release, the model's answer for the neutrals then, mana at the last frame, the engage's neutrals
      *  alive at the last frame, and the guard's projection when it ended the clear. */
     price?: CampPrice.PlanUsed;
     model?: CampClear.Model;
@@ -502,7 +502,7 @@ export function Release(bot: Unit, rep: number, kind: string): void {
             // The cast's only mode is farm (the idle hold): nothing else may take the task off it, and a stalled frame is the game's.
             preemptAfter: 5,
             stallAfter: 5,
-            // Under drill camp-price the floor is the take's own `hp` end.
+            // Under drill camp-price the floor is the farm loop's own `hp` end.
             guard: () => (share(bot) <= (run.model !== undefined ? TAKE.LeaveHP : SETTINGS.HPFloor) ? "hp" : undefined),
             onEnd: (r) => finish(run, endOf(r)),
         },
