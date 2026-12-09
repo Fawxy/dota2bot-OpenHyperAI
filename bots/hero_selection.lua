@@ -1061,7 +1061,7 @@ function X.WeightsWithForcedRoles(heroNames, weights, roleOf)
 	local out = {}
 	for _, name in pairs(heroNames) do
 		local pos = tonumber(roleOf[string.gsub(name, 'npc_dota_hero_', '')])
-		if pos then
+		if pos and pos >= 1 and pos <= 5 and pos == math.floor(pos) then
 			out[name] = { 0, 0, 0, 0, 0 }
 			out[name][pos] = 1000
 		else

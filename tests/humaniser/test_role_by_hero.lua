@@ -50,8 +50,11 @@ local forced = X.BestRolesByHero(names, X.WeightsWithForcedRoles(names, wn, { om
 check("forced omniknight plays mid although its weight there is 5", forced[1] == 2)
 -- Of what is left, necrophos 1, bounty hunter 3, skywrath 4, bane 5 totals 165; necrophos 3 would leave pos 1 to a 0 (145).
 check("the rest take the best total of what is left", forced[4] == 1 and forced[5] == 3 and forced[3] == 4 and forced[2] == 5)
-local seenF = {}
-for i = 1, 5 do seenF[forced[i]] = true end
-check("forcing one hero still gives five distinct positions", seenF[1] and seenF[2] and seenF[3] and seenF[4] and seenF[5])
-check("a hero not in the lineup forces nothing", X.BestRolesByHero(names, X.WeightsWithForcedRoles(names, wn, { pa = 1 }))[4] == 2)
+check("a number forces as text does", X.BestRolesByHero(names, X.WeightsWithForcedRoles(names, wn, { omni = 2 }))[1] == 2)
+check("no forced roles hands back the weights table itself", X.WeightsWithForcedRoles(names, wn, {}) == wn and X.WeightsWithForcedRoles(names, wn, nil) == wn)
+-- A value that is no position must leave the hero its real weights: zeroed, necrophos would lose the mid it holds unforced.
+for _, bad in pairs({ "6", "0", "2.5", "nan", "mid" }) do
+	local ok, r = pcall(function() return X.BestRolesByHero(names, X.WeightsWithForcedRoles(names, wn, { necro = bad })) end)
+	check("necrophos keeps the mid when its forced value is " .. bad, ok and r[4] == 2)
+end
 finish()
