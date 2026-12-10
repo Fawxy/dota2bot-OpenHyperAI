@@ -86,7 +86,8 @@ export interface MateIn {
     x: number;
     y: number;
     hull: number;
-    reach: number;
+    /** Asked only for a mate when some enemy is in reach of the hero (reading a hero's spells is the dear part). */
+    reach(this: void): number;
     speed: number;
     /** This is the hero being read. */
     self: boolean;
@@ -212,7 +213,7 @@ export function Assess(i: AssessIn): Danger {
         let sum = 0;
         for (let m = 0; m < i.mates.length; m++) {
             const a = i.mates[m];
-            const e = arrival(a.x, a.y, a.hull, a.reach, a.speed, f.x, f.y, f.hull);
+            const e = arrival(a.x, a.y, a.hull, a.reach(), a.speed, f.x, f.y, f.hull);
             if (e > T) continue;
             if (!a.self && helping[m] !== true) {
                 helping[m] = true;
@@ -267,11 +268,11 @@ interface Body {
     x: number;
     y: number;
     hull: number;
-    reach: number;
     speed: number;
     hp: number;
 }
 interface Foe extends Body {
+    reach: number;
     stun: number;
     slow: number;
 }
@@ -284,6 +285,8 @@ interface Frame {
     theirs: TowerIn[];
     fog: FogIn[];
     fountain: { x: number; y: number };
+    /** A mate's reach by pid, read when first asked. */
+    reaches: Record<number, number>;
     /** DamageOn by attacker, target and window: one estimate a frame. */
     damage: Record<string, number>;
     /** Times this frame was built, for the test that a team's heroes share one. */
@@ -295,6 +298,7 @@ let scans = 0;
 const lastAt: Record<number, number | undefined> = {};
 let positions: Positions | undefined;
 
+/** Clears the frames and cadence. Called by tests; hooked nowhere in the bot, as AssistOffer's and HarassOffer's are not (a frame is keyed by `DotaTime()` and goes stale on its own). */
 export function ResetCache(): void {
     frames = {};
     scans = 0;
@@ -349,17 +353,23 @@ function reachOf(u: Unit): number {
 }
 
 function bodyOf(u: Unit, at: Vector): Body {
-    return { unit: u, pid: u.GetPlayerID(), x: at.x, y: at.y, hull: u.GetBoundingRadius(), reach: reachOf(u), speed: u.GetCurrentMovementSpeed(), hp: u.GetHealth() };
+    return { unit: u, pid: u.GetPlayerID(), x: at.x, y: at.y, hull: u.GetBoundingRadius(), speed: u.GetCurrentMovementSpeed(), hp: u.GetHealth() };
 }
 
-function towersOf(team: number): TowerIn[] {
+/**
+ * A team's standing towers. An enemy tower may be in the fog, where it answers with a wrong attack range and TowerReach would cache
+ * that for the whole game for every reader (Threat, retreat, sustain): so an enemy tower takes the game's reach, read from a tower the
+ * team sees (WorldFacts.Reach), and TowerReach is asked of our own towers only.
+ */
+function towersOf(team: number, enemy: boolean): TowerIn[] {
     const out: TowerIn[] = [];
+    const shared = enemy ? WorldFacts.Reach(Threat.SETTINGS.TowerReach) : 0;
     for (const [id, tier] of TOWER_IDS) {
         const t = GetTower(team, id);
         if (!sane(t)) continue;
         const at = t.GetLocation();
         if (at === null || at === undefined) continue;
-        out.push({ x: at.x, y: at.y, reach: WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach), tier });
+        out.push({ x: at.x, y: at.y, reach: enemy ? shared : WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach), tier });
     }
     return out;
 }
@@ -377,7 +387,7 @@ function frameOf(team: number, now: number): Frame {
             continue;
         }
         const b = bodyOf(p.unit, p.at);
-        foes.push({ ...b, stun: p.unit.GetStunDuration(true), slow: p.unit.GetSlowDuration(true) });
+        foes.push({ ...b, reach: reachOf(p.unit), stun: p.unit.GetStunDuration(true), slow: p.unit.GetSlowDuration(true) });
     }
     // The team's five by seat, humans and every mode included: they are in the balance of a fight.
     const mates: Body[] = [];
@@ -394,15 +404,24 @@ function frameOf(team: number, now: number): Frame {
         team,
         foes,
         mates,
-        ours: towersOf(team),
-        theirs: towersOf(enemy),
+        ours: towersOf(team, false),
+        theirs: towersOf(enemy, true),
         fog,
         fountain: { x: home.x, y: home.y },
+        reaches: {},
         damage: {},
         scans: 1,
     };
     frames[team] = f;
     return f;
+}
+
+function reachMemo(f: Frame, b: Body): number {
+    const known = f.reaches[b.pid];
+    if (known !== undefined) return known;
+    const r = reachOf(b.unit);
+    f.reaches[b.pid] = r;
+    return r;
 }
 
 function damageOf(f: Frame, from: Body, to: Body, w: number): number {
@@ -415,7 +434,7 @@ function damageOf(f: Frame, from: Body, to: Body, w: number): number {
 }
 
 function inputOf(f: Frame, bot: Unit, at: Vector): AssessIn {
-    const me: Body = { unit: bot, pid: bot.GetPlayerID(), x: at.x, y: at.y, hull: bot.GetBoundingRadius(), reach: reachOf(bot), speed: bot.GetCurrentMovementSpeed(), hp: bot.GetHealth() };
+    const me: Body = { unit: bot, pid: bot.GetPlayerID(), x: at.x, y: at.y, hull: bot.GetBoundingRadius(), speed: bot.GetCurrentMovementSpeed(), hp: bot.GetHealth() };
     return {
         x: at.x,
         y: at.y,
@@ -441,12 +460,13 @@ function inputOf(f: Frame, bot: Unit, at: Vector): AssessIn {
                 x: body.x,
                 y: body.y,
                 hull: body.hull,
-                reach: body.reach,
+                reach: () => reachMemo(f, body),
                 speed: body.speed,
                 self,
                 dmgOn: (foe: number, w: number) => damageOf(f, body, f.foes[foe], w),
             };
         }),
+        // Shared with the frame, not copied: Assess only reads these lists (rule 18's copy guards a reader that writes), and they are rebuilt each frame.
         ours: f.ours,
         theirs: f.theirs,
         fog: f.fog,

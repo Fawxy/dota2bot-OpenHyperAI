@@ -189,7 +189,7 @@ function ____exports.Assess(i)
                             a.x,
                             a.y,
                             a.hull,
-                            a.reach,
+                            a.reach(),
                             a.speed,
                             f.x,
                             f.y,
@@ -266,6 +266,7 @@ local frames = {}
 local scans = 0
 local lastAt = {}
 local positions
+--- Clears the frames and cadence. Called by tests; hooked nowhere in the bot, as AssistOffer's and HarassOffer's are not (a frame is keyed by `DotaTime()` and goes stale on its own).
 function ____exports.ResetCache()
     frames = {}
     scans = 0
@@ -379,13 +380,16 @@ local function bodyOf(u, at)
         x = at.x,
         y = at.y,
         hull = u:GetBoundingRadius(),
-        reach = reachOf(u),
         speed = u:GetCurrentMovementSpeed(),
         hp = u:GetHealth()
     }
 end
-local function towersOf(team)
+--- A team's standing towers. An enemy tower may be in the fog, where it answers with a wrong attack range and TowerReach would cache
+-- that for the whole game for every reader (Threat, retreat, sustain): so an enemy tower takes the game's reach, read from a tower the
+-- team sees (WorldFacts.Reach), and TowerReach is asked of our own towers only.
+local function towersOf(team, enemy)
     local out = {}
+    local shared = enemy and WorldFacts.Reach(Threat.SETTINGS.TowerReach) or 0
     for ____, ____value in ipairs(TOWER_IDS) do
         local id = ____value[1]
         local tier = ____value[2]
@@ -405,7 +409,7 @@ local function towersOf(team)
                 out[#out + 1] = {
                     x = at.x,
                     y = at.y,
-                    reach = WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach),
+                    reach = enemy and shared or WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach),
                     tier = tier
                 }
                 __continue53 = true
@@ -440,6 +444,7 @@ local function frameOf(team, now)
                     {},
                     b,
                     {
+                        reach = reachOf(p.unit),
                         stun = p.unit:GetStunDuration(true),
                         slow = p.unit:GetSlowDuration(true)
                     }
@@ -484,15 +489,25 @@ local function frameOf(team, now)
         team = team,
         foes = foes,
         mates = mates,
-        ours = towersOf(team),
-        theirs = towersOf(enemy),
+        ours = towersOf(team, false),
+        theirs = towersOf(enemy, true),
         fog = fog,
         fountain = {x = home.x, y = home.y},
+        reaches = {},
         damage = {},
         scans = 1
     }
     frames[team] = f
     return f
+end
+local function reachMemo(f, b)
+    local known = f.reaches[b.pid]
+    if known ~= nil then
+        return known
+    end
+    local r = reachOf(b.unit)
+    f.reaches[b.pid] = r
+    return r
 end
 local function damageOf(f, from, to, w)
     local key = (((tostring(from.pid) .. ":") .. tostring(to.pid)) .. ":") .. tostring(w)
@@ -511,7 +526,6 @@ local function inputOf(f, bot, at)
         x = at.x,
         y = at.y,
         hull = bot:GetBoundingRadius(),
-        reach = reachOf(bot),
         speed = bot:GetCurrentMovementSpeed(),
         hp = bot:GetHealth()
     }
@@ -545,7 +559,7 @@ local function inputOf(f, bot, at)
                     x = body.x,
                     y = body.y,
                     hull = body.hull,
-                    reach = body.reach,
+                    reach = function() return reachMemo(f, body) end,
                     speed = body.speed,
                     self = ____self,
                     dmgOn = function(foe, w) return damageOf(f, body, f.foes[foe + 1], w) end

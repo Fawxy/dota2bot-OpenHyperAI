@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Grades the danger read (danger_read.ts, `ev=danger`) against what happened next. Usage: node danger_grade.js <label-like> [--until 1200] [--no-ingest] [--db <store>]
-// <label-like> is a SQL LIKE on a game's file or run label (`%smoke%`; a bare word is matched as %word%).
+// <label-like> is a SQL LIKE on a game's file or run label. Written with % it is used as it stands (`%smoke%`); a bare name is an exact run label (`_` is not a wildcard there).
 // Reads queries/danger_rows.sql (a row per line, with seconds to the hero's next death, HP lost by t + 5, a retreat entry, a teleport start)
 // and danger_deaths.sql. The bars below are the user's (judgement), not measured ones; the numbers are printed beside each.
 //   Gate A  death within 5 s: the rate of `lethal` lines at least 5 x the rate of `safe` and `chip` lines together
@@ -93,6 +93,9 @@ function text(g) {
     return out.join('\n');
 }
 
+/** A pattern with a wildcard is the caller's; a bare label matches exactly (the queries' LIKE has `\\` as its escape). */
+const likeOf = w => (w.includes('%') ? w : w.replace(/[\\_]/g, '\\$&'));
+
 function load(store, like, until = 1200) {
     const rows = store.query(SQL('danger_rows'), { like, pid: null }).map(r => ({ ...r }));
     const deaths = store.query(SQL('danger_deaths'), { like, until }).map(r => ({ ...r }));
@@ -109,9 +112,9 @@ if (require.main === module) {
     }
     const store = new Store(opt('db', DB));
     if (!argv.includes('--no-ingest')) for (const f of store.ingestAll([LOGS, JOBS].filter(d => fs.existsSync(d))).failed) console.error(`not ingested: ${f.file}: ${f.error}`);
-    const { rows, deaths } = load(store, like.includes('%') ? like : `%${like}%`, Number(opt('until', 1200)));
+    const { rows, deaths } = load(store, likeOf(like), Number(opt('until', 1200)));
     console.log(text(grade(rows, deaths)));
     store.close();
 }
 
-module.exports = { grade, text, load, BARS };
+module.exports = { grade, text, load, likeOf, BARS };

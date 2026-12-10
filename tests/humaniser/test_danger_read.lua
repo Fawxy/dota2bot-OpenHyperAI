@@ -147,6 +147,19 @@ do -- the team frame is scanned once for the team's heroes in a frame
 	check("a new frame scans again", D.Scans() == 2)
 end
 
+do -- a fogged enemy tower is never asked its attack range (the cache is shared with Threat, retreat and sustain) and still counts at the fallback reach
+	world()
+	local t = MakeLaneTowers()[3][dota.Tower.Top1]
+	t.loc = Vector(700, 0)
+	t.CanBeSeen = function() return false end
+	local asked = 0
+	t.GetAttackRange = function() asked = asked + 1 return 200 end
+	TOWERS_W[3][dota.Tower.Top1] = t
+	local l = read()
+	check("fogged tower: its range was not read", asked == 0, asked)
+	check("fogged tower: etw 1 within the fallback reach", field(l, "etw") == 1, l)
+end
+
 do -- an unseen enemy feeds fog only
 	world()
 	local e = foe(10, 1000)

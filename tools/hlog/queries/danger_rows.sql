@@ -7,14 +7,14 @@
 --             NULL with no snapshot in the window and no death
 --   retreat5  1 when the hero's mode changed to retreat in (t, t + 5]
 --   tp5       1 when the hero started a teleport in (t, t + 5]: an ev=cast of item_tpscroll, or an ev=tp that began there (its t less dur)
--- Params: like (a path fragment or a run label; default every game with bots), pid.
+-- Params: like (a LIKE pattern on the file or run label, `\` escapes; danger_grade.js passes a bare label as an exact match; default every game with bots), pid.
 -- ensure: ev_danger(pid, hpp, cls, mg, otw, vis)
 -- ensure: ev_snap(pid, hp)
 -- ensure: ev_mode(pid, to)
 -- ensure: ev_cast(pid, ab)
 -- ensure: ev_tp(pid, dur)
 WITH gm AS MATERIALIZED (SELECT +game_id AS game_id, file, game FROM games
-    WHERE bots > 0 AND (file LIKE coalesce(:like, '%') OR label LIKE coalesce(:like, '%'))),
+    WHERE bots > 0 AND (file LIKE coalesce(:like, '%') ESCAPE '\' OR label LIKE coalesce(:like, '%') ESCAPE '\')),
 -- include: ep_death
 dr AS (
     SELECT gm.game_id, gm.file, gm.game, d.pid, d.t, d.hpp, d.cls, d.mg, d.otw, d.vis,
