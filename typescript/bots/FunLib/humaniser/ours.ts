@@ -147,7 +147,7 @@ export function Describe(): string {
  * Customize.Ours.Team (head-to-head scope): "radiant" or "dire" (any case) or 2 or 3 turns every Ours switch off on the other
  * team, whose contexts then run OHA's path. It scopes the Ours switches only: the older humaniser features under
  * Customize.Humaniser still run on both teams, so the other side is OHA as hosted with those on (eval-run, "Stage-close
- * head-to-head"). Unset or false: both teams; any other value raises (see CheckValue). The two teams run in separate VMs,
+ * head-to-head"). Unset or false: both teams; any other value raises (BadValue). The two teams run in separate VMs,
  * each knowing its own GetTeam().
  */
 export function ScopedTeam(): number | undefined {
