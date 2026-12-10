@@ -80,6 +80,7 @@ Team-wide: written once per module instance, de-duplicated by `parse.js` within 
 - `hpm` num: Max HP and max mana, absolute (`hp`, `mp` are percentages of them).
 - `lh` num: The hero's last-hit count (`GetLastHits`).
 - `dn` num: The hero's deny count (`GetDenies`).
+- `as` num: The hero's assist count (`GetHeroAssists`; absent in logs before oha-snap-assists).
 - `tgt` str: Unit name of the attack target.
 - `tid` str: The attack target as `h<pid>` (hero) or `u<n>` (any other unit, the creep id of `ev=creep_death` `cid`).
 - `ln` str: Nearest lane: `top`, `mid` or `bot` (absent in older logs).
@@ -239,6 +240,7 @@ A hero's snapshot, about once a second, for bots and humans. Read by `hero_minut
 - `hpm` num: Max HP and max mana, absolute (`hp`, `mp` are percentages of them).
 - `lh` num: The hero's last-hit count (`GetLastHits`).
 - `dn` num: The hero's deny count (`GetDenies`).
+- `as` num: The hero's assist count (`GetHeroAssists`; absent in logs before oha-snap-assists).
 - `tgt` str: Unit name of the attack target.
 - `tid` str: The attack target as `h<pid>` (hero) or `u<n>` (any other unit, the creep id of `ev=creep_death` `cid`).
 - `ln` str: Nearest lane: `top`, `mid` or `bot` (absent in older logs).
