@@ -405,7 +405,8 @@ function GetDesireHelper()
     -- nDesire = nDesire + X.GetUnitDesire(1200) -- (left commented as original)
     nDesire = nDesire + X.RetreatWhenTowerTargetedDesire()
 
-    return Min(nDesire, 1.0)
+    -- Ours.RetreatClamp: at least 0, so a negative does not hand retreat to Valve's C++ desire; off, OHA's answer.
+    return J.Humaniser.RetreatClamp.Apply(bot, Min(nDesire, 1.0))
 end
 
 function X.LowChanceToRun()

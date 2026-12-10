@@ -113,7 +113,8 @@ ____exports.DEFAULTS = {
     IdleBar = false,
     TowerRead = false,
     TripRead = false,
-    ChoiceShadow = false
+    ChoiceShadow = false,
+    RetreatClamp = false
 }
 --- Every switch's value as `Name:1|0` in name order (telemetry: which arm a game ran when no --set shows it).
 function ____exports.Describe()

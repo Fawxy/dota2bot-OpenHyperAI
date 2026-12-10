@@ -4113,6 +4113,21 @@ export const EVENTS = {
         d: "num",
     },
     /** Sustain: OHA's retreat teleport home would have cast and sustain held it (SustainAct.HoldsTeleport), once per run of refusals; `why` is OHA's case (1: no enemy near, 3: level 9+ and at most one enemy), `hp` %. A refused case 1 may fall through to OHA's escape (case 2) in the same call, so a refusal followed by an `ev=cast ab=item_tpscroll` at the same `t` is an escape, not a held trip. */
+    /** Retreat clamp (Ours.RetreatClamp, retreat_clamp.ts; `on` 0 is the off arm's shadow): one run of negative answers from
+     *  OHA's retreat formula, at its end. `secs` the run lasted, `min` its lowest raw desire, `hp` % at its start and `hpl` its
+     *  lowest, `ret` 1 if retreat was the hero's active mode at some ask after the run's first (off: Valve's C++ retreat had the hero; on it
+     *  should be 0), `why` rose (the desire came back to 0 or more) or gap (not asked for 2 s: died, or an earlier branch of
+     *  OHA's answered). */
+    clamp: {
+        pid: "num",
+        on: "num",
+        secs: "num",
+        min: "num",
+        hp: "num",
+        hpl: "num",
+        ret: "num",
+        why: "str",
+    },
     sustain_tp: {
         pid: "num",
         why: "str",

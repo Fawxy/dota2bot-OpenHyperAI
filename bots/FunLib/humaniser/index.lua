@@ -64,6 +64,7 @@ local Retreat = require(GetScriptDirectory().."/FunLib/humaniser/retreat")
 local SustainGather = require(GetScriptDirectory().."/FunLib/humaniser/sustain_gather")
 local SustainAct = require(GetScriptDirectory().."/FunLib/humaniser/sustain_act")
 local SafeGather = require(GetScriptDirectory().."/FunLib/humaniser/safe_gather")
+local RetreatClamp = require(GetScriptDirectory().."/FunLib/humaniser/retreat_clamp")
 local DangerRead = require(GetScriptDirectory().."/FunLib/humaniser/danger_read")
 local CastLog = require(GetScriptDirectory().."/FunLib/humaniser/cast_log")
 ____exports.Config = Config
@@ -92,6 +93,7 @@ ____exports.Retreat = Retreat
 ____exports.SustainGather = SustainGather
 ____exports.SustainAct = SustainAct
 ____exports.SafeGather = SafeGather
+____exports.RetreatClamp = RetreatClamp
 function ____exports.IsEnabled()
     return Config.IsEnabled()
 end
@@ -262,6 +264,11 @@ if Telemetry.GuardsEnabled() then
         Step = no,
         ResetCache = none
     })
+    Telemetry.GuardModule(
+        "RetreatClamp",
+        RetreatClamp,
+        {Apply = function(_bot, d) return d end}
+    )
     Telemetry.GuardModule("Retreat", Retreat, {
         Desire = none,
         Think = none,
