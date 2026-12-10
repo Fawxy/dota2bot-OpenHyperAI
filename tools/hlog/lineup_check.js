@@ -17,11 +17,18 @@ const LINEUPS = {
 const SEEDS = { A: 30, B: 8, C: 25 };
 // Per arm: every --set the arm passes, whether ev=state lines (the state layer) must appear, and optionally `ours`: Ours
 // switch values every bot's ev=bot `ours` field must show ({ "CoreLastHit": false }); a remote arm, which takes no --set, is
-// told apart only by them.
+// told apart only by them. A value naming a team ({ "FarmLoop": "radiant" }) expects :1 on that team's five and :0 on the
+// other's: the per-switch head-to-head (`Ours.FarmLoop=radiant`), and an Ours.Team arm, whose other team shows every switch 0.
 const ARMS = {
     off: { set: ['Humaniser.Enable=false', 'Humaniser.States.Enable=false'], states: false },
     on: { set: ['Humaniser.States.Teams=all'], states: true },
 };
+
+/** An `ours` value naming a team ("radiant" or "dire", any case) as its number, else undefined (as ours.ts reads a switch). */
+function teamOf(v) {
+    const name = typeof v === 'string' ? v.toLowerCase() : '';
+    return name === 'radiant' ? 2 : name === 'dire' ? 3 : undefined;
+}
 
 /** Problems with one game's log text (empty when valid). */
 function checkGame(text, { lineup, arm, build, until = 1200, lineups = LINEUPS, arms = ARMS }) {
@@ -55,9 +62,13 @@ function checkGame(text, { lineup, arm, build, until = 1200, lineups = LINEUPS, 
         if (extra.length) p.push(`${arm} arm: --set has extra ${extra.join(', ')} (set="${set}")`);
         if (spec.states !== states > 0) p.push(`${arm} arm: ev=state ${states}`);
         for (const [k, v] of Object.entries(spec.ours || {})) {
-            const flag = `${k}:${v ? 1 : 0}`;
-            const wrong = bots.filter(b => !(b.ours || '').split(',').includes(flag));
-            if (wrong.length) p.push(`${arm} arm: ${wrong.length} bots lack ours ${flag} (${wrong[0].ours || 'no ours field'})`);
+            const team = teamOf(v);
+            for (const t of team ? [2, 3] : [null]) {
+                const flag = `${k}:${(team ? t === team : v) ? 1 : 0}`;
+                const wrong = bots.filter(b => (t === null || b.team === t) && !(b.ours || '').split(',').includes(flag));
+                const who = t === null ? 'bots' : `bots of team ${t}`;
+                if (wrong.length) p.push(`${arm} arm: ${wrong.length} ${who} lack ours ${flag} (${wrong[0].ours || 'no ours field'})`);
+            }
         }
     }
     const stop = text.match(/\[DOTACTL\] t=([\d.]+) ev=stop/);
