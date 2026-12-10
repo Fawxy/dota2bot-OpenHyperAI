@@ -51,7 +51,9 @@ do
 	local dead = MakeUnit({ pid = 13, team = 3, alive = false })
 	dead.hiddenFrom = { [OBSERVER] = true }
 	LAST_SEEN[13] = { location = Vector(-300, 0), time_since_seen = 20 }
+	local threatSpeedBefore = require("bots/FunLib/humaniser/threat").SeenSpeed(10)
 	local e = byPid(Fog.Enemies(2))
+	check("threat's last speed is not written by the fog read", require("bots/FunLib/humaniser/threat").SeenSpeed(10) == threatSpeedBefore and threatSpeedBefore == nil)
 	check("in sight: tss 0, its place, its speed, its handle", e[10] and e[10].seen and e[10].tss == 0 and e[10].at.x == 600 and e[10].speed == 310 and e[10].unit == seen and e[10].alive)
 	check("out of sight: the sighting's place and age, no handle", e[11] and not e[11].seen and e[11].at.x == 900 and e[11].tss == 2.5 and e[11].unit == nil and e[11].alive)
 	check("out of sight: no speed before the read ever saw it", e[11] and e[11].speed == nil)
