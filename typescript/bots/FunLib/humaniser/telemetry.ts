@@ -178,9 +178,19 @@ let perfOursDepth = 0;
 let perfOuter = "";
 const PERF_VM = string.gsub(tostring(perfTotal), "table: ", "")[0];
 
+// Set only inside printAlways: the few lines a release prints with telemetry off.
+let forced = false;
+
+/** A lua_error and a !mark's lines print with telemetry off: rare, and what a tester's bug report needs. */
+function printAlways<K extends EventName>(ev: K, fields: Fields<K>): void {
+    forced = true;
+    pcall(Event, ev, fields);
+    forced = false;
+}
+
 /** For names built at run time (farm_pattern trips, the engine adapter); listed as untyped in tools/hlog/EVENTS.md. */
 export function EventUntyped(ev: string, fields: [string, any][]): void {
-    if (!IsEnabled()) return;
+    if (!IsEnabled() && !forced) return;
     const t0 = perfClock !== undefined ? perfClock() : 0;
     const line = FormatLine(ev, fields);
     if (sink !== undefined) {
@@ -388,9 +398,9 @@ export function Event<K extends EventName>(ev: K, fields: Fields<K>): void {
 
 type AnyFn = (this: void, ...args: any[]) => any;
 
-/** Whether index.ts should install Guard() around the humaniser entry points. */
+/** Whether index.ts should install Guard() around the humaniser entry points: with telemetry off too, so an error falls back the same way. */
 export function GuardsEnabled(): boolean {
-    return IsEnabled() && Get().LuaErrors === true;
+    return Get().LuaErrors === true;
 }
 
 interface ErrorStat {
@@ -441,7 +451,7 @@ function reportError(this: void, where: string, err: any, tb: string | undefined
     if (now - stat.at < Get().LuaErrorRepeat) return;
     stat.at = now;
     const [okPid, pid] = pcall(currentPID);
-    Event("lua_error", [
+    printAlways("lua_error", [
         ["pid", okPid ? pid : undefined],
         ["where", where],
         ["n", stat.n],
@@ -609,9 +619,21 @@ const marksByTeam: Record<number, MarkRecord[]> = {};
 const markCount: Record<number, number> = {};
 const subscribedTeams: Record<number, boolean> = {};
 
+/** From Humaniser.Tick once the chat hub is installed, telemetry on or off: !mark and !botlog are read either way. */
+export function SubscribeChat(team: number): void {
+    if (subscribedTeams[team] === true) return;
+    subscribedTeams[team] = true;
+    Chat.Subscribe(`telemetry:${team}`, (msg: Chat.ChatMessage) => HandleChat(team, msg));
+}
+
 /** Chat hub subscriber for one team. Exported for tests. */
 export function HandleChat(team: number, msg: Chat.ChatMessage): void {
-    if (!IsEnabled() || IsPlayerBot(msg.pid)) return;
+    if (IsPlayerBot(msg.pid)) return;
+    // A tester's opt-in: this team's VM logs in full from here on (the other team's VM only if it heard the message).
+    if (string.find(string.lower(msg.text), "^%s*!botlog%s*$")[0] !== undefined) {
+        Get().Enable = true;
+        return;
+    }
     const [, , rest] = string.find(string.lower(msg.text), "^%s*!mark(.*)$");
     if (rest === undefined || (rest !== "" && string.find(rest as string, "^%s")[0] === undefined)) return;
     const [, , note] = string.find(msg.text, "^%s*!%a+%s*(.-)%s*$");
@@ -1009,7 +1031,7 @@ function reportMarks(bot: Unit, s: BotState, provider: ContextProvider | undefin
     for (let i = seen; i < marks.length; i++) {
         const m = marks[i];
         if (pid === lowestBotPID(team)) {
-            Event("mark", [
+            printAlways("mark", [
                 ["n", m.n],
                 ["by", m.by],
                 ["team", team],
@@ -1026,7 +1048,7 @@ function reportMarks(bot: Unit, s: BotState, provider: ContextProvider | undefin
         ];
         for (const f of botFields(bot, ctx, s.snapAt)) fields.push(f);
         fields.push(["competing", ctx?.competing]);
-        Event("mark_state", fields);
+        printAlways("mark_state", fields);
     }
     s.markCursor[team] = marks.length;
 }
@@ -1820,14 +1842,13 @@ function snapHumans(bot: Unit, now: number): void {
  * its last seen health was high, and the swing fields read the attack target on the frame the attack lands.
  */
 export function Tick(bot: Unit, provider?: ContextProvider, frameOnly?: boolean): void {
-    if (!IsEnabled()) return;
+    if (!IsEnabled()) {
+        // Telemetry off: only a !mark is reported; one table read a tick until the first mark.
+        if (frameOnly !== true && marksByTeam[bot.GetTeam()] !== undefined) reportMarks(bot, stateFor(bot.GetPlayerID()), provider);
+        return;
+    }
     const state = GetGameState();
     if (state !== GameState.GameInProgress && state !== GameState.PreGame && state !== GameState.PostGame) return;
-    const team = bot.GetTeam();
-    if (subscribedTeams[team] !== true) {
-        subscribedTeams[team] = true;
-        Chat.Subscribe(`telemetry:${team}`, (msg: Chat.ChatMessage) => HandleChat(team, msg));
-    }
     const s = stateFor(bot.GetPlayerID());
     const now = DotaTime();
     if (s.ended) return;

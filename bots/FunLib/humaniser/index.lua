@@ -168,6 +168,7 @@ local function tick(bot)
     end
     steps.feed(bot)
     Chat.EnsureInstalled(bot)
+    Telemetry.SubscribeChat(bot:GetTeam())
     Chat.FlushDeferred(function(tag, line) return HDebug.Log(tag, line) end)
     Drill.Tick(bot)
     Retreat.Tick(bot)

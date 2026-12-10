@@ -135,6 +135,7 @@ function tick(this: void, bot: Unit): void {
     }
     steps.feed(bot);
     Chat.EnsureInstalled(bot);
+    Telemetry.SubscribeChat(bot.GetTeam());
     Chat.FlushDeferred((tag, line) => HDebug.Log(tag, line));
     Drill.Tick(bot);
     Retreat.Tick(bot);
