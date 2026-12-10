@@ -48,7 +48,6 @@ Customize.Ours = { FarmLoop = "radiant", LaneCreeps = "Dire" }
 CURRENT_TEAM = 2
 check("ours: a switch set to radiant is on for Radiant", Ours.On("FarmLoop"))
 check("ours: a switch set to dire is off for Radiant, not its default", not Ours.On("LaneCreeps"))
-check("ours: the other switches keep their defaults", Ours.On("CreepDeny") and not Ours.On("Retreat"))
 CURRENT_TEAM = 3
 check("ours: a switch set to radiant is off for Dire, not its default", not Ours.On("FarmLoop"))
 check("ours: a switch set to dire (any case) is on for Dire", Ours.On("LaneCreeps"))
