@@ -126,7 +126,9 @@ function GetDesire()
     -- local cacheKey = 'GetRetreatDesire'..tostring(bot:GetPlayerID())
     -- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.35 * (1 + Customize.ThinkLess))
     -- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
-    local res = GetDesireHelper()
+    -- Ours.RetreatClamp: at least 0, so the formula's negative does not hand retreat to Valve's C++ desire; off, OHA's
+    -- answer. Asked with every answer, so a run of negatives ends when an earlier branch answers.
+    local res = J.Humaniser.RetreatClamp.Apply(bot, GetDesireHelper())
     -- J.Utils.SetCachedVars(cacheKey, res)
     return res
 end
@@ -405,8 +407,7 @@ function GetDesireHelper()
     -- nDesire = nDesire + X.GetUnitDesire(1200) -- (left commented as original)
     nDesire = nDesire + X.RetreatWhenTowerTargetedDesire()
 
-    -- Ours.RetreatClamp: at least 0, so a negative does not hand retreat to Valve's C++ desire; off, OHA's answer.
-    return J.Humaniser.RetreatClamp.Apply(bot, Min(nDesire, 1.0))
+    return Min(nDesire, 1.0)
 end
 
 function X.LowChanceToRun()

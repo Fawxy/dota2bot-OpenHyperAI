@@ -9,7 +9,7 @@ import * as Ours from "bots/FunLib/humaniser/ours";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 
 export const SETTINGS = {
-    /** A run not asked about for this long ended unseen (the hero died, or an early branch of OHA's returned first). */
+    /** A run not asked about for this long ended unseen (the hero died, or `Ours.Retreat` answered). */
     Gap: 2,
 };
 
@@ -48,7 +48,7 @@ function close(pid: number, at: number, why: string): void {
     ]);
 }
 
-/** Asked with OHA's final retreat desire from its formula; returns the desire to use. */
+/** Asked with every answer of OHA's retreat GetDesire (only its formula goes below 0); returns the desire to use. */
 export function Apply(bot: Unit, desire: number): number {
     const pid = bot.GetPlayerID();
     const now = DotaTime();

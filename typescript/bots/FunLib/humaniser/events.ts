@@ -4116,8 +4116,8 @@ export const EVENTS = {
     /** Retreat clamp (Ours.RetreatClamp, retreat_clamp.ts; `on` 0 is the off arm's shadow): one run of negative answers from
      *  OHA's retreat formula, at its end. `secs` the run lasted, `min` its lowest raw desire, `hp` % at its start and `hpl` its
      *  lowest, `ret` 1 if retreat was the hero's active mode at some ask after the run's first (off: Valve's C++ retreat had the hero; on it
-     *  should be 0), `why` rose (the desire came back to 0 or more) or gap (not asked for 2 s: died, or an earlier branch of
-     *  OHA's answered). */
+     *  should be 0), `why` rose (OHA answered 0 or more, from the formula or an earlier branch) or gap (not asked for 2 s:
+     *  died). */
     clamp: {
         pid: "num",
         on: "num",

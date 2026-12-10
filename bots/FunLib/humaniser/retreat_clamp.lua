@@ -200,7 +200,7 @@ local function close(pid, at, why)
         }
     )
 end
---- Asked with OHA's final retreat desire from its formula; returns the desire to use.
+--- Asked with every answer of OHA's retreat GetDesire (only its formula goes below 0); returns the desire to use.
 function ____exports.Apply(bot, desire)
     local pid = bot:GetPlayerID()
     local now = DotaTime()
