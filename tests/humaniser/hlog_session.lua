@@ -32,6 +32,8 @@ H.Telemetry.SetSink(function(line) table.insert(HLOG_LINES, line) end)
 MakeUnit({ pid = 0, bot = false, loc = Vector(0, 0) })
 local bots = { MakeUnit({ pid = 1, loc = Vector(500, 0), mode = BotMode.Laning }), MakeUnit({ pid = 2, loc = Vector(900, 0), mode = BotMode.Farm }) }
 H.Chat.EnsureInstalled(bots[1])
+-- Humaniser.Tick installs the telemetry chat subscriber; this session drives Telemetry.Tick alone, so it subscribes itself.
+H.Telemetry.SubscribeChat(bots[1]:GetTeam())
 
 local function tick(t)
 	T = t
