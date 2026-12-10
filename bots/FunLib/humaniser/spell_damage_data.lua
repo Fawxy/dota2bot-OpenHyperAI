@@ -5,6 +5,7 @@ ____exports.SPELL_DAMAGE = {
     axe_battle_hunger = {"damage_per_second", true, 4},
     bane_brain_sap = {"brain_sap_damage", false, 4},
     bane_fiends_grip = {"fiend_grip_damage", false, 4},
+    bounty_hunter_shuriken_toss = {"bonus_damage", false, 2},
     bristleback_quill_spray = {"quill_base_damage", false, 1},
     dragon_knight_breathe_fire = {"damage", false, 2},
     earthshaker_echo_slam = {"echo_slam_initial_damage", false, 2},
@@ -49,6 +50,12 @@ ____exports.SPELL_ADDED = {
     beastmaster_summon_raptor = {"dive_damage", false, 2, "unknown"},
     beastmaster_summon_razorback = {"boar_base_damage", false, 1, "unknown"},
     beastmaster_wild_axes = {"axe_damage", false, 2, "unknown"},
+    bex_cosmic_horrors = {"impact_damage", false, 2, "unknown"},
+    bex_eldritch_grasp = {"pull_damage", false, 2, "unknown"},
+    bex_engorge = {"engorge_damage", false, 2, "unknown"},
+    bex_howling_mass = {"damage_per_second", true, 2, "unknown"},
+    bex_shriek = {"damage", false, 2, "unknown"},
+    bex_tendril = {"damage", false, 2, "unknown"},
     bloodseeker_blood_bath = {"damage", false, 4, "unknown"},
     brewmaster_cinder_brew = {"total_ignite_damage", false, 2, "unknown"},
     brewmaster_earth_hurl_boulder = {"damage", false, 2, "unknown"},
@@ -259,7 +266,7 @@ ____exports.SPELL_ADDED = {
     snapfire_spit_creep = {"burn_damage", true, 2, "unknown"},
     sniper_assassinate = {"damage", false, 2, "left_out"},
     sniper_concussive_grenade = {"damage", false, 2, "unknown"},
-    sniper_shrapnel = {"shrapnel_damage", false, 2, "unknown"},
+    sniper_shrapnel = {"shrapnel_damage", true, 2, "unknown"},
     spectre_spectral_dagger = {"damage", false, 2, "unknown"},
     spirit_breaker_nether_strike = {"damage", false, 2, "unknown"},
     storm_spirit_ball_lightning = {"AbilityDamage", false, 2, "unknown"},
@@ -316,11 +323,11 @@ ____exports.SPELL_ADDED = {
     winter_wyvern_splinter_blast = {"damage", false, 2, "unknown"},
     wisp_spirits = {"hero_damage", false, 2, "unknown"},
     witch_doctor_death_ward = {"damage", false, 4, "unknown"},
-    witch_doctor_maledict = {"AbilityDamage", false, 2, "left_out"},
+    witch_doctor_maledict = {"AbilityDamage", true, 2, "left_out"},
     zuus_heavenly_jump = {"damage", false, 2, "left_out"},
     zuus_thundergods_wrath = {"damage", false, 2, "unknown"}
 }
---- Per damaging point or no-target ability, where it lands (gen.js shapeOf): `k` an area at the point (`a`), a line from the caster (`l`), a circle `offset` in front of the caster (`r`) or around it (`s`); each other field the AbilityValues key of that number (`width` a full width, `half` a half width).
+--- Per damaging point or no-target ability, where it lands (gen.js shapeOf): `k` an area at the point (`a`), a line from the caster (`l`), a circle `offset` in front of the caster (`r`) or around it (`s`); each other field the AbilityValues key of that number (`width` a full width, `half` a half width); `first` a line that stops at the first unit it meets, of either team (`any`) or an enemy (`enemy`).
 ____exports.SPELL_SHAPE = {
     abyssal_underlord_firestorm = {k = "a", radius = "radius"},
     abyssal_underlord_pit_of_malice = {k = "a", radius = "radius"},
@@ -335,6 +342,11 @@ ____exports.SPELL_SHAPE = {
     beastmaster_summon_raptor = {k = "s", radius = "roaming_radius"},
     beastmaster_summon_razorback = {k = "s"},
     beastmaster_wild_axes = {k = "l", half = "radius", length = "range"},
+    bex_cosmic_horrors = {k = "a", radius = "impact_radius"},
+    bex_engorge = {k = "s", radius = "radius"},
+    bex_howling_mass = {k = "s", radius = "damage_radius"},
+    bex_shriek = {k = "a", radius = "radial_blast_radius", speed = "projectile_speed"},
+    bex_tendril = {k = "a"},
     bloodseeker_blood_bath = {k = "a", radius = "radius", delay = "delay"},
     brewmaster_cinder_brew = {k = "a", radius = "radius", speed = "projectile_speed"},
     brewmaster_thunder_clap = {k = "s", radius = "radius"},
@@ -414,7 +426,13 @@ ____exports.SPELL_SHAPE = {
     mars_arena_of_blood = {k = "a", radius = "radius"},
     mars_spear = {k = "l", width = "spear_width", speed = "spear_speed", length = "spear_range"},
     medusa_gorgon_grasp = {k = "a", radius = "radius", delay = "delay"},
-    mirana_arrow = {k = "l", width = "arrow_width", speed = "arrow_speed", length = "arrow_range"},
+    mirana_arrow = {
+        k = "l",
+        width = "arrow_width",
+        speed = "arrow_speed",
+        length = "arrow_range",
+        first = "enemy"
+    },
     mirana_starfall = {k = "s", radius = "starfall_radius"},
     monkey_king_boundless_strike = {k = "l", half = "strike_radius"},
     monkey_king_primal_spring = {k = "a", radius = "impact_radius"},
@@ -443,14 +461,14 @@ ____exports.SPELL_SHAPE = {
     puck_dream_coil = {k = "a", radius = "coil_radius"},
     puck_illusory_orb = {k = "l", half = "radius", speed = "orb_speed", length = "max_distance"},
     puck_waning_rift = {k = "a", radius = "radius"},
-    pudge_meat_hook = {k = "l", width = "hook_width", speed = "hook_speed"},
+    pudge_meat_hook = {k = "l", width = "hook_width", speed = "hook_speed", first = "any"},
     pudge_rot = {k = "s", radius = "rot_radius"},
     pugna_nether_blast = {k = "a", radius = "radius", delay = "delay"},
     pugna_nether_ward = {k = "a", radius = "radius"},
     queenofpain_scream_of_pain = {k = "s", radius = "area_of_effect", speed = "projectile_speed"},
     queenofpain_sonic_wave = {k = "l", half = "final_aoe", speed = "speed", length = "distance"},
     rattletrap_battery_assault = {k = "s", radius = "overclocking_radius"},
-    rattletrap_hookshot = {k = "l", speed = "speed"},
+    rattletrap_hookshot = {k = "l", speed = "speed", first = "any"},
     rattletrap_power_cogs = {k = "s", radius = "cogs_radius"},
     rattletrap_rocket_flare = {k = "a", radius = "radius", speed = "speed"},
     razor_eye_of_the_storm = {k = "s", radius = "radius"},
@@ -520,4 +538,6 @@ ____exports.SPELL_SHAPE = {
     zuus_heavenly_jump = {k = "s"},
     zuus_thundergods_wrath = {k = "s"}
 }
+--- Per unit-target spell whose primary target also takes a second hit (gen.js TARGET_ALSO, from Valve's tooltip): the AbilityValues key of that hit, same damage type. The damage key stays the part Valve's estimate counts.
+____exports.SPELL_TARGET_ALSO = {lich_frost_nova = "aoe_damage"}
 return ____exports

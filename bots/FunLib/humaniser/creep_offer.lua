@@ -521,7 +521,7 @@ function spellAnswers(bot, f, creep)
                 timing = r.timing
                 aims[i] = r
             end
-            local taken = creep:GetActualIncomingDamage(s.dmg, s.dtype)
+            local taken = SpellReady.Taken(creep, s.dmg, s.dtype)
             timings[#timings + 1] = timing
             takens[#takens + 1] = taken
             if hpNow <= taken * ____exports.SETTINGS.SpellBand then

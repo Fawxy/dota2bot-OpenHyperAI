@@ -141,15 +141,26 @@ function placedAt(g: SpellAim.Geom, t: { timing: Timing; flight: number }): numb
  * velocities put them when that cast lands, and timed on the second aim. `others` (their other creeps) are counted where they are.
  * `turn` is the turn to face the creep: a line or ring aimed off it to catch a hero turns at most its arc further (a hundredth
  * of a second or two). `centre`: the foes the same cast hits aimed straight at the creep, for the line to show what the aim added.
+ * A line that stops at the first unit it meets (`s.first`, Meat Hook) is aimed straight at the creep: no hero past it can be hit.
  */
-export function Aimed(this: void, s: CreepSpell, hero: Place, heroSpeed: number, turn: number, creep: Moving, foes: Moving[], others: Foe[]): { aim: SpellAim.Aim; timing: Timing; centre: number } {
+export function Aimed(
+    this: void,
+    s: CreepSpell,
+    hero: Place,
+    heroSpeed: number,
+    turn: number,
+    creep: Moving,
+    foes: Moving[],
+    others: Foe[],
+): { aim: SpellAim.Aim; timing: Timing; centre: number } {
     const g = GeomOf(s);
-    const first = SpellAim.AimAt(g, hero, creep, foes, others);
+    const wanted = s.first !== undefined ? [] : foes;
+    const first = SpellAim.AimAt(g, hero, creep, wanted, others);
     const t = placedAt(g, aimedTiming(s, g, first, creep, heroSpeed, turn));
     const c2 = movedBy(creep, t);
     const f2: Moving[] = [];
     for (const f of foes) f2.push(movedBy(f, t));
-    const aim = SpellAim.AimAt(g, hero, c2, f2, others);
+    const aim = SpellAim.AimAt(g, hero, c2, s.first !== undefined ? [] : f2, others);
     // Aimed with nobody wanted, the cast goes straight at the creep; the foes passed as `others` are then those it hits anyway.
     const centre = SpellAim.AimAt(g, hero, c2, [], f2).others;
     return { aim, timing: aimedTiming(s, g, aim, c2, heroSpeed, turn).timing, centre };

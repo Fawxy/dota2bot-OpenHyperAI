@@ -22,7 +22,7 @@
 import { BotScriptEnums, DamageType, Unit } from "bots/ts_libs/dota";
 import * as Ours from "bots/FunLib/humaniser/ours";
 import * as AbilityClasses from "bots/FunLib/humaniser/ability_classes";
-import { SPELL_ADDED, SPELL_DAMAGE, SPELL_SHAPE } from "bots/FunLib/humaniser/spell_damage_data";
+import { SPELL_ADDED, SPELL_DAMAGE, SPELL_SHAPE, SPELL_TARGET_ALSO } from "bots/FunLib/humaniser/spell_damage_data";
 
 const SLOTS = 6;
 
@@ -115,6 +115,14 @@ function addedOf(e: Caster): Added[] {
         }
     }
     return list;
+}
+
+/**
+ * What `dmg` of type `dtype` takes off `target`. GetActualIncomingDamage reads 0 for pure damage (Brain Sap, Meat Hook: `sd=0` on
+ * every line of batch sub1h; OHA's J.CanKillTarget counts pure in full for the same reason), so pure is `dmg` itself.
+ */
+export function Taken(target: Unit, dmg: number, dtype: number): number {
+    return dtype === DamageType.Pure ? dmg : target.GetActualIncomingDamage(dmg, dtype);
 }
 
 /** The damage of `e`'s castable spells that Valve's estimate leaves out (SPELL_ADDED), on `target` over `window`; our own heroes included. */
@@ -215,6 +223,7 @@ const B_UNIT = BotScriptEnums.ABILITY_BEHAVIOR_UNIT_TARGET ?? 8;
 const B_POINT = BotScriptEnums.ABILITY_BEHAVIOR_POINT ?? 16;
 const B_CHANNELLED = BotScriptEnums.ABILITY_BEHAVIOR_CHANNELLED ?? 128;
 const B_TOGGLE = BotScriptEnums.ABILITY_BEHAVIOR_TOGGLE ?? 512;
+const B_ATTACK = BotScriptEnums.ABILITY_BEHAVIOR_ATTACK ?? 131072;
 const T_CREEP = BotScriptEnums.ABILITY_TARGET_TYPE_CREEP ?? 2;
 const T_ENEMY = BotScriptEnums.ABILITY_TARGET_TEAM_ENEMY ?? 2;
 const T_HERO = BotScriptEnums.ABILITY_TARGET_TYPE_HERO ?? 1;
@@ -280,6 +289,8 @@ export interface CreepSpell {
     delay: number;
     /** For `r`, how far in front of the hero its circle's centre is. */
     offset: number;
+    /** A line that stops at the first unit it meets (SPELL_SHAPE's `first`): of either team (`any`) or the first enemy (`enemy`). */
+    first?: "any" | "enemy";
 }
 
 /** CreepSpells' answer: the spells, and the mana cost of each learned key spell (castable now or not), by name. */
@@ -350,7 +361,8 @@ function spellsOf(bot: Unit, hero: boolean, cache: SpellCache): CreepSpells {
         }
         const row = SPELL_DAMAGE[r.name] ?? SPELL_ADDED[r.name];
         if (row !== undefined && row[1] && !hero) continue;
-        if (has(r.behavior, B_CHANNELLED) || has(r.behavior, B_TOGGLE)) continue;
+        // An attack modifier (Liquid Fire, Hammer of Purity) is cast as an attack: its damage rides on the hit, the attack's business.
+        if (has(r.behavior, B_CHANNELLED) || has(r.behavior, B_TOGGLE) || has(r.behavior, B_ATTACK)) continue;
         const geo = SPELL_SHAPE[r.name];
         const geoRadius = geo?.radius !== undefined ? valueAt(a, geo.radius) : 0;
         let shape: "u" | "p" | "n";
@@ -385,18 +397,21 @@ function spellsOf(bot: Unit, hero: boolean, cache: SpellCache): CreepSpells {
                 length: geo.k === "l" ? math.max(r.range, geo.length !== undefined ? valueAt(a, geo.length) : 0) : 0,
                 delay: geo.delay !== undefined ? valueAt(a, geo.delay) : 0,
                 offset: geo.k === "r" && geo.offset !== undefined ? valueAt(a, geo.offset) : 0,
+                first: geo.k === "l" ? geo.first : undefined,
             });
             continue;
         }
         // A cone (a start and an end radius) is read as a line as wide as its far end: generous to the also-hit count.
         const width = firstKey(a, WIDTH_KEYS);
         const half = width > 0 ? width / 2 : firstKey(a, ["start_radius"]) > 0 ? firstKey(a, ["end_radius"]) : 0;
+        // The spell's target also takes its second hit (SPELL_TARGET_ALSO: Frost Blast's area damage lands on its target too).
+        const also = shape === "u" && SPELL_TARGET_ALSO[r.name] !== undefined ? valueAt(a, SPELL_TARGET_ALSO[r.name]) : 0;
         spells.push({
             name: r.name,
             shape,
             range: r.range,
             cp: r.cp,
-            dmg: r.dmg,
+            dmg: r.dmg + also,
             dtype: r.dtype,
             mana: a.GetManaCost(),
             cd: a.GetCooldown(),

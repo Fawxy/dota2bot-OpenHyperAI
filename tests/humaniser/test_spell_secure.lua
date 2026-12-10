@@ -115,6 +115,10 @@ do -- slice oha-aimed-cast: a point or no-target answer through the same gates, 
 	check("Turns: a no-target ring or line, not a point spell or a circle around the hero", S.Turns(ans({ geom = "r" }).spell) and S.Turns(ans({ geom = "l" }).spell)
 		and not S.Turns(ans({ geom = "s" }).spell) and not S.Turns(ans({ shape = "p", geom = "l" }).spell))
 	check("FacingOf: the aim's facing, none without an aim", near(S.FacingOf(ans({ geom = "r" })), 0) and S.FacingOf(ans({ noaim = true })) == nil)
+
+	-- Slice oha-spell-read-fix: a first-hit key spell (Meat Hook) is aimed straight, hits no hero, and the key gate refuses it.
+	_, why = pick({ ans({ name = "hook", shape = "p", geom = "l", key = true, also = 0 }) }, on)
+	check("a first-hit key line hitting no hero: key", why == "key")
 end
 
 finish()

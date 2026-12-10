@@ -151,13 +151,15 @@ end
 -- velocities put them when that cast lands, and timed on the second aim. `others` (their other creeps) are counted where they are.
 -- `turn` is the turn to face the creep: a line or ring aimed off it to catch a hero turns at most its arc further (a hundredth
 -- of a second or two). `centre`: the foes the same cast hits aimed straight at the creep, for the line to show what the aim added.
+-- A line that stops at the first unit it meets (`s.first`, Meat Hook) is aimed straight at the creep: no hero past it can be hit.
 function ____exports.Aimed(s, hero, heroSpeed, turn, creep, foes, others)
     local g = ____exports.GeomOf(s)
+    local wanted = s.first ~= nil and ({}) or foes
     local first = SpellAim.AimAt(
         g,
         hero,
         creep,
-        foes,
+        wanted,
         others
     )
     local t = placedAt(
@@ -180,7 +182,7 @@ function ____exports.Aimed(s, hero, heroSpeed, turn, creep, foes, others)
         g,
         hero,
         c2,
-        f2,
+        s.first ~= nil and ({}) or f2,
         others
     )
     local centre = SpellAim.AimAt(
