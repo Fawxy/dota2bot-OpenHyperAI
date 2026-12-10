@@ -60,9 +60,12 @@ export const BOT = {
     /**
      * Damage sources, all game (view `hp_loss`): raw HP; damaged in the last second by a hero, a creep, a tower (the API's
      * flags); enemy heroes, enemy lane creeps, neutrals and enemy towers within 1,600 whose attack target is this bot.
+     * `hit` is the API's any-hero flag, also set by a hero's damage to itself (Pudge's Rot); `hite` is `HeroHit.By` over the same
+     * second (hero_hit.ts): 1 an enemy player's units did the damage, 2 only a listed enemy hero did, 0 none (absent in logs before it).
      */
     hv: "num",
     hit: "bool",
+    hite: "num",
     hc: "bool",
     ht: "bool",
     ah: "num",
@@ -1275,6 +1278,17 @@ export const EVENTS = {
         vr: "num",
         /** camp-clear (a rig with a `verb`), on ph=wait and ph=ready: the neutrals counted at the cast's camp (the ready check `camp` needs the kind's count). */
         cn: "num",
+        /** farm-loop (a rig with `farm`), on ph=ready: the cast's distance from its camp's box centre `cd`, the stored record's neutrals for that camp `cr`, the row's `From` in force `fr` (the drill's `Overrides.FarmFrom` when set), and `sw` 1 when `Ours.FarmLoop` is on. */
+        cd: "num",
+        cr: "num",
+        fr: "num",
+        sw: "num",
+        /** farm-loop, on ph=ready: the row's own camp (a camp of the cast's side within its reach holding one or more) `rci` idx, `rcn` count, `rcv` 1 in sight; `rlv` the cast's level, `riw` its net worth less unspent gold (the items held). */
+        rci: "num",
+        rcn: "num",
+        rcv: "num",
+        rlv: "num",
+        riw: "num",
         /** burst-read: ph=cast per spell order of a `burst` actor `pid` (`spell`, its `lvl`, `s` seconds from the burst's first
          *  order, the actor's `mana`, the target `tgt`); ph=trace every 0.25 s for the rig's `trace` seconds after ready (`s` from
          *  ready, the cast's `hp` and `mhp`, `est` the summed GetEstimatedDamageToTarget(true, cast, 3, all) of the `n` enemy
@@ -1301,7 +1315,7 @@ export const EVENTS = {
         aid: "num",
         /** On `start`: what the attempt acts on, `<kind>:<id>`: `camp:<spawner index>` (`job=pull`, `job=stack`: as the result line's `camp`) or `rune:<rune id>` (`job=rune_detour`: as its `ev=choice` `rune`) or `tower:<team>:<id>` (`job=tower_hit`) or `creep:<cid>` (`job=aggro`: our ranged creep the draw is for; its claim is keyed `draw:<cid>`). Absent for `job=rune`, whose lines log no rune id, and on `end`. */
         tgt: "str",
-        /** `stack`, `rune`, `pull`, `rune_detour`, `creep` (creep_row.ts: one attempt on a creep, its end `why` the engine lastHit's reason) or `aggro` (the draw, a deleted row: logs before its deletion, oha-aggro-delete; its phases `start`, `order`, `resume`, `end`). */
+        /** `stack`, `rune`, `pull`, `rune_detour`, `farm_loop` (farm_loop.ts: one trip to a camp, phases `go` and `farm`, its end `why` as `ev=camp_trip`), `creep` (creep_row.ts: one attempt on a creep, its end `why` the engine lastHit's reason) or `aggro` (the draw, a deleted row: logs before its deletion, oha-aggro-delete; its phases `start`, `order`, `resume`, `end`). */
         job: "str",
         /** `start` (`why=trigger`) or `end`; `reserve` and `drop` (`job=creep`, a reserved right-click): the creep reserved at the go, and a reservation ended with no start. `job=pull`: also each phase as it begins (pull_job.ts `PHASES`: `travel`, `wait`, `aggro`, `lead`, `shed`, `watch`, `bail`), with `hold`; `job=tower_hit` likewise (tower_hit.ts `PHASES`: `go`, `hit`); `job=stack` likewise (stack_job.ts `PHASES`: `travel`, `wait`, `aggro`, `exit`; older logs' double stacks wrote travel, wait and aggro for camp A, then again for camp B, told apart only by order); a phase ends where the next line or the `end` line begins. */
         phase: "str",
@@ -2799,6 +2813,80 @@ export const EVENTS = {
         /** 1 when it became the entry's pull camp. */
         ok: "num",
     },
+    /** One line per camp trip a hero started (`Ours.FarmLoop`, farm_loop.ts), at its end. */
+    camp_trip: {
+        pid: "num",
+        /** The attempt id, shared with its `ev=choice kind=farm_loop go=1` and `ev=job job=farm_loop` lines. */
+        aid: "num",
+        /** The hero's lineup position and lane. */
+        pos: "num",
+        lane: "num",
+        /** `lane` when the hero started within 1,600 of a lane's front, else `off`. */
+        orig: "str",
+        /** The camp's spawner index and type. */
+        camp: "num",
+        type: "str",
+        /** `ok` (the verb ended `cleared` or `empty`) or `fail`. */
+        res: "str",
+        /** How it ended: `cleared`; `empty` (nothing there on arrival, or the origin in sight with an empty box on the walk in); `moved` (before the engage the hero stood 800 farther from the camp than the trip began: a teleport or a displacement); `hp` (HP share under 0.35); `guard` (at a neutral's death the rest of the camp, projected from this clear's HP lost per HP of the pool killed, would take the hero under 0.35: `gproj`); `late` (the backstop: twice the planned clear, or 12 s over it); `cut` (a mode took the hero: `ev=job` end `cut`); `dead`; else the engine's reason. */
+        why: "str",
+        /** The most neutrals seen in the camp's box during the trip, and the hero's last hits gained over it. */
+        n0: "num",
+        kills: "num",
+        /** Game second of the start; seconds from it to the first neutral in attack range (`walk`), from there to the end (`clear`), and the whole (`away`, the walk back not in it). */
+        left: "num",
+        walk: "num",
+        clear: "num",
+        away: "num",
+        /** Mode cuts the task rode out (shorter than 8 s) and their seconds; the cut that ends a trip is not one of them (`why=cut`, `ev=job` `cut` names the mode). */
+        cuts: "num",
+        cutsec: "num",
+        /** HP share at the start, at the engage, at the end, and the lowest; mana share at the start and the end. */
+        hp0: "num",
+        hpe: "num",
+        hp1: "num",
+        hpmin: "num",
+        mp0: "num",
+        mp1: "num",
+        lvl: "num",
+        /** The plan it left on: the clear's seconds and share of max HP, how it was found (`ctpath`), the seconds away and the net gold priced. */
+        psecs: "num",
+        pphp: "num",
+        ppath: "str",
+        paway: "num",
+        pnet: "num",
+        /** Slice oha-camp-price. The price's own parts: the clear model's unscaled seconds and share of max HP (`pmsecs`, `pmhp`; the table's when no neutrals were known), the hero's factors on them (`fs` seconds, `fh` gross HP), how many of its clears they came from (`fn` the seconds factor, `fnh` the HP factor: the hero's clears of the camp's type, either set; `fh` absent with none) and their set (`cset`: `on` clears with casts, `off` without, `none` no factor yet). */
+        pmsecs: "num",
+        pmhp: "num",
+        fs: "num",
+        fh: "num",
+        fn: "num",
+        fnh: "num",
+        cset: "str",
+        /** `model` (the model times the factors), `table` (no factor yet: the table, its HP times 1.5 under level 6; or no neutrals known) or `tablehp` (no clear of the camp's type yet: seconds the model's times `fs`, HP the table's, times 1.5 under level 6). */
+        pbase: "str",
+        /** At the engage, the neutrals in the camp: how many (`nm`), their HP pool, their summed damage a second on the hero after armour (`ndps`), and the clear model's answer for them: seconds, share of max HP net of regen (`mhp`) and gross (`mgross`). */
+        nm: "num",
+        pool: "num",
+        ndps: "num",
+        msecs: "num",
+        mhp: "num",
+        mgross: "num",
+        /** What the clear did: the share of the engage's pool killed (`kshare`), the gross share of max HP lost (the drop plus regen over the clear), the mana spent net of regen (`spend`); when it taught a factor (ends cleared, hp, guard, late with `kshare` 0.3 or more), `cast` 1 when counted as a clear with casts (30 mana or more) and its own ratios `cfs`, `cfh` (actual over the model's for the pool killed). `gproj` the guard's projected share for the rest when it left. */
+        kshare: "num",
+        gross: "num",
+        spend: "num",
+        cast: "num",
+        cfs: "num",
+        cfh: "num",
+        gproj: "num",
+        /** Where the hero stood at the start. */
+        x0: "num",
+        y0: "num",
+        /** At the trip's end: the walk to the lane's front in seconds (`bsec`) and, from the hero's arrival there by the lane forecast, the seconds until the two waves are in contact (`wv`; negative when already in contact, back to that contact's start; absent when the forecast holds none within a wave's gap). */
+        bsec: "num",
+        wv: "num",
+    },
     /** One line per pull the support's pull job started (`Ours.SupportPull`). Views `pull_attempts` and `pull_waves` read it. */
     pull_job: {
         pid: "num",
@@ -2961,7 +3049,7 @@ export const EVENTS = {
         bacc: "str",
         /** kind=decider, with `beg`: how many other heroes of ours held a claim on the offer's target at the begin; absent when none. */
         bcl: "num",
-        /** kind=decider, with `beg`: what the danger check said at the begin (`alone`: no ally reaches the place and `dbu` is 0.3 or more; `hit`: an enemy hero damaged the hero in the last second; `alone+hit`), on an unguarded offer's begin (a guarded offer is refused on any answer); absent when the check passes or the read was not made (telemetry off), and on logs before oha-danger-start. A refused start has no begin line: its `ref` line carries the same words as `why`. */
+        /** kind=decider, with `beg`: what the danger check said at the begin (`alone`: no ally reaches the place and `dbu` is 0.3 or more; `hit`: an enemy hero damaged the hero in the last second; `alone+hit`), on an unguarded offer's begin (a guarded offer is refused on any answer); absent when the check passes or the read was not made (telemetry off), and on logs before oha-danger-start. A refused start has no begin line: its `ref` line carries the same words as `why`, and from oha-camp-chain round 1 the danger read's fields (`bsec`, `dn`, `dre`, `dbu`, `dal`, `dtw`, `dun`, `dnos`) it was refused on. */
         bdg: "str",
         /** kind=decider, with `beg`: where the offer says the hero stands to act (`Decider.Offer.at`), rounded down; absent where the row names no place, and on logs before oha-offer-danger. */
         bpx: "num",
@@ -3423,28 +3511,60 @@ export const EVENTS = {
         acr: "num",
         amc: "num",
         /**
-         * kind=camptake (camp_take.ts, slice oha-camp-take-shadow): the core's camp take priced, one line per hero and camp within 2,400
-         * each time `go` or `why` changes; always `src=shadow`, `want` = `go`, `slot` the second. `why` is the first failing part: `stack`
-         * (no neutral on the record), `weak` (under the record's bar of 6), `far` (over 1,800), `quiet` (an enemy lane creep within 1,200),
-         * `hp` (HP share less the clear's share lost under 0.4), `price` (net under 30), `off` when it would go. `ctidx` the camp,
-         * `cttype` its type, `ctteam` its spawner's team (the other side's camps are priced too); `ctdist` the straight line to its box
-         * centre; `ctn`, `ctsrc` (`seen` | `rules`), `ctage` the record's neutrals, source and seconds since its sighting; `ctstrong` 1 when
-         * `ctn` meets the bar; `ctnear` 1 within 1,800. The clear: `ctsecs` and `ctphp` (CampClear.Plan's seconds and share of max HP);
-         * `ctwalk` one way (distance over move speed times 1.5), `ctaway` twice that plus `ctsecs`. The price: `ctgold` a neutral's gold
-         * (NeutralGold by type), `ctpay` `ctn` times it, `ctmn` their lane creeps the forecast has dying in the hero's lane within `cthz`
-         * (`ctaway` capped at 60; `ctfc` 0 when the forecast gave none, then `ctmn` is 0), `ctmg` that count times the wave's mean creep gold (3 melee and a ranged, CreepGold), `cthpg` the HP term
-         * (0.25 gold a hit point lost), `ctnet` = `ctpay` - 0.6 `ctmg` - `cthpg`. `cthp` the hero's HP share, `ctq` enemy lane
-         * creeps within 1,200 of it. `ctgo1`, `ctwhy1`: the same rule with the stack bar set aside (a record of one neutral is enough, every other bar as
-         * for `go`): whether it would go, and its first failing part (`stack`, `far`, `quiet`, `hp`, `price`, `ok` when it would). A line is written when
-         * `go`, `why`, `ctgo1` or `ctwhy1` changes. `ctpath` how the clear's plan was found (`live` the neutrals in sight, `live+` a part of the camp in sight repeated
-         * up to the record's count, `seen` a stored sighting, `table` the type's table) and `ctpn` the neutrals it priced.
-         * The wave answer (slice oha-camp-take-wave; lines before it carry none of these): `ctwv` and `ctwe` our and their lane creeps within 700 of the camp's
-         * box centre; `ctpull` the row of ours (`pull` or `stack`) holding a claim on the camp (the decider's), absent when none (its phase is on the
-         * pull's own `ev=job phase=` lines). `ctgow`, `ctwhyw`: the rule with our wave at the camp, applied when `ctwv` is 2 or more (else `ctwhyw` is `nowave`):
-         * the stack bar set aside as for `ctgo1`, the pay 0.6 of the camp's gold (`ctpayw`), the clear 0.6 of the seconds (`ctawayw` the away it gives) and 0.5 of
-         * the HP share lost (`cthpgw` the HP term, `ctmgw` the forecast's missed gold at that away), every other bar as for `go`; `ctwhyw` is the first failing part (`stack`, `far`, `quiet`, `hp`, `price`, `ok` when it
-         * would go); `ctnetw` its net. The three fitted numbers are drill camp-clear's (team-bots 7a1a75f0). A line is also written when `ctgow` or `ctwhyw` changes.
+         * kind=farm_loop (farm_loop.ts, the farming loop's camp target, slice oha-farm-loop): one line per core and half-minute slot in which a
+         * camp was in reach, or the hero was idle with none (`why=none`), written by the decider: `go=1` with `aid` at a start; `go=0 src=own`
+         * when the slot ended unstarted, `why` the first part its best answer failed: `creeps` (an enemy lane creep alive
+         * within 1,600), `target` (an attack target), `ally` (an allied hero within 3,500 fighting a hero), `defend` (a defend-tower desire of
+         * 0.75 or more), `team` (Roshan or assemble at 0.75 or more), `none` (no camp within 2,000), `side` (the other side's camp), `claim`
+         * (another hero of ours holds it), `empty`, `left` (a camp the hero left on the guard or the HP bar, until its HP share is back), `hp` (the
+         * clear's share of max HP over 0.3, or the HP share less it under 0.4), `cheap` (net under 15 or pay under 2 gold a second of the trip),
+         * `contest` (a `lane` origin with an enemy hero visible within 1,600 of its front), `own` (a `lane` origin whose trip would end after
+         * its lane's waves meet, or with no forecast), `mark` (the clear would hold the camp's box at the minute mark: wanted, waits), or
+         * acceptance's refusal; `go=0 why=off src=shadow` with the switch off, at the moment the row would have left or at the slot's end.
+         * `slot` the slot's first second, `ctat` the second of the read the line carries. Each gate's input: `ctq` enemy lane creeps within
+         * 1,600, `cttgt` 1 with an attack target, `ctally` allies fighting, `ctdef` the highest raw desire seen of a defend-tower mode and
+         * `cttmd` of Roshan or assemble (0 when none is fresh), `ctorig` `lane` (within 1,600 of a lane's front) or `off`, `ctfl` and `ctfd`
+         * the nearest lane and the straight line to its front, `ctfoe` visible enemy heroes within 1,600 of it (`lane` only), `ctfc` 1 when the
+         * lane forecast answered, `ctwm` the seconds until that lane's next two waves are in contact (negative: in contact since), `cttom`
+         * seconds to the minute mark, `ctside` 1 for a camp on the hero's side. The slot's reads so far, about one a second: `ctreads` how many
+         * gave each answer (`why:n` pairs). The camp is the best of `ctcamps` priced (nearest a go, then net): `ctidx`, `cttype`, `ctteam` its
+         * spawner's team; `ctdist` the straight line to its box centre, `ctback` from there to the origin lane's front (0 for `off`); `ctn` its
+         * neutrals (the record's, or the look's when the origin is in sight), `ctsrc` (`seen` | `rules`) and `ctage` the record's source and
+         * seconds since its sighting. The clear: `ctsecs` and `ctphp` (seconds and share of max HP), `ctpath` how the plan was found
+         * (CampClear.PlanRead's `live`, `live+`, `seen`, `type` the last make-up seen of the camp's type, `table`), `ctpn` the neutrals it
+         * priced, `ctmsecs` and `ctmhp` the model's unscaled answer; `ctbase` `model` when `ctsecs`, `ctphp` are it times the hero's factors
+         * `ctfs` (from `ctfn` clears of set `ctcset`: `on`, `off`) and `ctfh` (from `ctfnh` clears of the camp's type, either set), `table` when
+         * they are the type's table (set `none`, no factor yet: HP times 1.5 under level 6; or no neutrals known), `tablehp` when the seconds are
+         * the model's times `ctfs` and the HP the table's; `ctmp` the hero's mana, `ctspend` the mean its casting clears spent. `ctwalk` one way
+         * (distance over move speed times 1.1), `ctaway` the walk there, the clear and, for a `lane` origin, the walk to its front. The price:
+         * `ctgold` a neutral's gold (NeutralGold by type), `ctpay` `ctn` times it, `cthpg` the HP term (0.25 gold a hit point lost beyond a
+         * minute's regeneration), `ctnet` = `ctpay` - `cthpg`, `ctrate` `ctpay` over `ctaway`. `cthp` the hero's HP share, `ctmode` its mode,
+         * `ctlvl` its level, `ctx`, `cty` where it stood. Logs of builds before the farm loop hold `why=time` lines for slots before 10:00 and the earlier camp take row's lines (its name had no underscore): lane charge, chain
+         * and two-camp fields (`ctleg`, `ctchain`, `ctlr`, `ctlsec`, `ctbn`, `ctabs`, `ctlc`, `ctgone`, `ct2*`, `ctdraw`) and the dead-wave and
+         * forecast fields (`ctdead`, `ctdwhy`, `ctdnet`, `ctdmn`, `ctmn`, `ctmg`, `cthz`). Logs before the camp take (slices oha-camp-take-shadow
+         * and oha-camp-take-wave) hold the shadow's lines instead: one per hero and camp each time an answer changed, always `src=shadow`, `why` its
+         * first failing part (`stack`, `weak`, `far` over 1,800, `quiet`, `hp`, `price` under 30), with `ctstrong`, `ctnear`, the stack-free
+         * answer `ctgo1`/`ctwhy1`, and the wave answer `ctwv`, `ctwe`, `ctpull`, `ctgow`, `ctwhyw`, `ctnetw`, `ctpayw`, `cthpgw`, `ctawayw`, `ctmgw`.
          */
+        ctwhy: "str",
+        ctorig: "str",
+        ctally: "num",
+        ctdef: "num",
+        cttmd: "num",
+        cttgt: "num",
+        ctfd: "num",
+        ctfl: "num",
+        ctfoe: "num",
+        ctwm: "num",
+        ctside: "num",
+        ctrate: "num",
+        cttom: "num",
+        ctreads: "str",
+        ctcamps: "num",
+        ctback: "num",
+        ctmode: "str",
+        ctlvl: "num",
+        ctat: "num",
         ctidx: "num",
         cttype: "str",
         ctteam: "num",
@@ -3460,10 +3580,7 @@ export const EVENTS = {
         ctaway: "num",
         ctgold: "num",
         ctpay: "num",
-        ctmn: "num",
-        ctmg: "num",
         ctfc: "num",
-        cthz: "num",
         cthpg: "num",
         ctnet: "num",
         cthp: "num",
@@ -3472,6 +3589,18 @@ export const EVENTS = {
         ctwhy1: "str",
         ctpath: "str",
         ctpn: "num",
+        ctmsecs: "num",
+        ctmhp: "num",
+        ctfs: "num",
+        ctfh: "num",
+        ctfn: "num",
+        ctfnh: "num",
+        ctcset: "str",
+        ctbase: "str",
+        ctmp: "num",
+        ctspend: "num",
+        ctx: "num",
+        cty: "num",
         ctwv: "num",
         ctwe: "num",
         ctpull: "str",
@@ -4121,6 +4250,28 @@ export const EVENTS = {
         rt: "num",
         px: "num",
         py: "num",
+        /** Drill camp-price only (slice oha-camp-price): at `ph=start` the camp take's price for this camp, `ppsecs` and `pphp` the model's
+         *  answer for the neutrals in sight (`pmsecs`, `pmhp` net, `pmgross` gross) times the hero's factors `pfs` from `pfn` clears of set
+         *  `pcset` and `pfh` from `pfnh` clears of the camp's type; at `ph=result` what the clear taught (`kshare` the pool share killed, `gross` the share of max HP lost plus regen, `spend`
+         *  the mana net of regen, `cfs`, `cfh` its own ratios when it taught one) and `gproj`, the guard's projection when it ended the clear
+         *  (`end=guard`). */
+        ppsecs: "num",
+        pphp: "num",
+        pmsecs: "num",
+        pmhp: "num",
+        pmgross: "num",
+        pfs: "num",
+        pfh: "num",
+        pfn: "num",
+        pfnh: "num",
+        pcset: "str",
+        pbase: "str",
+        kshare: "num",
+        gross: "num",
+        spend: "num",
+        cfs: "num",
+        cfh: "num",
+        gproj: "num",
     },
 } as const;
 

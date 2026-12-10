@@ -191,9 +191,9 @@ do
 	e = events("creep_death")
 	check("a siege death with no counter rise is by none", #e == 2 and field(e[2], "kind") == "siege" and field(e[2], "by") == "none", e[2])
 	local late = creep("npc_dota_creep_badguys_melee", Vector(100, 0), 5)
-	tick(H, { core }, 721)
+	tick(H, { core }, 901)
 	kill(late)
-	tick(H, { core }, 721.1)
+	tick(H, { core }, 901.1)
 	check("nothing after CreepDeathUntil", #events("creep_death") == 2, #events("creep_death"))
 end
 
@@ -259,9 +259,9 @@ do
 	check("the enemy creep is a creep_death, not an own unit", #events("creep_death") == 1, #events("creep_death"))
 	check("the three old death events are not written", #events("own_creep_death") == 0 and #events("wave_creep_death") == 0 and #events("neutral_death") == 0, #events("own_creep_death"))
 	local late = creep("npc_dota_creep_goodguys_melee", Vector(100, 0), 5, OWN)
-	tick(H, { core, sup }, 721)
+	tick(H, { core, sup }, 901)
 	kill(late)
-	tick(H, { core, sup }, 721.1)
+	tick(H, { core, sup }, 901.1)
 	check("nothing after CreepDeathUntil", #events("unit_gone") == 4, #events("unit_gone"))
 	GetAmountAlongLane = keep
 end

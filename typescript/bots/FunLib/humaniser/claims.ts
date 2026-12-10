@@ -10,7 +10,7 @@ import type * as Lib from "bots/FunLib/engine/tasks";
 
 export interface Claim {
     pid: number;
-    /** The row whose begin took the claim (the decider writes it; `pull`, `stack`, `creep`): read by the camp take's shadow to say a pull or stack is on a camp. */
+    /** The row whose begin took the claim (the decider writes it; `pull`, `stack`, `creep`): read by the farm loop to say a pull or stack is on a camp. */
     row?: string;
     /** The trip table's cell for the hero's position and the attempt's kind, where the row gives one (the creep row). Lower goes first. */
     rank?: number;

@@ -86,11 +86,11 @@ export const DEFAULTS = {
      *  order, channel or cast), and the pull and stack drop their own copies of those checks. Off: the pull and stack check them
      *  as before and the other rows begin from either. On: provisional, read at the next checkpoint batch; the flag deleted there. */
     BusyFirst: true,
-    /** The camp take (camp_take.ts, slice oha-camp-take-shadow; docs/proposals/2026-12-01-core-takes-the-stack.md): a core (pos 1 to 3) walks
-     *  to a neutral camp beside its lane in the gap between waves, clears it and goes back when its gold beats the lane creeps it misses.
-     *  Nothing reads the switch yet: the rule is computed and logged for every core in the laning stage (`ev=choice kind=camptake src=shadow`)
-     *  with the switch either way. A later slice makes it the row's switch. */
-    CampTake: false,
+    /** The farming loop's camp target (farm_loop.ts `ROW`, slice oha-farm-loop, doctrine D14): from 10:00 a core with nothing to hit walks to a
+     *  neutral camp on its side that is expected alive, clears it and is stock's again, under a soft hold. Off, the decider logs the row's
+     *  slots as a shadow (`ev=choice kind=farm_loop src=shadow`) and stock plays. On: it beat the off arm on its line (the team's neutral last
+     *  hits, 10:00 to 20:00) in its own batch. */
+    FarmLoop: true,
     /** The tower hit, a decider row (tower_hit.ts, slice oha-tower-hit): from 10:00 a hero within reach of an attackable enemy tower that has
      *  our lane creeps inside its range walks to it, clears the enemy lane creeps there and hits the tower, stepping out of its range while it
      *  targets the hero. Off: the row logs each opportunity as a shadow and stock plays. */

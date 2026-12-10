@@ -119,14 +119,27 @@ do
 end
 -- End of Lua Library inline imports
 local ____exports = {}
+local finish
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local CampClear = require(GetScriptDirectory().."/FunLib/humaniser/camp_clear")
+local CampPrice = require(GetScriptDirectory().."/FunLib/humaniser/camp_price")
+local ____farm_loop = require(GetScriptDirectory().."/FunLib/humaniser/farm_loop")
+local TAKE = ____farm_loop.SETTINGS
 local CampRead = require(GetScriptDirectory().."/FunLib/humaniser/camp_read")
 local Camps = require(GetScriptDirectory().."/FunLib/humaniser/camps")
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
+local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
+local Overrides = require(GetScriptDirectory().."/FunLib/humaniser/overrides")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local Tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
+function finish(run, ____end)
+    if run["end"] ~= nil then
+        return
+    end
+    run["end"] = ____end
+    run.endAt = DotaTime()
+end
 ____exports.SETTINGS = {
     StandOff = 600,
     QuietRange = 1500,
@@ -136,7 +149,8 @@ ____exports.SETTINGS = {
     StepKind = "n3k",
     WaveKind = "n3w",
     WaveRange = 700,
-    Slots = 6
+    Slots = 6,
+    PriceDrill = "camp-price"
 }
 local runs = {}
 local function r1(v)
@@ -263,18 +277,114 @@ end
 --- The side of the box the cast stands on, east for Radiant's camp and west for Dire's: the open side by `tools/map/map.js seen` (a tree
 -- line hides the camp from the fountain side: the first run saw none from there, cn 0 in every rep).
 local OPEN_SIDE = {[2] = 1, [3] = -1}
---- Where the cast stands for the rep: StandOff from the camp's box centre on its open side.
-function ____exports.Stand(bot)
+--- `dist` from the camp's box centre on its open side.
+local function standOf(sp, team, dist)
+    local c = Camps.BoxCenter(sp)
+    return Drill.PassableNear(Vector(c.x + (OPEN_SIDE[team] or 1) * dist, c.y, c.z))
+end
+--- Where the cast stands for the rep: `dist` (default StandOff) from the camp's box centre on its open side.
+function ____exports.Stand(bot, dist)
+    if dist == nil then
+        dist = ____exports.SETTINGS.StandOff
+    end
+    local sp = CampRead.SpawnerFor(bot)
+    local ____temp_2
+    if sp == nil then
+        ____temp_2 = nil
+    else
+        ____temp_2 = standOf(
+            sp,
+            bot:GetTeam(),
+            dist
+        )
+    end
+    return ____temp_2
+end
+--- The row's own question, asked of the hero's reach: the nearest camp of its side within `MaxDist` that holds one or more on the stored record or in sight.
+local function rowCamp(bot)
+    for ____, c in ipairs(CampRead.InReach(
+        bot:GetLocation(),
+        TAKE.MaxDist
+    )) do
+        do
+            local __continue38
+            repeat
+                if c.spawner.team ~= bot:GetTeam() then
+                    __continue38 = true
+                    break
+                end
+                local seen = CampClear.SeenAt(c.spawner)
+                local n = math.max(
+                    seen,
+                    CampRead.Peek(c.spawner).n
+                )
+                if n >= 1 then
+                    return {
+                        idx = c.spawner.idx,
+                        n = n,
+                        vis = seen > 0 or CampRead.CampStateOf(c.spawner).vis
+                    }
+                end
+                __continue38 = true
+            until true
+            if not __continue38 then
+                break
+            end
+        end
+    end
+    return nil
+end
+--- Drill farm-loop's ready checks for the cast: it stands `dist` [min, max] from its safe lane's small camp's box centre, has no attack target, no lane
+-- creep is within the row's quiet range, and the row's own question holds (`rowCamp`). `fog`: that small camp is also out of sight.
+function ____exports.FarmReady(bot, mode, dist)
     local sp = CampRead.SpawnerFor(bot)
     if sp == nil then
-        return nil
+        return "nocamp"
     end
-    local c = Camps.BoxCenter(sp)
-    return Drill.PassableNear(Vector(
-        c.x + (OPEN_SIDE[bot:GetTeam()] or 1) * ____exports.SETTINGS.StandOff,
-        c.y,
-        c.z
-    ))
+    local d = GetUnitToLocationDistance(
+        bot,
+        Camps.BoxCenter(sp)
+    )
+    if d < dist[1] or d > dist[2] then
+        return "dist"
+    end
+    if bot:GetAttackTarget() ~= nil and bot:GetAttackTarget() ~= nil then
+        return "target"
+    end
+    for ____, enemy in ipairs({true, false}) do
+        for ____, c in ipairs(bot:GetNearbyLaneCreeps(TAKE.QuietRange, enemy) or ({})) do
+            if c:IsAlive() then
+                return "lane"
+            end
+        end
+    end
+    if rowCamp(bot) == nil then
+        return "camp"
+    end
+    if mode == "fog" and (CampClear.SeenAt(sp) > 0 or CampRead.CampStateOf(sp).vis) then
+        return "insight"
+    end
+    return nil
+end
+--- The facts drill farm-loop logs on the cast's ready line: the placement, the record of its small camp, the row's `From` and its switch, the row's camp, the level and the items held.
+function ____exports.Facts(bot)
+    local sp = CampRead.SpawnerFor(bot)
+    local from = Overrides.Get("FarmFrom")
+    local rc = rowCamp(bot)
+    return {
+        cd = sp ~= nil and math.floor(GetUnitToLocationDistance(
+            bot,
+            Camps.BoxCenter(sp)
+        ) + 0.5) or nil,
+        cr = sp ~= nil and CampRead.Peek(sp).n or nil,
+        fr = type(from) == "number" and from or TAKE.From,
+        sw = Ours.On("FarmLoop") and 1 or 0,
+        rci = rc and rc.idx,
+        rcn = rc and rc.n,
+        rcv = rc ~= nil and (rc.vis and 1 or 0) or nil,
+        rlv = bot:GetLevel(),
+        riw = bot:GetNetWorth() - bot:GetGold()
+    }
 end
 local function endOf(r)
     if r.success then
@@ -311,9 +421,131 @@ local function model(run)
         {"stk", run.stacks}
     }
 end
+local function priceFields(run)
+    local p = run.price
+    local m = run.model
+    if p == nil or m == nil then
+        return {}
+    end
+    return {
+        {
+            "ppsecs",
+            r1(p.secs)
+        },
+        {
+            "pphp",
+            r2(p.hp)
+        },
+        {
+            "pmsecs",
+            r1(m.secs)
+        },
+        {
+            "pmhp",
+            r2(m.hp)
+        },
+        {
+            "pmgross",
+            r2(m.gross)
+        },
+        {
+            "pfs",
+            r2(p.f.fs)
+        },
+        {
+            "pfh",
+            p.f.fh ~= nil and r2(p.f.fh) or nil
+        },
+        {"pfn", p.f.n},
+        {"pfnh", p.f.nh},
+        {"pcset", p.f.set},
+        {"pbase", p.base}
+    }
+end
+--- Drill camp-price: what the clear taught the hero's factors, on the result line.
+local function learnFields(bot, run, secs)
+    local m = run.model
+    if m == nil or secs == nil or run.hp0 == nil or m.pool <= 0 then
+        return {}
+    end
+    local share = (m.pool - CampClear.PoolOf(run.units)) / m.pool
+    local gross = math.max(0, run.hp0 - run.hpNow) + bot:GetHealthRegen() * secs / math.max(run.hpMax, 1)
+    local spend = run.mpSpent
+    local ended = run["end"] == "cleared" or run["end"] == "guard" or run["end"] == "hp" or run["end"] == "timeout"
+    local taught = ended and run.maxN <= m.n
+    local ____taught_7
+    if taught then
+        ____taught_7 = CampPrice.Learn(
+            bot:GetPlayerID(),
+            {
+                type = run.spawner.type,
+                msecs = m.secs,
+                mgross = m.gross,
+                secs = secs,
+                gross = gross,
+                share = share,
+                spend = spend
+            }
+        )
+    else
+        ____taught_7 = nil
+    end
+    local l = ____taught_7
+    return {
+        {
+            "kshare",
+            r2(share)
+        },
+        {
+            "gross",
+            r2(gross)
+        },
+        {
+            "spend",
+            math.floor(spend + 0.5)
+        },
+        {
+            "cfs",
+            l ~= nil and r2(l.fs) or nil
+        },
+        {
+            "cfh",
+            l ~= nil and r2(l.fh) or nil
+        },
+        {
+            "gproj",
+            run.guardOut ~= nil and r2(run.guardOut) or nil
+        }
+    }
+end
+--- Drill camp-price: the farm loop's guard at a death among the release's neutrals (farm_loop.ts `guardAtDeath`).
+local function guardAtDeath(bot, run, hp)
+    if run.model == nil or run.hp0 == nil then
+        return
+    end
+    local alive = 0
+    for ____, u in ipairs(run.units) do
+        if not u:IsNull() and u:IsAlive() then
+            alive = alive + 1
+        end
+    end
+    local died = alive < run.aliveN
+    run.aliveN = alive
+    if not died or alive == 0 then
+        return
+    end
+    local left = CampClear.PoolOf(run.units)
+    local rest = CampPrice.RestCost(run.hp0 - hp, run.model.pool - left, left)
+    if rest == nil or hp - rest >= TAKE.LeaveHP then
+        return
+    end
+    run.guardOut = rest
+    finish(run, "guard")
+    Tasks.Cancel(bot, "cancelled", "guard")
+end
 local function line(bot, run, ph, extra)
-    local ____Telemetry_EventUntyped_3 = Telemetry.EventUntyped
-    local ____array_2 = __TS__SparseArrayNew(
+    local ____Telemetry_EventUntyped_9 = Telemetry.EventUntyped
+    local ____array_8 = __TS__SparseArrayNew(
         {"ph", ph},
         {
             "pid",
@@ -337,7 +569,7 @@ local function line(bot, run, ph, extra)
         unpack(model(run))
     )
     __TS__SparseArrayPush(
-        ____array_2,
+        ____array_8,
         {
             "atk",
             r1(run.atk)
@@ -372,11 +604,15 @@ local function line(bot, run, ph, extra)
             "mp0",
             r2(run.mp0)
         },
+        unpack(ph == "start" and priceFields(run) or ({}))
+    )
+    __TS__SparseArrayPush(
+        ____array_8,
         unpack(extra)
     )
-    ____Telemetry_EventUntyped_3(
+    ____Telemetry_EventUntyped_9(
         "camp_clear",
-        {__TS__SparseArraySpread(____array_2)}
+        {__TS__SparseArraySpread(____array_8)}
     )
 end
 local function noteDead(run)
@@ -389,13 +625,6 @@ local function noteDead(run)
         end
     end
     run.deadAt = DotaTime()
-end
-local function finish(run, ____end)
-    if run["end"] ~= nil then
-        return
-    end
-    run["end"] = ____end
-    run.endAt = DotaTime()
 end
 local function countKeys(t)
     local n = 0
@@ -421,18 +650,18 @@ local function result(bot, run)
         local i = 0
         while i < ____exports.SETTINGS.Slots do
             do
-                local __continue57
+                local __continue85
                 repeat
                     local n = run.casts[i]
                     if n == nil then
-                        __continue57 = true
+                        __continue85 = true
                         break
                     end
                     casts = casts + n
                     names[#names + 1] = ((run.slotName[i] or i) .. ":") .. tostring(n)
-                    __continue57 = true
+                    __continue85 = true
                 until true
-                if not __continue57 then
+                if not __continue85 then
                     break
                 end
             end
@@ -524,7 +753,8 @@ local function result(bot, run)
             {
                 "wv1",
                 run.kind == ____exports.SETTINGS.WaveKind and waveAlive(bot, run.spawner) or nil
-            }
+            },
+            unpack(learnFields(bot, run, secs))
         }
     )
 end
@@ -534,10 +764,10 @@ local body = __TS__Generator(function(bot, spawner, run)
         deadline = DotaTime() + ____exports.SETTINGS.Timeout,
         step = run.kind == ____exports.SETTINGS.StepKind,
         onStep = function()
-            local ____run_4, ____steps_5 = run, "steps"
-            local ____run_steps_6 = ____run_4[____steps_5]
-            ____run_4[____steps_5] = ____run_steps_6 + 1
-            return ____run_steps_6
+            local ____run_10, ____steps_11 = run, "steps"
+            local ____run_steps_12 = ____run_10[____steps_11]
+            ____run_10[____steps_11] = ____run_steps_12 + 1
+            return ____run_steps_12
         end
     }
     return __TS__DelegatedYield(Tasks.Jobs().clearCamp(bot, plan))
@@ -553,31 +783,31 @@ function ____exports.Release(bot, rep, kind)
     local stacks = math.max(0, #units / sets - 1)
     local a = bot
     local hp = share(bot)
-    local ____rep_11 = rep
-    local ____kind_12 = kind
-    local ____DotaTime_result_13 = DotaTime()
-    local ____units_14 = units
-    local ____temp_15 = #units
-    local ____CampClear_PlanPaths_result_16 = CampClear.PlanPaths(bot, sp, stacks)
-    local ____stacks_17 = stacks
-    local ____temp_18 = bot:GetLevel()
-    local ____temp_19 = bot:GetAttackDamage()
-    local ____opt_7 = a.GetSecondsPerAttack
-    local ____temp_20 = ____opt_7 and ____opt_7(a) or 0
-    local ____opt_9 = a.GetArmor
+    local ____rep_17 = rep
+    local ____kind_18 = kind
+    local ____DotaTime_result_19 = DotaTime()
+    local ____units_20 = units
+    local ____temp_21 = #units
+    local ____CampClear_PlanPaths_result_22 = CampClear.PlanPaths(bot, sp, stacks)
+    local ____stacks_23 = stacks
+    local ____temp_24 = bot:GetLevel()
+    local ____temp_25 = bot:GetAttackDamage()
+    local ____opt_13 = a.GetSecondsPerAttack
+    local ____temp_26 = ____opt_13 and ____opt_13(a) or 0
+    local ____opt_15 = a.GetArmor
     local run = {
-        rep = ____rep_11,
-        kind = ____kind_12,
-        released = ____DotaTime_result_13,
+        rep = ____rep_17,
+        kind = ____kind_18,
+        released = ____DotaTime_result_19,
         spawner = sp,
-        units = ____units_14,
-        n0 = ____temp_15,
-        paths = ____CampClear_PlanPaths_result_16,
-        stacks = ____stacks_17,
-        lvl0 = ____temp_18,
-        atk = ____temp_19,
-        spa = ____temp_20,
-        arm = ____opt_9 and ____opt_9(a) or 0,
+        units = ____units_20,
+        n0 = ____temp_21,
+        paths = ____CampClear_PlanPaths_result_22,
+        stacks = ____stacks_23,
+        lvl0 = ____temp_24,
+        atk = ____temp_25,
+        spa = ____temp_26,
+        arm = ____opt_15 and ____opt_15(a) or 0,
         hpMax = bot:GetMaxHealth(),
         regen = bot:GetHealthRegen(),
         lastAtk = bot:GetLastAttackTime(),
@@ -605,15 +835,22 @@ function ____exports.Release(bot, rep, kind)
         steps = 0,
         lh0 = bot:GetLastHits(),
         wv0 = 0,
-        logged = false
+        logged = false,
+        mana0 = bot:GetMana(),
+        mpSpent = 0,
+        aliveN = #units
     }
+    if Drill.Name() == ____exports.SETTINGS.PriceDrill then
+        run.model = CampClear.EngageRead(bot, sp).model
+        run.price = CampPrice.PlanFor(bot, sp, #units, stacks)
+    end
     do
         local i = 0
         while i < ____exports.SETTINGS.Slots do
-            local ____run_cdOn_23 = run.cdOn
-            local ____i_24 = i
-            local ____opt_21 = abilityAt(bot, i)
-            ____run_cdOn_23[____i_24] = (____opt_21 and ____opt_21:GetCooldownTimeRemaining() or 0) > 0
+            local ____run_cdOn_29 = run.cdOn
+            local ____i_30 = i
+            local ____opt_27 = abilityAt(bot, i)
+            ____run_cdOn_29[____i_30] = (____opt_27 and ____opt_27:GetCooldownTimeRemaining() or 0) > 0
             i = i + 1
         end
     end
@@ -634,7 +871,7 @@ function ____exports.Release(bot, rep, kind)
             host = BotMode.Farm,
             preemptAfter = 5,
             stallAfter = 5,
-            guard = function() return share(bot) <= ____exports.SETTINGS.HPFloor and "hp" or nil end,
+            guard = function() return share(bot) <= (run.model ~= nil and TAKE.LeaveHP or ____exports.SETTINGS.HPFloor) and "hp" or nil end,
             onEnd = function(r) return finish(
                 run,
                 endOf(r)
@@ -683,8 +920,17 @@ function ____exports.Tick(bot, rep)
         run.hpNow = hp
         run.hpMin = math.min(run.hpMin, hp)
         run.mpNow = Drill.MpShare(bot)
+        local mana = bot:GetMana()
+        run.mpSpent = run.mpSpent + math.max(0, run.mana0 - mana)
+        run.mana0 = mana
         local at = bot:GetLastAttackTime()
         local here = bot:GetLocation()
+        if run.firstAt ~= nil then
+            guardAtDeath(bot, run, hp)
+        end
+        if run["end"] ~= nil then
+            return
+        end
         if run.firstAt == nil and at > run.lastAtk then
             run.firstAt = DotaTime()
             run.hp0 = hp

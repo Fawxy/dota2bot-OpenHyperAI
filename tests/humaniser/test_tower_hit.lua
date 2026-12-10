@@ -301,7 +301,7 @@ do
 	-- The decider's danger watch: a hit from a hero ends it `danger:hit`.
 	local w = world({ heroAt = Vector(2150, -5000) })
 	run(w, 0.5)
-	w.hero.heroHitAt = T
+	HeroHit(w.hero, T)
 	local out = run(w, 2)
 	local e = endLine(out)
 	check("end danger: a hero's hit ends the task, named for the watch", e ~= nil and field(e, "why") == "danger:hit", e)

@@ -83,6 +83,7 @@ local Camps = require(GetScriptDirectory().."/FunLib/humaniser/camps")
 local Config = require(GetScriptDirectory().."/FunLib/humaniser/config")
 local Chat = require(GetScriptDirectory().."/FunLib/humaniser/chat")
 local HDebug = require(GetScriptDirectory().."/FunLib/humaniser/debug")
+local HeroHit = require(GetScriptDirectory().."/FunLib/humaniser/hero_hit")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local WorldFacts = require(GetScriptDirectory().."/FunLib/humaniser/world_facts")
 local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
@@ -839,7 +840,7 @@ local function pushExitField(bot)
     end
     __TS__ArraySort(
         parts,
-        function(____, a, b) return b[2] - a[2] or (a[1] < b[1] and -1 or 1) end
+        function(____, a, b) return b[2] ~= a[2] and b[2] - a[2] or (a[1] < b[1] and -1 or 1) end
     )
     return table.concat(
         __TS__ArrayMap(
@@ -860,6 +861,7 @@ local guardedPushExits = ____exports.Guard(
     pushExitField,
     function() return nil end
 )
+--- The snapshot's `step`: the last one after `since` (the previous snapshot), `none` if the Think did not run, `valve` if it has none.
 local function laneStepField(bot, since)
     local s = stateFor(bot:GetPlayerID())
     if s.laneThink == false then
@@ -1337,6 +1339,10 @@ local function damageFields(bot)
         {
             "hit",
             bot:WasRecentlyDamagedByAnyHero(1)
+        },
+        {
+            "hite",
+            HeroHit.By(bot, 1)
         },
         {
             "hc",

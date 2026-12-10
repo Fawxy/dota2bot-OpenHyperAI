@@ -2,14 +2,20 @@
  * The camp-clear rig's driver (drill `camp-clear`, drill.ts; proposal 2026-12-01-core-takes-the-stack.md s5 steps 1 and 2): a measurement of
  * the clear model (camp_clear.ts) against real clears. A cast hero, released at ready, right-clicks its safe lane's pull camp with the
  * `clearCamp` verb; the model's two paths are logged at release and the clear's own numbers at its end (`ev=camp_clear`).
- * Nothing here runs outside that drill, and nothing is stored in the model: `PlanPaths` reads only.
+ * Nothing here runs outside that drill, and nothing is stored in the model: `PlanPaths` reads only. Under drill `camp-price` (slice
+ * oha-camp-price) the clear is also priced as the farm loop prices it (camp_price.ts), the hero's factors learned from each clear, and the
+ * the farm loop's guard ends a clear whose rest it projects under the farm loop's `LeaveHP` (`end=guard`).
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
 import { Ability, BotMode, Unit, Vector } from "bots/ts_libs/dota";
 import * as CampClear from "bots/FunLib/humaniser/camp_clear";
+import * as CampPrice from "bots/FunLib/humaniser/camp_price";
+import { SETTINGS as TAKE } from "bots/FunLib/humaniser/farm_loop";
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
 import * as Camps from "bots/FunLib/humaniser/camps";
 import * as Drill from "bots/FunLib/humaniser/drill";
+import * as Ours from "bots/FunLib/humaniser/ours";
+import * as Overrides from "bots/FunLib/humaniser/overrides";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as Tasks from "bots/FunLib/humaniser/tasks";
 import type { ClearPlan } from "bots/FunLib/humaniser/job_verbs";
@@ -32,6 +38,8 @@ export const SETTINGS = {
     WaveRange: 700,
     /** Ability slots read for levels and casts (the hero's four spells, talents and the rest are not). */
     Slots: 6,
+    /** The drill that prices, learns and guards each clear as the farm loop does. */
+    PriceDrill: "camp-price",
 };
 
 type Attacker = Unit & { GetSecondsPerAttack?(): number; GetArmor?(): number };
@@ -92,6 +100,15 @@ interface Run {
     deadAt?: number;
     end?: string;
     logged: boolean;
+    /** Drill camp-price: the farm loop's price at release, the model's answer for the neutrals then, mana at the last frame, the engage's neutrals
+     *  alive at the last frame, and the guard's projection when it ended the clear. */
+    price?: CampPrice.PlanUsed;
+    model?: CampClear.Model;
+    mana0: number;
+    /** The sum of the mana's drops between frames since release. */
+    mpSpent: number;
+    aliveN: number;
+    guardOut?: number;
 }
 
 const runs: Record<number, Run | undefined> = {};
@@ -180,12 +197,61 @@ export function Ready(bot: Unit, n: number): string | undefined {
  */
 const OPEN_SIDE: Record<number, number> = { 2: 1, 3: -1 };
 
-/** Where the cast stands for the rep: StandOff from the camp's box centre on its open side. */
-export function Stand(bot: Unit): Vector | undefined {
-    const sp = CampRead.SpawnerFor(bot);
-    if (sp === undefined) return undefined;
+/** `dist` from the camp's box centre on its open side. */
+function standOf(sp: Camps.Spawner, team: number, dist: number): Vector | undefined {
     const c = Camps.BoxCenter(sp);
-    return Drill.PassableNear(Vector(c.x + (OPEN_SIDE[bot.GetTeam()] ?? 1) * SETTINGS.StandOff, c.y, c.z));
+    return Drill.PassableNear(Vector(c.x + (OPEN_SIDE[team] ?? 1) * dist, c.y, c.z));
+}
+
+/** Where the cast stands for the rep: `dist` (default StandOff) from the camp's box centre on its open side. */
+export function Stand(bot: Unit, dist: number = SETTINGS.StandOff): Vector | undefined {
+    const sp = CampRead.SpawnerFor(bot);
+    return sp === undefined ? undefined : standOf(sp, bot.GetTeam(), dist);
+}
+
+/** The row's own question, asked of the hero's reach: the nearest camp of its side within `MaxDist` that holds one or more on the stored record or in sight. */
+function rowCamp(bot: Unit): { idx: number; n: number; vis: boolean } | undefined {
+    for (const c of CampRead.InReach(bot.GetLocation(), TAKE.MaxDist)) {
+        if (c.spawner.team !== bot.GetTeam()) continue;
+        const seen = CampClear.SeenAt(c.spawner);
+        const n = math.max(seen, CampRead.Peek(c.spawner).n);
+        if (n >= 1) return { idx: c.spawner.idx, n, vis: seen > 0 || CampRead.CampStateOf(c.spawner).vis };
+    }
+    return undefined;
+}
+
+/**
+ * Drill farm-loop's ready checks for the cast: it stands `dist` [min, max] from its safe lane's small camp's box centre, has no attack target, no lane
+ * creep is within the row's quiet range, and the row's own question holds (`rowCamp`). `fog`: that small camp is also out of sight.
+ */
+export function FarmReady(bot: Unit, mode: "any" | "fog", dist: [number, number]): string | undefined {
+    const sp = CampRead.SpawnerFor(bot);
+    if (sp === undefined) return "nocamp";
+    const d = GetUnitToLocationDistance(bot, Camps.BoxCenter(sp));
+    if (d < dist[0] || d > dist[1]) return "dist";
+    if (bot.GetAttackTarget() !== null && bot.GetAttackTarget() !== undefined) return "target";
+    for (const enemy of [true, false]) for (const c of bot.GetNearbyLaneCreeps(TAKE.QuietRange, enemy) ?? []) if (c.IsAlive()) return "lane";
+    if (rowCamp(bot) === undefined) return "camp";
+    if (mode === "fog" && (CampClear.SeenAt(sp) > 0 || CampRead.CampStateOf(sp).vis)) return "insight";
+    return undefined;
+}
+
+/** The facts drill farm-loop logs on the cast's ready line: the placement, the record of its small camp, the row's `From` and its switch, the row's camp, the level and the items held. */
+export function Facts(bot: Unit): { cd?: number; cr?: number; fr: number; sw: number; rci?: number; rcn?: number; rcv?: number; rlv: number; riw: number } {
+    const sp = CampRead.SpawnerFor(bot);
+    const from = Overrides.Get("FarmFrom");
+    const rc = rowCamp(bot);
+    return {
+        cd: sp !== undefined ? math.floor(GetUnitToLocationDistance(bot, Camps.BoxCenter(sp)) + 0.5) : undefined,
+        cr: sp !== undefined ? CampRead.Peek(sp).n : undefined,
+        fr: typeof from === "number" ? from : TAKE.From,
+        sw: Ours.On("FarmLoop") ? 1 : 0,
+        rci: rc?.idx,
+        rcn: rc?.n,
+        rcv: rc !== undefined ? (rc.vis ? 1 : 0) : undefined,
+        rlv: bot.GetLevel(),
+        riw: bot.GetNetWorth() - bot.GetGold(),
+    };
 }
 
 function endOf(r: Lib.Result): string {
@@ -205,6 +271,61 @@ function model(run: Run): [string, number | undefined][] {
         ["mth", r2(run.paths.table.hp)],
         ["stk", run.stacks],
     ];
+}
+
+function priceFields(run: Run): [string, string | number | undefined][] {
+    const p = run.price;
+    const m = run.model;
+    if (p === undefined || m === undefined) return [];
+    return [
+        ["ppsecs", r1(p.secs)],
+        ["pphp", r2(p.hp)],
+        ["pmsecs", r1(m.secs)],
+        ["pmhp", r2(m.hp)],
+        ["pmgross", r2(m.gross)],
+        ["pfs", r2(p.f.fs)],
+        ["pfh", p.f.fh !== undefined ? r2(p.f.fh) : undefined],
+        ["pfn", p.f.n],
+        ["pfnh", p.f.nh],
+        ["pcset", p.f.set],
+        ["pbase", p.base],
+    ];
+}
+
+/** Drill camp-price: what the clear taught the hero's factors, on the result line. */
+function learnFields(bot: Unit, run: Run, secs: number | undefined): [string, string | number | undefined][] {
+    const m = run.model;
+    if (m === undefined || secs === undefined || run.hp0 === undefined || m.pool <= 0) return [];
+    const share = (m.pool - CampClear.PoolOf(run.units)) / m.pool;
+    const gross = math.max(0, run.hp0 - run.hpNow) + (bot.GetHealthRegen() * secs) / math.max(run.hpMax, 1);
+    const spend = run.mpSpent;
+    const ended = run.end === "cleared" || run.end === "guard" || run.end === "hp" || run.end === "timeout";
+    const taught = ended && run.maxN <= m.n;
+    const l = taught ? CampPrice.Learn(bot.GetPlayerID(), { type: run.spawner.type, msecs: m.secs, mgross: m.gross, secs, gross, share, spend }) : undefined;
+    return [
+        ["kshare", r2(share)],
+        ["gross", r2(gross)],
+        ["spend", math.floor(spend + 0.5)],
+        ["cfs", l !== undefined ? r2(l.fs) : undefined],
+        ["cfh", l !== undefined ? r2(l.fh) : undefined],
+        ["gproj", run.guardOut !== undefined ? r2(run.guardOut) : undefined],
+    ];
+}
+
+/** Drill camp-price: the farm loop's guard at a death among the release's neutrals (farm_loop.ts `guardAtDeath`). */
+function guardAtDeath(bot: Unit, run: Run, hp: number): void {
+    if (run.model === undefined || run.hp0 === undefined) return;
+    let alive = 0;
+    for (const u of run.units) if (!u.IsNull() && u.IsAlive()) alive++;
+    const died = alive < run.aliveN;
+    run.aliveN = alive;
+    if (!died || alive === 0) return;
+    const left = CampClear.PoolOf(run.units);
+    const rest = CampPrice.RestCost(run.hp0 - hp, run.model.pool - left, left);
+    if (rest === undefined || hp - rest >= TAKE.LeaveHP) return;
+    run.guardOut = rest;
+    finish(run, "guard");
+    Tasks.Cancel(bot, "cancelled", "guard");
 }
 
 function line(bot: Unit, run: Run, ph: string, extra: [string, string | number | undefined][]): void {
@@ -231,6 +352,7 @@ function line(bot: Unit, run: Run, ph: string, extra: [string, string | number |
         ["abl", run.abl],
         ["abn", run.abn],
         ["mp0", r2(run.mp0)],
+        ...(ph === "start" ? priceFields(run) : []),
         ...extra,
     ]);
 }
@@ -296,6 +418,7 @@ function result(bot: Unit, run: Run): void {
         ["stp", run.steps],
         ["lh", bot.GetLastHits() - run.lh0],
         ["wv1", run.kind === SETTINGS.WaveKind ? waveAlive(bot, run.spawner) : undefined],
+        ...learnFields(bot, run, secs),
     ]);
 }
 
@@ -359,7 +482,14 @@ export function Release(bot: Unit, rep: number, kind: string): void {
         lh0: bot.GetLastHits(),
         wv0: 0,
         logged: false,
+        mana0: bot.GetMana(),
+        mpSpent: 0,
+        aliveN: units.length,
     };
+    if (Drill.Name() === SETTINGS.PriceDrill) {
+        run.model = CampClear.EngageRead(bot, sp).model;
+        run.price = CampPrice.PlanFor(bot, sp, units.length, stacks);
+    }
     // A cooldown already running at release is not a cast of the clear.
     for (let i = 0; i < SETTINGS.Slots; i++) run.cdOn[i] = (abilityAt(bot, i)?.GetCooldownTimeRemaining() ?? 0) > 0;
     runs[bot.GetPlayerID()] = run;
@@ -372,7 +502,8 @@ export function Release(bot: Unit, rep: number, kind: string): void {
             // The cast's only mode is farm (the idle hold): nothing else may take the task off it, and a stalled frame is the game's.
             preemptAfter: 5,
             stallAfter: 5,
-            guard: () => (share(bot) <= SETTINGS.HPFloor ? "hp" : undefined),
+            // Under drill camp-price the floor is the farm loop's own `hp` end.
+            guard: () => (share(bot) <= (run.model !== undefined ? TAKE.LeaveHP : SETTINGS.HPFloor) ? "hp" : undefined),
             onEnd: (r) => finish(run, endOf(r)),
         },
         () => body(bot, sp, run)
@@ -411,8 +542,13 @@ export function Tick(bot: Unit, rep: number): void {
         run.hpNow = hp;
         run.hpMin = math.min(run.hpMin, hp);
         run.mpNow = Drill.MpShare(bot);
+        const mana = bot.GetMana();
+        run.mpSpent += math.max(0, run.mana0 - mana);
+        run.mana0 = mana;
         const at = bot.GetLastAttackTime();
         const here = bot.GetLocation();
+        if (run.firstAt !== undefined) guardAtDeath(bot, run, hp);
+        if (run.end !== undefined) return;
         if (run.firstAt === undefined && at > run.lastAtk) {
             run.firstAt = DotaTime();
             run.hp0 = hp;
