@@ -29,7 +29,7 @@ check("switches off: the clear is reported once", errorLines(lines) == 1, table.
 
 lines = run({ Enable = true, TickEvery = 3, Telemetry = { Enable = false } })
 check("telemetry off: a global Think is still cleared", rawget(_G, "Think") == nil)
-check("telemetry off: no line (telemetry's own gate)", #lines == 0, table.concat(lines, "\n"))
+check("telemetry off: the clear is still reported, and nothing else", #lines == 1 and errorLines(lines) == 1, table.concat(lines, "\n"))
 
 rawset(_G, "Think", nil)
 finish()
