@@ -1,6 +1,6 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 local ____exports = {}
-local readyOf, has, valueAt, firstKey, spellsOf, SLOTS, RADIUS_KEYS, WIDTH_KEYS, SPEED_KEYS, B_NO_TARGET, B_UNIT, B_POINT, B_CHANNELLED, B_TOGGLE, T_CREEP, T_ENEMY, T_HERO
+local readyOf, has, valueAt, firstKey, spellsOf, SLOTS, RADIUS_KEYS, WIDTH_KEYS, SPEED_KEYS, B_NO_TARGET, B_UNIT, B_POINT, B_CHANNELLED, B_TOGGLE, B_ATTACK, T_CREEP, T_ENEMY, T_HERO
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotScriptEnums = ____dota.BotScriptEnums
 local DamageType = ____dota.DamageType
@@ -10,6 +10,7 @@ local ____spell_damage_data = require(GetScriptDirectory().."/FunLib/humaniser/s
 local SPELL_ADDED = ____spell_damage_data.SPELL_ADDED
 local SPELL_DAMAGE = ____spell_damage_data.SPELL_DAMAGE
 local SPELL_SHAPE = ____spell_damage_data.SPELL_SHAPE
+local SPELL_TARGET_ALSO = ____spell_damage_data.SPELL_TARGET_ALSO
 function readyOf(a, added, zeroOk, waiting)
     if zeroOk == nil then
         zeroOk = false
@@ -75,11 +76,11 @@ function spellsOf(bot, hero, cache)
         local slot = 0
         while slot < SLOTS do
             do
-                local __continue50
+                local __continue51
                 repeat
                     local a = bot:GetAbilityInSlot(slot)
                     if a == nil or a == nil or a:IsNull() or a:GetLevel() <= 0 or a:IsHidden() or a:IsPassive() or a:IsUltimate() then
-                        __continue50 = true
+                        __continue51 = true
                         break
                     end
                     if AbilityClasses.Classify(
@@ -89,9 +90,9 @@ function spellsOf(bot, hero, cache)
                         keys[a:GetName()] = a:GetManaCost()
                     end
                     learned[#learned + 1] = a
-                    __continue50 = true
+                    __continue51 = true
                 until true
-                if not __continue50 then
+                if not __continue51 then
                     break
                 end
             end
@@ -102,7 +103,7 @@ function spellsOf(bot, hero, cache)
     local notCastable = {}
     for ____, a in ipairs(learned) do
         do
-            local __continue53
+            local __continue54
             repeat
                 local r = readyOf(
                     a,
@@ -111,7 +112,7 @@ function spellsOf(bot, hero, cache)
                     hero
                 )
                 if r == nil then
-                    __continue53 = true
+                    __continue54 = true
                     break
                 end
                 if hero and not a:IsFullyCastable() then
@@ -121,11 +122,11 @@ function spellsOf(bot, hero, cache)
                 end
                 local row = SPELL_DAMAGE[r.name] or SPELL_ADDED[r.name]
                 if row ~= nil and row[2] and not hero then
-                    __continue53 = true
+                    __continue54 = true
                     break
                 end
-                if has(r.behavior, B_CHANNELLED) or has(r.behavior, B_TOGGLE) then
-                    __continue53 = true
+                if has(r.behavior, B_CHANNELLED) or has(r.behavior, B_TOGGLE) or has(r.behavior, B_ATTACK) then
+                    __continue54 = true
                     break
                 end
                 local geo = SPELL_SHAPE[r.name]
@@ -135,13 +136,13 @@ function spellsOf(bot, hero, cache)
                     local ____opt_8 = a.GetTargetType
                     local tt = ____opt_8 and ____opt_8(a)
                     if tt ~= nil and tt > 0 and not has(tt, hero and T_HERO or T_CREEP) then
-                        __continue53 = true
+                        __continue54 = true
                         break
                     end
                     local ____opt_10 = a.GetTargetTeam
                     local team = ____opt_10 and ____opt_10(a)
                     if team ~= nil and team > 0 and not has(team, T_ENEMY) then
-                        __continue53 = true
+                        __continue54 = true
                         break
                     end
                     shape = "u"
@@ -150,7 +151,7 @@ function spellsOf(bot, hero, cache)
                 elseif has(r.behavior, B_NO_TARGET) and (r.range > 0 or geoRadius > 0) then
                     shape = "n"
                 else
-                    __continue53 = true
+                    __continue54 = true
                     break
                 end
                 if shape ~= "u" and geo ~= nil then
@@ -177,17 +178,18 @@ function spellsOf(bot, hero, cache)
                         delay = geo.delay ~= nil and valueAt(a, geo.delay) or 0,
                         offset = geo.k == "r" and geo.offset ~= nil and valueAt(a, geo.offset) or 0
                     }
-                    __continue53 = true
+                    __continue54 = true
                     break
                 end
                 local width = firstKey(a, WIDTH_KEYS)
                 local half = width > 0 and width / 2 or (firstKey(a, {"start_radius"}) > 0 and firstKey(a, {"end_radius"}) or 0)
+                local also = shape == "u" and SPELL_TARGET_ALSO[r.name] ~= nil and valueAt(a, SPELL_TARGET_ALSO[r.name]) or 0
                 spells[#spells + 1] = {
                     name = r.name,
                     shape = shape,
                     range = r.range,
                     cp = r.cp,
-                    dmg = r.dmg,
+                    dmg = r.dmg + also,
                     dtype = r.dtype,
                     mana = a:GetManaCost(),
                     cd = a:GetCooldown(),
@@ -199,9 +201,9 @@ function spellsOf(bot, hero, cache)
                     delay = 0,
                     offset = 0
                 }
-                __continue53 = true
+                __continue54 = true
             until true
-            if not __continue53 then
+            if not __continue54 then
                 break
             end
         end
@@ -343,6 +345,11 @@ local function addedOf(e)
     end
     return list
 end
+--- What `dmg` of type `dtype` takes off `target`. GetActualIncomingDamage reads 0 for pure damage (Brain Sap, Meat Hook: `sd=0` on
+-- every line of batch sub1h; OHA's J.CanKillTarget counts pure in full for the same reason), so pure is `dmg` itself.
+function ____exports.Taken(target, dmg, dtype)
+    return dtype == DamageType.Pure and dmg or target:GetActualIncomingDamage(dmg, dtype)
+end
 --- The damage of `e`'s castable spells that Valve's estimate leaves out (SPELL_ADDED), on `target` over `window`; our own heroes included.
 function ____exports.AddedOn(e, target, window)
     if e:IsIllusion() then
@@ -390,20 +397,20 @@ function ____exports.ReadySpells(bot)
         local slot = 0
         while slot < SLOTS do
             do
-                local __continue32
+                local __continue33
                 repeat
                     local a = bot:GetAbilityInSlot(slot)
                     if a == nil or a == nil or a:IsNull() then
-                        __continue32 = true
+                        __continue33 = true
                         break
                     end
                     local r = readyOf(a, false)
                     if r ~= nil then
                         out[#out + 1] = r
                     end
-                    __continue32 = true
+                    __continue33 = true
                 until true
-                if not __continue32 then
+                if not __continue33 then
                     break
                 end
             end
@@ -443,6 +450,7 @@ B_UNIT = ABILITY_BEHAVIOR_UNIT_TARGET or 8
 B_POINT = ABILITY_BEHAVIOR_POINT or 16
 B_CHANNELLED = ABILITY_BEHAVIOR_CHANNELLED or 128
 B_TOGGLE = ABILITY_BEHAVIOR_TOGGLE or 512
+B_ATTACK = ABILITY_BEHAVIOR_ATTACK or 131072
 T_CREEP = ABILITY_TARGET_TYPE_CREEP or 2
 T_ENEMY = ABILITY_TARGET_TEAM_ENEMY or 2
 T_HERO = ABILITY_TARGET_TYPE_HERO or 1
@@ -538,21 +546,21 @@ function ____exports.ReadyList(bot)
         local slot = 0
         while slot < SLOTS do
             do
-                local __continue85
+                local __continue86
                 repeat
                     local a = bot:GetAbilityInSlot(slot)
                     if a == nil or a == nil or a:IsNull() then
-                        __continue85 = true
+                        __continue86 = true
                         break
                     end
                     if a:GetLevel() <= 0 or a:IsHidden() or a:IsPassive() or not a:IsFullyCastable() then
-                        __continue85 = true
+                        __continue86 = true
                         break
                     end
                     out[#out + 1] = (a:GetName() .. ":") .. classOf(a)
-                    __continue85 = true
+                    __continue86 = true
                 until true
-                if not __continue85 then
+                if not __continue86 then
                     break
                 end
             end
