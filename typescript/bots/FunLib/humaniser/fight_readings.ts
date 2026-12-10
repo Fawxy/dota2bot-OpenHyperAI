@@ -71,7 +71,9 @@ export function AlliesNear(at: Vector, radius: number, always: Unit[] = []): Uni
     const out: Unit[] = always.filter((u) => Alive(u));
     for (let i = 1; i <= 5; i++) {
         const m = GetTeamMember(i);
-        if (Alive(m) && !out.includes(m) && Dist(m.GetLocation(), at) <= radius) out.push(m);
+        if (!Alive(m) || out.includes(m)) continue;
+        const l = m.GetLocation();
+        if (l !== undefined && Dist(l, at) <= radius) out.push(m);
     }
     return out;
 }
@@ -80,7 +82,10 @@ export function AlliesNear(at: Vector, radius: number, always: Unit[] = []): Uni
 export function EnemiesNear(at: Vector, radius: number, always: Unit[] = []): Unit[] {
     const out: Unit[] = always.filter((u) => Alive(u));
     for (const e of GetUnitList(UnitType.EnemyHeroes)) {
-        if (Alive(e) && !e.IsIllusion() && !out.includes(e) && Dist(e.GetLocation(), at) <= radius) out.push(e);
+        if (!Alive(e) || e.IsIllusion() || out.includes(e)) continue;
+        // A living enemy hero can have no location (th1_C_onrad_3 18:08, the frame an enemy's teleport landed).
+        const l = e.GetLocation();
+        if (l !== undefined && Dist(l, at) <= radius) out.push(e);
     }
     return out;
 }

@@ -398,6 +398,11 @@ do -- the lane origin: at a lane's front the trip goes only with no enemy hero t
 	MakeUnit({ pid = 6, team = 3, bot = true, loc = Vector(100, -4800) })
 	ch = choices(run(w, 633))
 	check("contest: an enemy hero visible at the front: no start, why=contest with the count", #ch == 1 and field(ch[1], "why") == "contest" and field(ch[1], "ctfoe") == "1" and not w.C.Running(w.core), table.concat(ch, " | "))
+	w = world({ lane = true, meet = 60 })
+	MakeUnit({ pid = 7, team = 3, bot = true, loc = Vector(0, 0) }).loc = nil
+	MakeUnit({ pid = 6, team = 3, bot = true, loc = Vector(100, -4800) })
+	ch = choices(run(w, 633))
+	check("contest: a living enemy hero with no location (th1: the read raised) is passed over, the one at the front still counted", #ch == 1 and field(ch[1], "why") == "contest" and field(ch[1], "ctfoe") == "1", table.concat(ch, " | "))
 	w = world({ meet = 60 })
 	MakeUnit({ pid = 6, team = 3, bot = true, loc = Vector(100, -4800) })
 	check("control origin: off a lane's front, the same enemy hero and a forecast that does not fit are no rule", w.meet == 60 and #lines(choices(run(w, 603)), "go=1") == 1)
