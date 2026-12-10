@@ -1274,6 +1274,29 @@ do -- the yield: a lower-cell claim before the swing ends the attempt, with yd=1
 	check("yield: a core never yields to a support, a hero of its own cell never yields to its mate", copts.interruptIf() == false)
 end
 
+do -- a mate's hit forecast to kill first: a core's attempt ends on it, except, with Ours.HandsOff, a support's (batch hof1: Valve's laning
+	-- targeting the creep put the support's swing in the forecast, the core let go, the claim went and the support took the creep)
+	local function coreAttempt(handsOff, mate)
+		local w = world({ support = true })
+		package.loaded["bots/FunLib/custom_loader"].Ours.HandsOff = handsOff
+		local c = ranged()
+		w.targets = { target(c, { walk = 0.3, due = 0.5 }) }
+		capture(function() w.CO.Shadow(w.core) end)
+		-- The swing comes after the go: a forecast kill at the read is the read's own refusal (`mate`), not the attempt's.
+		w.hits[c] = { { t = 0.2, damage = 200, by = "hero", attacker = mate, commit = true } }
+		package.loaded["bots/FunLib/humaniser/lane_hits"].Reset()
+		return w, lastHitOpts(w)
+	end
+	local w, opts = coreAttempt(false, addSupport())
+	check("mate: switch off, a support's swing forecast to kill first ends the core's attempt", opts.interruptIf() == true)
+	local out = capture(function() w.onEnd({ success = false, reason = "interrupted" }) end)
+	check("mate: the end line says so, ym=1", field(lines(out, "phase=end")[1], "ym") == "1", table.concat(out, " | "))
+	w, opts = coreAttempt(true, addSupport())
+	check("mate: switch on, the core keeps the creep against a support's swing", opts.interruptIf() == false)
+	w, opts = coreAttempt(true, addSupport({ pid = 3, pos = 1 }))
+	check("mate: switch on, a core still lets go to a teammate of its own cell", opts.interruptIf() == true)
+end
+
 -- The cast (Ours.CreepSpells, slice oha-creep-spells). A unit-target spell, 75 damage, range 800, cast point 0.3, landing at once; `special`
 -- answers a table spell's damage key and the radius keys.
 local function spell(o)
