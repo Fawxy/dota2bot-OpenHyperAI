@@ -42,14 +42,11 @@ do
 end
 
 do
-	-- 60 HP against 50 damage: within 1.7x, so a move-to creep; it is in range (100 < 150 * 0.8). OHA's own owned case
-	-- (pos 1 with a human pos 5) swings early, as upstream does.
-	local enemyCreep = creep({ hp = 60, loc = Vector(100, 0) })
-	local bot = load({ pos = 1, owned = false, humanPos5 = true, enemyCreeps = { enemyCreep } })
-	GetDesire()
-	Think()
-	local a = last(bot)
-	check("OHA's owned case: upstream's early swing", a ~= nil and a.name == "AttackUnit" and a.args[1] == enemyCreep, a and a.name)
+	-- A pos 1 whose pos 5 is human keeps Valve's laning, as in a bot-only game: upstream 5c6ca31c gave it OHA's Think and a
+	-- 0.9 bid for every killable creep.
+	load({ pos = 1, owned = false, humanPos5 = true, enemyCreeps = { creep({ hp = 40, loc = Vector(100, 0) }) } })
+	check("pos 1 with a human pos 5: no Think, so Valve's laning runs", Think == nil)
+	check("pos 1 with a human pos 5: no 0.9 bid", not near(GetDesire(), 0.9), GetDesire())
 end
 
 -- Slice step-telemetry: the step Think reports is the one whose order ended the frame (ev=snap step=).
