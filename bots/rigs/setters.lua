@@ -12,6 +12,7 @@
 --   rig_wave_arm <pid> <team> <mx> <my> <rx> <ry>  three melee at mx,my and one ranged at rx,ry of that team when the hero first has an attack target (armed 60 s); spares them from the guards
 --   rig_guard_spare <team> <r>                the guards leave that team's lane creeps within r of a guard's centre alone (r 0: spare none)
 --   rig_tower_hp <team 2|3> <x> <y> <radius>          heal that team's live towers in the circle to full
+--   rig_tower_guard <team 2|3> <x> <y> <radius> [secs]  from now on heal them to full every secs (default 5; one command for the whole game)
 --   rig_hp_holding <item> <share> [team 2|3]   set the health share of every live hero holding that item (slots 0-8)
 --   rig_mp_holding <item> <share> [team]       set the mana share of every live hero holding that item
 --   rig_charges <item> <n> [team]              set the charges of that item on every live hero holding it (a bottle's, a tango's)
@@ -240,6 +241,19 @@ Convars:RegisterCommand("rig_creep_guard", function(_, x, y, r)
 	end, 0)
 	say(string.format("creep_guard x=%s y=%s r=%d", tostring(x), tostring(y), radius))
 end, "rig: keep a circle free of lane creeps", FCVAR_CHEAT)
+
+-- A heal on a timer of its own, so a rig that must keep a tower standing does not queue a console step every few
+-- seconds (a step costs about 7 game seconds at 8x; two every 10 s ran the tower-hit rig's steps minutes late).
+Convars:RegisterCommand("rig_tower_guard", function(_, team, x, y, r, every)
+	local t, c, radius, period = tonumber(team), Vector(tonumber(x), tonumber(y), 0), tonumber(r) or 300, tonumber(every) or 5
+	HeroList:GetAllHeroes()[1]:SetContextThink("rig_tower_guard_" .. tostring(team) .. "_" .. tostring(x) .. "_" .. tostring(y), function()
+		for _, u in ipairs(FindUnitsInRadius(t, c, nil, radius, DOTA_UNIT_TARGET_TEAM_FRIENDLY, DOTA_UNIT_TARGET_BUILDING, 0, 0, false)) do
+			if u:IsTower() and u:IsAlive() then u:SetHealth(u:GetMaxHealth()) end
+		end
+		return period
+	end, 0)
+	say(string.format("tower_guard team=%s x=%s y=%s r=%d every=%s", tostring(team), tostring(x), tostring(y), radius, tostring(period)))
+end, "rig: from now on heal that team's live towers in a circle to full every few seconds", FCVAR_CHEAT)
 
 Convars:RegisterCommand("rig_guard_spare", function(_, team, r)
 	spare[tonumber(team)] = tonumber(r) or 0
