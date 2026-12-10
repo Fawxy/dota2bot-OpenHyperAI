@@ -56,8 +56,9 @@ export const BOT = {
     /** What the bot could do this second, up to 12:00, both arms (slice lane-activity): reachable last hits and denies offered. */
     ol: "num",
     od: "num",
-    /** Attack range, nearest visible enemy hero within 1,200 (absent if none). */
+    /** The bot's own attack range (`GetAttackRange`), up to 12:00; always present then. */
     ar: "num",
+    /** Distance to the nearest living enemy hero within 1,200 that the bot can see, up to 12:00 (absent if none). */
     ed: "num",
     /**
      * Damage sources, all game (view `hp_loss`): raw HP; damaged in the last second by a hero, a creep, a tower (the API's
