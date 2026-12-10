@@ -12,6 +12,7 @@ import * as Camps from "bots/FunLib/humaniser/camps";
 import * as Config from "bots/FunLib/humaniser/config";
 import * as Chat from "bots/FunLib/humaniser/chat";
 import * as HDebug from "bots/FunLib/humaniser/debug";
+import * as HeroHit from "bots/FunLib/humaniser/hero_hit";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import * as WorldFacts from "bots/FunLib/humaniser/world_facts";
 import * as Ours from "bots/FunLib/humaniser/ours";
@@ -864,6 +865,7 @@ function damageFields(bot: Unit): BotPair[] {
     const fields: BotPair[] = [
         ["hv", math.floor(bot.GetHealth())],
         ["hit", bot.WasRecentlyDamagedByAnyHero(1)],
+        ["hite", HeroHit.By(bot, 1)],
         ["hc", bot.WasRecentlyDamagedByCreep(1)],
         ["ht", bot.WasRecentlyDamagedByTower(1)],
         ["ah", targeting(bot, bot.GetNearbyHeroes(ATTACKER_RADIUS, true, BotMode.None))],

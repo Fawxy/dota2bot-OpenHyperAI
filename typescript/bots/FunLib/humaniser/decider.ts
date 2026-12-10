@@ -20,6 +20,7 @@
 import { BotMode, Unit, Vector } from "bots/ts_libs/dota";
 import * as Claims from "bots/FunLib/humaniser/claims";
 import * as Danger from "bots/FunLib/humaniser/danger";
+import * as HeroHit from "bots/FunLib/humaniser/hero_hit";
 import * as HDebug from "bots/FunLib/humaniser/debug";
 import { On as OursOn } from "bots/FunLib/humaniser/ours";
 import type { Feature } from "bots/FunLib/humaniser/ours";
@@ -198,6 +199,8 @@ interface Refused {
     tgt?: string;
     why: string;
     mode: string;
+    /** The danger parts a danger refusal was made on, logged on its line. */
+    d?: Danger.Parts;
 }
 
 interface HeroState {
@@ -297,7 +300,7 @@ const AloneBurst = 0.3;
  * as `alone+hit`. Undefined when neither holds or the parts are absent.
  */
 function dangerWhy(bot: Unit, parts: Danger.Parts | undefined, window = HitWindow): string | undefined {
-    const hit = bot.WasRecentlyDamagedByAnyHero(window);
+    const hit = HeroHit.Recent(bot, window);
     const alone = parts !== undefined && parts.allies === 0 && parts.burst >= AloneBurst;
     if (alone && hit) return "alone+hit";
     if (alone) return "alone";
@@ -371,7 +374,7 @@ function begin(bot: Unit, s: HeroState, row: Row, offer: Offer): true | string |
     }
     const dg = asked ? dangerWhy(bot, d) : undefined;
     if (guarded && dg !== undefined) {
-        refuse(bot, s, { row: row.name, tgt: offer.tgt, why: dg, mode: from });
+        refuse(bot, s, { row: row.name, tgt: offer.tgt, why: dg, mode: from, d });
         return dg;
     }
     s.refLines = undefined;
@@ -420,6 +423,7 @@ function refuse(bot: Unit, s: HeroState, r: Refused): void {
         ["btgt", r.tgt],
         ["bfrom", r.mode],
         ["why", r.why],
+        ...(r.d !== undefined ? Danger.Fields(r.d) : []),
     ]);
 }
 
@@ -593,6 +597,12 @@ export function NoteDesire(bot: Unit, mode: string, v: any): void {
         n.v = v as number;
         n.t = DotaTime();
     }
+}
+
+/** The desire `mode`'s gated file last returned for this hero (as returned, before `Cap`), when it is fresh; undefined otherwise. */
+export function Raw(bot: Unit, mode: string): number | undefined {
+    const n = heroes[bot.GetPlayerID()]?.seen[mode];
+    return n !== undefined && DotaTime() - n.t <= FRESH ? n.v : undefined;
 }
 
 /**

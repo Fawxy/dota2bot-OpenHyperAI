@@ -28,6 +28,10 @@ end
 local ____exports = {}
 local FR = require(GetScriptDirectory().."/FunLib/humaniser/fight_readings")
 ____exports.SETTINGS = {PathFactor = 1.2}
+--- Seconds to walk `dist` at `speed`, the same estimate as `Eta` for callers with a distance and no unit (a rule's inputs).
+function ____exports.Secs(dist, speed)
+    return dist * ____exports.SETTINGS.PathFactor / math.max(1, speed)
+end
 --- Seconds for `u` to walk to `to`: through `via` in order when given (each leg a straight line), else straight there.
 function ____exports.Eta(u, to, via)
     local d
@@ -42,8 +46,8 @@ function ____exports.Eta(u, to, via)
             d, from = d + FR.Dist(from, p), p
         end
     end
-    return d * ____exports.SETTINGS.PathFactor / math.max(
-        1,
+    return ____exports.Secs(
+        d,
         u:GetCurrentMovementSpeed()
     )
 end

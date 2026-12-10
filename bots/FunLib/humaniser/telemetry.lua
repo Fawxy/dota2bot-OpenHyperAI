@@ -83,6 +83,7 @@ local Camps = require(GetScriptDirectory().."/FunLib/humaniser/camps")
 local Config = require(GetScriptDirectory().."/FunLib/humaniser/config")
 local Chat = require(GetScriptDirectory().."/FunLib/humaniser/chat")
 local HDebug = require(GetScriptDirectory().."/FunLib/humaniser/debug")
+local HeroHit = require(GetScriptDirectory().."/FunLib/humaniser/hero_hit")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local WorldFacts = require(GetScriptDirectory().."/FunLib/humaniser/world_facts")
 local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
@@ -1337,6 +1338,10 @@ local function damageFields(bot)
         {
             "hit",
             bot:WasRecentlyDamagedByAnyHero(1)
+        },
+        {
+            "hite",
+            HeroHit.By(bot, 1)
         },
         {
             "hc",
