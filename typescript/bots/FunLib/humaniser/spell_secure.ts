@@ -141,18 +141,32 @@ function placedAt(g: SpellAim.Geom, t: { timing: Timing; flight: number }): numb
  * velocities put them when that cast lands, and timed on the second aim. `others` (their other creeps) are counted where they are.
  * `turn` is the turn to face the creep: a line or ring aimed off it to catch a hero turns at most its arc further (a hundredth
  * of a second or two). `centre`: the foes the same cast hits aimed straight at the creep, for the line to show what the aim added.
+ * A line that stops at the first unit it meets (`s.first`, Meat Hook) is aimed straight at the creep, as no hero past it can be hit;
+ * `blocked` counts `blockers` (each unit it could stop at, the creep left out) on its path before the creep.
  */
-export function Aimed(this: void, s: CreepSpell, hero: Place, heroSpeed: number, turn: number, creep: Moving, foes: Moving[], others: Foe[]): { aim: SpellAim.Aim; timing: Timing; centre: number } {
+export function Aimed(
+    this: void,
+    s: CreepSpell,
+    hero: Place,
+    heroSpeed: number,
+    turn: number,
+    creep: Moving,
+    foes: Moving[],
+    others: Foe[],
+    blockers: Foe[] = [],
+): { aim: SpellAim.Aim; timing: Timing; centre: number; blocked: number } {
     const g = GeomOf(s);
-    const first = SpellAim.AimAt(g, hero, creep, foes, others);
+    const wanted = s.first !== undefined ? [] : foes;
+    const first = SpellAim.AimAt(g, hero, creep, wanted, others);
     const t = placedAt(g, aimedTiming(s, g, first, creep, heroSpeed, turn));
     const c2 = movedBy(creep, t);
     const f2: Moving[] = [];
     for (const f of foes) f2.push(movedBy(f, t));
-    const aim = SpellAim.AimAt(g, hero, c2, f2, others);
+    const aim = SpellAim.AimAt(g, hero, c2, s.first !== undefined ? [] : f2, others);
     // Aimed with nobody wanted, the cast goes straight at the creep; the foes passed as `others` are then those it hits anyway.
     const centre = SpellAim.AimAt(g, hero, c2, [], f2).others;
-    return { aim, timing: aimedTiming(s, g, aim, c2, heroSpeed, turn).timing, centre };
+    const blocked = s.first !== undefined ? SpellAim.Before(g, aim, c2, blockers) : 0;
+    return { aim, timing: aimedTiming(s, g, aim, c2, heroSpeed, turn).timing, centre, blocked };
 }
 
 /** One spell's answer on one creep at one read. */
@@ -169,6 +183,8 @@ export interface Answer {
     /** `p` and `n`: the aim, and AlsoHit's count for the same spell aimed at the creep's centre (the read before the aim). */
     aim?: SpellAim.Aim;
     centre?: number;
+    /** A first-hit line (`spell.first`): the units on its path before the creep (Aimed's `blocked`). */
+    blocked?: number;
 }
 
 /** HP still to lose before the spell would kill. */
@@ -221,13 +237,14 @@ export function FacingOf(this: void, a: Answer): number | undefined {
 }
 
 /**
- * Why an answer is not a cast the creep row may order, in the order asked; undefined when it is (`CastPick`). `aim`: a cast that turns
+ * Why an answer is not a cast the creep row may order, in the order asked; undefined when it is (`CastPick`). `block`: a line that stops
+ * at the first unit it meets with a unit on its path before the creep (Aimed's `blocked`). `aim`: a cast that turns
  * the hero whose aim has less slack than the pick's `slack`. `aimoff`: a point or no-target cast that passes every gate while
  * Ours.AimedCasts is off (the shadow of that widening).
  */
-export type CastWhy = "shape" | "nokill" | "walk" | "reserve" | "key" | "aim" | "aimoff";
+export type CastWhy = "shape" | "nokill" | "walk" | "reserve" | "key" | "block" | "aim" | "aimoff";
 
-const CAST_STAGES: CastWhy[] = ["shape", "nokill", "walk", "reserve", "key", "aim", "aimoff"];
+const CAST_STAGES: CastWhy[] = ["shape", "nokill", "walk", "reserve", "key", "block", "aim", "aimoff"];
 
 export interface PickOpts {
     /** Ours.AimedCasts: point and no-target answers may be cast. */
@@ -243,6 +260,7 @@ function castWhyOf(a: Answer, o: PickOpts): CastWhy | undefined {
     if (a.over < 0) return "reserve";
     // User 27/11/2026: a disable secures a creep only when the same cast also hits an enemy hero.
     if (a.spell.key && a.also <= 0) return "key";
+    if ((a.blocked ?? 0) > 0) return "block";
     if (a.spell.shape === "u") return undefined;
     if (Turns(a.spell) && (a.aim!.slack ?? 0) < o.slack) return "aim";
     return o.aimed ? undefined : "aimoff";

@@ -143,6 +143,26 @@ function facing(g: Geom, from: Place, must: Place, wanted: Body[]): { th: number
     return { th: base + best, slack: math.max(0, slack) };
 }
 
+/**
+ * For a line aimed as `aim` (AimAt's `l`): how many of `bodies` its path touches before it reaches `must`, so that a line stopping at
+ * the first unit it meets (Meat Hook) takes one of them instead. 0 for any other shape or an aim with no facing.
+ */
+export function Before(this: void, g: Geom, aim: Aim, must: Place, bodies: Body[]): number {
+    if (g.k !== "l" || aim.th === undefined) return 0;
+    const c = math.cos(aim.th);
+    const s = math.sin(aim.th);
+    const reach = (must.x - aim.from.x) * c + (must.y - aim.from.y) * s;
+    let n = 0;
+    for (const b of bodies) {
+        const px = b.x - aim.from.x;
+        const py = b.y - aim.from.y;
+        const along = px * c + py * s;
+        if (along < 0 || along >= reach) continue;
+        if (math.abs(py * c - px * s) <= g.half + b.hull) n++;
+    }
+    return n;
+}
+
 function count(units: Body[], hit: (b: Body) => boolean): number {
     let n = 0;
     for (const b of units) if (hit(b)) n++;

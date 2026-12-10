@@ -115,6 +115,14 @@ do -- slice oha-aimed-cast: a point or no-target answer through the same gates, 
 	check("Turns: a no-target ring or line, not a point spell or a circle around the hero", S.Turns(ans({ geom = "r" }).spell) and S.Turns(ans({ geom = "l" }).spell)
 		and not S.Turns(ans({ geom = "s" }).spell) and not S.Turns(ans({ shape = "p", geom = "l" }).spell))
 	check("FacingOf: the aim's facing, none without an aim", near(S.FacingOf(ans({ geom = "r" })), 0) and S.FacingOf(ans({ noaim = true })) == nil)
+
+	-- Slice oha-spell-read-fix: a first-hit line (Meat Hook) with a unit on its path takes that unit, not the creep.
+	local hooked = ans({ name = "hook", shape = "p", geom = "l" })
+	hooked.blocked = 1
+	_, why = pick({ hooked }, on)
+	check("a blocked first-hit line: block", why == "block")
+	hooked.blocked = 0
+	check("the same line with a clear path is cast", pick({ hooked }, on) == "hook")
 end
 
 finish()

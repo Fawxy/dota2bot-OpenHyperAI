@@ -104,6 +104,9 @@ const PER_SECOND_OVERRIDE = new Set(['witch_doctor_maledict', 'sniper_shrapnel']
 // A unit-target spell whose primary target also takes a second key's damage ("The primary target receives both base and
 // area damage": Frost Blast). Kept apart from the damage key, which is the part Valve's estimate counts (coverage.json).
 const TARGET_ALSO = { lich_frost_nova: 'aoe_damage' };
+// A line that stops at the first unit it meets (Valve's tooltips): Meat Hook and Hookshot at a unit of either team, Arrow at
+// the first enemy. Anything nearer on the line than the unit aimed at takes the hit instead.
+const FIRST_HIT = { pudge_meat_hook: 'any', rattletrap_hookshot: 'any', mirana_arrow: 'enemy' };
 
 function valueOf(v) {
     const s = typeof v === 'object' && v !== null ? v.value : v;
@@ -210,6 +213,7 @@ function shapeOf(name, ab) {
     } else return undefined;
     const delay = geomKey(vals, /delay/i, 'max');
     if (delay !== undefined && !/teleport|path|fade|formation|after/i.test(delay)) out.delay = delay;
+    if (FIRST_HIT[name] !== undefined) out.first = FIRST_HIT[name];
     return { k, ...out, ...KEY_OVERRIDE[name] };
 }
 
@@ -255,8 +259,8 @@ function main() {
         ...added.map(([n, r, st]) => `    ${n}: [${JSON.stringify(r.key)}, ${r.dot}, ${r.type}, ${JSON.stringify(st)}],`),
         '};',
         '',
-        '/** Per damaging point or no-target ability, where it lands (gen.js shapeOf): `k` an area at the point (`a`), a line from the caster (`l`), a circle `offset` in front of the caster (`r`) or around it (`s`); each other field the AbilityValues key of that number (`width` a full width, `half` a half width). */',
-        'export const SPELL_SHAPE: Record<string, { k: "a" | "l" | "r" | "s"; radius?: string; width?: string; half?: string; length?: string; speed?: string; delay?: string; offset?: string }> = {',
+        '/** Per damaging point or no-target ability, where it lands (gen.js shapeOf): `k` an area at the point (`a`), a line from the caster (`l`), a circle `offset` in front of the caster (`r`) or around it (`s`); each other field the AbilityValues key of that number (`width` a full width, `half` a half width); `first` a line that stops at the first unit it meets, of either team (`any`) or an enemy (`enemy`). */',
+        'export const SPELL_SHAPE: Record<string, { k: "a" | "l" | "r" | "s"; radius?: string; width?: string; half?: string; length?: string; speed?: string; delay?: string; offset?: string; first?: "any" | "enemy" }> = {',
         ...shapes.map(([n, g]) => `    ${n}: { ${Object.entries(g).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ')} },`),
         '};',
         '',

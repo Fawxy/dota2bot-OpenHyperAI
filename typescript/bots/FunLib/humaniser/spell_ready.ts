@@ -289,6 +289,8 @@ export interface CreepSpell {
     delay: number;
     /** For `r`, how far in front of the hero its circle's centre is. */
     offset: number;
+    /** A line that stops at the first unit it meets (SPELL_SHAPE's `first`): of either team (`any`) or the first enemy (`enemy`). */
+    first?: "any" | "enemy";
 }
 
 /** CreepSpells' answer: the spells, and the mana cost of each learned key spell (castable now or not), by name. */
@@ -395,6 +397,7 @@ function spellsOf(bot: Unit, hero: boolean, cache: SpellCache): CreepSpells {
                 length: geo.k === "l" ? math.max(r.range, geo.length !== undefined ? valueAt(a, geo.length) : 0) : 0,
                 delay: geo.delay !== undefined ? valueAt(a, geo.delay) : 0,
                 offset: geo.k === "r" && geo.offset !== undefined ? valueAt(a, geo.offset) : 0,
+                first: geo.k === "l" ? geo.first : undefined,
             });
             continue;
         }

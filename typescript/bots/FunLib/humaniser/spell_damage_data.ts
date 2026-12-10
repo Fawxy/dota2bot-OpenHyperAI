@@ -328,8 +328,8 @@ export const SPELL_ADDED: Record<string, [key: string, perSecond: boolean, damag
     zuus_thundergods_wrath: ["damage", false, 2, "unknown"],
 };
 
-/** Per damaging point or no-target ability, where it lands (gen.js shapeOf): `k` an area at the point (`a`), a line from the caster (`l`), a circle `offset` in front of the caster (`r`) or around it (`s`); each other field the AbilityValues key of that number (`width` a full width, `half` a half width). */
-export const SPELL_SHAPE: Record<string, { k: "a" | "l" | "r" | "s"; radius?: string; width?: string; half?: string; length?: string; speed?: string; delay?: string; offset?: string }> = {
+/** Per damaging point or no-target ability, where it lands (gen.js shapeOf): `k` an area at the point (`a`), a line from the caster (`l`), a circle `offset` in front of the caster (`r`) or around it (`s`); each other field the AbilityValues key of that number (`width` a full width, `half` a half width); `first` a line that stops at the first unit it meets, of either team (`any`) or an enemy (`enemy`). */
+export const SPELL_SHAPE: Record<string, { k: "a" | "l" | "r" | "s"; radius?: string; width?: string; half?: string; length?: string; speed?: string; delay?: string; offset?: string; first?: "any" | "enemy" }> = {
     abyssal_underlord_firestorm: { k: "a", radius: "radius" },
     abyssal_underlord_pit_of_malice: { k: "a", radius: "radius" },
     alchemist_acid_spray: { k: "a", radius: "radius" },
@@ -421,7 +421,7 @@ export const SPELL_SHAPE: Record<string, { k: "a" | "l" | "r" | "s"; radius?: st
     mars_arena_of_blood: { k: "a", radius: "radius" },
     mars_spear: { k: "l", width: "spear_width", speed: "spear_speed", length: "spear_range" },
     medusa_gorgon_grasp: { k: "a", radius: "radius", delay: "delay" },
-    mirana_arrow: { k: "l", width: "arrow_width", speed: "arrow_speed", length: "arrow_range" },
+    mirana_arrow: { k: "l", width: "arrow_width", speed: "arrow_speed", length: "arrow_range", first: "enemy" },
     mirana_starfall: { k: "s", radius: "starfall_radius" },
     monkey_king_boundless_strike: { k: "l", half: "strike_radius" },
     monkey_king_primal_spring: { k: "a", radius: "impact_radius" },
@@ -450,14 +450,14 @@ export const SPELL_SHAPE: Record<string, { k: "a" | "l" | "r" | "s"; radius?: st
     puck_dream_coil: { k: "a", radius: "coil_radius" },
     puck_illusory_orb: { k: "l", half: "radius", speed: "orb_speed", length: "max_distance" },
     puck_waning_rift: { k: "a", radius: "radius" },
-    pudge_meat_hook: { k: "l", width: "hook_width", speed: "hook_speed" },
+    pudge_meat_hook: { k: "l", width: "hook_width", speed: "hook_speed", first: "any" },
     pudge_rot: { k: "s", radius: "rot_radius" },
     pugna_nether_blast: { k: "a", radius: "radius", delay: "delay" },
     pugna_nether_ward: { k: "a", radius: "radius" },
     queenofpain_scream_of_pain: { k: "s", radius: "area_of_effect", speed: "projectile_speed" },
     queenofpain_sonic_wave: { k: "l", half: "final_aoe", speed: "speed", length: "distance" },
     rattletrap_battery_assault: { k: "s", radius: "overclocking_radius" },
-    rattletrap_hookshot: { k: "l", speed: "speed" },
+    rattletrap_hookshot: { k: "l", speed: "speed", first: "any" },
     rattletrap_power_cogs: { k: "s", radius: "cogs_radius" },
     rattletrap_rocket_flare: { k: "a", radius: "radius", speed: "speed" },
     razor_eye_of_the_storm: { k: "s", radius: "radius" },

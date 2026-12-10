@@ -157,26 +157,49 @@ function spellsOf(bot, hero, cache)
                 if shape ~= "u" and geo ~= nil then
                     local half = geo.width ~= nil and valueAt(a, geo.width) / 2 or (geo.half ~= nil and valueAt(a, geo.half) or 0)
                     local radius = geo.k == "l" and 0 or (geoRadius > 0 and geoRadius or (shape == "n" and r.range or 0))
+                    local ____r_name_13 = r.name
+                    local ____shape_14 = shape
+                    local ____temp_15 = shape == "n" and geo.k == "s" and radius or r.range
+                    local ____r_cp_16 = r.cp
+                    local ____r_dmg_17 = r.dmg
+                    local ____r_dtype_18 = r.dtype
+                    local ____temp_19 = a:GetManaCost()
+                    local ____temp_20 = a:GetCooldown()
+                    local ____temp_21 = keys[r.name] ~= nil
+                    local ____radius_22 = radius
+                    local ____temp_23 = geo.k == "l" and half or 0
+                    local ____temp_24 = geo.speed ~= nil and valueAt(a, geo.speed) or 0
+                    local ____geo_k_25 = geo.k
+                    local ____temp_26 = geo.k == "l" and math.max(
+                        r.range,
+                        geo.length ~= nil and valueAt(a, geo.length) or 0
+                    ) or 0
+                    local ____temp_27 = geo.delay ~= nil and valueAt(a, geo.delay) or 0
+                    local ____temp_28 = geo.k == "r" and geo.offset ~= nil and valueAt(a, geo.offset) or 0
+                    local ____temp_12
+                    if geo.k == "l" then
+                        ____temp_12 = geo.first
+                    else
+                        ____temp_12 = nil
+                    end
                     spells[#spells + 1] = {
-                        name = r.name,
-                        shape = shape,
-                        range = shape == "n" and geo.k == "s" and radius or r.range,
-                        cp = r.cp,
-                        dmg = r.dmg,
-                        dtype = r.dtype,
-                        mana = a:GetManaCost(),
-                        cd = a:GetCooldown(),
-                        key = keys[r.name] ~= nil,
-                        radius = radius,
-                        half = geo.k == "l" and half or 0,
-                        speed = geo.speed ~= nil and valueAt(a, geo.speed) or 0,
-                        geom = geo.k,
-                        length = geo.k == "l" and math.max(
-                            r.range,
-                            geo.length ~= nil and valueAt(a, geo.length) or 0
-                        ) or 0,
-                        delay = geo.delay ~= nil and valueAt(a, geo.delay) or 0,
-                        offset = geo.k == "r" and geo.offset ~= nil and valueAt(a, geo.offset) or 0
+                        name = ____r_name_13,
+                        shape = ____shape_14,
+                        range = ____temp_15,
+                        cp = ____r_cp_16,
+                        dmg = ____r_dmg_17,
+                        dtype = ____r_dtype_18,
+                        mana = ____temp_19,
+                        cd = ____temp_20,
+                        key = ____temp_21,
+                        radius = ____radius_22,
+                        half = ____temp_23,
+                        speed = ____temp_24,
+                        geom = ____geo_k_25,
+                        length = ____temp_26,
+                        delay = ____temp_27,
+                        offset = ____temp_28,
+                        first = ____temp_12
                     }
                     __continue54 = true
                     break

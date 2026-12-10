@@ -26,8 +26,9 @@ local function __TS__SparseArraySpread(sparseArray)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local r1, r2, dist, valueFields, spellFields, rowOf, heightAt, towersOf, ownTowersOf, creepsOf, enemiesOf, race, snapshot, spellAnswers, velocityOf, movingOf, moversOf, othersOf, spellsOf, answersOf, partsOf, candidate, parts, rowLead, LANES
+local r1, r2, dist, valueFields, spellFields, rowOf, heightAt, towersOf, ownTowersOf, creepsOf, enemiesOf, race, snapshot, spellAnswers, velocityOf, movingOf, moversOf, othersOf, blockersOf, bodyInto, spellsOf, answersOf, partsOf, candidate, parts, rowLead, LANES
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
+local BotMode = ____dota.BotMode
 local Lane = ____dota.Lane
 local UnitType = ____dota.UnitType
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
@@ -509,6 +510,7 @@ function spellAnswers(bot, f, creep)
                 if moving == nil then
                     moving = movingOf(creep, at)
                 end
+                local blockers = s.first ~= nil and blockersOf(bot, f, creep, s.first) or nil
                 local r = SpellSecure.Aimed(
                     s,
                     f.hero,
@@ -516,7 +518,8 @@ function spellAnswers(bot, f, creep)
                     turn,
                     moving,
                     moversOf(f),
-                    othersOf(f, creep)
+                    othersOf(f, creep),
+                    blockers
                 )
                 timing = r.timing
                 aims[i] = r
@@ -562,7 +565,8 @@ function spellAnswers(bot, f, creep)
                     over = over,
                     also = aimed.aim.also,
                     aim = aimed.aim,
-                    centre = aimed.centre
+                    centre = aimed.centre,
+                    blocked = aimed.blocked
                 }
             end
             i = i + 1
@@ -627,6 +631,42 @@ function othersOf(f, creep)
         end
     end
     return out
+end
+function blockersOf(bot, f, creep, first)
+    local out = othersOf(f, creep)
+    enemiesOf(f)
+    for ____, e in ipairs(f.enemyUnits) do
+        bodyInto(out, e)
+    end
+    if first == "enemy" then
+        return out
+    end
+    if f.ours == nil then
+        local ours = {}
+        for ____, c in ipairs(bot:GetNearbyLaneCreeps(LaneHits.READER_RADIUS, false)) do
+            bodyInto(ours, c)
+        end
+        for ____, h in ipairs(bot:GetNearbyHeroes(LaneHits.READER_RADIUS, false, BotMode.None) or ({})) do
+            if h ~= bot then
+                bodyInto(ours, h)
+            end
+        end
+        f.ours = ours
+    end
+    for ____, b in ipairs(f.ours) do
+        out[#out + 1] = b
+    end
+    return out
+end
+function bodyInto(out, u)
+    local at = u:GetLocation()
+    if at ~= nil and at ~= nil then
+        out[#out + 1] = {
+            x = at.x,
+            y = at.y,
+            hull = u:GetBoundingRadius()
+        }
+    end
 end
 function spellsOf(bot, f)
     if f.spells == nil then
@@ -1071,17 +1111,17 @@ function ____exports.Shadow(bot)
     if m ~= nil then
         for cid, o in pairs(m) do
             do
-                local __continue126
+                local __continue140
                 repeat
                     if listed[o.creep] == true then
-                        __continue126 = true
+                        __continue140 = true
                         break
                     end
                     line(bot, o)
                     m[cid] = nil
-                    __continue126 = true
+                    __continue140 = true
                 until true
-                if not __continue126 then
+                if not __continue140 then
                     break
                 end
             end
@@ -1113,12 +1153,12 @@ function ____exports.Shadow(bot)
     local spellTargets = {}
     for ____, t in ipairs(targets) do
         do
-            local __continue131
+            local __continue145
             repeat
                 local creep = t.creep
                 local here = creep:GetLocation()
                 if here == nil or here == nil then
-                    __continue131 = true
+                    __continue145 = true
                     break
                 end
                 local cid = Telemetry.CreepId(creep)
@@ -1183,9 +1223,9 @@ function ____exports.Shadow(bot)
                         now
                     )
                 end
-                __continue131 = true
+                __continue145 = true
             until true
-            if not __continue131 then
+            if not __continue145 then
                 break
             end
         end

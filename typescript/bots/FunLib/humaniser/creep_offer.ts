@@ -11,7 +11,7 @@
  * key here, never called (BACKLOG 0.14).
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
-import { Lane, Unit, UnitType, Vector as Vec } from "bots/ts_libs/dota";
+import { BotMode, Lane, Unit, UnitType, Vector as Vec } from "bots/ts_libs/dota";
 import * as Drill from "bots/FunLib/humaniser/drill";
 import * as HDebug from "bots/FunLib/humaniser/debug";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
@@ -441,6 +441,8 @@ interface Frame {
     /** Slice oha-spell-aim, read when a point or no-target spell is aimed: the seen enemy heroes with velocities, and their creeps' places. */
     movers?: SpellSecure.Moving[];
     others?: LuaTable<Unit, SpellSecure.Foe>;
+    /** Our lane creeps and other heroes, read when a line that stops at the first unit of either team is aimed (`blockersOf`). */
+    ours?: SpellSecure.Foe[];
 }
 
 /** The terrain height level at a place; undefined when the API is absent or gives no number. */
@@ -600,7 +602,7 @@ function spellAnswers(bot: Unit, f: Frame, creep: Unit): SpellSecure.Answer[] {
     const timings: SpellSecure.Timing[] = [];
     const takens: number[] = [];
     // Keyed by the spell's index: a Lua array cannot hold the gap a unit-target spell leaves (push(undefined) adds nothing, and every later aim shifts onto the wrong spell).
-    const aims = new LuaTable<number, { aim: SpellAim.Aim; centre: number }>();
+    const aims = new LuaTable<number, { aim: SpellAim.Aim; centre: number; blocked: number }>();
     let band = false;
     let horizon = 0;
     let moving: SpellSecure.Moving | undefined;
@@ -610,7 +612,8 @@ function spellAnswers(bot: Unit, f: Frame, creep: Unit): SpellSecure.Answer[] {
         if (s.shape === "u") timing = SpellSecure.TimingOf(s, d, f.speed, turn);
         else {
             moving ??= movingOf(creep, at);
-            const r = SpellSecure.Aimed(s, f.hero, f.speed, turn, moving, moversOf(f), othersOf(f, creep));
+            const blockers = s.first !== undefined ? blockersOf(bot, f, creep, s.first) : undefined;
+            const r = SpellSecure.Aimed(s, f.hero, f.speed, turn, moving, moversOf(f), othersOf(f, creep), blockers);
             timing = r.timing;
             aims.set(i, r);
         }
@@ -633,7 +636,7 @@ function spellAnswers(bot: Unit, f: Frame, creep: Unit): SpellSecure.Answer[] {
         const over = SpellSecure.OverReserve(mana, s, cs.keys);
         const aimed = aims.get(i);
         if (aimed === undefined) answers.push({ spell: s, timing, taken, hp, kill, over, also: SpellSecure.AlsoHit(s, f.hero, at, f.foes) });
-        else answers.push({ spell: s, timing, taken, hp, kill, over, also: aimed.aim.also, aim: aimed.aim, centre: aimed.centre });
+        else answers.push({ spell: s, timing, taken, hp, kill, over, also: aimed.aim.also, aim: aimed.aim, centre: aimed.centre, blocked: aimed.blocked });
     }
     return answers;
 }
@@ -676,6 +679,30 @@ function othersOf(f: Frame, creep: Unit): SpellSecure.Foe[] {
     const out: SpellSecure.Foe[] = [];
     for (const [c, b] of f.others) if (c !== creep) out.push(b);
     return out;
+}
+
+/**
+ * The units a line that stops at the first unit it meets could take before `creep` (Meat Hook, Arrow): their creeps other than
+ * `creep` and their seen heroes; for `any`, our lane creeps and our other heroes too (read once a call, where they stand).
+ */
+function blockersOf(bot: Unit, f: Frame, creep: Unit, first: "any" | "enemy"): SpellSecure.Foe[] {
+    const out = othersOf(f, creep);
+    enemiesOf(f);
+    for (const e of f.enemyUnits!) bodyInto(out, e);
+    if (first === "enemy") return out;
+    if (f.ours === undefined) {
+        const ours: SpellSecure.Foe[] = [];
+        for (const c of bot.GetNearbyLaneCreeps(LaneHits.READER_RADIUS, false)) bodyInto(ours, c);
+        for (const h of bot.GetNearbyHeroes(LaneHits.READER_RADIUS, false, BotMode.None) ?? []) if (h !== bot) bodyInto(ours, h);
+        f.ours = ours;
+    }
+    for (const b of f.ours) out.push(b);
+    return out;
+}
+
+function bodyInto(out: SpellSecure.Foe[], u: Unit): void {
+    const at = u.GetLocation();
+    if (at !== null && at !== undefined) out.push({ x: at.x, y: at.y, hull: u.GetBoundingRadius() });
 }
 
 /** The hero's creep spells, read once a call (`Frame.spells`). */
