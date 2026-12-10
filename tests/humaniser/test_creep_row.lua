@@ -1053,7 +1053,7 @@ do -- a deny's start is refused while a hero hit the hero in the last second; th
 		local c = o.deny and MakeCreep({ team = 2, x = 300, y = -5000, hp = 60, name = "npc_dota_creep_goodguys_melee" }) or ranged()
 		local function tgt(due) return target(c, { kind = o.deny and "deny" or nil, walk = 0.3, due = due, dies = 3 }) end
 		w.targets = { tgt(0.5) }
-		w.core.heroHitAt = T - 0.2
+		HeroHit(w.core, T - 0.2)
 		local starts0, held
 		local out = capture(function()
 			w.CO.Shadow(w.core)
@@ -1883,7 +1883,7 @@ do -- A guarded start on the reserved path: a pos-5 deny is reserved at the read
 	-- Rounds at the given offsets from the read; `hit` keeps a hero's hit 0.2 s old at each. Returns the round's lines.
 	local function round(w, at, hit)
 		T = w.t0 + at
-		if hit then w.core.heroHitAt = T - 0.2 end
+		if hit then HeroHit(w.core, T - 0.2) end
 		return capture(function() host(w) end)
 	end
 

@@ -14,6 +14,11 @@ export const SETTINGS = {
     PathFactor: 1.2,
 };
 
+/** Seconds to walk `dist` at `speed`, the same estimate as `Eta` for callers with a distance and no unit (a rule's inputs). */
+export function Secs(dist: number, speed: number): number {
+    return (dist * SETTINGS.PathFactor) / math.max(1, speed);
+}
+
 /** Seconds for `u` to walk to `to`: through `via` in order when given (each leg a straight line), else straight there. */
 export function Eta(u: Unit, to: Vector, via?: Vector[]): number {
     let d: number;
@@ -23,5 +28,5 @@ export function Eta(u: Unit, to: Vector, via?: Vector[]): number {
         let from = u.GetLocation();
         for (const p of [...via, to]) [d, from] = [d + FR.Dist(from, p), p];
     }
-    return (d * SETTINGS.PathFactor) / math.max(1, u.GetCurrentMovementSpeed());
+    return Secs(d, u.GetCurrentMovementSpeed());
 }

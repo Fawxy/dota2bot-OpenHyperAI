@@ -195,8 +195,28 @@ function UnitMeta:GetAttackSpeed() return self.aspd or 1 end
 function UnitMeta:GetActualIncomingDamage(dmg) return dmg end
 function UnitMeta:GetSecondsPerAttack() return self.spa or 1.7 end
 function UnitMeta:GetHealthRegen() return self.regen or 0 end
--- heroHitAt / towerHitAt: the game time an enemy hero or tower last damaged the unit.
-function UnitMeta:WasRecentlyDamagedByAnyHero(t) return self.heroHitAt ~= nil and T - self.heroHitAt <= t end
+function UnitMeta:GetManaRegen() return self.mregen or 0 end
+-- heroHitAt / towerHitAt: the game time an enemy hero or tower last damaged the unit. selfHitAt: the game time the unit's own damage
+-- (Pudge's Rot) last hurt it: the game's any-hero flag is set by that too, a player's flag only by that player's units.
+function UnitMeta:WasRecentlyDamagedByAnyHero(t)
+	return (self.heroHitAt ~= nil and T - self.heroHitAt <= t) or (self.selfHitAt ~= nil and T - self.selfHitAt <= t)
+end
+-- heroHitBy: the enemy player who did the heroHitAt damage (unset: whichever enemy player is asked).
+function UnitMeta:WasRecentlyDamagedByPlayer(pid, t)
+	return self.heroHitAt ~= nil and T - self.heroHitAt <= t and (self.heroHitBy == nil or self.heroHitBy == pid)
+end
+-- An enemy hero's hit on `unit` at game time `at`. A hit has a hitter: one enemy hero far from everything is made for it (once a world),
+-- so the code under test finds a player to ask.
+function HeroHit(unit, at)
+	local other = unit.team == 2 and 3 or 2
+	local hitter
+	for _, u in ipairs(UNITS[other]) do if u.isHitter then hitter = u end end
+	if hitter == nil then
+		hitter = MakeUnit({ pid = 20 + other, team = other, loc = Vector(20000, 20000, 0) })
+		hitter.isHitter = true
+	end
+	unit.heroHitAt, unit.heroHitBy = at, hitter.pid
+end
 -- hitBy[e]: the game time hero e last damaged the unit.
 function UnitMeta:WasRecentlyDamagedByHero(e, t) return self.hitBy ~= nil and self.hitBy[e] ~= nil and T - self.hitBy[e] <= t end
 function UnitMeta:WasRecentlyDamagedByTower(t) return self.towerHitAt ~= nil and T - self.towerHitAt <= t end

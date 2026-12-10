@@ -11,6 +11,9 @@
 --   rig_creep_guard <x> <y> <radius>          from now on kill every lane creep of both teams in the circle, twice a second (one command for the whole game)
 --   rig_wave_arm <pid> <team> <mx> <my> <rx> <ry>  three melee at mx,my and one ranged at rx,ry of that team when the hero first has an attack target (armed 60 s); spares them from the guards
 --   rig_guard_spare <team> <r>                the guards leave that team's lane creeps within r of a guard's centre alone (r 0: spare none)
+--   rig_hero_hit <victim pid> <attacker pid> <damage>   pure damage to the victim, dealt by the attacker's hero entity (a scripted hit by an enemy hero; the farm-loop rig's `hit` kind)
+--   rig_rep <pidA> <xA> <yA> <pidB> <xB> <yB>   a rep's reset in one console step (a step costs about 7 game seconds at 8x): both heroes to full health and mana, placed; prints one line
+--   rig_hero_hit_window <victim pid> <attacker pid> <damage> <every secs> <for secs> [delay secs]   from `delay` game seconds on, every `every` seconds for `for` seconds, a rig_hero_hit; prints each with the game time
 --   rig_tower_hp <team 2|3> <x> <y> <radius>          heal that team's live towers in the circle to full
 --   rig_hp_holding <item> <share> [team 2|3]   set the health share of every live hero holding that item (slots 0-8)
 --   rig_mp_holding <item> <share> [team]       set the mana share of every live hero holding that item
@@ -41,6 +44,60 @@ Convars:RegisterCommand("rig_hp_share", function(_, pid, share)
 	h:SetHealth(math.max(1, math.floor(h:GetMaxHealth() * math.max(0, math.min(1, tonumber(share) or 1)))))
 	say(string.format("hp_share pid=%s hp=%d max=%d", pid, h:GetHealth(), h:GetMaxHealth()))
 end, "rig: set a hero's health to a share of its maximum", FCVAR_CHEAT)
+
+Convars:RegisterCommand("rig_hero_hit", function(_, victim, attacker, dmg)
+	local v, a = hero(victim), hero(attacker)
+	if v == nil or a == nil then return say("hero_hit no hero victim=" .. tostring(victim) .. " attacker=" .. tostring(attacker)) end
+	ApplyDamage({ victim = v, attacker = a, damage = tonumber(dmg) or 40, damage_type = DAMAGE_TYPE_PURE })
+	say(string.format("hero_hit victim=%s attacker=%s dmg=%s hp=%d", victim, attacker, tostring(dmg), v:GetHealth()))
+end, "rig: damage a hero as an enemy hero", FCVAR_CHEAT)
+
+Convars:RegisterCommand("rig_rep", function(_, pa, xa, ya, pb, xb, yb)
+	local out = {}
+	for _, v in ipairs({ { pa, xa, ya }, { pb, xb, yb } }) do
+		local h = hero(v[1])
+		-- A dead hero given health and a place reads alive to the bot API but stays dead to the game until its respawn: it walks with no vision
+		-- and finds every camp empty (farm-loop rig5 and rig7). It is respawned first; one that cannot be is left for the game to respawn.
+		local was = h ~= nil and not h:IsAlive()
+		if was then pcall(function() h:RespawnHero(false, false) end) end
+		if h ~= nil and h:IsAlive() then
+			h:SetHealth(h:GetMaxHealth())
+			h:SetMana(h:GetMaxMana())
+			FindClearSpaceForUnit(h, Vector(tonumber(v[2]), tonumber(v[3]), 0), true)
+			h:Stop()
+			local o = h:GetAbsOrigin()
+			table.insert(out, string.format("pid=%s x=%d y=%d%s", tostring(v[1]), o.x, o.y, was and " respawned=1" or ""))
+		elseif h ~= nil then
+			table.insert(out, "pid=" .. tostring(v[1]) .. " dead=1")
+		else
+			table.insert(out, "pid=" .. tostring(v[1]) .. " none")
+		end
+	end
+	say(string.format("rep t=%.1f %s", GameRules:GetDOTATime(false, false), table.concat(out, " | ")))
+end, "rig: reset and place two heroes in one step", FCVAR_CHEAT)
+
+Convars:RegisterCommand("rig_hero_hit_window", function(_, victim, attacker, dmg, every, dur, delay)
+	local v, a = hero(victim), hero(attacker)
+	if v == nil or a == nil then return say("hit_window no hero victim=" .. tostring(victim) .. " attacker=" .. tostring(attacker)) end
+	local now = GameRules:GetDOTATime(false, false)
+	local from = now + (tonumber(delay) or 0)
+	local to = from + (tonumber(dur) or 0)
+	local step = math.max(0.5, tonumber(every) or 6)
+	local nextAt = from
+	v:SetContextThink("rig_hit_window_" .. tostring(victim), function()
+		local t = GameRules:GetDOTATime(false, false)
+		if t > to then return nil end
+		if t >= nextAt then
+			nextAt = nextAt + step
+			if v:IsAlive() then
+				ApplyDamage({ victim = v, attacker = a, damage = tonumber(dmg) or 40, damage_type = DAMAGE_TYPE_PURE })
+				say(string.format("hero_hit t=%.1f victim=%s attacker=%s dmg=%s hp=%d", t, tostring(victim), tostring(attacker), tostring(dmg), v:GetHealth()))
+			end
+		end
+		return 0.1
+	end, 0)
+	say(string.format("hit_window armed t=%.1f victim=%s from=%.1f to=%.1f every=%.1f", now, tostring(victim), from, to, step))
+end, "rig: hit a hero as an enemy hero on a game-time schedule", FCVAR_CHEAT)
 
 Convars:RegisterCommand("rig_mp_share", function(_, pid, share)
 	local h = hero(pid)
