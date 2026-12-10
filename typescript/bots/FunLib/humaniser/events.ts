@@ -3263,8 +3263,7 @@ export const EVENTS = {
         cg: "num",
         /**
          * `kind=creep`, `cg=0`: the latest reason the row did not cast. The cast's own (`SpellSecure.CastPick`): `shape` (no unit-target
-         * spell nor an aimed one), `nokill`, `walk` (out of cast range), `reserve`, `key` (a disable hitting no enemy hero), `block` (a line that stops at the
-         * first unit it meets with a unit on its path before the creep: Meat Hook), `aim` (a cast that
+         * spell nor an aimed one), `nokill`, `walk` (out of cast range), `reserve`, `key` (a disable hitting no enemy hero), `aim` (a cast that
          * turns the hero whose aim has less slack than AimSlack), `aimoff` (an aimed cast passed every gate with Ours.AimedCasts off: its
          * shadow; before oha-aimed-cast every point and no-target answer read `shape`); a hero holding no creep spell
          * is not weighed (no field). The hero's, as the attack's: `acting`, `row`, `held`, `tried` (its last attempt was on this creep); the
@@ -3284,7 +3283,7 @@ export const EVENTS = {
         /**
          * `kind=creep`, `vk=0`: why the rule would not cast. Its own: `gain` (the gain under the bar), `floor` (mana left under ManaFloor of max),
          * `tower` (one of our towers attacking the creep). Else the cast's gate that stopped it, as `cw`'s set (`acting`, `row`, `held`, `tried`,
-         * `claimed`, `mate`, `shape`, `nokill`, `walk`, `reserve`, `key`, `block`, `aim`, `aimoff`).
+         * `claimed`, `mate`, `shape`, `nokill`, `walk`, `reserve`, `key`, `aim`, `aimoff`).
          */
         vw: "str",
         /** `kind=creep`, with `vk`: the rule's cell, `i` in attack reach (`walk` 0) or `o` not, then `c` an enemy hero in range of the creep (`ein`) or covering the stand spot (`eh`), or `u` neither. */

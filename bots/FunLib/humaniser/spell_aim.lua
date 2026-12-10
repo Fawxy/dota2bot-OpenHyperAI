@@ -149,39 +149,6 @@ local function facing(g, from, must, wanted)
         slack = math.max(0, slack)
     }
 end
---- For a line aimed as `aim` (AimAt's `l`): how many of `bodies` its path touches before it reaches `must`, so that a line stopping at
--- the first unit it meets (Meat Hook) takes one of them instead. 0 for any other shape or an aim with no facing.
-function ____exports.Before(g, aim, must, bodies)
-    if g.k ~= "l" or aim.th == nil then
-        return 0
-    end
-    local c = math.cos(aim.th)
-    local s = math.sin(aim.th)
-    local reach = (must.x - aim.from.x) * c + (must.y - aim.from.y) * s
-    local n = 0
-    for ____, b in ipairs(bodies) do
-        do
-            local __continue32
-            repeat
-                local px = b.x - aim.from.x
-                local py = b.y - aim.from.y
-                local along = px * c + py * s
-                if along < 0 or along >= reach then
-                    __continue32 = true
-                    break
-                end
-                if math.abs(py * c - px * s) <= g.half + b.hull then
-                    n = n + 1
-                end
-                __continue32 = true
-            until true
-            if not __continue32 then
-                break
-            end
-        end
-    end
-    return n
-end
 local function count(units, hit)
     local n = 0
     for ____, b in ipairs(units) do
@@ -200,11 +167,11 @@ local function areaCentres(g, from, must, wanted)
     local n = 1
     for ____, w in ipairs(wanted) do
         do
-            local __continue41
+            local __continue35
             repeat
                 local d = dist(must, w)
                 if d > 2 * g.radius + w.hull then
-                    __continue41 = true
+                    __continue35 = true
                     break
                 end
                 local lo = math.max(0, d - g.radius - w.hull)
@@ -213,9 +180,9 @@ local function areaCentres(g, from, must, wanted)
                 sx = sx + w.x
                 sy = sy + w.y
                 n = n + 1
-                __continue41 = true
+                __continue35 = true
             until true
-            if not __continue41 then
+            if not __continue35 then
                 break
             end
         end
@@ -257,11 +224,11 @@ function ____exports.AimAt(g, caster, must, wanted, others)
         local bestOff = math.huge
         for ____, c in ipairs(centres) do
             do
-                local __continue51
+                local __continue45
                 repeat
                     local off = dist(c, must)
                     if off > g.radius + 0.000001 * math.max(1, g.radius) then
-                        __continue51 = true
+                        __continue45 = true
                         break
                     end
                     local n = count(
@@ -273,9 +240,9 @@ function ____exports.AimAt(g, caster, must, wanted, others)
                         bestN = n
                         bestOff = off
                     end
-                    __continue51 = true
+                    __continue45 = true
                 until true
-                if not __continue51 then
+                if not __continue45 then
                     break
                 end
             end

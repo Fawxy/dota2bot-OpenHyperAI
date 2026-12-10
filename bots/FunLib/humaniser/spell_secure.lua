@@ -151,12 +151,8 @@ end
 -- velocities put them when that cast lands, and timed on the second aim. `others` (their other creeps) are counted where they are.
 -- `turn` is the turn to face the creep: a line or ring aimed off it to catch a hero turns at most its arc further (a hundredth
 -- of a second or two). `centre`: the foes the same cast hits aimed straight at the creep, for the line to show what the aim added.
--- A line that stops at the first unit it meets (`s.first`, Meat Hook) is aimed straight at the creep, as no hero past it can be hit;
--- `blocked` counts `blockers` (each unit it could stop at, the creep left out) on its path before the creep.
-function ____exports.Aimed(s, hero, heroSpeed, turn, creep, foes, others, blockers)
-    if blockers == nil then
-        blockers = {}
-    end
+-- A line that stops at the first unit it meets (`s.first`, Meat Hook) is aimed straight at the creep: no hero past it can be hit.
+function ____exports.Aimed(s, hero, heroSpeed, turn, creep, foes, others)
     local g = ____exports.GeomOf(s)
     local wanted = s.first ~= nil and ({}) or foes
     local first = SpellAim.AimAt(
@@ -196,7 +192,6 @@ function ____exports.Aimed(s, hero, heroSpeed, turn, creep, foes, others, blocke
         {},
         f2
     ).others
-    local blocked = s.first ~= nil and SpellAim.Before(g, aim, c2, blockers) or 0
     return {
         aim = aim,
         timing = aimedTiming(
@@ -207,8 +202,7 @@ function ____exports.Aimed(s, hero, heroSpeed, turn, creep, foes, others, blocke
             heroSpeed,
             turn
         ).timing,
-        centre = centre,
-        blocked = blocked
+        centre = centre
     }
 end
 --- HP still to lose before the spell would kill.
@@ -283,7 +277,6 @@ local CAST_STAGES = {
     "walk",
     "reserve",
     "key",
-    "block",
     "aim",
     "aimoff"
 }
@@ -302,9 +295,6 @@ local function castWhyOf(a, o)
     end
     if a.spell.key and a.also <= 0 then
         return "key"
-    end
-    if (a.blocked or 0) > 0 then
-        return "block"
     end
     if a.spell.shape == "u" then
         return nil
@@ -344,23 +334,23 @@ function ____exports.CastPick(as, o)
     local far = -1
     for ____, a in ipairs(as) do
         do
-            local __continue61
+            local __continue60
             repeat
                 local why = castWhyOf(a, o)
                 if why == nil then
                     if pick == nil or castBefore(a, pick) then
                         pick = a
                     end
-                    __continue61 = true
+                    __continue60 = true
                     break
                 end
                 local at = __TS__ArrayIndexOf(CAST_STAGES, why)
                 if at > far then
                     far = at
                 end
-                __continue61 = true
+                __continue60 = true
             until true
-            if not __continue61 then
+            if not __continue60 then
                 break
             end
         end

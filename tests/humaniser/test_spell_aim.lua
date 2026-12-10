@@ -104,27 +104,16 @@ do -- the line's best answer: of two equal-cost kills, the one that needs no wal
 	check("the raze that hits from the spot is the line's", S.Best({ ans("raze1", 120), ans("raze2", 0) }).spell.name == "raze2")
 end
 
-do -- slice oha-spell-read-fix: a line that stops at the first unit it meets (Meat Hook)
-	local line = geom({ k = "l", half = 50, length = 1300 })
-	local creep = { x = 800, y = 0 }
-	local aim = A.AimAt(line, hero, creep, {}, {})
-	check("Before: a unit on the path nearer than the creep counts", A.Before(line, aim, creep, { body(400, 30) }) == 1)
-	check("Before: one past the creep, behind the hero or off the path does not",
-		A.Before(line, aim, creep, { body(1000, 0), body(-200, 0), body(400, 200) }) == 0)
-	local area = geom({ k = "a", range = 700, radius = 250 })
-	check("Before: an area spell is never blocked", A.Before(area, A.AimAt(area, hero, creep, {}, {}), creep, { body(400, 0) }) == 0)
-
-	local hook = { name = "pudge_meat_hook", shape = "p", geom = "l", range = 1300, cp = 0.3, dmg = 150, dtype = 4, mana = 110, cd = 18, key = false,
+do -- slice oha-spell-read-fix: a line that stops at the first unit it meets (Meat Hook) is aimed straight at the creep
+	local hook = { name = "pudge_meat_hook", shape = "p", geom = "l", range = 1300, cp = 0.3, dmg = 150, dtype = 4, mana = 110, cd = 18, key = true,
 		radius = 0, half = 50, speed = 1600, length = 1300, delay = 0, offset = 0, first = "any" }
 	local still = { x = 800, y = 0, hull = 16, vx = 0, vy = 0 }
 	local foe = { x = 820, y = 60, hull = 24, vx = 0, vy = 0 }
-	local r = S.Aimed(hook, hero, 300, 0.1, still, { foe }, {}, { body(400, 20) })
-	check("Aimed: a first-hit line goes straight at the creep, not off it for a hero", r.aim.also == 0 and r.aim.off < 1e-6, r.aim.off)
-	check("Aimed: a unit on its path before the creep is counted as blocking", r.blocked == 1, r.blocked)
-	check("Aimed: a clear path blocks nothing", S.Aimed(hook, hero, 300, 0.1, still, {}, {}, { body(1000, 0) }).blocked == 0)
-	local wave = { name = "line", shape = "p", geom = "l", range = 1300, cp = 0.3, dmg = 150, dtype = 2, mana = 110, cd = 18, key = false,
+	local r = S.Aimed(hook, hero, 300, 0.1, still, { foe }, {})
+	check("a first-hit line goes straight at the creep and counts no hero past it", r.aim.also == 0 and r.aim.off < 1e-6, r.aim.off)
+	local wave = { name = "line", shape = "p", geom = "l", range = 1300, cp = 0.3, dmg = 150, dtype = 2, mana = 110, cd = 18, key = true,
 		radius = 0, half = 50, speed = 1600, length = 1300, delay = 0, offset = 0 }
-	check("Aimed: a line that passes through units is never blocked", S.Aimed(wave, hero, 300, 0.1, still, {}, {}, { body(400, 20) }).blocked == 0)
+	check("a line that passes through units still turns to catch that hero", S.Aimed(wave, hero, 300, 0.1, still, { foe }, {}).aim.also == 1)
 end
 
 finish()
