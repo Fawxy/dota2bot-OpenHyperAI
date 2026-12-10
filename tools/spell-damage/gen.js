@@ -97,6 +97,16 @@ const DAMAGE = /damage/i;
 const NOT_A_HIT = /bonus|pct|percent|reduction|amp|resist|block|threshold|radius|interval|duration|tooltip|creep|building|illusion|outgoing|incoming|scepter|shard|heal|return|lifesteal|_as_|armor|crit|mult|factor|chance|range|speed|cleave|count|delay|distance|min_|max_|_type|strength|agility|intel|passthrough|per_beam|per_stack|per_kill|per_charge|stack|buff|_tick_rate|tick_rate|self|talent|limit|cap|absorb|boost|per_mana|per_unit/i;
 const PER_SECOND = /per_second|_dps|per_sec|burn_damage|rot_damage|tick_damage|damage_tick|sand_storm_damage/i;
 const TYPES = { DAMAGE_TYPE_MAGICAL: 2, DAMAGE_TYPE_PHYSICAL: 1, DAMAGE_TYPE_PURE: 4 };
+// The rule misreads these (Valve's tooltips, abilities_english): Shuriken Toss's only hit is `bonus_damage`, a word the
+// rule filters; Maledict's and Shrapnel's damage lands each second over their duration, under a key with no per-second word.
+const DAMAGE_KEY_OVERRIDE = { bounty_hunter_shuriken_toss: 'bonus_damage' };
+const PER_SECOND_OVERRIDE = new Set(['witch_doctor_maledict', 'sniper_shrapnel']);
+// A unit-target spell whose primary target also takes a second key's damage ("The primary target receives both base and
+// area damage": Frost Blast). Kept apart from the damage key, which is the part Valve's estimate counts (coverage.json).
+const TARGET_ALSO = { lich_frost_nova: 'aoe_damage' };
+// A line that stops at the first unit it meets (Valve's tooltips): Meat Hook and Hookshot at a unit of either team, Arrow at
+// the first enemy. Anything nearer on the line than the unit aimed at takes the hit instead.
+const FIRST_HIT = { pudge_meat_hook: 'any', rattletrap_hookshot: 'any', mirana_arrow: 'enemy' };
 
 function valueOf(v) {
     const s = typeof v === 'object' && v !== null ? v.value : v;
@@ -111,7 +121,8 @@ function pick(name, ab) {
     if (type === undefined) return undefined;
     const vals = ab.AbilityValues || {};
     let key;
-    if (valueOf(ab.AbilityDamage) > 0) key = 'AbilityDamage';
+    if (DAMAGE_KEY_OVERRIDE[name] !== undefined) key = DAMAGE_KEY_OVERRIDE[name];
+    else if (valueOf(ab.AbilityDamage) > 0) key = 'AbilityDamage';
     else if (valueOf(vals.damage) > 0) key = 'damage';
     else {
         let best = 0;
@@ -125,7 +136,7 @@ function pick(name, ab) {
         }
     }
     if (key === undefined) return undefined;
-    return { key, dot: PER_SECOND.test(key), type };
+    return { key, dot: PER_SECOND.test(key) || PER_SECOND_OVERRIDE.has(name), type };
 }
 
 // Geometry (slice oha-spell-aim): where a point or no-target spell lands, as AbilityValues keys read live in game. Valve's AOE
@@ -202,6 +213,7 @@ function shapeOf(name, ab) {
     } else return undefined;
     const delay = geomKey(vals, /delay/i, 'max');
     if (delay !== undefined && !/teleport|path|fade|formation|after/i.test(delay)) out.delay = delay;
+    if (FIRST_HIT[name] !== undefined) out.first = FIRST_HIT[name];
     return { k, ...out, ...KEY_OVERRIDE[name] };
 }
 
@@ -247,9 +259,14 @@ function main() {
         ...added.map(([n, r, st]) => `    ${n}: [${JSON.stringify(r.key)}, ${r.dot}, ${r.type}, ${JSON.stringify(st)}],`),
         '};',
         '',
-        '/** Per damaging point or no-target ability, where it lands (gen.js shapeOf): `k` an area at the point (`a`), a line from the caster (`l`), a circle `offset` in front of the caster (`r`) or around it (`s`); each other field the AbilityValues key of that number (`width` a full width, `half` a half width). */',
-        'export const SPELL_SHAPE: Record<string, { k: "a" | "l" | "r" | "s"; radius?: string; width?: string; half?: string; length?: string; speed?: string; delay?: string; offset?: string }> = {',
+        '/** Per damaging point or no-target ability, where it lands (gen.js shapeOf): `k` an area at the point (`a`), a line from the caster (`l`), a circle `offset` in front of the caster (`r`) or around it (`s`); each other field the AbilityValues key of that number (`width` a full width, `half` a half width); `first` a line that stops at the first unit it meets, of either team (`any`) or an enemy (`enemy`). */',
+        'export const SPELL_SHAPE: Record<string, { k: "a" | "l" | "r" | "s"; radius?: string; width?: string; half?: string; length?: string; speed?: string; delay?: string; offset?: string; first?: "any" | "enemy" }> = {',
         ...shapes.map(([n, g]) => `    ${n}: { ${Object.entries(g).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ')} },`),
+        '};',
+        '',
+        '/** Per unit-target spell whose primary target also takes a second hit (gen.js TARGET_ALSO, from Valve\'s tooltip): the AbilityValues key of that hit, same damage type. The damage key stays the part Valve\'s estimate counts. */',
+        'export const SPELL_TARGET_ALSO: Record<string, string> = {',
+        ...Object.entries(TARGET_ALSO).sort().map(([n, k]) => `    ${n}: ${JSON.stringify(k)},`),
         '};',
         '',
     ];

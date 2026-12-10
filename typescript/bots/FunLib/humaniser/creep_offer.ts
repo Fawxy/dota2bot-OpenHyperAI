@@ -614,7 +614,7 @@ function spellAnswers(bot: Unit, f: Frame, creep: Unit): SpellSecure.Answer[] {
             timing = r.timing;
             aims.set(i, r);
         }
-        const taken = creep.GetActualIncomingDamage(s.dmg, s.dtype);
+        const taken = SpellReady.Taken(creep, s.dmg, s.dtype);
         timings.push(timing);
         takens.push(taken);
         if (hpNow <= taken * SETTINGS.SpellBand) {

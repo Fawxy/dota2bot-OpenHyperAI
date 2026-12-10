@@ -29,9 +29,12 @@ local isChangePosMessageDone     = false
 
 if Utils.BuggyHeroesDueToValveTooLazy[botName] then local_mode_laning_generic = dofile( GetScriptDirectory().."/FunLib/override_generic/mode_laning_generic" ) end
 
--- Who runs this file's Think: OHA's own cases, and a hero the humaniser asks it for (States.MayOwn: an ally of a human
--- under Ours.Sustain or in a drill). Decided once at load: a defined Think replaces Valve's laning for the whole game.
-local bOhaThink = local_mode_laning_generic ~= nil or (J.GetPosition(bot) == 1 and J.IsPosxHuman(5))
+-- Who runs this file's Think: OHA's buggy-hero override, and a hero the humaniser asks it for (States.MayOwn: an ally of
+-- a human under Ours.Sustain or in a drill). Decided once at load: a defined Think replaces Valve's laning for the whole game.
+-- Upstream 5c6ca31c also gave it to a pos 1 whose pos 5 was human when this file loaded (a human who takes pos 5 later by
+-- !pos was never seen: J.IsPosxHuman keeps its first read); removed, so that pos 1 keeps Valve's C++ laning as in every
+-- bot-only game we measure.
+local bOhaThink = local_mode_laning_generic ~= nil
 local bOwnsThink = bOhaThink or J.Humaniser.States.MayOwn(bot)
 
 function GetDesire()

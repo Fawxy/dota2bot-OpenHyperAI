@@ -217,6 +217,33 @@ do
 	check("Light Strike Array: an area of its own aoe key, landing after its delay", lsa and lsa.geom == "a" and lsa.radius == 250 and lsa.delay == 0.5)
 	check("Fissure: a line from the hero as long as its cast range, its radius key the half width",
 		fissure and fissure.geom == "l" and fissure.half == 225 and fissure.length == 1600 and fissure.radius == 0)
+
+	-- Slice oha-spell-read-fix: each spell priced as it lands on the creep.
+	local ATTACK = 131072 -- DOTA_ABILITY_BEHAVIOR_ATTACK, 1 << 17 (the harness has no game enums)
+	T = T + 1
+	caster.abilities = {
+		[0] = cast("jakiro_liquid_fire", { bits = 8 + 4096 + ATTACK, special = { damage = 12 } }),
+		[1] = cast("omniknight_hammer_of_purity", { bits = 8 + 4096 + ATTACK, special = { base_damage = 30 } }),
+		[2] = cast("lich_frost_nova", { bits = 8 + 32, special = { damage = 40, aoe_damage = 80, radius = 200 } }),
+		[3] = cast("bounty_hunter_shuriken_toss", { bits = 8, special = { bonus_damage = 100 } }),
+	}
+	local f = {}
+	for _, s in ipairs(SpellReady.CreepSpellsOf(caster).spells) do f[s.name] = s end
+	check("an attack modifier (Liquid Fire, Hammer of Purity) is not a creep spell", f.jakiro_liquid_fire == nil and f.omniknight_hammer_of_purity == nil)
+	check("Frost Blast on its target: base and area damage", f.lich_frost_nova and f.lich_frost_nova.dmg == 120, f.lich_frost_nova and f.lich_frost_nova.dmg)
+	check("Shuriken Toss reads its bonus_damage key", f.bounty_hunter_shuriken_toss and f.bounty_hunter_shuriken_toss.dmg == 100)
+
+	T = T + 1
+	caster.abilities = {
+		[0] = cast("witch_doctor_maledict", { dmg = 18, bits = 16 + 32, special = { radius = 200 } }),
+		[1] = cast("sniper_shrapnel", { bits = 16 + 32, special = { shrapnel_damage = 30, radius = 400 } }),
+	}
+	check("Maledict and Shrapnel deal damage each second: no one-cast creep kill", #SpellReady.CreepSpellsOf(caster).spells == 0)
+
+	local creep = MakeUnit({ pid = 40, team = 3, loc = Vector(0, 0) })
+	creep.GetActualIncomingDamage = function(_, d, ty) return ty == 4 and 0 or d * 0.75 end -- the API reads pure as 0
+	check("pure damage is taken in full; other types through the target's resistance",
+		SpellReady.Taken(creep, 90, 4) == 90 and SpellReady.Taken(creep, 100, 2) == 75)
 end
 
 finish()

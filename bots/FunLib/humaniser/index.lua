@@ -143,7 +143,20 @@ local function frameSteps(bot)
     end
     steps.telemetry(bot, telemetryContext, true)
 end
+--- A `Think` in `_G` makes the engine skip mode selection and run that Think for all five heroes of the team for the rest
+-- of the game (docs/team/VALVE-MODES-ENGINE.md, master). Nothing assigns one on purpose: a mode file's Think lives in that
+-- file's own scope, so one in `_G` is a stray global from a required module (tests/humaniser/syntax_check.js fails on one
+-- at load). Cleared and reported (ev=lua_error where=global_think, printed with telemetry on or off). Not known: whether the engine still
+-- calls ItemUsageThink, and so this, once a global Think has taken over, and whether clearing it gives mode selection back.
+local function clearGlobalThink()
+    if rawget(_G, "Think") == nil then
+        return
+    end
+    rawset(_G, "Think", nil)
+    Telemetry.Failed("global_think", "a global Think was set; cleared")
+end
 local function tick(bot)
+    clearGlobalThink()
     local all = stepsDue()
     if bot:IsHero() and not bot:IsIllusion() then
         SwingProbe.Tick(bot)
@@ -168,6 +181,7 @@ local function tick(bot)
     end
     steps.feed(bot)
     Chat.EnsureInstalled(bot)
+    Telemetry.SubscribeChat(bot:GetTeam())
     Chat.FlushDeferred(function(tag, line) return HDebug.Log(tag, line) end)
     Drill.Tick(bot)
     Retreat.Tick(bot)
