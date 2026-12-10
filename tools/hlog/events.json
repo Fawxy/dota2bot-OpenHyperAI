@@ -2240,6 +2240,29 @@
    "ctawayw": "num",
    "ctmgw": "num"
   },
+  "danger": {
+   "pid": "num",
+   "hp": "num",
+   "hpp": "num",
+   "dmg": "num",
+   "stn": "num",
+   "stm": "num",
+   "slw": "num",
+   "ne": "num",
+   "vis": "num",
+   "fog": "num",
+   "eta": "num",
+   "wt": "num",
+   "wf": "num",
+   "wc": "num",
+   "mg": "num",
+   "otw": "num",
+   "etw": "num",
+   "na": "num",
+   "ottk": "num",
+   "tttk": "num",
+   "cls": "str"
+  },
   "harass_window": {
    "pid": "num",
    "src": "str",
@@ -3307,6 +3330,9 @@
    "ctbase": "text",
    "ctpull": "text",
    "ctwhyw": "text"
+  },
+  "ev_danger": {
+   "cls": "text"
   },
   "ev_harass_window": {
    "src": "text"

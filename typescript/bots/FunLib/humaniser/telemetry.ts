@@ -55,6 +55,8 @@ export const DEFAULTS = {
     PerfTop: 25,
     // ev=cut: a decision's API inputs beside it, so banked moments replay as fixtures (cut.ts; rework step 8).
     Cut: true,
+    // The shadow danger read (danger_read.ts, ev=danger): off skips the step.
+    Danger: true,
 };
 
 export type TelemetryConfig = typeof DEFAULTS;
