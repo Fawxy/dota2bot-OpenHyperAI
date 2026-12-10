@@ -3091,7 +3091,7 @@ export const EVENTS = {
         lane: "num",
         /** The planned hit second. */
         slot: "num",
-        /** kind=push_lane (push_fix.ts, Ours.Push; one line per change of a hero's lane pick, `lane` 0 for none, `why` best, stick or none, or off on the shadow): each lane's read as `<lane>:<wave>/<hero>/<foes>/<ours>`, its wave's distance to its attackable enemy tower, the hero's to that wave (`-` with no tower to hit), and the visible enemy heroes and ours (itself included) within 1,600 of the wave. */
+        /** `kind=push_lane` (logs of oha-push-fix's smokes and batch pf1, before the code's deletion; branch oha-push-fix at 5e65d0b8; one line per change of a hero's lane pick, `lane` 0 for none, `why` best, stick or none, or off on the shadow): each lane's read as `<lane>:<wave>/<hero>/<foes>/<ours>`, its wave's distance to its attackable enemy tower, the hero's to that wave (`-` with no tower to hit), and the visible enemy heroes and ours (itself included) within 1,600 of the wave. */
         pls: "str",
         /** `kind=rune_detour` (logs before the row's deletion, oha-rune-detour-delete; so are `ex` and `dr`): the own jungle bounty's rune id. */
         rune: "num",

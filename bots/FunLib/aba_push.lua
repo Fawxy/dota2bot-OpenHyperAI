@@ -21,15 +21,6 @@ local function __TS__StringIncludes(self, searchString, position)
     local index = string.find(self, searchString, position, true)
     return index ~= nil
 end
-
-local function __TS__ArraySome(self, callbackfn, thisArg)
-    for i = 1, #self do
-        if callbackfn(thisArg, self[i], i - 1, self) then
-            return true
-        end
-    end
-    return false
-end
 -- End of Lua Library inline imports
 local ____exports = {}
 local updateGameStateCache, updateLocationStateCache, updateUnitStateCache, presence_adjust, pingTimeDelta, StartToPushTime, BOT_MODE_DESIRE_EXTRA_LOW, hEnemyAncient, PUSH_CACHE_TTL, gameStateCache, locationStateCache, unitStateCache, BASE_ANC_RADIUS
@@ -737,14 +728,7 @@ function ____exports.PushThink(bot, lane)
     if jmz.CanNotUseAction(bot) then
         return Telemetry.NotePushExit(bot, "cant")
     end
-    local fix = PushFix.On()
-    local ____fix_2
-    if fix then
-        ____fix_2 = PushFix.Busy(bot)
-    else
-        ____fix_2 = jmz.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "push")
-    end
-    if ____fix_2 then
+    if jmz.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "push") then
         return Telemetry.NotePushExit(bot, "busy")
     end
     autoCleanupCache()
@@ -858,21 +842,6 @@ function ____exports.PushThink(bot, lane)
             end
         end
     end
-    if fix and bTowerNearby and jmz.CanBeAttacked(nEnemyTowers[1]) then
-        local tower = nEnemyTowers[1]
-        local reach = tower:GetAttackRange() + 100
-        if __TS__ArraySome(
-            nAllyCreeps,
-            function(____, c) return jmz.IsValid(c) and GetUnitToUnitDistance(c, tower) <= reach end
-        ) then
-            if jmz.IsInRange(bot, tower, botAttackRange + 150) then
-                bot:Action_AttackUnit(tower, true)
-                return Telemetry.NotePushExit(bot, "bhit")
-            end
-            bot:Action_MoveToLocation(tower:GetLocation())
-            return Telemetry.NotePushExit(bot, "bwalk")
-        end
-    end
     local hgTarget = SelectOrStickHGTarget(bot, lane, targetLoc)
     if hgTarget then
         if jmz.IsInRange(bot, hgTarget, botAttackRange + 150) then
@@ -884,18 +853,9 @@ function ____exports.PushThink(bot, lane)
         end
         return
     end
-    if (fix and GetUnitToLocationDistance(bot, targetLoc) or botState.distanceToTargetLoc) > 500 then
+    if botState.distanceToTargetLoc > 500 then
         bot:Action_MoveToLocation(targetLoc)
         return Telemetry.NotePushExit(bot, "fwalk")
-    elseif fix then
-        if DotaTime() >= PushFix.NextMove(bot) and not PushFix.Running(bot) then
-            bot:Action_AttackMove(jmz.GetRandomLocationWithinDist(targetLoc, 0, 400))
-            PushFix.SetNextMove(
-                bot,
-                DotaTime() + RandomFloat(0.05, 0.3)
-            )
-            return Telemetry.NotePushExit(bot, "famove")
-        end
     else
         if DotaTime() >= fNextMovementTime then
             local attackMoveLoc = jmz.GetRandomLocationWithinDist(targetLoc, 0, 400)

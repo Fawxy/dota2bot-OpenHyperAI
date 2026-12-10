@@ -736,9 +736,7 @@ export function PushThink(bot: Unit, lane: Lane): void {
 
     // 1) baseline action gates
     if (jmz.CanNotUseAction(bot)) return Telemetry.NotePushExit(bot, "cant");
-    // Ours.Push: stock's gate also counts running, so a hero on its way is never given a new order until it stops.
-    const fix = PushFix.On();
-    if (fix ? PushFix.Busy(bot) : jmz.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "push")) return Telemetry.NotePushExit(bot, "busy");
+    if (jmz.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "push")) return Telemetry.NotePushExit(bot, "busy");
 
     // Update global caches
     autoCleanupCache();
@@ -866,20 +864,6 @@ export function PushThink(bot: Unit, lane: Lane): void {
         return Telemetry.NotePushExit(bot, "creep");
     }
 
-    // Ours.Push: no creep in front of it, the nearest enemy tower is hit while a creep of ours is in its reach to take its shots.
-    if (fix && bTowerNearby && jmz.CanBeAttacked(nEnemyTowers[0])) {
-        const tower = nEnemyTowers[0];
-        const reach = tower.GetAttackRange() + 100;
-        if (nAllyCreeps.some((c) => jmz.IsValid(c) && GetUnitToUnitDistance(c, tower) <= reach)) {
-            if (jmz.IsInRange(bot, tower, botAttackRange + 150)) {
-                bot.Action_AttackUnit(tower, true);
-                return Telemetry.NotePushExit(bot, "bhit");
-            }
-            bot.Action_MoveToLocation(tower.GetLocation());
-            return Telemetry.NotePushExit(bot, "bwalk");
-        }
-    }
-
     // 9) High-ground building priorities: barracks → towers → fillers
     // Unified high-ground objective selection with stickiness (prevents thrash)
     const hgTarget = SelectOrStickHGTarget(bot, lane, targetLoc);
@@ -895,17 +879,9 @@ export function PushThink(bot: Unit, lane: Lane): void {
     }
 
     // 10) Movement fallback: path to approach point, then do small attack-move jitter to hold space
-    // Ours.Push: the distance read fresh (stock's cached copy was built without the point and reads 0, so stock never walks) and
-    // the movement timer the hero's own (stock's is one for its whole team); the attack-move goes only to a hero that stopped.
-    if ((fix ? GetUnitToLocationDistance(bot, targetLoc) : botState.distanceToTargetLoc) > 500) {
+    if (botState.distanceToTargetLoc > 500) {
         bot.Action_MoveToLocation(targetLoc);
         return Telemetry.NotePushExit(bot, "fwalk");
-    } else if (fix) {
-        if (DotaTime() >= PushFix.NextMove(bot) && !PushFix.Running(bot)) {
-            bot.Action_AttackMove(jmz.GetRandomLocationWithinDist(targetLoc, 0, 400));
-            PushFix.SetNextMove(bot, DotaTime() + RandomFloat(0.05, 0.3));
-            return Telemetry.NotePushExit(bot, "famove");
-        }
     } else {
         if (DotaTime() >= fNextMovementTime) {
             const attackMoveLoc = jmz.GetRandomLocationWithinDist(targetLoc, 0, 400);

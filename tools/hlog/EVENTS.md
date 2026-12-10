@@ -1488,7 +1488,7 @@ Slice support-lane: one line per judgement decision (bot-structure s2). kind: th
 - `src` str: Who decided: `own` or `ping`; `shadow` for a converted row switched off, written by the decider (the pull, the stack: `go=0 why=off`, the slot and `want` as the pull would have read them).
 - `lane` num: The lane.
 - `slot` num: The planned hit second.
-- `pls` str: kind=push_lane (push_fix.ts, Ours.Push; one line per change of a hero's lane pick, `lane` 0 for none, `why` best, stick or none, or off on the shadow): each lane's read as `<lane>:<wave>/<hero>/<foes>/<ours>`, its wave's distance to its attackable enemy tower, the hero's to that wave (`-` with no tower to hit), and the visible enemy heroes and ours (itself included) within 1,600 of the wave.
+- `pls` str: `kind=push_lane` (logs of oha-push-fix's smokes and batch pf1, before the code's deletion; branch oha-push-fix at 5e65d0b8; one line per change of a hero's lane pick, `lane` 0 for none, `why` best, stick or none, or off on the shadow): each lane's read as `<lane>:<wave>/<hero>/<foes>/<ours>`, its wave's distance to its attackable enemy tower, the hero's to that wave (`-` with no tower to hit), and the visible enemy heroes and ours (itself included) within 1,600 of the wave.
 - `rune` num: `kind=rune_detour` (logs before the row's deletion, oha-rune-detour-delete; so are `ex` and `dr`): the own jungle bounty's rune id.
 - `ex` num: `kind=rune_detour`: the smallest detour the pass read (s): the walk by the rune to the lane front, less the walk there.
 - `dr` num: `kind=rune_detour`: the distance to the rune at that read.

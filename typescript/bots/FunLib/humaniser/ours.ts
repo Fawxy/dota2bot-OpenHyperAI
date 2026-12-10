@@ -91,12 +91,6 @@ export const DEFAULTS = {
      *  slots as a shadow (`ev=choice kind=farm_loop src=shadow`) and stock plays. On: it beat the off arm on its line (the team's neutral last
      *  hits, 10:00 to 20:00) in its own batch. */
     FarmLoop: true,
-    /** Stock push mode's two faults (push_fix.ts, slice oha-push-fix): each hero's push goes to the lane whose wave is nearest an
-     *  attackable enemy tower, plus its own walk to that wave, where enemies do not outnumber ours (the lane's tie inside push mode:
-     *  stock's desire on it, the other two 0); and PushThink reads its distance fresh, keeps a movement timer per hero, asks a
-     *  running hero again and hits the nearest enemy tower with no creep in front while a creep of ours is in its reach. Off:
-     *  stock, and the lane pick logged as a shadow (`ev=choice kind=push_lane src=shadow`). */
-    Push: false,
     /** Slice threat (design docs/proposals/2026-11-09-fights-and-retreat.md s5.1-5.2): the missing-hero and visible-threat
      *  gates of the jobs' trip read (SafeGather.TripGate) read Threat.Read (the missing belief, a
      *  weight per unseen hero by game minute, in place of a count) and log ev=threat. */
