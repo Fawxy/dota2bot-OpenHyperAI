@@ -2236,13 +2236,7 @@
    "ctpayw": "num",
    "cthpgw": "num",
    "ctawayw": "num",
-   "ctmgw": "num",
-   "twid": "num",
-   "twtier": "num",
-   "twd": "num",
-   "twnc": "num",
-   "twat": "str",
-   "twmode": "str"
+   "ctmgw": "num"
   },
   "harass_window": {
    "pid": "num",
@@ -3310,9 +3304,7 @@
    "ctcset": "text",
    "ctbase": "text",
    "ctpull": "text",
-   "ctwhyw": "text",
-   "twat": "text",
-   "twmode": "text"
+   "ctwhyw": "text"
   },
   "ev_harass_window": {
    "src": "text"

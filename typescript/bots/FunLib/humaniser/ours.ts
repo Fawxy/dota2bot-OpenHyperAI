@@ -91,10 +91,6 @@ export const DEFAULTS = {
      *  slots as a shadow (`ev=choice kind=farm_loop src=shadow`) and stock plays. On: it beat the off arm on its line (the team's neutral last
      *  hits, 10:00 to 20:00) in its own batch. */
     FarmLoop: true,
-    /** The tower hit, a decider row (tower_hit.ts, slice oha-tower-hit): from 10:00 a hero within reach of an attackable enemy tower that has
-     *  our lane creeps inside its range walks to it, clears the enemy lane creeps there and hits the tower, stepping out of its range while it
-     *  targets the hero. Off: the row logs each opportunity as a shadow and stock plays. */
-    TowerHit: false,
     /** Slice threat (design docs/proposals/2026-11-09-fights-and-retreat.md s5.1-5.2): the missing-hero and visible-threat
      *  gates of the jobs' trip read (SafeGather.TripGate) read Threat.Read (the missing belief, a
      *  weight per unseen hero by game minute, in place of a count) and log ev=threat. */

@@ -6,15 +6,12 @@
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
 import * as Claims from "bots/FunLib/humaniser/claims";
 import * as CreepClaim from "bots/FunLib/humaniser/creep_claim";
-import * as TowerRead from "bots/FunLib/humaniser/tower_read";
 
 export interface Reads {
     camp: typeof CampRead;
     creep: typeof CreepClaim;
     /** Who holds a claim on a target (the decider's). */
     claims: typeof Claims;
-    /** The enemy lanes' lowest standing towers and our creeps at them (tower_read.ts). */
-    tower: typeof TowerRead;
 }
 
-export const READS: Reads = { camp: CampRead, creep: CreepClaim, claims: Claims, tower: TowerRead };
+export const READS: Reads = { camp: CampRead, creep: CreepClaim, claims: Claims };

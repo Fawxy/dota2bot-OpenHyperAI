@@ -1313,15 +1313,15 @@ export const EVENTS = {
         pid: "num",
         /** The attempt id: a number unique per hero within a game, allocated when a decision goes (or the job starts with no decision line) and shared by the go `ev=choice` line of a decider row's attempt, this job's `start` and `end` lines and its result line (`ev=pull_job`, `ev=stack`, `ev=rune_job`; none for `rune_detour`, whose `end` line is its result). On `job=creep` it is allocated at the go (creep_row.ts) and is on the go `ev=choice kind=creep` line, the start and the end; absent on logs before oha-creep-swing, whose creep lines join by `cid`. */
         aid: "num",
-        /** On `start`: what the attempt acts on, `<kind>:<id>`: `camp:<spawner index>` (`job=pull`, `job=stack`: as the result line's `camp`) or `rune:<rune id>` (`job=rune_detour`: as its `ev=choice` `rune`) or `tower:<team>:<id>` (`job=tower_hit`) or `creep:<cid>` (`job=aggro`: our ranged creep the draw is for; its claim is keyed `draw:<cid>`). Absent for `job=rune`, whose lines log no rune id, and on `end`. */
+        /** On `start`: what the attempt acts on, `<kind>:<id>`: `camp:<spawner index>` (`job=pull`, `job=stack`: as the result line's `camp`) or `rune:<rune id>` (`job=rune_detour`: as its `ev=choice` `rune`) or `creep:<cid>` (`job=aggro`: our ranged creep the draw is for; its claim is keyed `draw:<cid>`). Absent for `job=rune`, whose lines log no rune id, and on `end`. */
         tgt: "str",
         /** `stack`, `rune`, `pull`, `rune_detour`, `farm_loop` (farm_loop.ts: one trip to a camp, phases `go` and `farm`, its end `why` as `ev=camp_trip`), `creep` (creep_row.ts: one attempt on a creep, its end `why` the engine lastHit's reason) or `aggro` (the draw, a deleted row: logs before its deletion, oha-aggro-delete; its phases `start`, `order`, `resume`, `end`). */
         job: "str",
-        /** `start` (`why=trigger`) or `end`; `reserve` and `drop` (`job=creep`, a reserved right-click): the creep reserved at the go, and a reservation ended with no start. `job=pull`: also each phase as it begins (pull_job.ts `PHASES`: `travel`, `wait`, `aggro`, `lead`, `shed`, `watch`, `bail`), with `hold`; `job=tower_hit` likewise (tower_hit.ts `PHASES`: `go`, `hit`); `job=stack` likewise (stack_job.ts `PHASES`: `travel`, `wait`, `aggro`, `exit`; older logs' double stacks wrote travel, wait and aggro for camp A, then again for camp B, told apart only by order); a phase ends where the next line or the `end` line begins. */
+        /** `start` (`why=trigger`) or `end`; `reserve` and `drop` (`job=creep`, a reserved right-click): the creep reserved at the go, and a reservation ended with no start. `job=pull`: also each phase as it begins (pull_job.ts `PHASES`: `travel`, `wait`, `aggro`, `lead`, `shed`, `watch`, `bail`), with `hold`; `job=stack` likewise (stack_job.ts `PHASES`: `travel`, `wait`, `aggro`, `exit`; older logs' double stacks wrote travel, wait and aggro for camp A, then again for camp B, told apart only by order); a phase ends where the next line or the `end` line begins. */
         phase: "str",
-        /** `job=pull`, `job=stack` and `job=tower_hit` phase lines: the phase's hold, `hard` or `soft` (pull_job.ts, stack_job.ts `PHASES`, ARCHITECTURE rule 8). */
+        /** `job=pull` and `job=stack` phase lines: the phase's hold, `hard` or `soft` (pull_job.ts, stack_job.ts `PHASES`, ARCHITECTURE rule 8). */
         hold: "str",
-        /** `job=tower_hit` end: `fallen`, `shielded`, `wave`, `dead`, `late`, `cut`, `danger:<why>` (the decider's watch). On `end`: the job's `ev=stack`, `ev=rune_job` or `ev=pull_job` `why`. On `job=creep phase=drop`: `gone` (the creep left the read or died), `early` (no longer about to come due), `late` (not reachable before it dies), `row` (another task runs for the hero), `tower` (our tower now attacks it), `refused` (the runner refused the start), or the creep row's refusal kept from the last read (`Claim`'s, `claimed`, `wait`, `human`). */
+        /** On `end`: the job's `ev=stack`, `ev=rune_job` or `ev=pull_job` `why`. On `job=creep phase=drop`: `gone` (the creep left the read or died), `early` (no longer about to come due), `late` (not reachable before it dies), `row` (another task runs for the hero), `tower` (our tower now attacks it), `refused` (the runner refused the start), or the creep row's refusal kept from the last read (`Claim`'s, `claimed`, `wait`, `human`). */
         why: "str",
         /** The hosting mode's number. */
         host: "num",
@@ -3611,17 +3611,6 @@ export const EVENTS = {
         cthpgw: "num",
         ctawayw: "num",
         ctmgw: "num",
-        /** `kind=tower_hit` (tower_hit.ts): the tower's id (`Tower` enum: 0 to 8, lane by tier) and its tier (1 to 3) of the lane's lowest standing tower. */
-        twid: "num",
-        twtier: "num",
-        /** `kind=tower_hit`: the hero's distance from the tower. */
-        twd: "num",
-        /** `kind=tower_hit`: our living lane creeps within the tower's attack range plus `HullSlack` of it. */
-        twnc: "num",
-        /** `kind=tower_hit`: what the tower attacks now, `hero` (any hero), `creep` or `none`. */
-        twat: "str",
-        /** `kind=tower_hit`: the hero's active mode's name when the line was written. */
-        twmode: "str",
     },
     /**
      * The harass opening's window (harass_offer.ts, slice oha-harass; the batch's line): one line `WINDOW` (4 s) after each opening, a

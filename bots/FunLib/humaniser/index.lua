@@ -53,7 +53,6 @@ local HarassOffer = require(GetScriptDirectory().."/FunLib/humaniser/harass_offe
 local AssistOffer = require(GetScriptDirectory().."/FunLib/humaniser/assist_offer")
 local CreepRow = require(GetScriptDirectory().."/FunLib/humaniser/creep_row")
 local HarassRow = require(GetScriptDirectory().."/FunLib/humaniser/harass_row")
-local TowerHit = require(GetScriptDirectory().."/FunLib/humaniser/tower_hit")
 local Chooser = require(GetScriptDirectory().."/FunLib/humaniser/chooser")
 local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
 local ChoiceShadow = require(GetScriptDirectory().."/FunLib/humaniser/choice_shadow")
@@ -273,7 +272,6 @@ local rows = {
     {"PullRow", PullJob.ROW},
     {"StackRow", StackJob.ROW},
     {"CreepRow", CreepRow.ROW},
-    {"TowerHitRow", TowerHit.ROW},
     {"FarmLoopRow", FarmLoop.ROW},
     {"HarassRow", HarassRow.ROW}
 }

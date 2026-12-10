@@ -30,7 +30,7 @@ function ____exports.Enabled()
 end
 --- A switch whose job runs on the bundle: it loads the bundle through `ForOurs` with the humaniser off.
 local function oursOn()
-    return Ours.On("RuneRotation") or Ours.On("SupportPull") or Ours.On("TowerHit")
+    return Ours.On("RuneRotation") or Ours.On("SupportPull")
 end
 --- A core counts as able to take a creep this far past its attack range (`judgement`).
 local CORE_REACH_BUFFER = 150
