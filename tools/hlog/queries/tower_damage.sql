@@ -3,8 +3,9 @@
 -- attacker), then for the other team's towers:
 --   hp_lost   HP lost: the sum of each line's drop from the same tower's line before it (a tower's first line is its baseline and
 --             drops nothing; a rise is not counted)
---   hp_near   of that, the drops where a living hero of `team` stood within 1,200 of the tower in the second before the line
---             (ev_snap, hp above 0): the hero pushes, apart from lane creeps alone
+--   hp_near   of that, the drops where a living bot hero of `team` stood within 1,200 of the tower in the second before the line
+--             (ev_snap, hp above 0): the hero pushes, apart from lane creeps alone. A human's hero logs no snapshot and is not counted
+-- A team with no bots logs none of its towers, so the other team reads 0 there, not missing.
 --   fallen    towers fallen (ev=building_fall)
 -- Params: like (a path fragment or run label) or batch (the exact run name), one is required; from, until (default 600 and 1200).
 -- ensure: ev_tower_hp(team, id, hp, mx)

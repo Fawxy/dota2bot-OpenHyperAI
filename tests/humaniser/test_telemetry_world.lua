@@ -231,11 +231,15 @@ do
 	H.Telemetry.NotePushExit(b, "famove")
 	tick(H, { b }, 701.5)
 	tick(H, { b }, 703)
+	-- Ties by name, so the same counts give one string whatever order pairs walks them in.
+	for _, e in ipairs({ "fwait", "creep", "bhit", "cant", "ancient", "fwalk" }) do H.Telemetry.NotePushExit(b, e) end
+	tick(H, { b }, 704.5)
 	local s = events("snap")
-	check("three snapshots", #s == 3, #s)
+	check("four snapshots", #s == 4, #s)
 	check("no push before it thinks", s[1] and field(s[1], "pb") == nil, s[1])
 	check("exits most first", s[2] and field(s[2], "pb") == "busy:3;famove:1", s[2])
 	check("cleared once read", s[3] and field(s[3], "pb") == nil, s[3])
+	check("ties by name", s[4] and field(s[4], "pb") == "ancient:1;bhit:1;cant:1;creep:1;fwait:1;fwalk:1", s[4])
 end
 
 -- Barracks fall like towers, without a tier.

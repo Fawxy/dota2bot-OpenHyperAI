@@ -573,7 +573,6 @@ export function NoteLaneStep(bot: Unit, step: string): void {
     s.laneStepAt = DotaTime();
 }
 
-/** The snapshot's `step`: the last one after `since` (the previous snapshot), `none` if the Think did not run, `valve` if it has none. */
 /** Every PushThink (aba_push): the exit it took (ev=snap `pb`). */
 export function NotePushExit(bot: Unit, exit: string): void {
     const s = stateFor(bot.GetPlayerID());
@@ -590,12 +589,13 @@ function pushExitField(bot: Unit): string | undefined {
     s.pushExits = undefined;
     const parts: [string, number][] = [];
     for (const [k, v] of Object.entries(n)) parts.push([k, v]);
-    parts.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+    parts.sort((a, b) => (b[1] !== a[1] ? b[1] - a[1] : a[0] < b[0] ? -1 : 1));
     return parts.map(([k, v]) => `${k}:${v}`).join(";");
 }
 
 const guardedPushExits = Guard("Telemetry.PushExits", pushExitField, () => undefined);
 
+/** The snapshot's `step`: the last one after `since` (the previous snapshot), `none` if the Think did not run, `valve` if it has none. */
 function laneStepField(bot: Unit, since: number): string {
     const s = stateFor(bot.GetPlayerID());
     if (s.laneThink === false) return "valve";
