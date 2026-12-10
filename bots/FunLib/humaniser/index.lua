@@ -64,6 +64,7 @@ local Retreat = require(GetScriptDirectory().."/FunLib/humaniser/retreat")
 local SustainGather = require(GetScriptDirectory().."/FunLib/humaniser/sustain_gather")
 local SustainAct = require(GetScriptDirectory().."/FunLib/humaniser/sustain_act")
 local SafeGather = require(GetScriptDirectory().."/FunLib/humaniser/safe_gather")
+local DangerRead = require(GetScriptDirectory().."/FunLib/humaniser/danger_read")
 local CastLog = require(GetScriptDirectory().."/FunLib/humaniser/cast_log")
 ____exports.Config = Config
 ____exports.HDebug = HDebug
@@ -117,6 +118,7 @@ local steps = {
     creepOfferShadow = CreepOffer.Shadow,
     harassShadow = HarassOffer.Shadow,
     assistShadow = AssistOffer.Shadow,
+    dangerShadow = DangerRead.Tick,
     probe = ApiProbe.Tick,
     tasks = Tasks.Tick
 }
@@ -194,6 +196,7 @@ local function tick(bot)
     pcall(steps.creepOfferShadow, bot)
     pcall(steps.harassShadow, bot)
     pcall(steps.assistShadow, bot)
+    pcall(steps.dangerShadow, bot)
     pcall(steps.probe, bot)
     pcall(VisionMap.Tick, bot)
     steps.tasks(bot)

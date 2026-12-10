@@ -3621,6 +3621,43 @@ export const EVENTS = {
      * at the end (0 dead; the last seen while out of sight), `ehm` its max HP last seen, `edead` 1 when it died in it, `eunseen` 1 when out of sight at the end, `wlen` the
      * window's seconds (shorter when it died).
      */
+    /** The danger read (danger_read.ts), shadow: one line a second per living bot hero up to 20:00. What the enemy heroes that can reach the hero within 3 s would do, and its walk to cover. Decides nothing. Absent fields are absent. */
+    danger: {
+        pid: "num",
+        /** The hero's HP and HP percent (integer). */
+        hp: "num",
+        hpp: "num",
+        /** Estimated damage on the hero over the window from the enemies in reach (SpellReady.DamageOn, each over the time left after it arrives). */
+        dmg: "num",
+        /** Their ready stun seconds summed and the longest; their ready slow seconds summed. */
+        stn: "num",
+        stm: "num",
+        slw: "num",
+        /** Enemy heroes in reach within the window. */
+        ne: "num",
+        /** Visible enemy heroes within 1,600. */
+        vis: "num",
+        /** Unseen enemy positions within 1,600 plus their run since the sighting (350 a second, capped 1,200). */
+        fog: "num",
+        /** Seconds until the nearest visible enemy within 1,600 is in reach (absent if none). */
+        eta: "num",
+        /** Seconds to walk inside the nearest allied tower's reach (0 inside; absent with no tower), to within 1,200 of our fountain, and the lesser of the two. */
+        wt: "num",
+        wf: "num",
+        wc: "num",
+        /** Margin: eta less the walk to cover, less the longest ready stun when negative before it. Positive reaches cover first, negative is caught (absent without eta). */
+        mg: "num",
+        /** Tier (1..4) of an allied tower whose reach holds the hero, else 0; 1 when an enemy tower's reach does. Raw: discounts nothing in `cls`. */
+        otw: "num",
+        etw: "num",
+        /** Our other heroes (humans too) that reach some enemy in reach within the window. */
+        na: "num",
+        /** Seconds for our heroes in reach to kill the enemy that dies soonest, and for the enemies to kill this hero; capped 30 (tttk absent with no damage). */
+        ottk: "num",
+        tttk: "num",
+        /** `lethal` (dmg at least HP), else `zone` (mg under 0), else `chip` (an enemy in reach), else `safe`. */
+        cls: "str",
+    },
     harass_window: {
         pid: "num",
         src: "str",

@@ -51,6 +51,7 @@ import * as SustainAct from "bots/FunLib/humaniser/sustain_act";
 export { SustainAct };
 import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
 export { SafeGather };
+import * as DangerRead from "bots/FunLib/humaniser/danger_read";
 import * as CastLog from "bots/FunLib/humaniser/cast_log";
 
 export function IsEnabled(): boolean {
@@ -76,6 +77,7 @@ const steps = {
     creepOfferShadow: CreepOffer.Shadow,
     harassShadow: HarassOffer.Shadow,
     assistShadow: AssistOffer.Shadow,
+    dangerShadow: DangerRead.Tick,
     probe: ApiProbe.Tick,
     tasks: Tasks.Tick,
 };
@@ -172,6 +174,8 @@ function tick(this: void, bot: Unit): void {
     pcall(steps.harassShadow, bot);
     // The chance to add a spell to a partner's attack on an enemy hero (ev=choice kind=assist src=shadow, slice oha-assist-shadow): reads and logs, no order.
     pcall(steps.assistShadow, bot);
+    // The danger read for every bot hero (ev=danger, shadow): reads and logs, no order.
+    pcall(steps.dangerShadow, bot);
     pcall(steps.probe, bot);
     // Overrides.VisionMap only: the map dump for the sight model (reads and logs).
     pcall(VisionMap.Tick, bot);
