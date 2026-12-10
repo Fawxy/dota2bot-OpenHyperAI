@@ -60,6 +60,14 @@ export const BOT = {
     ar: "num",
     /** Distance to the nearest living enemy hero within 1,200 that the bot can see, up to 12:00 (absent if none). */
     ed: "num",
+    /** Distance to the nearest living enemy hero in the team's sight within 3,000, all game (fog_memory.ts; absent if none). Bots only. */
+    vd: "num",
+    /**
+     * The living enemy heroes out of the team's sight last seen within 3,000 of the hero, all game, nearest first (fog_memory.ts
+     * `UnseenNear`): `pid:dist:tss`, the distance to the last-seen place and the seconds since (one decimal), joined by `;`.
+     * Absent if none. With `vd`, a second reads as an enemy in sight, one just lost to fog, or none near. Bots only.
+     */
+    fog: "str",
     /**
      * Damage sources, all game (view `hp_loss`): raw HP; damaged in the last second by a hero, a creep, a tower (the API's
      * flags); enemy heroes, enemy lane creeps, neutrals and enemy towers within 1,600 whose attack target is this bot.
@@ -468,6 +476,32 @@ export const EVENTS = {
         held: "num",
         /** Distance from the hero to where OHA sends it (its assigned lane's own front, `GetLaneFrontLocation` amount 0), as it fires. */
         d: "num",
+    },
+    /**
+     * OHA retreat's hand-off to Valve (retreat_fall.ts, all game, both teams): a negative `GetDesire` from
+     * `mode_retreat_generic.lua` runs Valve's C++ retreat desire instead, so each stretch of negative returns is one episode.
+     * `ph` start (the first negative return) or end (the first return of zero or more). `d` the return on that call; `drop` 1
+     * when the laning-stage -0.75 was applied on it and `push` 1 when that drop alone took it below zero (start); `un` OHA's
+     * own count of enemy heroes last seen within 3,200 in the last 5 s and `ne` its enemy heroes in sight within 1,600 (absent
+     * when the formula returned first); `hp` the hero's HP share (percent); `am`, `ad` the active mode and its desire (the
+     * engine's: Valve's C++ retreat while retreat leads). End: `secs` the episode's length, `dmin` its lowest return, `calls`
+     * its negative returns and `npush` those the drop alone took below zero.
+     */
+    retreat_fall: {
+        pid: "num",
+        ph: "str",
+        d: "num",
+        drop: "num",
+        push: "num",
+        un: "num",
+        ne: "num",
+        hp: "num",
+        am: "str",
+        ad: "num",
+        secs: "num",
+        dmin: "num",
+        calls: "num",
+        npush: "num",
     },
     /** Overrides.VisionMap (probe games only, `vision_map.ts`): the map's height grid and trees for a sight model. `kind`
      *  start (the box and `step`, `src` api | fallback), h (a row: `y`, `x0`, `n` cells, `hex` one digit a cell, the
