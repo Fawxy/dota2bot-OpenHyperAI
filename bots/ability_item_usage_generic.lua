@@ -6058,6 +6058,10 @@ end
 
 X.ConsiderItemDesire["item_flayers_bota"] = function( hItem )
 
+	local bAttacking = J.IsAttacking(bot)
+	local botAttackRange = bot:GetAttackRange()
+	local nEnemyHeroes = hNearbyEnemyHeroList
+
 	if J.IsGoingOnSomeone(bot) then
 		if  J.IsValidHero(botTarget)
 		and J.CanBeAttacked(botTarget)
@@ -6107,7 +6111,7 @@ X.ConsiderItemDesire["item_jidi_pollen_bag"] = function( hItem )
 
 	local nRadius = hItem:GetSpecialValueInt('debuff_radius')
 
-	local nInRangeEnemy = J.GetEnemiesNearLoc(botLocation, nRadius)
+	local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius)
 
 	if J.IsInTeamFight(bot, 1200) then
         if #nInRangeEnemy >= 2 then
@@ -6155,7 +6159,7 @@ X.ConsiderItemDesire["item_metamorphic_mandible"] = function( hItem )
 	if J.IsGoingOnSomeone(bot) then
 		if bot:WasRecentlyDamagedByAnyHero(2.0) then
 			local enemyDamage = 0
-			for _, enemyHero in pairs(nEnemyHeroes) do
+			for _, enemyHero in pairs(hNearbyEnemyHeroList) do
 				if  J.IsValidHero(enemyHero)
 				and not J.IsSuspiciousIllusion(enemyHero)
 				and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
@@ -8225,6 +8229,7 @@ X.ConsiderItemDesire["item_minotaur_horn"] = function( hItem )
     end
 
     local nEnemyHeroes = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
+    local nAllyHeroes = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
 
 	if (J.IsGoingOnSomeone(bot) or (J.IsRetreating(bot) and not J.IsRealInvisible(bot)))
     and #nEnemyHeroes > 0
