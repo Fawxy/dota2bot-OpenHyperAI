@@ -31,8 +31,9 @@ if Utils.BuggyHeroesDueToValveTooLazy[botName] then local_mode_laning_generic = 
 
 -- Who runs this file's Think: OHA's buggy-hero override, and a hero the humaniser asks it for (States.MayOwn: an ally of
 -- a human under Ours.Sustain or in a drill). Decided once at load: a defined Think replaces Valve's laning for the whole game.
--- Upstream 5c6ca31c also gave it to a pos 1 whose pos 5 is human; removed, so that pos 1 keeps Valve's C++ laning as in
--- every bot-only game we measure (J.IsPosxHuman also caches a false read at load for the whole game).
+-- Upstream 5c6ca31c also gave it to a pos 1 whose pos 5 was human when this file loaded (a human who takes pos 5 later by
+-- !pos was never seen: J.IsPosxHuman keeps its first read); removed, so that pos 1 keeps Valve's C++ laning as in every
+-- bot-only game we measure.
 local bOhaThink = local_mode_laning_generic ~= nil
 local bOwnsThink = bOhaThink or J.Humaniser.States.MayOwn(bot)
 
