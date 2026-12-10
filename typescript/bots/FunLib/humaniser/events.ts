@@ -384,7 +384,7 @@ export const EVENTS = {
         /** The creep's id for this log (Telemetry CreepId; joins an ev=idle_swing). */
         cid: "num",
     },
-    /** The human player's state, printed every frame (noisy). Bots log `snap` instead. */
+    /** A human player's hero and team, once, on the first frame it is seen; its state is in `snap` (`human`) like a bot's. */
     player: {
         pid: "num",
         hero: "str",

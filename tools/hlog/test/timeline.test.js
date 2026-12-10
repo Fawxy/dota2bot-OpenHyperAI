@@ -431,7 +431,7 @@ test('@decisions: outcomes and reasons by arm and side, each a share of its side
 });
 
 /**
- * Ten heroes, h0-h4 Radiant (pos 1-5) and h5-h9 Dire, each alone at its own spot 1,500 from the next; seven die, one per cause:
+ * Ten heroes, h0-h4 Radiant (pos 1-5) and h5-h9 Dire, each alone at its own spot 1,500 from the next; eight die:
  *   h0  100  two enemy heroes on it alone, and a tower on it at 97: tower (first match, over outnumbered_alone)
  *   h1  150  two enemy heroes on it alone: outnumbered_alone
  *   h2  200  three enemy heroes, h3 beside it while it is hit: outnumbered (3 > 1 + 1)
@@ -439,12 +439,13 @@ test('@decisions: outcomes and reasons by arm and side, each a share of its side
  *   h4  300  one enemy hero, h0 (back from its fountain) beside it while it is hit: even_numbers
  *   h5  350  creeps on it, no hero: creeps
  *   h6  400  nothing seen: unexplained
+ *   h7  430  creeps on it and hit by a hero none of whose heroes stood within 1,000 (a long-range spell): unexplained
  * A dead hero logs nothing for 20 s, then stands at its fountain.
  */
 function causeLines() {
     const DEATHS = {
         0: { T: 100, ah: 2, hit: true, towerAt: 97 }, 1: { T: 150, ah: 2, hit: true }, 2: { T: 200, ah: 3, hit: true },
-        3: { T: 250, ah: 1, hit: true }, 4: { T: 300, ah: 1, hit: true }, 5: { T: 350, ac: 1 }, 6: { T: 400 },
+        3: { T: 250, ah: 1, hit: true }, 4: { T: 300, ah: 1, hit: true }, 5: { T: 350, ac: 1 }, 6: { T: 400 }, 7: { T: 430, ah: 0, hit: true, ac: 1 },
     };
     const BESIDE = { 3: [2, 190, 200], 0: [4, 290, 300] };
     const home = pid => [-6000 + 1500 * pid, 0];
@@ -471,7 +472,7 @@ test('timeline deaths: each death\'s cause is the loss ledger\'s, first match fi
     const rows = only(timelineRows(store, file, { kind: 'death' }), 'death');
     assert.deepStrictEqual(rows.map(r => [r.hero, r.t, r.why]), [
         ['h0', 100, 'tower'], ['h1', 150, 'outnumbered_alone'], ['h2', 200, 'outnumbered'], ['h3', 250, 'duel'],
-        ['h4', 300, 'even_numbers'], ['h5', 350, 'creeps'], ['h6', 400, 'unexplained'],
+        ['h4', 300, 'even_numbers'], ['h5', 350, 'creeps'], ['h6', 400, 'unexplained'], ['h7', 430, 'unexplained'],
     ]);
     assert.strictEqual(rows[0].detail, 'died in laning: tower');
     const ledger = store.query(fs.readFileSync(path.join(__dirname, '../queries/ledger_deaths.sql'), 'utf8'),
