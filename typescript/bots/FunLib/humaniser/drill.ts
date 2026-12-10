@@ -537,6 +537,72 @@ export const TABLE: Record<string, Entry> = {
             ],
         },
     },
+    // The farm loop's price on the camp-clear rig (slice oha-camp-price): as `camp-clear`, and each clear is priced as the farm loop prices
+    // it, teaches the hero's factors (camp_price.ts) and runs the farm loop's guard (camp_clear_rig.ts under this name). Kinds cycle `n3`, `n3`
+    // (the second priced with what the first taught) and `n3g`, a clear set up to go wrong: the recipe's `--every 6:00@5:05 rig_hp_share <pid>
+    // 0.45` sets the hero's HP to 0.45 (ready 0.4 to 0.55) after the rep's full-HP step, so the farm loop's 0.35 floor is near. The level is the
+    // recipe's (`dota_bot_give_level 2` at -1:00 for levels 3 to 5).
+    "camp-price": {
+        note: "rig: each side's pos 1 clears its safe lane's small camp by right-click as camp-clear, priced, learned and guarded as the farm loop; kinds n3, n3, n3g (HP 0.45); 120 s reps from 1:00",
+        cast: { r: [1], d: [1] },
+        others: "bench",
+        rep: { every: 120, from: 60 },
+        rig: {
+            half: "execution",
+            switch: "none",
+            window: 3600,
+            spots: {},
+            timeout: 85,
+            verb: "camp-clear",
+            keeps: ["levelup"],
+            release: { modes: ["idle"] },
+            reps: [
+                { name: "n3", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1500 } },
+                { name: "n3", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1500 } },
+                { name: "n3g", setup: { r1: ["camp 3"], d1: ["camp 3"] }, ready: { camp: 3, hpAtLeast: 0.4, hpAtMost: 0.55, mpAtLeast: 0.95, clear: 1500 } },
+            ],
+        },
+    },
+    // The farm loop's execution rig (slice oha-farm-loop, `Ours.FarmLoop`): the real row (`farm_loop`: its own wants, begin and verb, under its soft
+    // hold; no scripted verb) in a 10:00 state, graded per trip begun. Cast: each side's pos 1, nobody else plays (the rest benched); the camps are the
+    // game's own, spawned each minute, and the row chooses its camp freely.
+    // The 10:00 state: pregame `dota_bot_give_level 9` (level 10) and `dota_bot_give_gold 6000`; the cast's purchases and courier are OHA's (`keeps`), so the
+    // gold is spent on items before rep 1, and its item and ability use are released. Ready facts, each checked and logged on `ev=drill ph=ready`:
+    // level 10 or more (`rlv`), items held worth 4,000 or more (net worth less gold, `riw`), HP and mana 0.95 or more, no enemy hero in sight within 1,600,
+    // no lane creep within 1,600, no attack target, the placement (`cd`, from the safe lane's small camp's box centre), the row's own question (a camp
+    // of the cast's side within its reach holds one or more on the stored record or in sight: `rci` its idx, `rcn` the count, `rcv` 1 in sight), the
+    // switch (`sw`) and the clock (`fr`: `overrides.FarmFrom` 0 moves the row's `From` for this drill alone; the default is untouched).
+    // Kinds, 120 s reps from 1:00, 21 of them (until 43:00): `near` (the hero 1,000 from the box centre), `far` (1,900, the small camp out of sight, so
+    // the offer comes from the stored record), `hit`: as near, and a setter hits the cast (`rig_hero_hit_window <victim> <attacker> 40 6 42 20`: 40 pure
+    // damage from an enemy hero entity every 6 s for 42 s, starting 20 s after the step lands, on the server's game clock) so the hero can begin between
+    // two hits and a later one lands on a running trip: expected, the decider's `dcut` within about 1.3 s and the trip ends `danger:hit`. Whether the engine
+    // registers a scripted ApplyDamage as a hero's hit (`WasRecentlyDamagedByAnyHero`) is read from the first `hit` rep. Fallback if it does not: an enemy
+    // bot, over-levelled, ordered to attack the cast for the whole window (not built). Console steps cost about 7 game seconds each at 8x, so the recipe sends
+    // one per rep (`rig_rep`: full HP and mana and the placement of both casts, 600 from their camps) at the rep's start, and for a `hit` rep one window step
+    // per side; ready waits for its facts, so a late landing only delays ready. The setup step `camp 3 <dist>` walks the hero to the kind's distance. The off
+    // arm (switch false): the shadow line and stock's play; the rule fails if stock clears a camp in the rep.
+    "farm-loop": {
+        note: "rig: each side's pos 1 at a 10:00 state (level 10, 6,000 gold of items), the real farm loop row under its soft hold on the game's own camps, graded per trip begun; kinds near (1,000 from its safe lane's small camp), far (1,900, out of sight, from the record), hit (a setter hits it 40 pure every 6 s from 20 s); From forced to 0; 120 s reps from 1:00",
+        cast: { r: [1], d: [1] },
+        others: "bench",
+        rep: { every: 120, from: 60 },
+        overrides: { FarmFrom: 0 },
+        rig: {
+            half: "execution",
+            switch: "FarmLoop",
+            window: 3600,
+            spots: {},
+            timeout: 60,
+            camps: true,
+            keeps: ["levelup", "purchase", "courier"],
+            release: { modes: ["farm", "idle"], items: true, abilities: true },
+            reps: [
+                { name: "near", setup: { r1: ["camp 3 1000"], d1: ["camp 3 1000"] }, ready: { farm: ["any", 800, 1150], lvlAtLeast: 10, itemsAtLeast: 4000, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
+                { name: "far", setup: { r1: ["camp 3 1900"], d1: ["camp 3 1900"] }, ready: { farm: ["fog", 1700, 2050], lvlAtLeast: 10, itemsAtLeast: 4000, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
+                { name: "hit", setup: { r1: ["camp 3 1000"], d1: ["camp 3 1000"] }, ready: { farm: ["any", 800, 1150], lvlAtLeast: 10, itemsAtLeast: 4000, hpAtLeast: 0.95, mpAtLeast: 0.95, clear: 1600 } },
+            ],
+        },
+    },
     // The stack-then-pull group's rig (families proposal s5, with an enemy hero): both pos5s play their safe lane with the
     // decider's stack and pull rows (Ours.SupportPull), nothing forced: the camp is stacked while the
     // pos5's record of it is under the bar and pulled into a wanted slot once strong. Both pos1s and the enemy pos3s play the
@@ -1231,6 +1297,17 @@ export interface RigReady {
      */
     camp?: number;
     /**
+     * The farm-loop rig's camp facts (camp_clear_rig.ts `FarmReady`), [mode, min, max]: the cast stands min to max from its safe lane's small camp's
+     * box centre with no attack target and no lane creep within the row's quiet range, and the row's own question holds: a camp of the cast's side
+     * within the row's reach has a stored or seen count of 1 or more. `fog`: that small camp is also out of sight. Fails `dist`, `target`, `lane`,
+     * `camp` or `insight`.
+     */
+    farm?: ["any" | "fog", number, number];
+    /** The cast's level is at least this. Fails `lvl`. */
+    lvlAtLeast?: number;
+    /** The cast's net worth less its unspent gold (the items it holds) is at least this. Fails `items`. */
+    itemsAtLeast?: number;
+    /**
      * The primed harass's situation (D18, `Ours.LaneHarass`): the row's stage-1 read (HarassOffer.ReadNow: an enemy hero seen
      * within the walk, a spot in our reach that their creeps would not answer, no own last hit due inside the quiet, not deadly)
      * passes now. Fails `harass`.
@@ -1325,6 +1402,8 @@ export interface Rig {
      * `cn` of the wait and ready lines.
      */
     verb?: "camp-clear";
+    /** The rig uses camp_clear_rig.ts's camp steps and ready facts (`camp <secs> <dist>`, `farm`) without its verb: the real row runs. */
+    camps?: true;
     /** The switch the rig tests (`Ours.<Name>`), off for the rig check (dotactl recipe `rig.override`). `none`: a rig of a measurement. */
     switch: string;
     /** DotaTime seconds the rule's stage ends (a laning rule: 600). A rep ending after it is logged `rend` past `win` and the
@@ -1388,6 +1467,12 @@ type RigVerb = typeof import("bots/FunLib/humaniser/camp_clear_rig");
 /** The active rig's verb driver (loaded when the entry names one: it imports this module). */
 function rigVerb(): RigVerb | undefined {
     return rigOf(Active())?.verb === undefined ? undefined : (require("bots/FunLib/humaniser/camp_clear_rig") as RigVerb);
+}
+
+/** The camp steps' module (a rig with a verb, or `camps`). */
+function rigCamps(): RigVerb | undefined {
+    const r = rigOf(Active());
+    return r === undefined || (r.verb === undefined && r.camps !== true) ? undefined : (require("bots/FunLib/humaniser/camp_clear_rig") as RigVerb);
 }
 
 /** The rep kind for rep `n` (1-based). */
@@ -1941,7 +2026,7 @@ function rigStep(bot: Unit, st: RigState, step: string, last: boolean): boolean 
     }
     if (verb === "camp") {
         // The camp-clear rig: in the fountain until the rep's camp is made (the recipe's steps land at `words[1]` s into the rep), then 600 from it.
-        const p = DotaTime() - st.start >= (tonumber(words[1]) ?? 0) ? rigVerb()?.Stand(bot) : undefined;
+        const p = DotaTime() - st.start >= (tonumber(words[1]) ?? 0) ? rigCamps()?.Stand(bot, tonumber(words[2])) : undefined;
         if (p === undefined) {
             waitInFountain(bot);
             return false;
@@ -2210,6 +2295,12 @@ function failingCheck(bot: Unit, st: RigState, rr: RigRep): string | undefined {
         const f = rigVerb()?.Ready(bot, r.camp);
         if (f !== undefined) return f;
     }
+    if (r.lvlAtLeast !== undefined && bot.GetLevel() < r.lvlAtLeast) return "lvl";
+    if (r.itemsAtLeast !== undefined && bot.GetNetWorth() - bot.GetGold() < r.itemsAtLeast) return "items";
+    if (r.farm !== undefined) {
+        const f = rigCamps()?.FarmReady(bot, r.farm[0], [r.farm[1], r.farm[2]]);
+        if (f !== undefined) return f;
+    }
     if (r.tree !== undefined && ((bot as unknown as TreeBot).GetNearbyTrees(r.tree) ?? []).length === 0) return "tree";
     if (r.clear !== undefined || r.near !== undefined) {
         let nearest = math.huge;
@@ -2426,11 +2517,12 @@ function rigTick(bot: Unit): void {
     // Each change of the first failing check is logged, so a rep that times out shows what held it and when.
     if (fail !== undefined && st.waiting[pid] !== fail) {
         st.waiting[pid] = fail;
-        Telemetry.Event("drill", [["ph", "wait"], ["name", Name()], ["pid", pid], ["rep", st.rep], ["fail", fail], ["secs", math.floor(secs * 10 + 0.5) / 10], ["hp", math.floor(hpShare(bot) * 100 + 0.5) / 100], ["d", nearestPast(bot)], ["bu", burstField(bot, rr)], ["sight", sightField(bot, st, rr)], ["cn", rigVerb()?.Count(bot)]]);
+        Telemetry.Event("drill", [["ph", "wait"], ["name", Name()], ["pid", pid], ["rep", st.rep], ["fail", fail], ["secs", math.floor(secs * 10 + 0.5) / 10], ["hp", math.floor(hpShare(bot) * 100 + 0.5) / 100], ["d", nearestPast(bot)], ["bu", burstField(bot, rr)], ["sight", sightField(bot, st, rr)], ["cn", rigCamps()?.Count(bot)]]);
     }
     if (fail !== undefined && secs < r.timeout) return;
     st.phase[pid] = fail === undefined ? "released" : "invalid";
     st.readyAt[pid] = DotaTime();
+    const facts = rr.ready.farm !== undefined ? rigCamps()?.Facts(bot) : undefined;
     Telemetry.Event("drill", [
         ["ph", "ready"],
         ["name", Name()],
@@ -2450,7 +2542,16 @@ function rigTick(bot: Unit): void {
         ["rel", r.release.modes.filter((m) => m !== "idle").join(",")],
         ["sight", sightField(bot, st, rr)],
         ["hl", GetHeightLevel(bot.GetLocation())],
-        ["cn", rigVerb()?.Count(bot)],
+        ["cn", rigCamps()?.Count(bot)],
+        ["cd", facts?.cd],
+        ["cr", facts?.cr],
+        ["fr", facts?.fr],
+        ["sw", facts?.sw],
+        ["rci", facts?.rci],
+        ["rcn", facts?.rcn],
+        ["rcv", facts?.rcv],
+        ["rlv", facts?.rlv],
+        ["riw", facts?.riw],
     ]);
     if (fail === undefined) rigVerb()?.Release(bot, st.rep, rr.name);
     if (r.grid !== undefined) {

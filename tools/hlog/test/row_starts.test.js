@@ -92,6 +92,9 @@ const ON = [
     line(191, 'choice pid=5 kind=creep go=0 want=0 why=off src=shadow lane=3 slot=161 cid=13'),
     line(175, 'choice pid=6 kind=harass go=0 want=1 why=off src=shadow lane=2 slot=170 hep=2 hft=ok'),
     line(180, 'choice pid=6 kind=pull go=0 want=1 why=off src=shadow lane=2 slot=188'),
+    // The farm loop's slot line, at the read that would begin a trip; a slot it did not want is no start.
+    line(195, 'choice pid=6 kind=farm_loop go=0 want=1 why=off src=shadow lane=2 slot=180'),
+    line(225, 'choice pid=6 kind=farm_loop go=0 want=0 why=off src=shadow lane=2 slot=210'),
 ];
 // A build with no begin lines: the rows' own go lines are the real starts.
 const OLD = [
@@ -108,10 +111,11 @@ test('row_starts: each row\'s start time by its definition, real and shadow; an 
         ['A', 5, 'creep', 'shadow', 162.5, 'creep:12', 'opp'],
         ['A', 6, 'harass', 'shadow', 170, 'hero:2', 'opp'],
         ['A', 6, 'pull', 'shadow', 180, 'slot:188', 'opp'],
+        ['A', 6, 'farm_loop', 'shadow', 195, 'slot:180', 'opp'],
         ['B', 0, 'pull', 'real', 120, 'slot:128', 'test'],
         ['B', 0, 'creep', 'real', 143, 'creep:4', 'test'],
     ]);
-    assert.deepStrictEqual(rows.map(r => r.aim), ['deny', 'lh', null, null, null, 'deny']);
+    assert.deepStrictEqual(rows.map(r => r.aim), ['deny', 'lh', null, null, null, null, 'deny']);
     assert.strictEqual(rows[0].way, 'deny');
     assert.deepStrictEqual(store.query(SQL, { like: '%sv1%', row: 'pull', src: 'shadow' }).map(r => r.t), [180]);
 });

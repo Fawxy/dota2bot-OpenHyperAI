@@ -18,6 +18,8 @@
 --                           check holds it (pull: a weak camp, `startBlock`; stack: `rowBlock`), which the shadow does not
 --                           apply, so a shadow start here is an upper bound on the row's
 --             rune_detour   the line's time (a deleted row, on logs before oha-rune-detour-delete)
+--             farm_loop     the line's time: written at the slot's first read that would begin a trip (farm_loop.ts `slotOf`). A
+--                           trip runs for its walk and clear, so pass `win` (a trip's median seconds), and `from`, `until` past 600
 --           One per line: a creep or aggro line is one hero and creep, a harass line one cycle, a pull or stack line one slot.
 -- Columns: label, batch, lineup, arm, seat_team, rep, side (test: the label's seat; opp; NULL with no seat), team, pid, pos,
 -- row, src, t, tgt (`creep:<cid>`, `hero:<pid>`, `slot:<s>`, the begin's btgt), way, aim (the creep row's: `deny` on our
@@ -64,7 +66,7 @@ st_raw AS (
         CASE WHEN c.kind IN ('creep', 'aggro') THEN 'creep:' || c.cid WHEN c.kind = 'harass' THEN 'hero:' || c.hep ELSE 'slot:' || c.slot END, NULL,
         CASE WHEN c.kind = 'creep' THEN CASE WHEN c.who = 'o' THEN 'deny' ELSE 'lh' END END
     FROM gm JOIN ev_choice c ON c.game_id = gm.game_id
-    WHERE c.src = 'shadow' AND c.want = 1 AND c.kind IN ('creep', 'aggro', 'harass', 'pull', 'stack', 'rune_detour')
+    WHERE c.src = 'shadow' AND c.want = 1 AND c.kind IN ('creep', 'aggro', 'harass', 'pull', 'stack', 'rune_detour', 'farm_loop')
         AND (c.kind NOT IN ('creep', 'aggro') OR c.wo IS NOT NULL)
 ),
 st AS MATERIALIZED (
