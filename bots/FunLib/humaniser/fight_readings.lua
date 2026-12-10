@@ -161,12 +161,23 @@ function ____exports.AlliesNear(at, radius, always)
     do
         local i = 1
         while i <= 5 do
-            local m = GetTeamMember(i)
-            if ____exports.Alive(m) and not __TS__ArrayIncludes(out, m) and ____exports.Dist(
-                m:GetLocation(),
-                at
-            ) <= radius then
-                out[#out + 1] = m
+            do
+                local __continue21
+                repeat
+                    local m = GetTeamMember(i)
+                    if not ____exports.Alive(m) or __TS__ArrayIncludes(out, m) then
+                        __continue21 = true
+                        break
+                    end
+                    local l = m:GetLocation()
+                    if l ~= nil and ____exports.Dist(l, at) <= radius then
+                        out[#out + 1] = m
+                    end
+                    __continue21 = true
+                until true
+                if not __continue21 then
+                    break
+                end
             end
             i = i + 1
         end
@@ -183,11 +194,22 @@ function ____exports.EnemiesNear(at, radius, always)
         function(____, u) return ____exports.Alive(u) end
     )
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes)) do
-        if ____exports.Alive(e) and not e:IsIllusion() and not __TS__ArrayIncludes(out, e) and ____exports.Dist(
-            e:GetLocation(),
-            at
-        ) <= radius then
-            out[#out + 1] = e
+        do
+            local __continue26
+            repeat
+                if not ____exports.Alive(e) or e:IsIllusion() or __TS__ArrayIncludes(out, e) then
+                    __continue26 = true
+                    break
+                end
+                local l = e:GetLocation()
+                if l ~= nil and ____exports.Dist(l, at) <= radius then
+                    out[#out + 1] = e
+                end
+                __continue26 = true
+            until true
+            if not __continue26 then
+                break
+            end
         end
     end
     return out
