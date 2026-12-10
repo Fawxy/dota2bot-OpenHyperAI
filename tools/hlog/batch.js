@@ -1,6 +1,7 @@
 // One batch of paired games from a JSON spec: one-shot `dotactl run` per game, arms interleaved, then lineup_check, the log
 // bank and the tripwires. Run it as a background shell job (skill eval-run); it never holds the client between games.
 // Usage: node batch.js <spec.json> [--dry-run]
+// A spec's Ours values (set "Ours.K=v", ours) that the bot would read as off (a misspelt team, `on`) are a usage error before any game.
 //
 // Spec (paths relative to the master root unless absolute):
 //   { "name": "s1", "commit": "b2d2ba9",                          the bot commit every arm runs (dotactl --commit: its snapshot)
@@ -54,6 +55,35 @@ const BATCHES = path.join(os.homedir(), '.dotactl', 'batches');
 function seconds(until) {
     const m = String(until).match(/^(\d+):(\d\d)$/);
     return m ? Number(m[1]) * 60 + Number(m[2]) : Number(until);
+}
+
+const TEAM_NAMES = ['radiant', 'dire'];
+
+/** Whether an Ours value is one the bot reads (ours.ts): a boolean or a team (Ours.Team also takes false, not true). */
+function validOursValue(key, v) {
+    const isTeam = (typeof v === 'string' && TEAM_NAMES.includes(v.toLowerCase())) || v === 2 || v === 3;
+    return isTeam || (key === 'Team' ? v === false : typeof v === 'boolean');
+}
+
+/**
+ * Every problem in a spec's Ours values, as messages: a `set` entry Ours.<Key>=<value> (parsed as dotactl's parseSet does:
+ * digits a number, true and false booleans, else a string) or an `ours` value that the bot would silently read as off.
+ */
+function oursProblems(spec) {
+    const out = [];
+    for (const [arm, a] of Object.entries(spec.arms || {})) {
+        for (const entry of a.set || []) {
+            const m = String(entry).match(/^Ours\.(\w+)=(.*)$/);
+            if (!m) continue;
+            const raw = m[2];
+            const v = /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw === 'true' ? true : raw === 'false' ? false : raw;
+            if (!validOursValue(m[1], v)) out.push(`arm ${arm}: set "${entry}": Ours.${m[1]} takes ${m[1] === 'Team' ? 'false' : 'true, false'}, radiant, dire, 2 or 3, not ${JSON.stringify(raw)}`);
+        }
+        for (const [k, v] of Object.entries(a.ours || {})) {
+            if (typeof v !== 'boolean' && !(typeof v === 'string' && TEAM_NAMES.includes(v.toLowerCase()))) out.push(`arm ${arm}: ours.${k} is ${JSON.stringify(v)}, not a boolean or a team name (radiant, dire)`);
+        }
+    }
+    return out;
 }
 
 /** The games of a spec in run order: { label, rep, lineup, seed, arm, set, commit }. */
@@ -240,6 +270,11 @@ async function main(argv) {
             process.exit(2);
         }
     }
+    const oursBad = oursProblems(spec);
+    if (oursBad.length) {
+        for (const b of oursBad) console.error(`spec: ${b}`);
+        process.exit(2);
+    }
     if (spec.er !== undefined) {
         // A wrong ER spec path would otherwise surface only after the first pair of games.
         try { JSON.parse(fs.readFileSync(erPath(spec), 'utf8')); } catch (e) {
@@ -341,4 +376,4 @@ function printHelp() {
 if (require.main === module && (process.argv.includes('--help') || process.argv.includes('-h'))) printHelp();
 else if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error(e); process.exit(1); });
 
-module.exports = { plan, planSummary, runArgs, pinCommits, pinRemote, seconds, remoteJob, runRemote, judge, decided };
+module.exports = { oursProblems, plan, planSummary, runArgs, pinCommits, pinRemote, seconds, remoteJob, runRemote, judge, decided };
