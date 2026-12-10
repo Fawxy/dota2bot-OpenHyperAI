@@ -26,6 +26,7 @@ local ____exports = {}
 local updateGameStateCache, updateLocationStateCache, updateUnitStateCache, presence_adjust, pingTimeDelta, StartToPushTime, BOT_MODE_DESIRE_EXTRA_LOW, hEnemyAncient, PUSH_CACHE_TTL, gameStateCache, locationStateCache, unitStateCache, BASE_ANC_RADIUS
 local jmz = require(GetScriptDirectory().."/FunLib/jmz_func")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
+local PushFix = require(GetScriptDirectory().."/FunLib/humaniser/push_fix")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Barracks = ____dota.Barracks
 local BotMode = ____dota.BotMode
@@ -283,9 +284,13 @@ function ____exports.GetPushDesireHelper(bot, lane)
             0.98
         )
     end
-    local pushLane = ____exports.WhichLaneToPush(bot, lane)
+    local ourLane = PushFix.LaneFor(bot)
+    if ourLane ~= nil and ourLane ~= lane then
+        return BotModeDesire.None
+    end
+    local pushLane = ourLane or ____exports.WhichLaneToPush(bot, lane)
     local isCurrentLanePushLane = pushLane == lane
-    if not jmz.IsCore(bot) and isCurrentLanePushLane or jmz.IsCore(bot) and (jmz.IsLateGame() and isCurrentLanePushLane or isMidOrEarlyGame) then
+    if ourLane ~= nil or not jmz.IsCore(bot) and isCurrentLanePushLane or jmz.IsCore(bot) and (jmz.IsLateGame() and isCurrentLanePushLane or isMidOrEarlyGame) then
         local allowNumbers = eAliveCount == 0 or aAliveCoreCount >= eAliveCoreCount or aAliveCoreCount >= 1 and aAliveCount >= eAliveCount + 2 or networthAdvantage > 8000 and aAliveCount >= eAliveCount - 1 or levelAdvantage > 2 and aAliveCount >= eAliveCount - 1
         if allowNumbers then
             if gameState.hasAegis then
@@ -815,24 +820,24 @@ function ____exports.PushThink(bot, lane)
     local towerDistanceToFountain = bTowerNearby and GetUnitToLocationDistance(nEnemyTowers[1], vTeamFountain) or 0
     for ____, creep in ipairs(nCreeps) do
         do
-            local __continue120
+            local __continue121
             repeat
                 if not jmz.IsValid(creep) or not jmz.CanBeAttacked(creep) then
-                    __continue120 = true
+                    __continue121 = true
                     break
                 end
                 if jmz.IsTormentor(creep) or jmz.IsRoshan(creep) then
-                    __continue120 = true
+                    __continue121 = true
                     break
                 end
                 if bTowerNearby and GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain then
-                    __continue120 = true
+                    __continue121 = true
                     break
                 end
                 bot:Action_AttackUnit(creep, true)
                 return Telemetry.NotePushExit(bot, "creep")
             until true
-            if not __continue120 then
+            if not __continue121 then
                 break
             end
         end
