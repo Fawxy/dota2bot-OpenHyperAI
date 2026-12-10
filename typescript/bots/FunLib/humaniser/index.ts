@@ -109,7 +109,22 @@ function frameSteps(this: void, bot: Unit): void {
     steps.telemetry(bot, telemetryContext, true);
 }
 
+/**
+ * A `Think` in `_G` makes the engine skip mode selection and run that Think for all five heroes of the team for the rest
+ * of the game (docs/team/VALVE-MODES-ENGINE.md, master). Nothing assigns one on purpose: a mode file's Think lives in that
+ * file's own scope, so one in `_G` is a stray global from a required module. Cleared and reported (ev=lua_error
+ * where=global_think, with telemetry on). Not known: whether the engine still calls ItemUsageThink, and so this, once a
+ * global Think has taken over; if it does not, this catches nothing.
+ */
+function clearGlobalThink(this: void): void {
+    if (rawget(_G as any, "Think") === undefined) return;
+    rawset(_G as any, "Think", undefined);
+    Telemetry.Failed("global_think", "a global Think was set; cleared");
+}
+
 function tick(this: void, bot: Unit): void {
+    // Every frame and before the enable check: a frame a global Think lives is a frame all five heroes lose; one rawget.
+    clearGlobalThink();
     const all = stepsDue();
     // Probe games only (Overrides.SwingProbe): every frame, since a swing's fire and landing are timed to the frame; once
     // per team VM per frame. Before the enable check, so a switches-off game probes as well.
