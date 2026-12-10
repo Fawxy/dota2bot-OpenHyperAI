@@ -1815,7 +1815,7 @@ function snapHumans(bot: Unit, now: number): void {
         const member = GetTeamMember(i);
         if (member === null || member === undefined) continue;
         const hs = stateFor(member.GetPlayerID());
-        // Before the horn `now` is negative, so `snapAt < 0` would hold on every frame and print the line each one.
+        // -math.huge: never seen (game time itself is negative before the horn).
         if (hs.snapAt === -math.huge) {
             hs.snapAt = now;
             Event("player", [
