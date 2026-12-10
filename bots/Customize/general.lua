@@ -138,12 +138,12 @@ Customize.Humaniser = {
     -- Machine-readable "[HEV]" event lines (decisions, mode switches, last hits, 1 s snapshots) for
     -- tools/hlog. Launch Dota with -condebug to write them to game/dota/console.log. "!mark <note>" in
     -- chat records a mark and every bot's state at that moment. Never changes bot behaviour.
-    -- With Enable = false only lua_error and a !mark's lines print, and "!botlog" in chat turns full logging on
+    -- Off for people playing: only lua_error and a !mark's lines print, and "!botlog" in chat turns full logging on
     -- for the rest of the game. dotactl sets Enable = true for every test game.
     -- Also runs with Humaniser.Enable = false (A/B games): snapshots, mode switches and lua_error still
     -- print; humaniser-only events, !mark and !botlog (no humaniser chat hub) do not.
     Telemetry = {
-        Enable = true,
+        Enable = false,
         SnapshotInterval = 1.0,
         MarkAck = true, -- the team's lowest-PID bot replies "mark N saved" in team chat
         -- Run humaniser entry points under xpcall, with Enable on or off; an error prints "ev=lua_error where=... msg=... tb=..."
