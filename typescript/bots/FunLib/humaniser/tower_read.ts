@@ -79,7 +79,10 @@ function readOf(team: number, u: Unit, id: number, tier: number, mine: Unit[], n
     const at = u.GetLocation();
     const range = u.GetAttackRange();
     let creeps = 0;
-    for (const c of mine) if (dist2(c.GetLocation(), at) <= range + HullSlack) creeps++;
+    for (const c of mine) {
+        const l = c.GetLocation();
+        if (l !== undefined && dist2(l, at) <= range + HullSlack) creeps++;
+    }
     const key = `${team}:${id}`;
     let m = seen[key];
     if (m === undefined) {

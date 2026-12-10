@@ -190,7 +190,9 @@ function foesOf(bot: Unit, tw: JobVerbs.TowerView): Lib.TaskCreep[] {
     const enemy = bot.GetTeam() === 2 ? 3 : 2;
     for (const c of bot.GetNearbyCreeps(bot.GetAttackRange() + SETTINGS.FoeReach, true) ?? []) {
         if (c.IsNull() || !c.IsAlive() || c.GetTeam() !== enemy) continue;
-        if (dist2(c.GetLocation(), tw.at) > SETTINGS.FoeNear) continue;
+        // A unit GetNearbyCreeps returned can have no location (smoke2: a tower hit threw here, its unit not logged).
+        const l = c.GetLocation();
+        if (l === undefined || dist2(l, tw.at) > SETTINGS.FoeNear) continue;
         out.push(c as unknown as Lib.TaskCreep);
     }
     return out;

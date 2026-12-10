@@ -253,6 +253,15 @@ local function endLine(out)
 	for _, l in ipairs(out) do if l:find("ev=job ", 1, true) and l:find("phase=end", 1, true) then return l end end
 end
 do
+	-- A unit the nearby read lists with no location (smoke2's throw in foesOf) is passed over, and the task goes on to the tower.
+	local w = world({ heroAt = Vector(2150, -5000) })
+	local ghost = MakeCreep({ team = 3, x = 2600, y = -5000, hp = 100 })
+	ghost.unseen = true
+	local out = run(w, 1)
+	local atk = orders(w, "AttackUnit")
+	check("no location: no end line, the tower attacked", endLine(out) == nil and #atk >= 1 and atk[#atk].args[1] == w.tw, endLine(out))
+end
+do
 	local w = world({ heroAt = Vector(2150, -5000) })
 	run(w, 0.5)
 	w.tw.alive = false

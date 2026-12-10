@@ -67,10 +67,8 @@ local function readOf(team, u, id, tier, mine, now)
     local range = u:GetAttackRange()
     local creeps = 0
     for ____, c in ipairs(mine) do
-        if dist2(
-            c:GetLocation(),
-            at
-        ) <= range + ____exports.HullSlack then
+        local l = c:GetLocation()
+        if l ~= nil and dist2(l, at) <= range + ____exports.HullSlack then
             creeps = creeps + 1
         end
     end

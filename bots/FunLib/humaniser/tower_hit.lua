@@ -234,10 +234,8 @@ local function foesOf(bot, tw)
                     __continue34 = true
                     break
                 end
-                if dist2(
-                    c:GetLocation(),
-                    tw.at
-                ) > ____exports.SETTINGS.FoeNear then
+                local l = c:GetLocation()
+                if l == nil or dist2(l, tw.at) > ____exports.SETTINGS.FoeNear then
                     __continue34 = true
                     break
                 end
