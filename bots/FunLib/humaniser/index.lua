@@ -66,6 +66,8 @@ local SustainAct = require(GetScriptDirectory().."/FunLib/humaniser/sustain_act"
 local SafeGather = require(GetScriptDirectory().."/FunLib/humaniser/safe_gather")
 local DangerRead = require(GetScriptDirectory().."/FunLib/humaniser/danger_read")
 local CastLog = require(GetScriptDirectory().."/FunLib/humaniser/cast_log")
+local FogMemory = require(GetScriptDirectory().."/FunLib/humaniser/fog_memory")
+local RetreatFall = require(GetScriptDirectory().."/FunLib/humaniser/retreat_fall")
 ____exports.Config = Config
 ____exports.HDebug = HDebug
 ____exports.Chat = Chat
@@ -92,16 +94,25 @@ ____exports.Retreat = Retreat
 ____exports.SustainGather = SustainGather
 ____exports.SustainAct = SustainAct
 ____exports.SafeGather = SafeGather
+____exports.RetreatFall = RetreatFall
 function ____exports.IsEnabled()
     return Config.IsEnabled()
 end
+local fogSnap = Telemetry.Guard(
+    "FogMemory.SnapOf",
+    FogMemory.SnapOf,
+    function() return {} end
+)
 local function telemetryContext(bot)
+    local fog = fogSnap(bot)
     return {
         by = DesireLog.Explain(
             bot,
             bot:GetActiveMode()
         ),
-        competing = DesireLog.Competing(bot)
+        competing = DesireLog.Competing(bot),
+        vd = fog.vd,
+        fog = fog.fog
     }
 end
 local steps = {

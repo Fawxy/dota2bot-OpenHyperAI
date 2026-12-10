@@ -160,12 +160,16 @@ const MAX_PLAYER_ID = 23;
 let speeds: Record<number, number> = {};
 // The team frames (TeamFrame below), one per team: the one VM serves one team, but fixtures run both.
 let frames: Record<number, TeamFrame | undefined> = {};
+// The team sight frames (SightFrame below): the enemy player ids and their sightings, read apart from the rest of the team
+// frame so a reader of sightings alone (fog_memory.ts) scans no towers or allies.
+let sightFrames: Record<number, SightFrame | undefined> = {};
 let logged: Record<string, { t: number; decision: string }> = {};
 
 export function ResetCache(): void {
     speeds = {};
     logged = {};
     frames = {};
+    sightFrames = {};
 }
 
 function dist(a: Vector, b: Vector): number {
@@ -286,10 +290,67 @@ interface TeamFrame {
     enemyTowerReach: (number | undefined)[];
     ownDepthAt: Vector[];
     enemyDepthAt: Vector[];
-    /** The alive enemy player ids, ascending. */
+    /** The alive enemy player ids, ascending (the sight frame's). */
     enemyPids: number[];
-    /** GetHeroLastSeenInfo's first sighting per pid, read on first use (`false`: none). */
-    sightings: Record<number, { location: Vector; time_since_seen: number } | false>;
+    /** GetHeroLastSeenInfo's first sighting per pid, read on first use (`false`: none); the sight frame's table. */
+    sightings: Record<number, Sighting | false>;
+}
+
+/** An enemy hero's sighting as the API gives it: where it was last seen and how long ago (s). */
+export interface Sighting {
+    location: Vector;
+    time_since_seen: number;
+}
+
+/** A team's enemy player ids and their sightings, read once per team and `DotaTime` (ARCHITECTURE rule 18). */
+interface SightFrame {
+    t: number;
+    /** Every enemy player id, ascending, alive or not. */
+    pids: number[];
+    alive: Record<number, boolean>;
+    /** The alive ones, ascending. */
+    alivePids: number[];
+    sightings: Record<number, Sighting | false>;
+}
+
+function sightFrameOf(team: number, now: number): SightFrame {
+    const cached = sightFrames[team];
+    if (cached !== undefined && cached.t === now) return cached;
+    const pids: number[] = [];
+    const alive: Record<number, boolean> = {};
+    const alivePids: number[] = [];
+    for (let pid = 0; pid <= MAX_PLAYER_ID; pid++) {
+        const t = GetTeamForPlayer(pid);
+        if (t === team || (t !== Team.Radiant && t !== Team.Dire)) continue;
+        pids.push(pid);
+        if (!IsHeroAlive(pid)) continue;
+        alive[pid] = true;
+        alivePids.push(pid);
+    }
+    const f: SightFrame = { t: now, pids, alive, alivePids, sightings: {} };
+    sightFrames[team] = f;
+    return f;
+}
+
+function sightingIn(sightings: Record<number, Sighting | false>, pid: number): Sighting | undefined {
+    let s = sightings[pid];
+    if (s === undefined) {
+        s = GetHeroLastSeenInfo(pid)[0] ?? false;
+        sightings[pid] = s;
+    }
+    return s === false ? undefined : s;
+}
+
+/** The enemy players of `team` this frame, ascending, each with whether its hero is alive. A copy. */
+export function EnemyPlayers(team: number): { pid: number; alive: boolean }[] {
+    const f = sightFrameOf(team, DotaTime());
+    return f.pids.map((pid) => ({ pid, alive: f.alive[pid] === true }));
+}
+
+/** `team`'s sighting of enemy player `pid` this frame (GetHeroLastSeenInfo's first entry), or undefined. A copy. */
+export function SightingOf(team: number, pid: number): Sighting | undefined {
+    const s = sightingIn(sightFrameOf(team, DotaTime()).sightings, pid);
+    return s === undefined ? undefined : { location: s.location, time_since_seen: s.time_since_seen };
 }
 
 function fixedOf(team: number, now: number): TeamFrame {
@@ -310,12 +371,7 @@ function fixedOf(team: number, now: number): TeamFrame {
         const t1 = standing(t, T1_IDS).map((tw) => tw.GetLocation());
         return t1.length > 0 ? t1 : (all ?? standing(t, TOWER_IDS).map((tw) => tw.GetLocation()));
     };
-    const enemyPids: number[] = [];
-    for (let pid = 0; pid <= MAX_PLAYER_ID; pid++) {
-        const t = GetTeamForPlayer(pid);
-        if (t === team || (t !== Team.Radiant && t !== Team.Dire) || !IsHeroAlive(pid)) continue;
-        enemyPids.push(pid);
-    }
+    const sight = sightFrameOf(team, now);
     const f: TeamFrame = {
         team,
         t: now,
@@ -326,8 +382,8 @@ function fixedOf(team: number, now: number): TeamFrame {
         enemyTowerReach: [],
         ownDepthAt: depthAt(team, undefined),
         enemyDepthAt: depthAt(enemyTeam, enemyTowerAt),
-        enemyPids,
-        sightings: {},
+        enemyPids: sight.alivePids,
+        sightings: sight.sightings,
     };
     frames[team] = f;
     return f;
@@ -345,13 +401,8 @@ function enemyOf(f: TeamFrame, e: Unit): Fixed | undefined {
     return x;
 }
 
-function sightingOf(f: TeamFrame, pid: number): { location: Vector; time_since_seen: number } | undefined {
-    let s = f.sightings[pid];
-    if (s === undefined) {
-        s = GetHeroLastSeenInfo(pid)[0] ?? false;
-        f.sightings[pid] = s;
-    }
-    return s === false ? undefined : s;
+function sightingOf(f: TeamFrame, pid: number): Sighting | undefined {
+    return sightingIn(f.sightings, pid);
 }
 
 /** A hero as one set of reads sees it: where it is and how far it gets within the horizon (its run plus its attack range and both hulls). */
