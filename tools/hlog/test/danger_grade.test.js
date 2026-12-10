@@ -67,19 +67,23 @@ test('recall counts a death after a lethal line; a death with no visible enemy i
     const store = storeOf();
     const { rows, deaths } = load(store, '%dg_A%');
     const g = grade(rows, deaths);
-    assert.deepStrictEqual(g.b.all, { n: 2, w26: 1, w38: 1 });
-    assert.deepStrictEqual(g.b.visible, { n: 1, w26: 1, w38: 1 });
+    assert.deepStrictEqual(g.b.all, { n: 2, w26: 1, w38: 1, l26: 1, l38: 1 });
+    assert.deepStrictEqual(g.b.visible, { n: 1, w26: 1, w38: 1, l26: 1, l38: 1 });
     assert.strictEqual(g.b.pass, true);
     store.close();
 });
 
-test('precision counts a lethal line once however many outcomes follow it', () => {
+test('precision: hard and soft follow-ups counted once a line, and lift over the safe base rate', () => {
     const store = storeOf();
     const { rows, deaths } = load(store, '%dg_A%');
     const g = grade(rows, deaths);
-    // 30: nothing; 50: retreat; 95: death; 96: death and retreat
-    assert.deepStrictEqual({ lines: g.precision.lines, followed: g.precision.followed }, { lines: 4, followed: 3 });
-    assert.deepStrictEqual({ lines: g.cls.lethal.lines, deaths: g.cls.lethal.deaths }, { lines: 4, deaths: 2 });
+    // lethal 30: nothing; 50: a retreat (soft); 95 and 96: the death (hard) and the retreat at 97 (soft)
+    assert.deepStrictEqual(g.precision.lethal, { lines: 4, hard: 2, soft: 3 });
+    // safe: hard at 97-100 (hero 0) and 195-200 (hero 1); soft before the retreats at 52 (47-49, 51) and 97 (92-94)
+    assert.deepStrictEqual(g.precision.safe, { lines: 98, hard: 10, soft: 7 });
+    assert.ok(Math.abs(g.precision.liftHard.lift - 0.5 / (10 / 98)) < 1e-9);
+    assert.ok(Math.abs(g.precision.liftSoft.lift - 0.75 / (7 / 98)) < 1e-9);
+    assert.match(text(g), /hard lift.*4\.9 x.*PASS/);
     assert.match(text(g), /Gate B .*PASS/);
     store.close();
 });
@@ -115,7 +119,7 @@ test('recall windows: a lethal line 1 s before does not count, 7 s before counts
     const s = storeOf(windows);
     const { rows, deaths } = load(s, '%dg_A%');
     const g = grade(rows, deaths);
-    assert.deepStrictEqual(g.b.visible, { n: 3, w26: 1, w38: 2 });
+    assert.deepStrictEqual(g.b.visible, { n: 3, w26: 1, w38: 2, l26: 1, l38: 2 });
     s.close();
 });
 
@@ -127,8 +131,30 @@ test('gate A, the volume figure and precision on the same game', () => {
     assert.ok(Math.abs(g.a.lethalRate - 2 / 3) < 1e-9);
     assert.strictEqual(g.a.pass, true);
     assert.deepStrictEqual(g.volume, { lines: 243, lethal: 3, share: 3 / 243 });
+    s.close();
+});
+
+test('lift is over safe lines only, and a lethal class with no follow-up fails it', () => {
+    const s = storeOf(windows);
+    const { rows, deaths } = load(s, '%dg_A%');
+    const g = grade(rows, deaths);
     // 99 and 96 end in the death; 93 is 7 s from it and followed only by 40 points of HP lost (hero 1's snapshot at 95)
-    assert.deepStrictEqual({ lines: g.precision.lines, followed: g.precision.followed }, { lines: 3, followed: 3 });
+    assert.deepStrictEqual(g.precision.lethal, { lines: 3, hard: 3, soft: 0 });
+    // the chip lines' 26 points lost do not enter the base
+    assert.deepStrictEqual(g.precision.chip, { lines: 3, hard: 3, soft: 0 });
+    assert.ok(Math.abs(g.precision.liftHard.base - 22 / 237) < 1e-9);
+    assert.strictEqual(g.precision.liftSoft.lift, 0);
+    assert.strictEqual(g.precision.liftSoft.pass, false);
+    assert.match(text(g), /soft lift.*FAIL/);
+    s.close();
+});
+
+test('lethal-only recall leaves out a death whose only warning was a zone line', () => {
+    const zoned = () => windows().map(l => (l.startsWith('[HEV] t=97.000 ev=danger pid=0 ') ? l.replace('cls=safe', 'cls=zone') : l));
+    const s = storeOf(zoned);
+    const { rows, deaths } = load(s, '%dg_A%');
+    const g = grade(rows, deaths);
+    assert.deepStrictEqual(g.b.visible, { n: 3, w26: 2, w38: 3, l26: 1, l38: 2 });
     s.close();
 });
 
