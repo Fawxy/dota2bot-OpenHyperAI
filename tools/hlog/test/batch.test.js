@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { plan, planSummary, runArgs, pinCommits, pinRemote, seconds } = require('../batch');
+const { oursProblems, plan, planSummary, runArgs, pinCommits, pinRemote, seconds } = require('../batch');
 const bank = require('../bank');
 const { readManifest, expandPath } = require('../manifest');
 const { health, bar, cond } = require('../er');
@@ -243,6 +243,27 @@ test('batch main: two failures stop the batch (exit 1); a re-run resumes after t
     assert.strictEqual(again.status, 0, again.out);
     assert.deepStrictEqual(again.calls.map(a => a[a.indexOf('--label') + 1]), ['bt_A_off_1', 'bt_B_off_2', 'bt_B_on_2']);
     assert.strictEqual(again.bank.length, 4);
+});
+
+test('batch oursProblems: a value the bot would read as off is named with its arm; valid team and boolean forms pass', () => {
+    const ok = { arms: { a: { set: ['Ours.Push=Radiant', 'Ours.X=true', 'Ours.Y=false', 'Ours.Z=3', 'Ours.Team=dire', 'Ours.Team=false', 'Humaniser.Enable=false'] }, b: { ours: { P: 'Dire', Q: true } } } };
+    assert.deepStrictEqual(oursProblems(ok), []);
+    const bad = { arms: { rad: { set: ['Ours.Push=radient', 'Ours.Q=on', 'Ours.R=1', 'Ours.S=True', 'Ours.Team=true', 'Ours.Team=both'] }, own: { ours: { Push: 'radient', Q: 1 } } } };
+    const p = oursProblems(bad);
+    assert.strictEqual(p.length, 8);
+    assert.match(p[0], /arm rad.*Ours\.Push.*"radient"/);
+    assert.match(p[7], /arm own.*ours\.Q/);
+});
+
+test('batch main: a misspelt Ours value is a usage error (exit 2) before any game, in a dry run too', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'batch-'));
+    const file = path.join(dir, 'spec.json');
+    fs.writeFileSync(file, JSON.stringify({ ...BSPEC, dotactl: path.join(dir, 'none.js'), arms: { on: { set: ['Ours.Push=radient'], states: true } } }));
+    for (const extra of [[], ['--dry-run']]) {
+        const r = spawnSync(process.execPath, [path.resolve(__dirname, '../batch.js'), file, ...extra], { encoding: 'utf8', env: { ...process.env, HOME: dir, USERPROFILE: dir } });
+        assert.strictEqual(r.status, 2);
+        assert.match(r.stderr, /arm on.*Ours\.Push.*radient/);
+    }
 });
 
 test('batch main: the curfew stops it with exit 3; a usage error is exit 2', () => {

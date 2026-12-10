@@ -21,15 +21,29 @@ local function __TS__ArrayMap(self, callbackfn, thisArg)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local TeamOf, OtherTeamScoped, Customize
+local BadValue, TeamOf, OtherTeamScoped, Customize
 --- Customize.Ours.Team (head-to-head scope): "radiant" or "dire" (any case) or 2 or 3 turns every Ours switch off on the other
 -- team, whose contexts then run OHA's path. It scopes the Ours switches only: the older humaniser features under
 -- Customize.Humaniser still run on both teams, so the other side is OHA as hosted with those on (eval-run, "Stage-close
--- head-to-head"). Unset or any other value: both teams. The two teams run in separate VMs, each knowing its own GetTeam().
+-- head-to-head"). Unset or false: both teams; any other value raises (BadValue). The two teams run in separate VMs,
+-- each knowing its own GetTeam().
 function ____exports.ScopedTeam()
-    local ____TeamOf_2 = TeamOf
     local ____opt_0 = Customize.Ours
-    return ____TeamOf_2(____opt_0 and ____opt_0.Team)
+    local value = ____opt_0 and ____opt_0.Team
+    if value == nil or value == nil or value == false then
+        return nil
+    end
+    local team = TeamOf(value)
+    if team == nil then
+        BadValue("Team", value)
+    end
+    return team
+end
+function BadValue(key, value)
+    return error(
+        ((("Customize.Ours." .. key) .. ": ") .. tostring(value)) .. " is not true, false, \"radiant\" or \"dire\"",
+        0
+    )
 end
 function TeamOf(value)
     if value == 2 or value == 3 then
@@ -54,11 +68,11 @@ function ____exports.On(feature)
     if OtherTeamScoped() then
         return false
     end
-    local ____opt_3 = Customize.Ours
-    if ____opt_3 ~= nil then
-        ____opt_3 = ____opt_3[feature]
+    local ____opt_2 = Customize.Ours
+    if ____opt_2 ~= nil then
+        ____opt_2 = ____opt_2[feature]
     end
-    local value = ____opt_3
+    local value = ____opt_2
     if value == nil or value == nil then
         return ____exports.DEFAULTS[feature]
     end
@@ -66,7 +80,10 @@ function ____exports.On(feature)
     if team ~= nil then
         return GetTeam() == team
     end
-    return value == true
+    if type(value) ~= "boolean" then
+        BadValue(feature, value)
+    end
+    return value
 end
 Customize = require(GetScriptDirectory().."/FunLib/custom_loader")
 ____exports.DEFAULTS = {
