@@ -764,6 +764,7 @@ function unitFields(unit: Unit): UnitPair[] {
         // Snapshots stop while a bot is dead, so deaths come from the scoreboard, not from alive=0.
         ["kills", GetHeroKills !== undefined ? GetHeroKills(unit.GetPlayerID()) : undefined],
         ["deaths", GetHeroDeaths !== undefined ? GetHeroDeaths(unit.GetPlayerID()) : undefined],
+        ["as", GetHeroAssists !== undefined ? GetHeroAssists(unit.GetPlayerID()) : undefined],
         ["tgt", targetName],
         ["tid", target !== null && target !== undefined && targetName !== undefined ? targetId(target, targetName) : undefined],
     ];

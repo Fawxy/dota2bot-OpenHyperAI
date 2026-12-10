@@ -562,6 +562,7 @@ do
 	H.LaneConfig.SetHelpers({ GetPosition = function(u) return u.pos end })
 	GetHeroKills = function(pid) return pid == 1 and 2 or 0 end
 	GetHeroDeaths = function(pid) return pid == 1 and 3 or 0 end
+	GetHeroAssists = function(pid) return pid == 1 and 5 or 0 end
 	local b = MakeUnit({ pid = 1, mode = BotMode.Laning })
 	b.pos = 4
 	-- lane_world.lua (loaded above) replaces MakeUnit's metatable, so the counters the snapshot reads are set here.
@@ -580,6 +581,6 @@ do
 	check("bot line carries the position", bot and field(bot, "pos") == "4", bot)
 	check("bot line is schema 2", bot and field(bot, "schema") == "2", bot)
 	local snap = events("snap")[1]
-	check("snap carries kills and deaths", snap and field(snap, "kills") == "2" and field(snap, "deaths") == "3", snap)
-	GetHeroKills, GetHeroDeaths = nil, nil
+	check("snap carries kills, deaths and assists", snap and field(snap, "kills") == "2" and field(snap, "deaths") == "3" and field(snap, "as") == "5", snap)
+	GetHeroKills, GetHeroDeaths, GetHeroAssists = nil, nil, nil
 end

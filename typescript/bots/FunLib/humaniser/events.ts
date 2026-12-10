@@ -23,6 +23,8 @@ export const UNIT = {
     dn: "num",
     kills: "num",
     deaths: "num",
+    /** The hero's assist count (`GetHeroAssists`; absent in logs before oha-snap-assists). */
+    as: "num",
     /** Unit name of the attack target. */
     tgt: "str",
     /** The attack target as `h<pid>` (hero) or `u<n>` (any other unit, the creep id of `ev=creep_death` `cid`). */

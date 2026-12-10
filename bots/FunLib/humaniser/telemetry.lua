@@ -1181,6 +1181,10 @@ local function unitFields(unit)
             "deaths",
             GetHeroDeaths ~= nil and GetHeroDeaths(unit:GetPlayerID()) or nil
         },
+        {
+            "as",
+            GetHeroAssists ~= nil and GetHeroAssists(unit:GetPlayerID()) or nil
+        },
         {"tgt", targetName},
         {
             "tid",

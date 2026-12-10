@@ -31,6 +31,7 @@ ____exports.UNIT = {
     dn = "num",
     kills = "num",
     deaths = "num",
+    as = "num",
     tgt = "str",
     tid = "str",
     ln = "str",
