@@ -1,6 +1,12 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 local ____exports = {}
-local EnemyReach = require(GetScriptDirectory().."/FunLib/humaniser/enemy_reach")
+--- The leash read (design 2026-12-11-leash-read.md s4, ARCHITECTURE rule 18): where to stand to act on a target, kept inside our own reach
+-- on it and as far from every enemy's reach on us as the ground allows. Pure geometry over plain numbers: no HP, gold or damage enters
+-- it, it orders nothing and it refuses nothing (when every candidate is inside someone's reach it returns the least-negative one).
+-- 
+-- Clearance `cl` is the least over the enemies of the distance to them less their reach: negative means inside someone's reach. A
+-- seen enemy has `tss` 0; an unseen one is where it was last seen and its reach grows by its speed times `min(tss, UnseenCap)`, so a
+-- fog-memory read later fills the same list.
 ____exports.SETTINGS = {
     Depth = 75,
     Ring = 100,
@@ -16,6 +22,39 @@ end
 --- An enemy's reach as the read counts it: the unseen grow by their speed over the seconds unseen, capped.
 function ____exports.ReachOf(e)
     return e.reach + (e.tss > 0 and e.speed * math.min(e.tss, ____exports.SETTINGS.UnseenCap) or 0)
+end
+--- The longest counted spell reach plus step among the enemies; undefined when none has a spell counted.
+function ____exports.SpellReachOf(enemies)
+    local best
+    for ____, e in ipairs(enemies) do
+        do
+            local __continue5
+            repeat
+                if (e.spell or 0) <= 0 then
+                    __continue5 = true
+                    break
+                end
+                local r = (e.spell or 0) + (e.step or 0)
+                if best == nil or r > best then
+                    best = r
+                end
+                __continue5 = true
+            until true
+            if not __continue5 then
+                break
+            end
+        end
+    end
+    return best
+end
+--- Whether `p` is inside some enemy's counted spell reach (step included).
+function ____exports.InSpell(p, enemies)
+    for ____, e in ipairs(enemies) do
+        if (e.spell or 0) > 0 and dist(p, e) < (e.spell or 0) + (e.step or 0) then
+            return true
+        end
+    end
+    return false
 end
 --- Clearance at `p`: the least over the enemies of the distance to them less their reach.
 function ____exports.ClearanceAt(p, enemies)
@@ -45,7 +84,7 @@ function ____exports.Spot(i)
                 local a = 0
                 while a < ____exports.SETTINGS.Angles do
                     do
-                        local __continue10
+                        local __continue19
                         repeat
                             local p = {
                                 x = i.target.x + math.cos(2 * math.pi * a / ____exports.SETTINGS.Angles) * r,
@@ -56,31 +95,31 @@ function ____exports.Spot(i)
                             local home = i.home ~= nil and dist(p, i.home) or 0
                             if best ~= nil then
                                 if cl < bestCl - ____exports.SETTINGS.Tie then
-                                    __continue10 = true
+                                    __continue19 = true
                                     break
                                 end
                                 if cl <= bestCl + ____exports.SETTINGS.Tie then
                                     if walk > bestWalk then
-                                        __continue10 = true
+                                        __continue19 = true
                                         break
                                     end
                                     if walk == bestWalk and home >= bestHome then
-                                        __continue10 = true
+                                        __continue19 = true
                                         break
                                     end
                                 end
                             end
                             if i.ok ~= nil and not i.ok(p) then
-                                __continue10 = true
+                                __continue19 = true
                                 break
                             end
                             best = p
                             bestCl = cl
                             bestWalk = walk
                             bestHome = home
-                            __continue10 = true
+                            __continue19 = true
                         until true
-                        if not __continue10 then
+                        if not __continue19 then
                             break
                         end
                     end
@@ -101,10 +140,14 @@ function ____exports.Spot(i)
         out.bind = c.bind.pid
         out.bsrc = c.bind.src
         out.brch = ____exports.ReachOf(c.bind)
-        out.mb = c.bind.speed * (i.ap + EnemyReach.SETTINGS.React)
+        out.mb = c.bind.speed * i.ap
         if i.heroTarget then
             out.bw = i.ourReach - ____exports.ReachOf(c.bind)
         end
+    end
+    local sp = ____exports.SpellReachOf(i.enemies)
+    if i.heroTarget and sp ~= nil then
+        out.bws = i.ourReach - sp
     end
     return out
 end

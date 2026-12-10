@@ -7,7 +7,6 @@
  * seen enemy has `tss` 0; an unseen one is where it was last seen and its reach grows by its speed times `min(tss, UnseenCap)`, so a
  * fog-memory read later fills the same list.
  */
-import * as EnemyReach from "bots/FunLib/humaniser/enemy_reach";
 
 export const SETTINGS = {
     /** The spot keeps this far inside our reach on the target, so a target that starts to run can still be hit (judgement). */
@@ -38,6 +37,9 @@ export interface Foe extends Vec {
     reach: number;
     /** The binding source of `reach`: `attack` or a spell's name. */
     src: string;
+    /** The longest counted spell's reach on us (our hull included) and the enemy's step; absent or 0 with no spell counted. */
+    spell?: number;
+    step?: number;
 }
 
 export interface In {
@@ -65,9 +67,11 @@ export interface Out {
     bsrc?: string;
     /** The binding enemy's reach, unseen growth included. */
     brch?: number;
-    /** Band width for a hero target (our reach less the binding enemy's) and the binding enemy's close while we swing (`MinBand`). */
+    /** Band width for a hero target (our reach less the binding enemy's, its step included) and the binding enemy's close while we swing (`MinBand`: its speed times our attack point; the step is already in `bw`). */
     bw?: number;
     mb?: number;
+    /** The band against counted spells alone: our reach less the longest spell reach and step among the enemies; absent for an attack-only enemy set or a non-hero target. */
+    bws?: number;
     walk: number;
 }
 
@@ -78,6 +82,23 @@ function dist(a: Vec, b: Vec): number {
 /** An enemy's reach as the read counts it: the unseen grow by their speed over the seconds unseen, capped. */
 export function ReachOf(this: void, e: Foe): number {
     return e.reach + (e.tss > 0 ? e.speed * math.min(e.tss, SETTINGS.UnseenCap) : 0);
+}
+
+/** The longest counted spell reach plus step among the enemies; undefined when none has a spell counted. */
+export function SpellReachOf(this: void, enemies: Foe[]): number | undefined {
+    let best: number | undefined;
+    for (const e of enemies) {
+        if ((e.spell ?? 0) <= 0) continue;
+        const r = (e.spell ?? 0) + (e.step ?? 0);
+        if (best === undefined || r > best) best = r;
+    }
+    return best;
+}
+
+/** Whether `p` is inside some enemy's counted spell reach (step included). */
+export function InSpell(this: void, p: Vec, enemies: Foe[]): boolean {
+    for (const e of enemies) if ((e.spell ?? 0) > 0 && dist(p, e) < (e.spell ?? 0) + (e.step ?? 0)) return true;
+    return false;
 }
 
 export interface Clearance {
@@ -135,9 +156,11 @@ export function Spot(this: void, i: In): Out {
         out.bind = c.bind.pid;
         out.bsrc = c.bind.src;
         out.brch = ReachOf(c.bind);
-        out.mb = c.bind.speed * (i.ap + EnemyReach.SETTINGS.React);
+        out.mb = c.bind.speed * i.ap;
         if (i.heroTarget) out.bw = i.ourReach - ReachOf(c.bind);
     }
+    const sp = SpellReachOf(i.enemies);
+    if (i.heroTarget && sp !== undefined) out.bws = i.ourReach - sp;
     return out;
 }
 

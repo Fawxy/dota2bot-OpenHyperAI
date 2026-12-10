@@ -112,7 +112,9 @@ local function foesOf(bot)
                     tss = 0,
                     speed = speed,
                     reach = r.total,
-                    src = r.src
+                    src = r.src,
+                    spell = r.spell,
+                    step = r.step
                 }
                 attack[#attack + 1] = {
                     pid = e:GetPlayerID(),
@@ -318,6 +320,10 @@ local function write(r)
             whole(out.mb)
         },
         {
+            "bws",
+            whole(out.bws)
+        },
+        {
             "cla",
             whole(cla)
         },
@@ -340,6 +346,10 @@ local function write(r)
         local next = ____temp_11
         local step = ____exports.SETTINGS.StepBack / speed
         fields[#fields + 1] = {"ebd", cl0 < 0 and 1 or 0}
+        fields[#fields + 1] = {
+            "ebs",
+            Leash.InSpell(hero, f.foes) and 1 or 0
+        }
         fields[#fields + 1] = {"sbk", cl0 < 0 and 1 or 0}
         if next ~= nil then
             fields[#fields + 1] = {"sdl", next <= step and 1 or 0}

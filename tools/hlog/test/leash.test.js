@@ -49,21 +49,21 @@ test('leash_harass: starts with a band narrower than MinBand, and the swings the
     const s = store([
         ...header,
         // row starts (aid set): one narrow band (13 < 135), one wide, one with no band
-        leash(10, 'harass', `pid=1 aid=1 tgt=hero:6 ph=offer hx=0 hy=0 sx=0 sy=0 cl0=100 wk0=0 ${base} bw=13 mb=135`),
-        leash(20, 'harass', `pid=1 aid=2 tgt=hero:6 ph=offer hx=0 hy=0 sx=0 sy=0 cl0=100 wk0=0 ${base} bw=300 mb=135`),
+        leash(10, 'harass', `pid=1 aid=1 tgt=hero:6 ph=offer hx=0 hy=0 sx=0 sy=0 cl0=100 wk0=0 ${base} bw=13 mb=48 bws=13`),
+        leash(20, 'harass', `pid=1 aid=2 tgt=hero:6 ph=offer hx=0 hy=0 sx=0 sy=0 cl0=100 wk0=0 ${base} bw=300 mb=48 bws=300`),
         leash(30, 'harass', `pid=1 aid=3 tgt=hero:6 ph=offer hx=0 hy=0 sx=0 sy=0 ${base} nen=0`),
         // a shadow start
         leash(40, 'harass', `pid=2 tgt=hero:6 ph=offer hx=0 hy=0 sx=0 sy=0 cl0=-5 wk0=0 ${base} bw=-20 mb=100`),
         // the row's swings: one the leash ends and whose step would delay the next attack and leave the gate, one it does not end
-        leash(11, 'swing', `pid=1 aid=1 tgt=hero:6 ph=act hx=0 hy=0 sx=0 sy=0 cl0=-30 wk0=0 ${base} bw=13 mb=135 ebd=1 sbk=1 sdl=1 sgt=1`),
-        leash(12, 'swing', `pid=1 aid=1 tgt=hero:6 ph=act hx=0 hy=0 sx=0 sy=0 cl0=20 wk0=0 ${base} bw=13 mb=135 ebd=0 sbk=0 sdl=0 sgt=0`),
-        leash(13, 'swing', `pid=1 aid=1 tgt=hero:6 ph=act hx=0 hy=0 sx=0 sy=0 cl0=-30 wk0=0 ${base} bw=13 mb=135 ebd=1 sbk=1 sdl=0 sgt=0`),
+        leash(11, 'swing', `pid=1 aid=1 tgt=hero:6 ph=act hx=0 hy=0 sx=0 sy=0 cl0=-30 wk0=0 ${base} bw=13 mb=135 ebd=1 ebs=1 sbk=1 sdl=1 sgt=1`),
+        leash(12, 'swing', `pid=1 aid=1 tgt=hero:6 ph=act hx=0 hy=0 sx=0 sy=0 cl0=20 wk0=0 ${base} bw=13 mb=135 ebd=0 ebs=0 sbk=0 sdl=0 sgt=0`),
+        leash(13, 'swing', `pid=1 aid=1 tgt=hero:6 ph=act hx=0 hy=0 sx=0 sy=0 cl0=-30 wk0=0 ${base} bw=13 mb=135 ebd=1 ebs=0 sbk=1 sdl=0 sgt=0`),
     ]);
     const out = s.query(read('leash_harass'), { like: '%', batch: null, until: null });
     s.db.close();
-    assert.deepStrictEqual(out.map((r) => [r.src, r.starts, r.banded, r.narrow, r.narrow_share, r.swings, r.ebd, r.sbk, r.sdl, r.sgt, r.sgt_share]), [
-        ['own', 3, 2, 1, 0.5, 3, 2, 2, 1, 1, 0.5],
-        ['shadow', 1, 1, 1, 1, 0, 0, 0, 0, 0, 0],
+    assert.deepStrictEqual(out.map((r) => [r.src, r.starts, r.banded, r.narrow, r.narrow_share, r.spelled, r.narrow_s, r.swings, r.ebd, r.ebs, r.sbk, r.sdl, r.sgt, r.sgt_share]), [
+        ['own', 3, 2, 1, 0.5, 2, 1, 3, 2, 1, 2, 1, 1, 0.5],
+        ['shadow', 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     ]);
 });
 

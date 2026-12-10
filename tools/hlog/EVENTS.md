@@ -1665,8 +1665,10 @@ The leash shadow (leash_shadow.ts; design 2026-12-11-leash-read.md s5): where th
 - `hx` num: The hero's place.
 - `sx` num: The spot our row uses now (StandSpot, PickSpot, or the hero's place at `act`), its clearance on the leash's reach, and the seconds to walk there.
 - `bx` num: The leash's spot, its clearance and walk seconds.
-- `bind` num: The binding enemy's pid, its source (`attack` or the spell's name), its total reach, the band width (our reach less its, hero targets) and `MinBand` (its speed times our attack point plus `React`).
+- `bind` num: The binding enemy's pid, its source (`attack` or the spell's name), its total reach, the band width (our reach less its, hero targets) and `MinBand` (its speed times our attack point; `bw` already holds the step).
+- `bws` num: The band against counted spells alone (our reach less the longest ready spell's reach and the step); absent when no enemy has a spell counted.
 - `ebd` num: `swing` only: 1 when Use 1a would end the window now (`cl0` under 0).
+- `ebs` num: `swing` only: 1 when the hero stands inside a counted spell's reach (step included).
 - `cla` num: Clearance at the row's spot on attack reach alone (today's view; the leash's `cl0` also counts spells and the enemy's step).
 - `nen` num: Seen and unseen enemies counted; ready spells left out for reaching past `SpellCap`; ready disables with no damage, not counted.
 - `sbk` num: `swing` only: a step-back would fire (`cl0` under 0); it would delay the next attack (due within the walk of 150 units); the target would then be beyond our attack range plus 200.

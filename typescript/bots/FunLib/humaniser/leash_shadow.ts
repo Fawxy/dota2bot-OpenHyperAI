@@ -104,7 +104,7 @@ function foesOf(bot: Unit): Foes {
         const r = EnemyReach.Of(e, bot, { spells: true, step: true });
         const speed = e.GetCurrentMovementSpeed();
         seen[e.GetPlayerID()] = true;
-        foes.push({ pid: e.GetPlayerID(), x: at.x, y: at.y, tss: 0, speed, reach: r.total, src: r.src });
+        foes.push({ pid: e.GetPlayerID(), x: at.x, y: at.y, tss: 0, speed, reach: r.total, src: r.src, spell: r.spell, step: r.step });
         attack.push({ pid: e.GetPlayerID(), x: at.x, y: at.y, tss: 0, speed, reach: r.attack, src: "attack" });
         for (const [n] of string.gmatch(r.scap ?? "", "[^,]+")) scap = addName(scap, n);
         for (const [n] of string.gmatch(r.sdis ?? "", "[^,]+")) sdis = addName(sdis, n);
@@ -200,6 +200,7 @@ function write(r: Req): void {
         ["brch", whole(out.brch)],
         ["bw", whole(out.bw)],
         ["mb", whole(out.mb)],
+        ["bws", whole(out.bws)],
         ["cla", whole(cla)],
         ["nen", f.nen],
         ["nun", f.nun],
@@ -212,6 +213,7 @@ function write(r: Req): void {
         const next = la !== undefined ? la + (b.GetSecondsPerAttack?.() ?? 1) - GameTime() : undefined;
         const step = SETTINGS.StepBack / speed;
         fields.push(["ebd", cl0 < 0 ? 1 : 0]);
+        fields.push(["ebs", Leash.InSpell(hero, f.foes) ? 1 : 0]);
         fields.push(["sbk", cl0 < 0 ? 1 : 0]);
         if (next !== undefined) fields.push(["sdl", next <= step ? 1 : 0]);
         fields.push(["sgt", dist(hero, r.target) + SETTINGS.StepBack > bot.GetAttackRange() + SETTINGS.GateSlack ? 1 : 0]);

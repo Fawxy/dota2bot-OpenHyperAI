@@ -12,10 +12,12 @@ end
 
 do -- the pos 2 warm-up (user_lobby_pfs_2, 0:29 to 0:33): Sniper at (-203, -16), Necrophos at (-512, -766), Death Pulse 475
 	-- Necrophos's reach on Sniper: 475 + his hull 24 + a step of 285 * 0.3; Sniper's reach on him 598; Sniper's attack point 0.17.
-	local necro = foe({ x = -512, y = -766, reach = 475 + 24 + 285 * 0.3, src = "necrolyte_death_pulse" })
+	local necro = foe({ x = -512, y = -766, reach = 475 + 24 + 285 * 0.3, src = "necrolyte_death_pulse", spell = 499, step = 285 * 0.3 })
 	local hero = { x = -203, y = -16 }
 	local out = Leash.Spot({ hero = hero, target = necro, ourReach = 598, speed = 300, ap = 0.17, heroTarget = true, enemies = { necro } })
-	check("warm-up: the band is far narrower than what the enemy closes while we swing", out.bw ~= nil and out.mb ~= nil and out.bw < out.mb and math.abs(out.bw - 13) < 1 and math.abs(out.mb - 134) < 2, tostring(out.bw) .. " " .. tostring(out.mb))
+	check("warm-up: the band is narrower than what the enemy closes while we swing (its speed times our attack point)", out.bw ~= nil and out.mb ~= nil and out.bw < out.mb and math.abs(out.bw - 13) < 1 and math.abs(out.mb - 48.5) < 1, tostring(out.bw) .. " " .. tostring(out.mb))
+	check("warm-up: the spell-only band is the same width and under MinBand", out.bws ~= nil and out.bws < out.mb and math.abs(out.bws - 13.5) < 1, tostring(out.bws))
+	check("warm-up: Sniper is inside the Death Pulse's reach at 490, not at 811", Leash.InSpell({ x = necro.x + 490, y = necro.y }, { necro }) and not Leash.InSpell(hero, { necro }))
 	check("warm-up: names the binding enemy and the spell", out.bind == 6 and out.bsrc == "necrolyte_death_pulse" and math.abs(out.brch - 584.5) < 1)
 	-- Where the row stood him: about 490 from Necrophos along the line from where he was.
 	local d = dist(hero, necro)
@@ -29,6 +31,7 @@ do -- a band wide enough to swing in
 	local e = foe({ x = 800, y = 0, reach = 300 })
 	local out = Leash.Spot({ hero = { x = 0, y = 0 }, target = e, ourReach = 600, speed = 300, ap = 0.3, heroTarget = true, enemies = { e } })
 	check("band: our reach less the enemy's is the width, positive", math.abs(out.bw - 300) < 1e-6 and out.bw > out.mb and out.cl > 0, tostring(out.bw))
+	check("band: an attack-only enemy gives no spell band", out.bws == nil and not Leash.InSpell({ x = 500, y = 0 }, { e }))
 	-- The farthest ring candidate from the enemy is on the far side of the target.
 	check("band: every ring candidate is 525 from the target, so the shortest walk breaks the tie", math.abs(dist(out.spot, e) - 525) < 1e-6 and math.abs(out.spot.x - 275) < 1, tostring(out.spot.x))
 end

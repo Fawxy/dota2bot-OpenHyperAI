@@ -7,6 +7,7 @@
  * Every other hero walking in retreat mode gets the plain walk (a mode file with Think replaces Valve's walk for all).
  */
 import { Shop, Team, Tower, Unit, UnitType, Vector } from "bots/ts_libs/dota";
+import * as EnemyReach from "bots/FunLib/humaniser/enemy_reach";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as Threat from "bots/FunLib/humaniser/threat";
 import * as WorldFacts from "bots/FunLib/humaniser/world_facts";
@@ -248,7 +249,7 @@ function pointCost(bot: Unit, p: Vector, t: number, towers: Unit[], creeps: Unit
     for (const c of creeps) if (dist(c.GetLocation(), p) <= c.GetAcquisitionRange() + c.GetBoundingRadius() + br) wave = true;
     let n = 0;
     for (const e of heroes) {
-        const run = e.GetCurrentMovementSpeed() * t + e.GetAttackRange() + e.GetBoundingRadius() + br;
+        const run = e.GetCurrentMovementSpeed() * t + EnemyReach.Reach(e.GetAttackRange(), e.GetBoundingRadius(), br);
         if (dist(e.GetLocation(), p) <= run) n++;
     }
     return { tower, wave, heroes: n };

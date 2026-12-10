@@ -3689,14 +3689,18 @@ export const EVENTS = {
         by: "num",
         cl1: "num",
         wk1: "num",
-        /** The binding enemy's pid, its source (`attack` or the spell's name), its total reach, the band width (our reach less its, hero targets) and `MinBand` (its speed times our attack point plus `React`). */
+        /** The binding enemy's pid, its source (`attack` or the spell's name), its total reach, the band width (our reach less its, hero targets) and `MinBand` (its speed times our attack point; `bw` already holds the step). */
         bind: "num",
         bsrc: "str",
         brch: "num",
         bw: "num",
         mb: "num",
+        /** The band against counted spells alone (our reach less the longest ready spell's reach and the step); absent when no enemy has a spell counted. */
+        bws: "num",
         /** `swing` only: 1 when Use 1a would end the window now (`cl0` under 0). */
         ebd: "num",
+        /** `swing` only: 1 when the hero stands inside a counted spell's reach (step included). */
+        ebs: "num",
         /** Clearance at the row's spot on attack reach alone (today's view; the leash's `cl0` also counts spells and the enemy's step). */
         cla: "num",
         /** Seen and unseen enemies counted; ready spells left out for reaching past `SpellCap`; ready disables with no damage, not counted. */
