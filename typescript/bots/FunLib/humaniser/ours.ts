@@ -91,6 +91,11 @@ export const DEFAULTS = {
      *  slots as a shadow (`ev=choice kind=farm_loop src=shadow`) and stock plays. On: it beat the off arm on its line (the team's neutral last
      *  hits, 10:00 to 20:00) in its own batch. */
     FarmLoop: true,
+    /** Hands off (hands_off.ts `ROW`, slice oha-hands-off, Track B; doctrine D17): a hero in Valve's laning attacking an enemy lane
+     *  creep a teammate of a lower `creep` cell is on (our creep row's claim, or within 800 of it: a human core, or a bot core
+     *  pushing the wave) keeps off that creep under a soft hold, stepping sideways, until the creep dies or the teammate leaves.
+     *  A deny or harass the rows above offer comes first. Off: the decider logs the row's slots as a shadow and stock plays. */
+    HandsOff: false,
     /** Slice threat (design docs/proposals/2026-11-09-fights-and-retreat.md s5.1-5.2): the missing-hero and visible-threat
      *  gates of the jobs' trip read (SafeGather.TripGate) read Threat.Read (the missing belief, a
      *  weight per unseen hero by game minute, in place of a count) and log ev=threat. */

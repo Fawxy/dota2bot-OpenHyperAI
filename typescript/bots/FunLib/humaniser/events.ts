@@ -1425,6 +1425,9 @@ export const EVENTS = {
         /** `job=creep` end: the hero's HP (absolute) at the start and at the end. */
         hp0: "num",
         hp1: "num",
+        /** `job=handsoff` end: why the hold ended (`died` the creep, `mate` the teammate left, retreated or died, `backstop` the 3 s timer) and the seconds it held. */
+        hofw: "str",
+        hofl: "num",
         /** `job=creep` end: the verb's result message (engine docs/API.md "Message": what the swing was based on, or what held it); the runner's on a cut. `job=aggro` (deleted row, older logs) end: `nodraw` (`why=missed`: no drawn creep ever had the hero as its target), `replaced` (`why=cancelled`: the creep row began over the draw), or what cancelled the order after the walk-in (`why=cancelled`: `noclash`, `unseen`, `acting` or a check of `ev=choice kind=aggro` `arf`). */
         msg: "str",
         /** `job=aggro` (the draw, a deleted row: logs before oha-aggro-delete): on `order` and `end`, seconds from the start to the attack order on the enemy hero (the commit point, the hold hard from the next round); -1 on an end with no order. */
@@ -3444,6 +3447,19 @@ export const EVENTS = {
          * it attacked a hero, `hrm` its mode at the end, `hrt` the task of ours running then, `hmv` how far it moved from stage 1's
          * place, `hlen` the cycle's seconds.
          */
+        /**
+         * kind=handsoff (hands_off.ts, slice oha-hands-off): one line per enemy lane creep a hero in Valve's laning was attacking while a
+         * teammate of a lower `creep` cell was on it, `slot` the second the row first saw it (key: the creep), `src=shadow go=0 why=off` where
+         * Ours.HandsOff is off. `hofc` the creep's id (as `creep_death` `cid`), `hofh` its HP share; `hofp` the teammate's pid, `hofk` how it
+         * was on the creep (`row` our creep row's last-hit claim, `human` a human within reach, `bot` a bot within reach), `hofd` its distance
+         * to the creep; `hofs` the step the row would take (`l`, `r` sideways of the lane, `back` towards our tower, `none` no lane read).
+         */
+        hofc: "num",
+        hofh: "num",
+        hofp: "num",
+        hofk: "str",
+        hofd: "num",
+        hofs: "str",
         hep: "num",
         hft: "str",
         hst: "num",

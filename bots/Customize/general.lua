@@ -200,6 +200,9 @@ Customize.Humaniser = {
 -- FarmLoop (decider row, slice oha-farm-loop, doctrine D14): from 10:00 a core (pos 1 to 3) with nothing to hit walks to a neutral camp on its own
 -- side that is expected alive, clears it and is stock's again, under a soft hold (farm_loop.ts). Off: stock, and the row's slots logged as a
 -- shadow (ev=choice kind=farm_loop src=shadow). On by default: it beat the off arm on its line in its own batch.
+-- HandsOff (decider row, slice oha-hands-off, Track B): a hero in Valve's laning attacking an enemy lane creep that a teammate of a
+-- lower creep cell is on (our creep row's claim, or within 800 of it: a human core or a bot core) keeps off it under a soft hold,
+-- stepping sideways, until the creep dies or the teammate leaves (hands_off.ts). Off: stock, and the row's slots logged as a shadow.
 -- LaneCreeps (decider row, doctrine D11; no-creep-unpaid proposal s5): a core (pos 1 to 3) last-hits their ranged creep in the
 -- claimed cells (in range or a walk up to 1 s, not out-damaged; a longer walk no enemy hero covers) once it is about to come due,
 -- whether or not stock is attacking it (creep_row). On: it beat the reference arm on its line (batches ceh1, ceh2). Off: the creep offer read logs a shadow (ev=choice kind=creep src=shadow) and stock plays.
@@ -219,7 +222,7 @@ Customize.Humaniser = {
 -- `--set Ours.Team=radiant`; unset or any other value: both teams.
 -- One switch on one team (the per-switch head-to-head): a switch's value may be "radiant" or "dire" (any case, or 2/3) in place of
 -- true, `--set Ours.FarmLoop=radiant`: on for that team, off (not its default) for the other; every other switch as set. Team wins.
-Customize.Ours = { JobChooser = false, RuneRotation = false, RuneSpawn = false, SupportPull = false, StackSight = false, StackLate = false, LaneCreeps = true, CreepDeny = true, TowerCreeps = true, SupportCreeps = true, CreepSpells = true, AimedCasts = true, TowerStay = true, FightFirst = true, BusyFirst = true, LaneHarass = true, FarmLoop = true, Threat = false, Retreat = false, MidWater = false, BurstReady = false, Sustain = false, ExitWindow = false, IdleBar = false, TowerRead = false, TripRead = false, ChoiceShadow = false }
+Customize.Ours = { JobChooser = false, RuneRotation = false, RuneSpawn = false, SupportPull = false, StackSight = false, StackLate = false, LaneCreeps = true, CreepDeny = true, TowerCreeps = true, SupportCreeps = true, CreepSpells = true, AimedCasts = true, TowerStay = true, FightFirst = true, BusyFirst = true, LaneHarass = true, FarmLoop = true, HandsOff = false, Threat = false, Retreat = false, MidWater = false, BurstReady = false, Sustain = false, ExitWindow = false, IdleBar = false, TowerRead = false, TripRead = false, ChoiceShadow = false }
 
 -- Test-harness knobs. ClockOffset (s): added to DotaTime() by the humaniser's game-phase clock (Config.Now) only,
 -- so a scenario can make "is it the mid game" logic think it is later; world-timed code (camps, runes) keeps DotaTime().
