@@ -170,6 +170,9 @@ export interface ReadySpell {
     dmg: number;
     /** The SPELL_DAMAGE row's damage type, else the ability's GetDamageType, else magical. */
     dtype: number;
+    /** Only from `ReadyScan`: the cast range as the API gives it (0 for a no-target spell) and the area's radius (`RADIUS_KEYS`; 0 for none). */
+    cast?: number;
+    radius?: number;
 }
 
 /**
@@ -192,7 +195,7 @@ export function ReadySpells(bot: Unit): ReadySpell[] {
  * `added` at its SPELL_ADDED key (the spells Valve's estimate leaves out, whose GetAbilityDamage reads 0: Earth Spike, Meat Hook),
  * else GetAbilityDamage. ReadySpells passes `added` false, as the chase's catch read was built on.
  */
-function readyOf(a: CastHandle, added: boolean, zeroOk = false, waiting = false): ReadySpell | undefined {
+function readyOf(a: CastHandle, added: boolean, zeroOk = false, waiting = false, area = false): ReadySpell | undefined {
     if (a.GetLevel() <= 0 || a.IsHidden() || (!waiting && !a.IsFullyCastable())) return undefined;
     const name = a.GetName();
     const row = SPELL_DAMAGE[name] ?? (added ? SPELL_ADDED[name] : undefined);
@@ -200,12 +203,35 @@ function readyOf(a: CastHandle, added: boolean, zeroOk = false, waiting = false)
     const damages = type(dmg) === "number" && dmg > 0;
     if (!damages && !zeroOk) return undefined;
     let range = a.GetCastRange();
+    const cast = type(range) === "number" && range > 0 ? range : 0;
     if (!(range > 0)) {
         const r = a.GetSpecialValueFloat("radius");
         range = type(r) === "number" && r > 0 ? r : 0;
     }
     const dt = row !== undefined ? row[2] : a.GetDamageType !== undefined ? a.GetDamageType() : DamageType.Magical;
-    return { name, range, cp: a.GetCastPoint(), behavior: a.GetBehavior(), dmg: damages ? dmg : 0, dtype: dt > 0 ? dt : DamageType.Magical };
+    const out: ReadySpell = { name, range, cp: a.GetCastPoint(), behavior: a.GetBehavior(), dmg: damages ? dmg : 0, dtype: dt > 0 ? dt : DamageType.Magical };
+    if (area) {
+        out.cast = cast;
+        out.radius = firstKey(a, RADIUS_KEYS);
+    }
+    return out;
+}
+
+/**
+ * `bot`'s damage spells it can cast now with their area (`ReadySpell.cast`, `.radius`), and the names of the hard disables it can
+ * cast now that deal no damage (AbilityClasses' key class): one pass over the slots, for the enemy reach read.
+ */
+export function ReadyScan(bot: Unit): { spells: ReadySpell[]; disables: string[] } {
+    const spells: ReadySpell[] = [];
+    const disables: string[] = [];
+    for (let slot = 0; slot < SLOTS; slot++) {
+        const a = bot.GetAbilityInSlot(slot) as unknown as CastHandle | null | undefined;
+        if (a === undefined || a === null || a.IsNull()) continue;
+        const r = readyOf(a, false, false, false, true);
+        if (r !== undefined) spells.push(r);
+        else if (a.GetLevel() > 0 && !a.IsHidden() && a.IsFullyCastable() && AbilityClasses.Classify(a.GetName(), false) === "key") disables.push(a.GetName());
+    }
+    return { spells, disables };
 }
 
 /**

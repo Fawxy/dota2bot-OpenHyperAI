@@ -1,0 +1,291 @@
+/**
+ * The leash shadow (design 2026-12-11-leash-read.md s5): `ev=leash` lines that set where the leash read would stand a hero beside where its
+ * row stands it. Called from the rows' and offers' existing paths (the creep read, the harass go and swings) and once a second for a
+ * melee hero in Valve's laning; it reads, logs and orders nothing, and an error in it is reported and swallowed so a row never feels it.
+ * Switch: `Telemetry.Leash`.
+ */
+import { BotMode, Team, Unit, UnitType } from "bots/ts_libs/dota";
+import * as Drill from "bots/FunLib/humaniser/drill";
+import * as EnemyReach from "bots/FunLib/humaniser/enemy_reach";
+import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
+import * as LaneHits from "bots/FunLib/humaniser/lane_hits";
+import * as Leash from "bots/FunLib/humaniser/leash";
+import * as Offer from "bots/FunLib/humaniser/offer";
+import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
+import * as Telemetry from "bots/FunLib/humaniser/telemetry";
+import * as Threat from "bots/FunLib/humaniser/threat";
+import * as WorldFacts from "bots/FunLib/humaniser/world_facts";
+
+export const SETTINGS = {
+    /** Stand lines: seconds between a hero's lines, offset by player id. */
+    StandEvery: 1,
+    /** A melee hero for the stand lines: base attack range at most this. */
+    MeleeRange: 300,
+    /** An unseen enemy is counted for this many seconds after its sighting (judgement: the leash caps its growth at `Leash.UnseenCap`). */
+    UnseenWithin: 8,
+    /** The attack reach an unseen enemy is given when its unit is not listed (judgement: a ranged hero's). */
+    UnseenAttack: 600,
+    /** The step-back the `sbk` fields assume (world units; the design's 150). */
+    StepBack: 150,
+    /** Our attack gate's slack past attack range (Valve's attack mode: s1 of the design's `sgt`). */
+    GateSlack: 200,
+    /** Seconds the stand lines look ahead for a creep's death. */
+    StandWithin: 12,
+    TowerRadius: 2500,
+    MaxPlayerId: 23,
+};
+
+interface Vec {
+    x: number;
+    y: number;
+}
+
+interface Foes {
+    t: number;
+    foes: Leash.Foe[];
+    attack: Leash.Foe[];
+    nen: number;
+    nun: number;
+    scap?: string;
+    sdis?: string;
+}
+
+const foesBy: Record<number, Foes | undefined> = {};
+const standAt: Record<number, number | undefined> = {};
+
+export function ResetCache(): void {
+    for (const [k] of pairs(foesBy)) foesBy[k as number] = undefined;
+    for (const [k] of pairs(standAt)) standAt[k as number] = undefined;
+    Leash.ResetCache();
+}
+
+function on(): boolean {
+    return Telemetry.IsEnabled() && Telemetry.Get().Leash === true;
+}
+
+function dist(a: Vec, b: Vec): number {
+    return math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
+}
+
+function whole(x: number | undefined): number | undefined {
+    return x === undefined || x === math.huge || x === -math.huge ? undefined : math.floor(x + 0.5);
+}
+
+function r2(x: number): number {
+    return math.floor(x * 100 + 0.5) / 100;
+}
+
+function addName(list: string | undefined, name: string | undefined): string | undefined {
+    if (name === undefined) return list;
+    if (list === undefined) return name;
+    for (const [n] of string.gmatch(list, "[^,]+")) if (n === name) return list;
+    return `${list},${name}`;
+}
+
+/** The enemy heroes as the leash counts them for `bot`: those in sight with their reach on it, spells and step included, and the unseen ones from their last sighting. */
+function foesOf(bot: Unit): Foes {
+    const pid = bot.GetPlayerID();
+    const now = DotaTime();
+    const known = foesBy[pid];
+    if (known !== undefined && known.t === now) return known;
+    const team = bot.GetTeam();
+    const foes: Leash.Foe[] = [];
+    const attack: Leash.Foe[] = [];
+    const seen: Record<number, boolean> = {};
+    const listed: Record<number, Unit | undefined> = {};
+    let scap: string | undefined;
+    let sdis: string | undefined;
+    for (const e of GetUnitList(UnitType.EnemyHeroes) ?? []) {
+        if (e.IsNull() || e.IsIllusion() || e.GetTeam() === team) continue;
+        listed[e.GetPlayerID()] = e;
+        if (!e.IsAlive() || !e.CanBeSeen()) continue;
+        const at = e.GetLocation();
+        if (at === null || at === undefined) continue;
+        const r = EnemyReach.Of(e, bot, { spells: true, step: true });
+        const speed = e.GetCurrentMovementSpeed();
+        seen[e.GetPlayerID()] = true;
+        foes.push({ pid: e.GetPlayerID(), x: at.x, y: at.y, tss: 0, speed, reach: r.total, src: r.src });
+        attack.push({ pid: e.GetPlayerID(), x: at.x, y: at.y, tss: 0, speed, reach: r.attack, src: "attack" });
+        for (const [n] of string.gmatch(r.scap ?? "", "[^,]+")) scap = addName(scap, n);
+        for (const [n] of string.gmatch(r.sdis ?? "", "[^,]+")) sdis = addName(sdis, n);
+    }
+    const enemy = team === Team.Radiant ? Team.Dire : Team.Radiant;
+    let nun = 0;
+    for (let p = 0; p <= SETTINGS.MaxPlayerId; p++) {
+        if (seen[p] === true || GetTeamForPlayer(p) !== enemy || !IsHeroAlive(p)) continue;
+        const info = GetHeroLastSeenInfo(p)[0];
+        if (info === undefined || info.time_since_seen > SETTINGS.UnseenWithin) continue;
+        const u = listed[p];
+        const reach = u !== undefined ? EnemyReach.Attack(u, bot) : SETTINGS.UnseenAttack;
+        foes.push({ pid: p, x: info.location.x, y: info.location.y, tss: math.max(info.time_since_seen, 0.01), speed: Threat.SETTINGS.MissingSpeed, reach, src: "attack" });
+        nun++;
+    }
+    const f: Foes = { t: now, foes, attack, nen: attack.length, nun, scap, sdis };
+    foesBy[pid] = f;
+    return f;
+}
+
+/** The candidate check for a place beside an enemy tower: outside every visible enemy tower's reach, then on walkable ground. */
+export function TowerOk(bot: Unit): (this: void, p: Vec) => boolean {
+    const hull = bot.GetBoundingRadius();
+    const towers: { x: number; y: number; reach: number }[] = [];
+    for (const t of bot.GetNearbyTowers(SETTINGS.TowerRadius, true) ?? []) {
+        const at = t.GetLocation();
+        if (at === null || at === undefined) continue;
+        towers.push({ x: at.x, y: at.y, reach: WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull });
+    }
+    const z = bot.GetLocation().z;
+    return (p: Vec): boolean => {
+        for (const t of towers) if (dist(p, t) < t.reach) return false;
+        return IsLocationPassable(Vector(p.x, p.y, z));
+    };
+}
+
+export interface Req {
+    use: "creep" | "harass" | "swing" | "stand";
+    ph: "offer" | "act";
+    bot: Unit;
+    tgt: string;
+    target: Vec;
+    ourReach: number;
+    heroTarget: boolean;
+    /** The spot the row uses now (default the hero's place). */
+    spot?: Vec;
+    aid?: number;
+    ok?: (this: void, p: Vec) => boolean;
+    /** `stand`: seconds to the next creep's death in the lane. */
+    due?: number;
+}
+
+type Timed = Unit & { GetLastAttackTime?(): number; GetSecondsPerAttack?(): number; GetAttackPoint?(): number };
+
+function write(r: Req): void {
+    const bot = r.bot;
+    const pid = bot.GetPlayerID();
+    const me = bot.GetLocation();
+    const hero = { x: me.x, y: me.y };
+    const speed = math.max(bot.GetCurrentMovementSpeed(), Leash.SETTINGS.MinSpeed);
+    const f = foesOf(bot);
+    const out = Leash.Ask(pid, r.tgt, () => ({
+        hero,
+        target: r.target,
+        ourReach: r.ourReach,
+        speed,
+        ap: (bot as Timed).GetAttackPoint?.() ?? 0,
+        heroTarget: r.heroTarget,
+        enemies: f.foes,
+        ok: r.ok,
+    }));
+    const spot = r.spot ?? hero;
+    const cl0 = Leash.ClearanceAt(spot, f.foes).cl;
+    const cla = Leash.ClearanceAt(spot, f.attack).cl;
+    const fields: Telemetry.Fields<"leash"> = [
+        ["use", r.use],
+        ["pid", pid],
+        ["aid", r.aid],
+        ["tgt", r.tgt],
+        ["ph", r.ph],
+        ["hx", whole(hero.x)],
+        ["hy", whole(hero.y)],
+        ["sx", whole(spot.x)],
+        ["sy", whole(spot.y)],
+        ["cl0", whole(cl0)],
+        ["wk0", r2(dist(hero, spot) / speed)],
+        ["bx", whole(out.spot.x)],
+        ["by", whole(out.spot.y)],
+        ["cl1", whole(out.cl)],
+        ["wk1", r2(out.walk)],
+        ["bind", out.bind],
+        ["bsrc", out.bsrc],
+        ["brch", whole(out.brch)],
+        ["bw", whole(out.bw)],
+        ["mb", whole(out.mb)],
+        ["cla", whole(cla)],
+        ["nen", f.nen],
+        ["nun", f.nun],
+        ["scap", f.scap],
+        ["sdis", f.sdis],
+    ];
+    if (r.use === "swing") {
+        const b = bot as Timed;
+        const la = b.GetLastAttackTime?.();
+        const next = la !== undefined ? la + (b.GetSecondsPerAttack?.() ?? 1) - GameTime() : undefined;
+        const step = SETTINGS.StepBack / speed;
+        fields.push(["ebd", cl0 < 0 ? 1 : 0]);
+        fields.push(["sbk", cl0 < 0 ? 1 : 0]);
+        if (next !== undefined) fields.push(["sdl", next <= step ? 1 : 0]);
+        fields.push(["sgt", dist(hero, r.target) + SETTINGS.StepBack > bot.GetAttackRange() + SETTINGS.GateSlack ? 1 : 0]);
+    }
+    if (r.use === "stand") {
+        fields.push(["due", r.due !== undefined ? r2(r.due) : undefined]);
+        fields.push(["cov", out.cl < 0 ? 1 : 0]);
+    }
+    Telemetry.Event("leash", fields);
+}
+
+/** One line; an error is reported and swallowed. */
+export function Line(r: Req): void {
+    if (!on()) return;
+    const [ok, err] = pcall(write, r);
+    if (!ok) Telemetry.Failed("LeashShadow.Line", err);
+}
+
+/** The creep read's line for `creep` at `ph`: the row's spot is the engine's stand spot at our reach. */
+export function Creep(bot: Unit, creep: Unit, cid: number, ph: "offer" | "act", aid: number | undefined): void {
+    if (!on()) return;
+    const [ok, err] = pcall(() => {
+        const at = creep.GetLocation();
+        if (at === null || at === undefined) return;
+        const me = bot.GetLocation();
+        const reach = EnemyReach.Attack(bot, creep);
+        write({
+            use: "creep",
+            ph,
+            bot,
+            tgt: `${cid}`,
+            target: { x: at.x, y: at.y },
+            ourReach: reach,
+            heroTarget: false,
+            spot: ph === "offer" ? Offer.StandSpot({ x: me.x, y: me.y }, { x: at.x, y: at.y }, reach) : undefined,
+            aid,
+            ok: TowerOk(bot),
+        });
+    });
+    if (!ok) Telemetry.Failed("LeashShadow.Creep", err);
+}
+
+/** Once a second for a melee hero in Valve's laning with no task of ours: the leash spot beside the hero's place, for the next creep to die. Both teams. */
+export function Stand(bot: Unit): void {
+    if (!on() || !bot.IsBot() || !bot.IsAlive()) return;
+    const pid = bot.GetPlayerID();
+    const now = DotaTime();
+    const n = math.floor((now + (pid % 2) * (SETTINGS.StandEvery / 2)) / SETTINGS.StandEvery + 1e-6);
+    if (standAt[pid] === n) return;
+    standAt[pid] = n;
+    if (bot.GetActiveMode() !== BotMode.Laning || bot.GetAttackRange() > SETTINGS.MeleeRange || Tasks.Running(bot) !== undefined) return;
+    if (!LaneConfig.InLaningPhase() || Drill.Held(bot)) return;
+    const verbs = Tasks.Verbs();
+    if (verbs === undefined) return;
+    const [ok, err] = pcall(() => {
+        let best: { creep: Unit; due: number } | undefined;
+        for (const t of verbs.laneTargets(bot as any, { radius: LaneHits.READER_RADIUS, within: SETTINGS.StandWithin })) {
+            if (t.kind !== "lasthit") continue;
+            if (best === undefined || t.due < best.due) best = { creep: t.creep as unknown as Unit, due: t.due };
+        }
+        if (best === undefined) return;
+        const at = best.creep.GetLocation();
+        if (at === null || at === undefined) return;
+        write({
+            use: "stand",
+            ph: "offer",
+            bot,
+            tgt: `${Telemetry.CreepId(best.creep)}`,
+            target: { x: at.x, y: at.y },
+            ourReach: EnemyReach.Attack(bot, best.creep),
+            heroTarget: false,
+            due: best.due,
+            ok: TowerOk(bot),
+        });
+    });
+    if (!ok) Telemetry.Failed("LeashShadow.Stand", err);
+}

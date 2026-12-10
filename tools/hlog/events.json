@@ -2264,6 +2264,39 @@
    "tttk": "num",
    "cls": "str"
   },
+  "leash": {
+   "use": "str",
+   "pid": "num",
+   "aid": "num",
+   "tgt": "str",
+   "ph": "str",
+   "hx": "num",
+   "hy": "num",
+   "sx": "num",
+   "sy": "num",
+   "cl0": "num",
+   "wk0": "num",
+   "bx": "num",
+   "by": "num",
+   "cl1": "num",
+   "wk1": "num",
+   "bind": "num",
+   "bsrc": "str",
+   "brch": "num",
+   "bw": "num",
+   "mb": "num",
+   "ebd": "num",
+   "cla": "num",
+   "nen": "num",
+   "nun": "num",
+   "scap": "str",
+   "sdis": "str",
+   "sbk": "num",
+   "sdl": "num",
+   "sgt": "num",
+   "due": "num",
+   "cov": "num"
+  },
   "harass_window": {
    "pid": "num",
    "src": "str",
@@ -3335,6 +3368,14 @@
   },
   "ev_danger": {
    "cls": "text"
+  },
+  "ev_leash": {
+   "use": "text",
+   "tgt": "text",
+   "ph": "text",
+   "bsrc": "text",
+   "scap": "text",
+   "sdis": "text"
   },
   "ev_harass_window": {
    "src": "text"

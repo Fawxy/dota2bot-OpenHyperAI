@@ -136,6 +136,7 @@ function watch(bot: Unit, a: Attempt): void {
     if (la !== undefined && a.primeAt !== undefined && la >= a.primeAt && la !== a.lastAttack) {
         a.attacks++;
         a.lastAttack = la;
+        HarassOffer.LeashLine(bot, a.plan.enemy, "swing", "act", a.aid);
     }
 }
 
@@ -213,6 +214,7 @@ function* cycle(ctx: Lib.Ctx, bot: Unit, a: Attempt): Lib.TaskBody {
     a.orders = 1;
     a.ehp0 = p.enemy.GetHealth();
     a.ehp1 = a.ehp0;
+    HarassOffer.LeashLine(bot, p.enemy, "harass", "act", a.aid);
     jobLine(bot, a, "order", "go", [
         ["ot", r1(a.primeAt - a.t0)],
         ["td", math.floor(GetUnitToUnitDistance(bot, p.enemy))],
@@ -319,6 +321,7 @@ function rowBegin(bot: Unit): boolean {
     a.aid = Telemetry.NextAid(pid);
     running[pid] = a;
     choiceLine(bot, a);
+    HarassOffer.LeashLine(bot, p.enemy, "harass", "offer", a.aid, p.spot);
     jobLine(bot, a, "start", "go", [["gw", r1(p.walk)]]);
     return true;
 }

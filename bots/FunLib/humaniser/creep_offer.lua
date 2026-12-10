@@ -31,7 +31,9 @@ local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Lane = ____dota.Lane
 local UnitType = ____dota.UnitType
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
+local EnemyReach = require(GetScriptDirectory().."/FunLib/humaniser/enemy_reach")
 local HDebug = require(GetScriptDirectory().."/FunLib/humaniser/debug")
+local LeashShadow = require(GetScriptDirectory().."/FunLib/humaniser/leash_shadow")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local LaneHits = require(GetScriptDirectory().."/FunLib/humaniser/lane_hits")
 local LaneOffers = require(GetScriptDirectory().."/FunLib/humaniser/lane_offers")
@@ -413,7 +415,7 @@ function snapshot(bot, f, t, slack, others)
         do
             local __continue65
             repeat
-                local gap = dist(e, at) - (e.range + e.hull + hull)
+                local gap = dist(e, at) - EnemyReach.Reach(e.range, e.hull, hull)
                 local reach = math.max(0, gap) / math.max(100, e.speed or 300)
                 if e.dmg >= md and reach <= t.due then
                     erc = erc + 1
@@ -1149,6 +1151,13 @@ function ____exports.Shadow(bot)
                         atk = false
                     }
                     m[cid] = o
+                    LeashShadow.Creep(
+                        bot,
+                        creep,
+                        cid,
+                        "offer",
+                        nil
+                    )
                 elseif o.okFrom == nil and (a.ok or a.slack > o.snap.slk + ____exports.SETTINGS.SlackStep) then
                     o.snap = P.snapshot(
                         bot,
@@ -1165,6 +1174,15 @@ function ____exports.Shadow(bot)
                     o.okTo = now
                 end
                 if atkTarget ~= nil and atkTarget ~= nil and atkTarget == creep then
+                    if not o.atk then
+                        LeashShadow.Creep(
+                            bot,
+                            creep,
+                            cid,
+                            "act",
+                            o.aid
+                        )
+                    end
                     o.atk = true
                 end
                 if t.kind == "lasthit" then

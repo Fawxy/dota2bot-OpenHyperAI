@@ -251,6 +251,7 @@ local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Team = ____dota.Team
 local Tower = ____dota.Tower
 local UnitType = ____dota.UnitType
+local EnemyReach = require(GetScriptDirectory().."/FunLib/humaniser/enemy_reach")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local WorldFacts = require(GetScriptDirectory().."/FunLib/humaniser/world_facts")
 local RetreatState = require(GetScriptDirectory().."/FunLib/humaniser/retreat_state")
@@ -567,7 +568,12 @@ function ____exports.Reader(bot, horizon, opts)
                     __continue47 = true
                     break
                 end
-                enemies[#enemies + 1] = {u = e, pid = f.pid, at = f.at, run = f.sp * horizon + f.range + f.hull + hull}
+                enemies[#enemies + 1] = {
+                    u = e,
+                    pid = f.pid,
+                    at = f.at,
+                    run = f.sp * horizon + EnemyReach.Reach(f.range, f.hull, hull)
+                }
                 __continue47 = true
             until true
             if not __continue47 then
@@ -584,7 +590,12 @@ function ____exports.Reader(bot, horizon, opts)
                     __continue52 = true
                     break
                 end
-                allies[#allies + 1] = {u = a.u, pid = a.pid, at = a.at, run = a.sp * horizon + a.range + a.hull + hull}
+                allies[#allies + 1] = {
+                    u = a.u,
+                    pid = a.pid,
+                    at = a.at,
+                    run = a.sp * horizon + EnemyReach.Reach(a.range, a.hull, hull)
+                }
                 __continue52 = true
             until true
             if not __continue52 then
@@ -761,7 +772,7 @@ function ____exports.Reader(bot, horizon, opts)
             if not escapeItem then
                 local ours = bot:GetCurrentMovementSpeed()
                 for ____, e in ipairs(chasers) do
-                    if e:GetCurrentMovementSpeed() >= ours or GetUnitToUnitDistance(bot, e) - e:GetAttackRange() - e:GetBoundingRadius() - hull < s.EscapeMargin then
+                    if e:GetCurrentMovementSpeed() >= ours or GetUnitToUnitDistance(bot, e) - EnemyReach.Attack(e, bot) < s.EscapeMargin then
                         escape = false
                         break
                     end

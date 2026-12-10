@@ -57,6 +57,8 @@ export const DEFAULTS = {
     Cut: true,
     // The shadow danger read (danger_read.ts, ev=danger): off skips the step.
     Danger: true,
+    // The leash shadow's ev=leash lines (leash_shadow.ts): off skips them.
+    Leash: true,
 };
 
 export type TelemetryConfig = typeof DEFAULTS;

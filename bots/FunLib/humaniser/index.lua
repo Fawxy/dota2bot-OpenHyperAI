@@ -50,6 +50,7 @@ local CampRead = require(GetScriptDirectory().."/FunLib/humaniser/camp_read")
 local CreepOffer = require(GetScriptDirectory().."/FunLib/humaniser/creep_offer")
 local FarmLoop = require(GetScriptDirectory().."/FunLib/humaniser/farm_loop")
 local HarassOffer = require(GetScriptDirectory().."/FunLib/humaniser/harass_offer")
+local LeashShadow = require(GetScriptDirectory().."/FunLib/humaniser/leash_shadow")
 local AssistOffer = require(GetScriptDirectory().."/FunLib/humaniser/assist_offer")
 local CreepRow = require(GetScriptDirectory().."/FunLib/humaniser/creep_row")
 local HarassRow = require(GetScriptDirectory().."/FunLib/humaniser/harass_row")
@@ -119,6 +120,7 @@ local steps = {
     harassShadow = HarassOffer.Shadow,
     assistShadow = AssistOffer.Shadow,
     dangerShadow = DangerRead.Tick,
+    leashStand = LeashShadow.Stand,
     probe = ApiProbe.Tick,
     tasks = Tasks.Tick
 }
@@ -197,6 +199,7 @@ local function tick(bot)
     pcall(steps.harassShadow, bot)
     pcall(steps.assistShadow, bot)
     pcall(steps.dangerShadow, bot)
+    pcall(steps.leashStand, bot)
     pcall(steps.probe, bot)
     pcall(VisionMap.Tick, bot)
     steps.tasks(bot)
