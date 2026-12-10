@@ -1,5 +1,6 @@
 import * as jmz from "bots/FunLib/jmz_func";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
+import * as PushFix from "bots/FunLib/humaniser/push_fix";
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 import Customize = require("bots/Customize/general");
 import { Barracks, BotMode, BotModeDesire, DamageType, Lane, Team, Tower, Unit, UnitType, Vector } from "bots/ts_libs/dota";
@@ -449,11 +450,18 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     }
 
     // Decide which lane to push; consider mid early, ally proximity, etc.
-    const pushLane = WhichLaneToPush(bot, lane);
+    // A lane our hook names (humaniser push_fix) takes the desire below and the other two lanes none.
+    const ourLane = PushFix.LaneFor(bot);
+    if (ourLane !== undefined && ourLane !== lane) return BotModeDesire.None;
+    const pushLane = ourLane ?? WhichLaneToPush(bot, lane);
     const isCurrentLanePushLane = pushLane === lane;
 
     // Enhanced group push logic - more aggressive when team has advantages
-    if ((!jmz.IsCore(bot) && isCurrentLanePushLane) || (jmz.IsCore(bot) && ((jmz.IsLateGame() && isCurrentLanePushLane) || isMidOrEarlyGame))) {
+    if (
+        ourLane !== undefined ||
+        (!jmz.IsCore(bot) && isCurrentLanePushLane) ||
+        (jmz.IsCore(bot) && ((jmz.IsLateGame() && isCurrentLanePushLane) || isMidOrEarlyGame))
+    ) {
         // More flexible conditions for allowing pushes when team has advantages
 
         // Allow pushes more easily when we have significant advantages
