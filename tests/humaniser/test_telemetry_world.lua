@@ -24,7 +24,9 @@ function GetUnitList(kind)
 	if kind == UnitType.EnemyHeroes then return ENEMIES end
 	return {}
 end
-local function building() return { IsAlive = function(self) return not self.dead end } end
+local function building(hp)
+	return { hp = hp or 1800, IsAlive = function(self) return not self.dead end, GetHealth = function(self) return self.hp end, GetMaxHealth = function() return 1800 end }
+end
 function GetTower(team, id) return TOWERS[team .. ":" .. id] end
 function GetBarracks() return nil end
 
@@ -198,6 +200,46 @@ do
 	local r = events("roshan_kill")
 	check("roshan kill once", #r == 1, #r)
 	check("roshan kill time", r[1] and field(r[1], "at") == "1300", r[1])
+end
+
+-- Tower HP: a baseline line per standing tower at its first read, a line only when HP changes, 0 once at the fall.
+do
+	local H = fresh()
+	local b = MakeUnit({ pid = 1 })
+	local t1 = building()
+	TOWERS["2:" .. dota.Tower.Top1] = t1
+	tick(H, { b }, 600)
+	tick(H, { b }, 602)
+	t1.hp = 1500
+	tick(H, { b }, 604)
+	t1.dead = true
+	tick(H, { b }, 606)
+	tick(H, { b }, 608)
+	local h = events("tower_hp")
+	local hps = {}
+	for _, l in ipairs(h) do table.insert(hps, field(l, "hp")) end
+	check("baseline, one change, the fall", table.concat(hps, ",") == "1800,1500,0", table.concat(hps, ","))
+	check("the fall line has no max", h[3] and field(h[3], "mx") == nil and field(h[3], "id") == tostring(dota.Tower.Top1), h[3])
+end
+
+-- Push exits: counted per bot between snapshots, most first, and cleared once read.
+do
+	local H = fresh()
+	local b = MakeUnit({ pid = 1 })
+	tick(H, { b }, 700)
+	for _ = 1, 3 do H.Telemetry.NotePushExit(b, "busy") end
+	H.Telemetry.NotePushExit(b, "famove")
+	tick(H, { b }, 701.5)
+	tick(H, { b }, 703)
+	-- Ties by name, so the same counts give one string whatever order pairs walks them in.
+	for _, e in ipairs({ "fwait", "creep", "bhit", "cant", "ancient", "fwalk" }) do H.Telemetry.NotePushExit(b, e) end
+	tick(H, { b }, 704.5)
+	local s = events("snap")
+	check("four snapshots", #s == 4, #s)
+	check("no push before it thinks", s[1] and field(s[1], "pb") == nil, s[1])
+	check("exits most first", s[2] and field(s[2], "pb") == "busy:3;famove:1", s[2])
+	check("cleared once read", s[3] and field(s[3], "pb") == nil, s[3])
+	check("ties by name", s[4] and field(s[4], "pb") == "ancient:1;bhit:1;cant:1;creep:1;fwait:1;fwalk:1", s[4])
 end
 
 -- Barracks fall like towers, without a tier.

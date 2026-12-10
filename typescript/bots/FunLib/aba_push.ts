@@ -1,4 +1,5 @@
 import * as jmz from "bots/FunLib/jmz_func";
+import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 import Customize = require("bots/Customize/general");
 import { Barracks, BotMode, BotModeDesire, DamageType, Lane, Team, Tower, Unit, UnitType, Vector } from "bots/ts_libs/dota";
@@ -726,8 +727,8 @@ export function PushThink(bot: Unit, lane: Lane): void {
     const now = DotaTime();
 
     // 1) baseline action gates
-    if (jmz.CanNotUseAction(bot)) return;
-    if (jmz.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "push")) return;
+    if (jmz.CanNotUseAction(bot)) return Telemetry.NotePushExit(bot, "cant");
+    if (jmz.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "push")) return Telemetry.NotePushExit(bot, "busy");
 
     // Update global caches
     autoCleanupCache();
@@ -808,7 +809,7 @@ export function PushThink(bot: Unit, lane: Lane): void {
             const retreat = Math.min(fDeltaFromFront - 200, -300);
             const retreatLoc = GetLaneFrontLocation(gameState.team, lane, retreat);
             bot.Action_MoveToLocation(retreatLoc);
-            return;
+            return Telemetry.NotePushExit(bot, "backoff");
         }
     }
 
@@ -826,7 +827,7 @@ export function PushThink(bot: Unit, lane: Lane): void {
             (alliesNearAncient?.length ?? 0) >= 4)
     ) {
         bot.Action_AttackUnit(hEnemyAncient, true);
-        return;
+        return Telemetry.NotePushExit(bot, "ancient");
     }
 
     // 8) Find attackable creeps to thin out while we approach (prefer those not under tower)
@@ -852,7 +853,7 @@ export function PushThink(bot: Unit, lane: Lane): void {
         if (bTowerNearby && GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain) continue;
 
         bot.Action_AttackUnit(creep, true);
-        return;
+        return Telemetry.NotePushExit(bot, "creep");
     }
 
     // 9) High-ground building priorities: barracks → towers → fillers
@@ -861,8 +862,10 @@ export function PushThink(bot: Unit, lane: Lane): void {
     if (hgTarget) {
         if (jmz.IsInRange(bot, hgTarget, botAttackRange + 150)) {
             bot.Action_AttackUnit(hgTarget, true);
+            Telemetry.NotePushExit(bot, "bhit");
         } else {
             bot.Action_MoveToLocation(hgTarget.GetLocation());
+            Telemetry.NotePushExit(bot, "bwalk");
         }
         return;
     }
@@ -870,15 +873,16 @@ export function PushThink(bot: Unit, lane: Lane): void {
     // 10) Movement fallback: path to approach point, then do small attack-move jitter to hold space
     if (botState.distanceToTargetLoc > 500) {
         bot.Action_MoveToLocation(targetLoc);
-        return;
+        return Telemetry.NotePushExit(bot, "fwalk");
     } else {
         if (DotaTime() >= fNextMovementTime) {
             const attackMoveLoc = jmz.GetRandomLocationWithinDist(targetLoc, 0, 400);
             bot.Action_AttackMove(attackMoveLoc);
             fNextMovementTime = DotaTime() + RandomFloat(0.05, 0.3);
-            return;
+            return Telemetry.NotePushExit(bot, "famove");
         }
     }
+    Telemetry.NotePushExit(bot, "fwait");
 }
 
 /* -----------------------------------------------------------------------------

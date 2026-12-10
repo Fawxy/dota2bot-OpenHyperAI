@@ -64,6 +64,7 @@ ____exports.BOT = __TS__ObjectAssign({}, ____exports.UNIT, {
     ced = "num",
     cod = "num",
     step = "str",
+    pb = "str",
     by = "str",
     order = "str",
     rdy = "str"
@@ -164,6 +165,7 @@ ____exports.EVENTS = {
         y = "num"
     },
     building_fall = {team = "num", kind = "str", id = "num", tier = "num"},
+    tower_hp = {team = "num", id = "num", hp = "num", mx = "num"},
     roshan_kill = {team = "num", at = "num"},
     smoke_use = {pid = "num", team = "num", x = "num", y = "num"},
     tp = {

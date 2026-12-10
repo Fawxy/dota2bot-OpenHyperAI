@@ -1,5 +1,35 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 -- Lua Library inline imports
+local function __TS__ObjectEntries(obj)
+    local result = {}
+    local len = 0
+    for key in pairs(obj) do
+        len = len + 1
+        result[len] = {key, obj[key]}
+    end
+    return result
+end
+
+local function __TS__ArraySort(self, compareFn)
+    if compareFn ~= nil then
+        table.sort(
+            self,
+            function(a, b) return compareFn(nil, a, b) < 0 end
+        )
+    else
+        table.sort(self)
+    end
+    return self
+end
+
+local function __TS__ArrayMap(self, callbackfn, thisArg)
+    local result = {}
+    for i = 1, #self do
+        result[i] = callbackfn(thisArg, self[i], i - 1, self)
+    end
+    return result
+end
+
 local function __TS__CountVarargs(...)
     return select("#", ...)
 end
@@ -787,6 +817,50 @@ function ____exports.NoteLaneStep(bot, step)
     s.laneStep = step
     s.laneStepAt = DotaTime()
 end
+--- Every PushThink (aba_push): the exit it took (ev=snap `pb`).
+function ____exports.NotePushExit(bot, exit)
+    local s = stateFor(bot:GetPlayerID())
+    local n = s.pushExits or ({})
+    n[exit] = (n[exit] or 0) + 1
+    s.pushExits = n
+end
+--- `pb`: the push exits counted since the previous snapshot, most first; read once, then cleared.
+local function pushExitField(bot)
+    local s = stateFor(bot:GetPlayerID())
+    local n = s.pushExits
+    if n == nil then
+        return nil
+    end
+    s.pushExits = nil
+    local parts = {}
+    for ____, ____value in ipairs(__TS__ObjectEntries(n)) do
+        local k = ____value[1]
+        local v = ____value[2]
+        parts[#parts + 1] = {k, v}
+    end
+    __TS__ArraySort(
+        parts,
+        function(____, a, b) return b[2] ~= a[2] and b[2] - a[2] or (a[1] < b[1] and -1 or 1) end
+    )
+    return table.concat(
+        __TS__ArrayMap(
+            parts,
+            function(____, ____bindingPattern0)
+                local v
+                local k
+                k = ____bindingPattern0[1]
+                v = ____bindingPattern0[2]
+                return (k .. ":") .. tostring(v)
+            end
+        ),
+        ";"
+    )
+end
+local guardedPushExits = ____exports.Guard(
+    "Telemetry.PushExits",
+    pushExitField,
+    function() return nil end
+)
 --- The snapshot's `step`: the last one after `since` (the previous snapshot), `none` if the Think did not run, `valve` if it has none.
 local function laneStepField(bot, since)
     local s = stateFor(bot:GetPlayerID())
@@ -1184,10 +1258,10 @@ local function creepFields(bot, enemy)
     local ced
     for ____, c in ipairs(enemy or ({})) do
         do
-            local __continue163
+            local __continue171
             repeat
                 if not c:IsAlive() then
-                    __continue163 = true
+                    __continue171 = true
                     break
                 end
                 local d = GetUnitToUnitDistance(bot, c)
@@ -1200,9 +1274,9 @@ local function creepFields(bot, enemy)
                 if ced == nil or d < ced then
                     ced = d
                 end
-                __continue163 = true
+                __continue171 = true
             until true
-            if not __continue163 then
+            if not __continue171 then
                 break
             end
         end
@@ -1211,10 +1285,10 @@ local function creepFields(bot, enemy)
     local cod
     for ____, c in ipairs(bot:GetNearbyLaneCreeps(ATTACKER_RADIUS, false) or ({})) do
         do
-            local __continue169
+            local __continue177
             repeat
                 if not c:IsAlive() then
-                    __continue169 = true
+                    __continue177 = true
                     break
                 end
                 local d = GetUnitToUnitDistance(bot, c)
@@ -1224,9 +1298,9 @@ local function creepFields(bot, enemy)
                 if cod == nil or d < cod then
                     cod = d
                 end
-                __continue169 = true
+                __continue177 = true
             until true
-            if not __continue169 then
+            if not __continue177 then
                 break
             end
         end
@@ -1370,6 +1444,10 @@ local function botFields(bot, ctx, since)
         "step",
         guardedLaneStep(bot, since)
     }
+    fields[#fields + 1] = {
+        "pb",
+        guardedPushExits(bot)
+    }
     if ctx ~= nil then
         fields[#fields + 1] = {"by", ctx.by}
         fields[#fields + 1] = {"order", ctx.order}
@@ -1385,11 +1463,11 @@ local function inventorySignature(bot)
         local slot = 0
         while slot < ITEM_SLOTS do
             do
-                local __continue189
+                local __continue197
                 repeat
                     local item = bot:GetItemInSlot(slot)
                     if item == nil or item == nil then
-                        __continue189 = true
+                        __continue197 = true
                         break
                     end
                     local name = (string.gsub(
@@ -1399,9 +1477,9 @@ local function inventorySignature(bot)
                     ))
                     local charges = item:GetCurrentCharges()
                     parts[#parts + 1] = charges > 0 and (((("s" .. tostring(slot)) .. "=") .. name) .. ":") .. tostring(charges) or (("s" .. tostring(slot)) .. "=") .. name
-                    __continue189 = true
+                    __continue197 = true
                 until true
-                if not __continue189 then
+                if not __continue197 then
                     break
                 end
             end
@@ -1699,7 +1777,7 @@ local function trackRunes(team, w, now)
     end
     for ____, r in ipairs(RUNES) do
         do
-            local __continue220
+            local __continue228
             repeat
                 local seen = w.runes[r]
                 if GetRuneStatus(r) == RUNE_STATUS_AVAILABLE then
@@ -1709,16 +1787,16 @@ local function trackRunes(team, w, now)
                             loc = GetRuneSpawnLocation(r)
                         }
                     end
-                    __continue220 = true
+                    __continue228 = true
                     break
                 end
                 if seen == nil or not seen.up then
-                    __continue220 = true
+                    __continue228 = true
                     break
                 end
                 seen.up = false
                 if (r == Rune.Power1 or r == Rune.Power2) and now >= RUNE_RESPAWN and now % RUNE_RESPAWN < RUNE_EXPIRE_FOR then
-                    __continue220 = true
+                    __continue228 = true
                     break
                 end
                 local taker, d = nearest(
@@ -1726,7 +1804,7 @@ local function trackRunes(team, w, now)
                     seen.loc
                 )
                 if taker == nil or d > RUNE_TAKER_R then
-                    __continue220 = true
+                    __continue228 = true
                     break
                 end
                 local ____, enemyD = nearest(
@@ -1734,7 +1812,7 @@ local function trackRunes(team, w, now)
                     seen.loc
                 )
                 if enemyD < d then
-                    __continue220 = true
+                    __continue228 = true
                     break
                 end
                 local power = r == Rune.Power1 or r == Rune.Power2
@@ -1758,9 +1836,9 @@ local function trackRunes(team, w, now)
                         }
                     }
                 )
-                __continue220 = true
+                __continue228 = true
             until true
-            if not __continue220 then
+            if not __continue228 then
                 break
             end
         end
@@ -1769,17 +1847,17 @@ end
 local function trackWards(team, w)
     for ____, ward in ipairs(GetUnitList(UnitType.AlliedWards)) do
         do
-            local __continue229
+            local __continue237
             repeat
                 if w.wards[ward] == true then
-                    __continue229 = true
+                    __continue237 = true
                     break
                 end
                 w.wards[ward] = true
                 local name = ward:GetUnitName()
                 local kind = (string.find(name, "observer")) ~= nil and "obs" or ((string.find(name, "sentry")) ~= nil and "sentry" or nil)
                 if kind == nil then
-                    __continue229 = true
+                    __continue237 = true
                     break
                 end
                 local loc = ward:GetLocation()
@@ -1806,9 +1884,9 @@ local function trackWards(team, w)
                         }
                     }
                 )
-                __continue229 = true
+                __continue237 = true
             until true
-            if not __continue229 then
+            if not __continue237 then
                 break
             end
         end
@@ -1822,6 +1900,28 @@ local function trackBuilding(team, w, kind, id, u, tier)
     if known == true and not alive then
         ____exports.Event("building_fall", {{"team", team}, {"kind", kind}, {"id", id}, {"tier", tier}})
     end
+end
+--- One tower_hp line for an own tower at its first read (the baseline) and whenever its HP changes; 0 once when it falls.
+local function trackTowerHp(team, w, id, u)
+    local alive = u ~= nil and u ~= nil and u:IsAlive()
+    local hp = alive and u:GetHealth() or 0
+    local last = w.towerHp[id]
+    if last == hp or last == nil and not alive then
+        return
+    end
+    w.towerHp[id] = hp
+    ____exports.Event(
+        "tower_hp",
+        {
+            {"team", team},
+            {"id", id},
+            {"hp", hp},
+            {
+                "mx",
+                alive and u:GetMaxHealth() or nil
+            }
+        }
+    )
 end
 local worldFactSeen = {}
 --- Slice world-facts probe: each fact's live value beside the constant, once per fact and team per game; the first fallback of a fact is logged too.
@@ -1838,11 +1938,11 @@ local function trackWorldFacts(team, bot)
     local fell = WorldFacts.Fallbacks()
     for ____, r in ipairs(rows) do
         do
-            local __continue236
+            local __continue246
             repeat
                 local key = (tostring(team) .. ":") .. r.fact
                 if worldFactSeen[key] then
-                    __continue236 = true
+                    __continue246 = true
                     break
                 end
                 worldFactSeen[key] = true
@@ -1853,20 +1953,20 @@ local function trackWorldFacts(team, bot)
                     {"constant", r.constant},
                     {"fell", fell[r.fact] or 0}
                 })
-                __continue236 = true
+                __continue246 = true
             until true
-            if not __continue236 then
+            if not __continue246 then
                 break
             end
         end
     end
     for ____, f in ipairs(WorldFacts.UnprobedFallbacks()) do
         do
-            local __continue239
+            local __continue249
             repeat
                 local key = (tostring(team) .. ":fell:") .. f.fact
                 if worldFactSeen[key] then
-                    __continue239 = true
+                    __continue249 = true
                     break
                 end
                 worldFactSeen[key] = true
@@ -1877,9 +1977,9 @@ local function trackWorldFacts(team, bot)
                     {"constant", f.value},
                     {"fell", f.n}
                 })
-                __continue239 = true
+                __continue249 = true
             until true
-            if not __continue239 then
+            if not __continue249 then
                 break
             end
         end
@@ -1897,6 +1997,7 @@ local function trackWorld(bot, now)
             runes = {},
             wards = weakKeys(),
             buildings = {},
+            towerHp = {},
             slowAt = -math.huge
         }
         worlds[team] = w
@@ -1910,14 +2011,16 @@ local function trackWorld(bot, now)
     for ____, ____value in ipairs(TOWER_TIERS) do
         local id = ____value[1]
         local tier = ____value[2]
+        local tower = GetTower(team, id)
         trackBuilding(
             team,
             w,
             "tower",
             id,
-            GetTower(team, id),
+            tower,
             tier
         )
+        trackTowerHp(team, w, id, tower)
     end
     for ____, id in ipairs(BARRACKS) do
         trackBuilding(
@@ -2150,28 +2253,28 @@ local function neutralsGone(c, listed, now)
     local out = {}
     for u, rec in pairs(c.lives) do
         do
-            local __continue284
+            local __continue294
             repeat
                 if inList[u] == true then
-                    __continue284 = true
+                    __continue294 = true
                     break
                 end
                 if rec.hidden == true and not due then
-                    __continue284 = true
+                    __continue294 = true
                     break
                 end
                 local ok, alive = pcall(function() return not u:IsNull() and u:IsAlive() end)
                 if ok and alive == true then
                     rec.hidden = true
-                    __continue284 = true
+                    __continue294 = true
                     break
                 end
                 c.lives[u] = nil
                 c.ended[u] = true
                 out[#out + 1] = {d = {creep = u, seen = rec}, hid = rec.hidden == true}
-                __continue284 = true
+                __continue294 = true
             until true
-            if not __continue284 then
+            if not __continue294 then
                 break
             end
         end
@@ -2184,11 +2287,11 @@ end
 local function registerNeutrals(c, team, listed)
     for ____, u in ipairs(listed) do
         do
-            local __continue290
+            local __continue300
             repeat
                 local seen = c.neutrals[u]
                 if seen == nil then
-                    __continue290 = true
+                    __continue300 = true
                     break
                 end
                 local rec = c.lives[u]
@@ -2197,17 +2300,17 @@ local function registerNeutrals(c, team, listed)
                     rec.y = seen.y
                     rec.hp = seen.hp
                     rec.hidden = false
-                    __continue290 = true
+                    __continue300 = true
                     break
                 end
                 if c.fixtures[u] == true or c.ended[u] == true then
-                    __continue290 = true
+                    __continue300 = true
                     break
                 end
                 local name = u:GetUnitName()
                 if not isNeutralCreep(name) then
                     c.fixtures[u] = true
-                    __continue290 = true
+                    __continue300 = true
                     break
                 end
                 local campIdx
@@ -2239,9 +2342,9 @@ local function registerNeutrals(c, team, listed)
                     fields[#fields + 1] = {"camp", campIdx}
                 end
                 ____exports.Event("unit_seen", fields)
-                __continue290 = true
+                __continue300 = true
             until true
-            if not __continue290 then
+            if not __continue300 then
                 break
             end
         end
@@ -2285,10 +2388,10 @@ local function trackCreepDeaths(bot, now)
     local live = {}
     for ____, u in ipairs(GetUnitList(UnitType.EnemyCreeps) or ({})) do
         do
-            local __continue303
+            local __continue313
             repeat
                 if u == nil or u == nil or not u:IsAlive() then
-                    __continue303 = true
+                    __continue313 = true
                     break
                 end
                 alive[#alive + 1] = u
@@ -2309,9 +2412,9 @@ local function trackCreepDeaths(bot, now)
                         }
                     )
                 end
-                __continue303 = true
+                __continue313 = true
             until true
-            if not __continue303 then
+            if not __continue313 then
                 break
             end
         end
@@ -2319,15 +2422,15 @@ local function trackCreepDeaths(bot, now)
     local deaths = {}
     for creep, seen in pairs(c.creeps) do
         do
-            local __continue307
+            local __continue317
             repeat
                 if live[creep] == true then
-                    __continue307 = true
+                    __continue317 = true
                     break
                 end
                 c.creeps[creep] = nil
                 if seen.hp > DEATH_MAX_HP then
-                    __continue307 = true
+                    __continue317 = true
                     break
                 end
                 local d = {creep = creep, seen = seen}
@@ -2337,9 +2440,9 @@ local function trackCreepDeaths(bot, now)
                         break
                     end
                 end
-                __continue307 = true
+                __continue317 = true
             until true
-            if not __continue307 then
+            if not __continue317 then
                 break
             end
         end
@@ -2350,10 +2453,10 @@ local function trackCreepDeaths(bot, now)
         local neutralAlive = {}
         for ____, u in ipairs(GetUnitList(UnitType.NeutralCreeps) or ({})) do
             do
-                local __continue314
+                local __continue324
                 repeat
                     if u == nil or u == nil or not u:IsAlive() then
-                        __continue314 = true
+                        __continue324 = true
                         break
                     end
                     neutralList[#neutralList + 1] = u
@@ -2374,24 +2477,24 @@ local function trackCreepDeaths(bot, now)
                             }
                         )
                     end
-                    __continue314 = true
+                    __continue324 = true
                 until true
-                if not __continue314 then
+                if not __continue324 then
                     break
                 end
             end
         end
         for creep, seen in pairs(c.neutrals) do
             do
-                local __continue318
+                local __continue328
                 repeat
                     if neutralAlive[creep] == true then
-                        __continue318 = true
+                        __continue328 = true
                         break
                     end
                     c.neutrals[creep] = nil
                     if seen.hp > DEATH_MAX_HP then
-                        __continue318 = true
+                        __continue328 = true
                         break
                     end
                     local d = {creep = creep, seen = seen}
@@ -2401,9 +2504,9 @@ local function trackCreepDeaths(bot, now)
                             break
                         end
                     end
-                    __continue318 = true
+                    __continue328 = true
                 until true
-                if not __continue318 then
+                if not __continue328 then
                     break
                 end
             end
@@ -2444,10 +2547,10 @@ local function trackCreepDeaths(bot, now)
     end
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue330
+            local __continue340
             repeat
                 if e == nil or e == nil or not e:IsAlive() or e:IsIllusion() then
-                    __continue330 = true
+                    __continue340 = true
                     break
                 end
                 local ok, dn = pcall(function() return e:GetDenies() end)
@@ -2459,9 +2562,9 @@ local function trackCreepDeaths(bot, now)
                 if n > 0 then
                     claimDeaths(deaths, e, n, "deny")
                 end
-                __continue330 = true
+                __continue340 = true
             until true
-            if not __continue330 then
+            if not __continue340 then
                 break
             end
         end
@@ -2514,11 +2617,11 @@ local function trackCreepDeaths(bot, now)
             local core = ____value[1]
             local pos = ____value[2]
             do
-                local __continue341
+                local __continue351
                 repeat
                     local dist = deathDistance(core, d)
                     if dist > DEATH_NEAR then
-                        __continue341 = true
+                        __continue351 = true
                         break
                     end
                     local pid = core:GetPlayerID()
@@ -2540,9 +2643,9 @@ local function trackCreepDeaths(bot, now)
                             gameNow - c.attackAt[pid]
                         }
                     end
-                    __continue341 = true
+                    __continue351 = true
                 until true
-                if not __continue341 then
+                if not __continue351 then
                     break
                 end
             end
@@ -2599,20 +2702,20 @@ local function trackCreepDeaths(bot, now)
         local id = 0
         while id <= 10 do
             do
-                local __continue358
+                local __continue368
                 repeat
                     local tower = GetTower(team, id)
                     if tower == nil or tower == nil or not tower:IsAlive() then
-                        __continue358 = true
+                        __continue368 = true
                         break
                     end
                     local target = tower:GetAttackTarget()
                     if target ~= nil and target ~= nil then
                         c.towerOn[target] = true
                     end
-                    __continue358 = true
+                    __continue368 = true
                 until true
-                if not __continue358 then
+                if not __continue368 then
                     break
                 end
             end
@@ -2643,17 +2746,17 @@ local function trackCreepDeaths(bot, now)
     local ownList = {}
     for ____, u in ipairs(allied) do
         do
-            local __continue369
+            local __continue379
             repeat
                 if u == nil or u == nil or not u:IsAlive() then
-                    __continue369 = true
+                    __continue379 = true
                     break
                 end
                 ownList[#ownList + 1] = u
                 ownAlive[u] = true
-                __continue369 = true
+                __continue379 = true
             until true
-            if not __continue369 then
+            if not __continue379 then
                 break
             end
         end
@@ -2663,10 +2766,10 @@ local function trackCreepDeaths(bot, now)
     local repeated = {}
     for creep, seen in pairs(c.own) do
         do
-            local __continue372
+            local __continue382
             repeat
                 if ownAlive[creep] == true then
-                    __continue372 = true
+                    __continue382 = true
                     break
                 end
                 c.own[creep] = nil
@@ -2679,9 +2782,9 @@ local function trackCreepDeaths(bot, now)
                 if seen.hp <= DEATH_MAX_HP then
                     goneLow[#goneLow + 1] = d
                 end
-                __continue372 = true
+                __continue382 = true
             until true
-            if not __continue372 then
+            if not __continue382 then
                 break
             end
         end
@@ -2774,15 +2877,15 @@ local function snapHumans(bot, now)
         local i = 1
         while i <= #players do
             do
-                local __continue389
+                local __continue399
                 repeat
                     if IsPlayerBot(players[i]) then
-                        __continue389 = true
+                        __continue399 = true
                         break
                     end
                     local member = GetTeamMember(i)
                     if member == nil or member == nil then
-                        __continue389 = true
+                        __continue399 = true
                         break
                     end
                     local hs = stateFor(member:GetPlayerID())
@@ -2821,9 +2924,9 @@ local function snapHumans(bot, now)
                         end
                         ____exports.Event("snap", fields)
                     end
-                    __continue389 = true
+                    __continue399 = true
                 until true
-                if not __continue389 then
+                if not __continue399 then
                     break
                 end
             end

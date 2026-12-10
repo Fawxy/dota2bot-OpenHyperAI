@@ -25,6 +25,7 @@ end
 local ____exports = {}
 local updateGameStateCache, updateLocationStateCache, updateUnitStateCache, presence_adjust, pingTimeDelta, StartToPushTime, BOT_MODE_DESIRE_EXTRA_LOW, hEnemyAncient, PUSH_CACHE_TTL, gameStateCache, locationStateCache, unitStateCache, BASE_ANC_RADIUS
 local jmz = require(GetScriptDirectory().."/FunLib/jmz_func")
+local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Barracks = ____dota.Barracks
 local BotMode = ____dota.BotMode
@@ -720,10 +721,10 @@ local fNextMovementTime = 0
 function ____exports.PushThink(bot, lane)
     local now = DotaTime()
     if jmz.CanNotUseAction(bot) then
-        return
+        return Telemetry.NotePushExit(bot, "cant")
     end
     if jmz.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "push") then
-        return
+        return Telemetry.NotePushExit(bot, "busy")
     end
     autoCleanupCache()
     local gameState = getGlobalGameState()
@@ -786,7 +787,7 @@ function ____exports.PushThink(bot, lane)
             local retreat = math.min(fDeltaFromFront - 200, -300)
             local retreatLoc = GetLaneFrontLocation(gameState.team, lane, retreat)
             bot:Action_MoveToLocation(retreatLoc)
-            return
+            return Telemetry.NotePushExit(bot, "backoff")
         end
     end
     hEnemyAncient = gameState.enemyAncient
@@ -796,7 +797,7 @@ function ____exports.PushThink(bot, lane)
     )
     if hEnemyAncient and botState.distanceToAncient < 1000 and jmz.CanBeAttacked(hEnemyAncient) and not ____exports.HasBackdoorProtect(hEnemyAncient) and (#____exports.GetAllyHeroesAttackingUnit(hEnemyAncient) >= 3 or #____exports.GetAllyCreepsAttackingUnit(hEnemyAncient) >= 4 or hEnemyAncient:GetHealthRegen() < 20 or (alliesNearAncient and #alliesNearAncient or 0) >= 4) then
         bot:Action_AttackUnit(hEnemyAncient, true)
-        return
+        return Telemetry.NotePushExit(bot, "ancient")
     end
     local nRange = math.min(700 + botAttackRange, 1600)
     if hEnemyAncient and botState.distanceToAncient < 2600 then
@@ -829,7 +830,7 @@ function ____exports.PushThink(bot, lane)
                     break
                 end
                 bot:Action_AttackUnit(creep, true)
-                return
+                return Telemetry.NotePushExit(bot, "creep")
             until true
             if not __continue120 then
                 break
@@ -840,22 +841,25 @@ function ____exports.PushThink(bot, lane)
     if hgTarget then
         if jmz.IsInRange(bot, hgTarget, botAttackRange + 150) then
             bot:Action_AttackUnit(hgTarget, true)
+            Telemetry.NotePushExit(bot, "bhit")
         else
             bot:Action_MoveToLocation(hgTarget:GetLocation())
+            Telemetry.NotePushExit(bot, "bwalk")
         end
         return
     end
     if botState.distanceToTargetLoc > 500 then
         bot:Action_MoveToLocation(targetLoc)
-        return
+        return Telemetry.NotePushExit(bot, "fwalk")
     else
         if DotaTime() >= fNextMovementTime then
             local attackMoveLoc = jmz.GetRandomLocationWithinDist(targetLoc, 0, 400)
             bot:Action_AttackMove(attackMoveLoc)
             fNextMovementTime = DotaTime() + RandomFloat(0.05, 0.3)
-            return
+            return Telemetry.NotePushExit(bot, "famove")
         end
     end
+    Telemetry.NotePushExit(bot, "fwait")
 end
 function ____exports.TryClearingOtherLaneHighGround(_bot, vLocation)
     local gameState = updateGameStateCache()

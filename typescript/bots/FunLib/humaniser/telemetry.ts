@@ -97,6 +97,8 @@ interface BotState {
     laneThink?: boolean;
     laneStep?: string;
     laneStepAt: number;
+    // aba_push PushThink: its exits since the last snapshot, counted per exit.
+    pushExits?: Record<string, number>;
 }
 
 interface MarkRecord {
@@ -571,6 +573,28 @@ export function NoteLaneStep(bot: Unit, step: string): void {
     s.laneStepAt = DotaTime();
 }
 
+/** Every PushThink (aba_push): the exit it took (ev=snap `pb`). */
+export function NotePushExit(bot: Unit, exit: string): void {
+    const s = stateFor(bot.GetPlayerID());
+    const n = s.pushExits ?? {};
+    n[exit] = (n[exit] ?? 0) + 1;
+    s.pushExits = n;
+}
+
+/** `pb`: the push exits counted since the previous snapshot, most first; read once, then cleared. */
+function pushExitField(bot: Unit): string | undefined {
+    const s = stateFor(bot.GetPlayerID());
+    const n = s.pushExits;
+    if (n === undefined) return undefined;
+    s.pushExits = undefined;
+    const parts: [string, number][] = [];
+    for (const [k, v] of Object.entries(n)) parts.push([k, v]);
+    parts.sort((a, b) => (b[1] !== a[1] ? b[1] - a[1] : a[0] < b[0] ? -1 : 1));
+    return parts.map(([k, v]) => `${k}:${v}`).join(";");
+}
+
+const guardedPushExits = Guard("Telemetry.PushExits", pushExitField, () => undefined);
+
 /** The snapshot's `step`: the last one after `since` (the previous snapshot), `none` if the Think did not run, `valve` if it has none. */
 function laneStepField(bot: Unit, since: number): string {
     const s = stateFor(bot.GetPlayerID());
@@ -873,6 +897,7 @@ function botFields(bot: Unit, ctx: BotContext | undefined, since: number): BotPa
     for (const f of guardedDamageFields(bot)) fields.push(f);
     fields.push(["rdy", guardedReady(bot)]);
     fields.push(["step", guardedLaneStep(bot, since)]);
+    fields.push(["pb", guardedPushExits(bot)]);
     if (ctx !== undefined) {
         fields.push(["by", ctx.by]);
         fields.push(["order", ctx.order]);
@@ -1052,6 +1077,8 @@ interface WorldState {
     runes: Record<number, RuneSeen>;
     wards: LuaTable<Unit, boolean>;
     buildings: Record<string, boolean>;
+    // Each own tower's HP at its last tower_hp line.
+    towerHp: Record<number, number>;
     roshanAt?: number;
     slowAt: number;
 }
@@ -1153,6 +1180,16 @@ function trackBuilding(team: number, w: WorldState, kind: string, id: number, u:
         ]);
 }
 
+/** One tower_hp line for an own tower at its first read (the baseline) and whenever its HP changes; 0 once when it falls. */
+function trackTowerHp(team: number, w: WorldState, id: number, u: Unit | null): void {
+    const alive = u !== null && u !== undefined && u.IsAlive();
+    const hp = alive ? u!.GetHealth() : 0;
+    const last = w.towerHp[id];
+    if (last === hp || (last === undefined && !alive)) return;
+    w.towerHp[id] = hp;
+    Event("tower_hp", [["team", team], ["id", id], ["hp", hp], ["mx", alive ? u!.GetMaxHealth() : undefined]]);
+}
+
 const worldFactSeen: Record<string, boolean> = {};
 /** Slice world-facts probe: each fact's live value beside the constant, once per fact and team per game; the first fallback of a fact is logged too. */
 function trackWorldFacts(this: void, team: number, bot: Unit): void {
@@ -1199,7 +1236,7 @@ function trackWorld(this: void, bot: Unit, now: number): void {
     if (!firstThisFrame("world", team, now)) return;
     let w = worlds[team];
     if (w === undefined) {
-        w = { runes: {}, wards: weakKeys(), buildings: {}, slowAt: -math.huge };
+        w = { runes: {}, wards: weakKeys(), buildings: {}, towerHp: {}, slowAt: -math.huge };
         worlds[team] = w;
     }
     // Every frame: a rune's taker walks out of range within a second.
@@ -1207,7 +1244,11 @@ function trackWorld(this: void, bot: Unit, now: number): void {
     if (now - w.slowAt < Get().SnapshotInterval) return;
     w.slowAt = now;
     trackWards(team, w);
-    for (const [id, tier] of TOWER_TIERS) trackBuilding(team, w, "tower", id, GetTower(team, id), tier);
+    for (const [id, tier] of TOWER_TIERS) {
+        const tower = GetTower(team, id);
+        trackBuilding(team, w, "tower", id, tower, tier);
+        trackTowerHp(team, w, id, tower);
+    }
     for (const id of BARRACKS) trackBuilding(team, w, "rax", id, GetBarracks(team, id));
     const killedAt = GetRoshanKillTime();
     if (w.roshanAt !== undefined && killedAt > w.roshanAt)
