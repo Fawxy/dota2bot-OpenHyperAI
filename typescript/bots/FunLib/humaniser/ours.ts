@@ -156,10 +156,14 @@ export function Describe(): string {
  * head-to-head"). Unset or any other value: both teams. The two teams run in separate VMs, each knowing its own GetTeam().
  */
 export function ScopedTeam(): number | undefined {
-    const scope = (Customize.Ours as unknown as { Team?: unknown } | undefined)?.Team;
-    if (scope === 2 || scope === 3) return scope;
-    if (typeof scope !== "string") return undefined;
-    const name = scope.toLowerCase();
+    return TeamOf((Customize.Ours as unknown as { Team?: unknown } | undefined)?.Team);
+}
+
+/** "radiant" or "dire" (any case), 2 or 3, as the team's number; anything else undefined. */
+function TeamOf(value: unknown): number | undefined {
+    if (value === 2 || value === 3) return value;
+    if (typeof value !== "string") return undefined;
+    const name = value.toLowerCase();
     return name === "radiant" ? 2 : name === "dire" ? 3 : undefined;
 }
 
@@ -168,10 +172,16 @@ function OtherTeamScoped(): boolean {
     return team !== undefined && GetTeam() !== team;
 }
 
+/**
+ * A switch's value may name a team (the per-switch head-to-head, `--set Ours.FarmLoop=radiant`): on for that team and off,
+ * not its default, for the other, so both teams run every other default and only this switch differs. Ours.Team still wins.
+ */
 export function On(feature: Feature): boolean {
     if (Customize.Enable === false) return false;
     if (OtherTeamScoped()) return false;
-    const value = Customize.Ours?.[feature];
+    const value: unknown = Customize.Ours?.[feature];
     if (value === undefined || value === null) return DEFAULTS[feature];
+    const team = TeamOf(value);
+    if (team !== undefined) return GetTeam() === team;
     return value === true;
 }

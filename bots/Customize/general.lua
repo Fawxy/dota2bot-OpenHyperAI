@@ -220,6 +220,8 @@ Customize.Humaniser = {
 -- Team (head-to-head scope, unset by default): "radiant" or "dire" (any case, or 2/3) turns every switch above off on the other
 -- team, whose contexts then run OHA's path. Set it per run with
 -- `--set Ours.Team=radiant`; unset or any other value: both teams.
+-- One switch on one team (the per-switch head-to-head): a switch's value may be "radiant" or "dire" (any case, or 2/3) in place of
+-- true, `--set Ours.FarmLoop=radiant`: on for that team, off (not its default) for the other; every other switch as set. Team wins.
 Customize.Ours = { JobChooser = false, RuneRotation = false, RuneSpawn = false, SupportPull = false, StackSight = false, StackLate = false, LaneCreeps = true, CreepDeny = true, TowerCreeps = true, SupportCreeps = true, CreepSpells = true, AimedCasts = true, TowerStay = true, FightFirst = true, BusyFirst = true, LaneHarass = true, FarmLoop = true, Push = false, Threat = false, Retreat = false, MidWater = false, BurstReady = false, Sustain = false, ExitWindow = false, IdleBar = false, TowerRead = false, TripRead = false, ChoiceShadow = false }
 
 -- Test-harness knobs. ClockOffset (s): added to DotaTime() by the humaniser's game-phase clock (Config.Now) only,
