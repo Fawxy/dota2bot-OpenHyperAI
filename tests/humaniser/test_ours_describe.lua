@@ -43,6 +43,23 @@ CURRENT_TEAM = 2
 check("ours: Team=3 turns Radiant off", not Ours.On("Retreat"))
 Customize.Ours = { Team = "dire", Retreat = true }
 check("ours: the scope wins over an explicit switch value", not Ours.On("Retreat"))
+-- One switch on one team (the per-switch head-to-head): both default on, so a fall-back to the default reads as on.
+Customize.Ours = { FarmLoop = "radiant", LaneCreeps = "Dire" }
+CURRENT_TEAM = 2
+check("ours: a switch set to radiant is on for Radiant", Ours.On("FarmLoop"))
+check("ours: a switch set to dire is off for Radiant, not its default", not Ours.On("LaneCreeps"))
+check("ours: the other switches keep their defaults", Ours.On("CreepDeny") and not Ours.On("Retreat"))
+CURRENT_TEAM = 3
+check("ours: a switch set to radiant is off for Dire, not its default", not Ours.On("FarmLoop"))
+check("ours: a switch set to dire (any case) is on for Dire", Ours.On("LaneCreeps"))
+Customize.Ours = { FarmLoop = 2, LaneCreeps = 3 }
+check("ours: a switch set to 2 or 3 names the team", not Ours.On("FarmLoop") and Ours.On("LaneCreeps"))
+Customize.Ours = { FarmLoop = "both" }
+check("ours: any other string turns the switch off", not Ours.On("FarmLoop"))
+Customize.Ours = { Team = "radiant", FarmLoop = "dire" }
+check("ours: Team wins over a switch's team on the team it turns off", not Ours.On("FarmLoop"))
+CURRENT_TEAM = 2
+check("ours: a switch's team turns it off on Team's own side", not Ours.On("FarmLoop"))
 Customize.Ours = { Retreat = true, Threat = true }
 Customize.Enable = false
 check("ours: Customize.Enable = false turns every switch off", not Ours.Describe():find(":1", 1, true), Ours.Describe())

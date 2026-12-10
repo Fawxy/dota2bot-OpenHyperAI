@@ -21,27 +21,32 @@ local function __TS__ArrayMap(self, callbackfn, thisArg)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local OtherTeamScoped, Customize
+local TeamOf, OtherTeamScoped, Customize
 --- Customize.Ours.Team (head-to-head scope): "radiant" or "dire" (any case) or 2 or 3 turns every Ours switch off on the other
 -- team, whose contexts then run OHA's path. It scopes the Ours switches only: the older humaniser features under
 -- Customize.Humaniser still run on both teams, so the other side is OHA as hosted with those on (eval-run, "Stage-close
 -- head-to-head"). Unset or any other value: both teams. The two teams run in separate VMs, each knowing its own GetTeam().
 function ____exports.ScopedTeam()
+    local ____TeamOf_2 = TeamOf
     local ____opt_0 = Customize.Ours
-    local scope = ____opt_0 and ____opt_0.Team
-    if scope == 2 or scope == 3 then
-        return scope
+    return ____TeamOf_2(____opt_0 and ____opt_0.Team)
+end
+function TeamOf(value)
+    if value == 2 or value == 3 then
+        return value
     end
-    if type(scope) ~= "string" then
+    if type(value) ~= "string" then
         return nil
     end
-    local name = string.lower(scope)
+    local name = string.lower(value)
     return name == "radiant" and 2 or (name == "dire" and 3 or nil)
 end
 function OtherTeamScoped()
     local team = ____exports.ScopedTeam()
     return team ~= nil and GetTeam() ~= team
 end
+--- A switch's value may name a team (the per-switch head-to-head, `--set Ours.FarmLoop=radiant`): on for that team and off,
+-- not its default, for the other, so both teams run every other default and only this switch differs. Ours.Team still wins.
 function ____exports.On(feature)
     if Customize.Enable == false then
         return false
@@ -49,13 +54,17 @@ function ____exports.On(feature)
     if OtherTeamScoped() then
         return false
     end
-    local ____opt_2 = Customize.Ours
-    if ____opt_2 ~= nil then
-        ____opt_2 = ____opt_2[feature]
+    local ____opt_3 = Customize.Ours
+    if ____opt_3 ~= nil then
+        ____opt_3 = ____opt_3[feature]
     end
-    local value = ____opt_2
+    local value = ____opt_3
     if value == nil or value == nil then
         return ____exports.DEFAULTS[feature]
+    end
+    local team = TeamOf(value)
+    if team ~= nil then
+        return GetTeam() == team
     end
     return value == true
 end

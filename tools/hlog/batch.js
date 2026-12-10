@@ -22,7 +22,7 @@
 //   No commit. The host stamps an arm with its sha's first 8 characters, which is the build lineup_check expects unless
 //   the arm or the spec names a `build` (for an arm whose commit carries its own bots/FunLib/humaniser/build_info.lua). A game's game.log is saved to ~/.dotactl/logs/<time>-<label>.log
 //   so hlog ingests it; a failed job is retried once like a local run. "record": true asks the host to keep the SourceTV
-//   replay and saves it beside the log as <time>-<label>.dem (also in the host's job directory, which keeps the newest jobs). `ours` is checked by lineup_check (ev=bot ours).
+//   replay and saves it beside the log as <time>-<label>.dem (also in the host's job directory, which keeps the newest jobs). `ours` is checked by lineup_check (ev=bot ours); a value naming a team ("radiant", "dire") expects that team on and the other off.
 //   `"drill": "<name>"` runs a drill the host's recipes.json knows (the job carries only the name; its steps are the host's; a local run gets `--drill`). `until` is still required and replaces the drill's default.
 //
 // Manifest: ~/.dotactl/batches/<name>.manifest, one `status=ok|fail label=... seed= arm= lineup= log=...` line per game.

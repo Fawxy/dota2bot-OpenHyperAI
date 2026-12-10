@@ -24,7 +24,10 @@
 //   being stock in a one-team arm), averaged over a unit (a lineup and rep's Radiant-seat and Dire-seat games, so the seat
 //   cancels) with the t interval over units, beside each side's mean and test over stock. For a batch with no off arm, or a
 //   line whose level moves with the enemy's HP in both teams at once. A cell with one seat is left out and counted. No
-//   tripwire, no lead row (the net worth row is the lead).
+//   tripwire, no lead row (the net worth row is the lead). It is the read of a per-switch head-to-head (arms `rad` and `dire`
+//   setting `Ours.<Switch>=radiant|dire`, the other side being that switch off): the unit's mean is the same sum as
+//   (Radiant on less Radiant off + Dire on less Dire off) / 2 over its two games, and the two are one unit, never two pairs,
+//   since one game's stomp moves both.
 'use strict';
 const fs = require('fs');
 const path = require('path');
