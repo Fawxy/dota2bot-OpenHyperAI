@@ -157,6 +157,8 @@ local CreepClaim = require(GetScriptDirectory().."/FunLib/humaniser/creep_claim"
 local ____creep_gold = require(GetScriptDirectory().."/FunLib/humaniser/creep_gold")
 local CreepGold = ____creep_gold.CreepGold
 local Claims = require(GetScriptDirectory().."/FunLib/humaniser/claims")
+local ____human_on = require(GetScriptDirectory().."/FunLib/humaniser/human_on")
+local HumanOn = ____human_on.HumanOn
 local CreepOffer = require(GetScriptDirectory().."/FunLib/humaniser/creep_offer")
 local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
 local Offer = require(GetScriptDirectory().."/FunLib/humaniser/offer")
@@ -233,7 +235,7 @@ end
 function ____exports.AttackLate(due, need, cd, hit, dies)
     return math.max(due, need, cd) + (hit - cd) > dies
 end
-function mateGoing(bot, cid, now)
+function mateGoing(bot, cid, now, creep)
     local pid = bot:GetPlayerID()
     local mine = TripTable.RankOf(
         "creep",
@@ -249,7 +251,7 @@ function mateGoing(bot, cid, now)
                 local __continue18
                 repeat
                     local m = GetTeamMember(i)
-                    if m == nil or m == nil or m:GetPlayerID() == pid or not m:IsBot() then
+                    if m == nil or m == nil or m:GetPlayerID() == pid then
                         __continue18 = true
                         break
                     end
@@ -258,6 +260,13 @@ function mateGoing(bot, cid, now)
                         LaneConfig.PositionOf(m)
                     )
                     if cell == nil or cell >= mine then
+                        __continue18 = true
+                        break
+                    end
+                    if not m:IsBot() then
+                        if HumanOn(m, creep) then
+                            return true
+                        end
                         __continue18 = true
                         break
                     end
@@ -402,11 +411,11 @@ function casts()
 end
 --- Whether the creep is free for this hero, as far as the heroes with a lower `creep` cell go; undefined when it is, else why not. A hero
 -- with the lowest cell is always free, with no scan. In order: `claimed` (a lower-cell hero holds a claim on it, `Claims.ClaimsOn`),
--- then over the teammates with a lower cell: `human` (not a bot, in this hero's assigned lane: a human publishes no answers, so its
--- creep is never free) and `wait` (it has the creep on offer and has not refused it yet: its answer, `CreepClaim.AnswerOf`, has no
+-- then over the teammates with a lower cell: `human` (not a bot, on the creep by `HumanOn`: a human publishes no answers, so a creep it
+-- is on is never free) and `wait` (it has the creep on offer and has not refused it yet: its answer, `CreepClaim.AnswerOf`, has no
 -- `why`). A fresh answer with a `why` is a refusal (`Consider` sets `why` on every refusal, and the next read after an attempt's end
 -- gives `tried`, so a stale `why` from before a go is overtaken by the claim, then by `tried`); no answer, or a stale one, is not on offer.
-function ____exports.FreeFor(bot, cid, now)
+function ____exports.FreeFor(bot, cid, now, creep)
     local pid = bot:GetPlayerID()
     local pos = LaneConfig.PositionOf(bot)
     local mine = TripTable.RankOf("creep", pos)
@@ -418,17 +427,16 @@ function ____exports.FreeFor(bot, cid, now)
             return "claimed"
         end
     end
-    local lane = bot:GetAssignedLane()
     local wait = false
     do
         local i = 1
         while i <= 5 do
             do
-                local __continue105
+                local __continue107
                 repeat
                     local m = GetTeamMember(i)
                     if m == nil or m == nil or m:GetPlayerID() == pid then
-                        __continue105 = true
+                        __continue107 = true
                         break
                     end
                     local cell = TripTable.RankOf(
@@ -436,14 +444,14 @@ function ____exports.FreeFor(bot, cid, now)
                         LaneConfig.PositionOf(m)
                     )
                     if cell == nil or cell >= mine then
-                        __continue105 = true
+                        __continue107 = true
                         break
                     end
                     if not m:IsBot() then
-                        if m:GetAssignedLane() == lane then
+                        if HumanOn(m, creep) then
                             return "human"
                         end
-                        __continue105 = true
+                        __continue107 = true
                         break
                     end
                     local a = CreepClaim.AnswerOf(
@@ -453,9 +461,9 @@ function ____exports.FreeFor(bot, cid, now)
                     if a ~= nil and a.why == nil and now - a.at <= CreepClaim.ANSWER_FRESH then
                         wait = true
                     end
-                    __continue105 = true
+                    __continue107 = true
                 until true
-                if not __continue105 then
+                if not __continue107 then
                     break
                 end
             end
@@ -523,16 +531,16 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
     local pick
     for ____, c in ipairs(cands) do
         do
-            local __continue176
+            local __continue178
             repeat
                 local why = whys[c.cid]
                 if c.t.kind ~= "lasthit" or why == nil then
-                    __continue176 = true
+                    __continue178 = true
                     break
                 end
                 local as = c.spells()
                 if #as == 0 then
-                    __continue176 = true
+                    __continue178 = true
                     break
                 end
                 local claim
@@ -564,12 +572,12 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
                 local cannot = ____exports.AttackCannot(why, claim, onTime, late) ~= nil
                 local weigh = killsAny(as) and not c.valued()
                 if not cannot and not weigh then
-                    __continue176 = true
+                    __continue178 = true
                     break
                 end
                 local no = gate or (lastCid[pid] == c.cid and "tried" or nil)
                 if no == nil then
-                    if ____exports.FreeFor(bot, c.cid, now) ~= nil or mateGoing(bot, c.cid, now) or #Claims.ClaimsOn(Claims.CreepTarget(c.cid)) > 0 then
+                    if ____exports.FreeFor(bot, c.cid, now, c.creep) ~= nil or mateGoing(bot, c.cid, now, c.creep) or #Claims.ClaimsOn(Claims.CreepTarget(c.cid)) > 0 then
                         no = "claimed"
                     elseif c.facts().kb == "mate" then
                         no = "mate"
@@ -603,12 +611,12 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
                     )
                 end
                 if not cannot then
-                    __continue176 = true
+                    __continue178 = true
                     break
                 end
                 if p == nil then
                     c.noteCast(false, no)
-                    __continue176 = true
+                    __continue178 = true
                     break
                 end
                 if best == nil or c.t.dies < best.t.dies then
@@ -620,9 +628,9 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
                 else
                     c.noteCast(false, "other")
                 end
-                __continue176 = true
+                __continue178 = true
             until true
-            if not __continue176 then
+            if not __continue178 then
                 break
             end
         end
@@ -1497,7 +1505,7 @@ function ____exports.Consider(bot, cands)
             else
                 local ____temp_89
                 if k == "lh" then
-                    ____temp_89 = ____exports.FreeFor(bot, c.cid, now)
+                    ____temp_89 = ____exports.FreeFor(bot, c.cid, now, c.creep)
                 else
                     ____temp_89 = nil
                 end
@@ -1535,17 +1543,17 @@ function ____exports.Consider(bot, cands)
     ) then
         for ____, c in ipairs(cands) do
             do
-                local __continue162
+                local __continue164
                 repeat
                     if c.cid == rv.cid or whys[c.cid] ~= nil or kindOf(bot, c) == nil then
-                        __continue162 = true
+                        __continue164 = true
                         break
                     end
                     c.note(false, "busy")
                     recs[c.cid].why = "busy"
-                    __continue162 = true
+                    __continue164 = true
                 until true
-                if not __continue162 then
+                if not __continue164 then
                     break
                 end
             end
@@ -1566,18 +1574,18 @@ function ____exports.Consider(bot, cands)
     end
     for ____, c in ipairs(cands) do
         do
-            local __continue166
+            local __continue168
             repeat
                 if c == best or kindOf(bot, c) == nil then
-                    __continue166 = true
+                    __continue168 = true
                     break
                 end
                 c.note(false, "other")
                 recs[c.cid].why = "other"
                 recs[c.cid].ok = "other"
-                __continue166 = true
+                __continue168 = true
             until true
-            if not __continue166 then
+            if not __continue168 then
                 break
             end
         end

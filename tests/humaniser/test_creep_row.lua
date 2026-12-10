@@ -1179,9 +1179,14 @@ do -- the free rule: claimed, human, wait, refused, and a core is never asked
 	check("free: a core is never held by a support's claim or answer", w.CR.FreeFor(w.core, 77, T) == nil)
 	Claim.Release(5)
 	local human = addSupport({ pid = 3, pos = 3, bot = false })
-	check("free: a human in the lane with a lower cell is `human`, a refusal of its cannot be read", w.CR.FreeFor(sup, 77, T) == "human")
-	human.lane = Lane.Top
-	check("free: a human in another lane does not freeze this one", w.CR.FreeFor(sup, 77, T) == nil)
+	-- A human is read by the creep (human_on.ts): within 800 of it, or attacking it; never by the lane it was assigned.
+	local near = MakeCreep({ team = 3, x = human.loc.x + 300, y = human.loc.y })
+	local far = MakeCreep({ team = 3, x = human.loc.x + 1500, y = human.loc.y })
+	check("free: a creep a lower-cell human stands 300 from is `human`, a refusal of its cannot be read", w.CR.FreeFor(sup, 77, T, near) == "human")
+	check("free: a creep 1,500 from the human is not frozen by it, whatever its lane", w.CR.FreeFor(sup, 77, T, far) == nil)
+	human.target = far
+	check("free: the human attacking that far creep is on it", w.CR.FreeFor(sup, 77, T, far) == "human")
+	human.target = nil
 	addSupport({ pid = 4, pos = 5 })
 	Claim.Touch(4, { 77 }, T)
 	Claim.Take(77, { pid = 4, rank = 70, k = "lh", due = 1 })

@@ -5,7 +5,7 @@
  * writes that claim, so a support in Valve's laning right-clicks their creeps: it takes the core's last hit, or pushes the wave the
  * core is holding. This row: a hero in Valve's laning attacking an enemy lane creep that a teammate of a lower `creep` cell (trip
  * table) is on keeps off that creep. "On" is our creep row's last-hit claim on it, or the teammate alive, not in stock's retreat and
- * within `Reach` of it.
+ * within `REACH` of it (human_on.ts).
  *
  * Order (doctrine order, index.ts): the creep row's deny and the harass row stand above, so a deny or a harass they offer takes the
  * hero first; this row only answers when neither does.
@@ -24,6 +24,7 @@ import { BotMode, Unit, Vector as Vec } from "bots/ts_libs/dota";
 import * as Claims from "bots/FunLib/humaniser/claims";
 import * as Decider from "bots/FunLib/humaniser/decider";
 import * as Drill from "bots/FunLib/humaniser/drill";
+import { HumanOn, REACH } from "bots/FunLib/humaniser/human_on";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import type { Reads } from "bots/FunLib/humaniser/reads";
 import * as TripTable from "bots/FunLib/humaniser/states/trip_table";
@@ -32,8 +33,6 @@ import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as WorldFacts from "bots/FunLib/humaniser/world_facts";
 
 export const SETTINGS = {
-    /** A teammate this close to the creep is on it (judgement: a melee core's step-in and swing). */
-    Reach: 800,
     /** The sideways step (judgement). */
     Step: 200,
     /** A step spot inside an enemy tower's reach plus this is refused (judgement). */
@@ -113,7 +112,7 @@ function creepTarget(bot: Unit): Unit | undefined {
 
 /**
  * The teammate of a lower `creep` cell on the creep: our creep row's last-hit claim on it first (a core it holds), else the nearest
- * alive, not in stock's retreat (a bot) and within `Reach`.
+ * alive and on it: a human by `HumanOn`, a bot not in stock's retreat and within `REACH`.
  */
 function mateOn(bot: Unit, creep: Unit, cid: number, reads: Reads): Mate | undefined {
     const mine = rankOf(bot);
@@ -130,8 +129,7 @@ function mateOn(bot: Unit, creep: Unit, cid: number, reads: Reads): Mate | undef
         const mpid = m.GetPlayerID();
         const d = GetUnitToUnitDistance(m, creep);
         if (claimed[mpid] === true) return { unit: m, pid: mpid, kind: "row", d };
-        if (m.IsBot() && m.GetActiveMode() === BotMode.Retreat) continue;
-        if (d > SETTINGS.Reach) continue;
+        if (!m.IsBot() ? !HumanOn(m, creep) : m.GetActiveMode() === BotMode.Retreat || d > REACH) continue;
         if (best === undefined || d < best.d) best = { unit: m, pid: mpid, kind: m.IsBot() ? "bot" : "human", d };
     }
     return best;
@@ -211,8 +209,8 @@ function endWhy(h: Hold): string | undefined {
     if (p.mate.kind === "row") {
         for (const c of Claims.ClaimsOn(Claims.CreepTarget(p.cid))) if (c.pid === p.mate.pid && c.k === "lh") return undefined;
     }
-    if (m.IsBot() && m.GetActiveMode() === BotMode.Retreat) return "mate";
-    if (GetUnitToUnitDistance(m, p.creep) > SETTINGS.Reach) return "mate";
+    if (!m.IsBot()) return HumanOn(m, p.creep) ? undefined : "mate";
+    if (m.GetActiveMode() === BotMode.Retreat || GetUnitToUnitDistance(m, p.creep) > REACH) return "mate";
     return undefined;
 }
 
