@@ -24,12 +24,12 @@ local function run(cfg)
 end
 
 local lines = run({ Enable = false, TickEvery = 3, Telemetry = { Enable = true } })
-check("switches off: a global Think is cleared on a between-tick frame", rawget(_G, "Think") == nil)
+check("switches off: a global Think is cleared", rawget(_G, "Think") == nil)
 check("switches off: the clear is reported once", errorLines(lines) == 1, table.concat(lines, "\n"))
 
 lines = run({ Enable = true, TickEvery = 3, Telemetry = { Enable = false } })
 check("telemetry off: a global Think is still cleared", rawget(_G, "Think") == nil)
-check("telemetry off: nothing is printed", #lines == 0, table.concat(lines, "\n"))
+check("telemetry off: no line (telemetry's own gate)", #lines == 0, table.concat(lines, "\n"))
 
 rawset(_G, "Think", nil)
 finish()

@@ -145,9 +145,9 @@ local function frameSteps(bot)
 end
 --- A `Think` in `_G` makes the engine skip mode selection and run that Think for all five heroes of the team for the rest
 -- of the game (docs/team/VALVE-MODES-ENGINE.md, master). Nothing assigns one on purpose: a mode file's Think lives in that
--- file's own scope, so one in `_G` is a stray global from a required module. Cleared and reported (ev=lua_error
--- where=global_think, with telemetry on). Not known: whether the engine still calls ItemUsageThink, and so this, once a
--- global Think has taken over; if it does not, this catches nothing.
+-- file's own scope, so one in `_G` is a stray global from a required module (tests/humaniser/syntax_check.js fails on one
+-- at load). Cleared and reported (ev=lua_error where=global_think, with telemetry on). Not known: whether the engine still
+-- calls ItemUsageThink, and so this, once a global Think has taken over, and whether clearing it gives mode selection back.
 local function clearGlobalThink()
     if rawget(_G, "Think") == nil then
         return
