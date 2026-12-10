@@ -23,7 +23,8 @@ const line = (t, f) => `[HEV] t=${t.toFixed(3)} ev=${f}`;
 const seen = (cid, type, team = 3) => line(60, `unit_seen team=${team} cid=${cid} kind=lane type=${type} lane=mid x=0 y=0`);
 const gone = (t, team, cid, by = 'none', x = 0, y = 0) => line(t, `unit_gone team=${team} cid=${cid} x=${x} y=${y} hp=0.1 by=${by}`);
 const taker = (t, team, cid, by, kind, x = 0, y = 0) => line(t, `creep_death team=${team} kind=${kind} x=${x} y=${y} hp=0.05 by=${by} tw=0 cid=${cid}`);
-const snap = (t, pid, x, { lh = 0, deaths = 0, ar = 550 } = {}) => line(t, `snap pid=${pid} x=${x} y=0 alive=1 hp=90 ar=${ar} lh=${lh} deaths=${deaths}`);
+const snap = (t, pid, x, { lh = 0, deaths = 0, ar = 550, kills = 0, as, nw = 0 } = {}) =>
+    line(t, `snap pid=${pid} x=${x} y=0 alive=1 hp=90 ar=${ar} lh=${lh} deaths=${deaths} kills=${kills} nw=${nw}${as === undefined ? '' : ` as=${as}`}`);
 const nSeen = (team, cid, y) => line(60, `unit_seen team=${team} cid=${cid} kind=neutral type=npc_dota_neutral_x camp=3 x=${team * 1000} y=${y}`);
 const nGone = (t, team, cid, y, by) => line(t, `unit_gone team=${team} cid=${cid} x=${team * 1000} y=${y} hp=0 by=${by}`);
 
@@ -65,6 +66,22 @@ function game2() {
     ];
 }
 
+// Game 3, a host arm: no `set` on its start line, and its creep log ran on (a creep dies at 790, past the default 720). Sniper (pos 2) has 1
+// kill, 0 assists and 5,000 net worth at 599.5, then 3, 2 and 6,500 by 799.5 (and 9 kills after `until`); lion (pos 5) 1 assist and 2,000,
+// then 4 and 2,400. Lion's two camp trips left at 650 (cleared, 3 last hits) and 700 (cut, from a lane front); sniper's left at 590.
+function game3() {
+    const trip = (t, pid, left, why, orig, kills) => line(t, `camp_trip pid=${pid} left=${left} why=${why} orig=${orig} kills=${kills}`);
+    return [
+        line(-90, 'bot pid=0 hero=sniper team=2 pos=2'), line(-90, 'bot pid=1 hero=lion team=2 pos=5'), line(-90, 'bot pid=5 hero=zuus team=3 pos=2'),
+        seen(1, 'npc_dota_creep_badguys_ranged'), gone(790, 3, 1), taker(790, 2, 41, 0, 'ranged'),
+        trip(665, 1, 650, 'cleared', 'off', 3), trip(712, 1, 700, 'cut', 'lane', 0), trip(605, 0, 590, 'cleared', 'off', 2),
+        snap(599.5, 0, -400, { lh: 10, kills: 1, as: 0, nw: 5000 }), snap(789.5, 0, -400, { lh: 10, kills: 3, as: 2, nw: 6400 }), snap(790.5, 0, -400, { lh: 11, kills: 3, as: 2, nw: 6450 }),
+        snap(799.5, 0, -400, { lh: 11, kills: 3, as: 2, nw: 6500 }), snap(805, 0, -400, { lh: 11, kills: 9, as: 2, nw: 9000 }),
+        snap(599.5, 1, -6000, { ar: 600, as: 1, nw: 2000 }), snap(799.5, 1, -6000, { ar: 600, as: 4, nw: 2400 }),
+        snap(599.5, 5, 3000, { ar: 500, as: 0 }), snap(799.5, 5, 3000, { ar: 500, as: 0 }),
+    ];
+}
+
 function load() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hlog-after10-'));
     const at = l => Number(l.match(/t=(\S+)/)[1]);
@@ -74,6 +91,7 @@ function load() {
     };
     write('a10_A_offrad_1', game1(), 'Humaniser.Telemetry.CreepDeathUntil=1000');
     write('a10_A_offrad_2', game2());
+    write('a10_A_onrad_3', game3());
     const store = new Store(':memory:');
     for (const f of fs.readdirSync(dir).sort()) store.ingest(path.join(dir, f));
     store.refreshViews();
@@ -100,6 +118,17 @@ test('after10_line: a window past what the creep log covers is NULL for the cree
     const dflt = rows(store, {}).filter(x => x.label === 'a10_A_offrad_1' && x.team === 2)[0];
     assert.strictEqual(dflt.theirs, null, 'the default window is 600 to 1200, past this game\'s 845');
     assert.strictEqual(dflt.lh_tot, 90, 'and its last hits run to the last snapshot at or before 1200');
+});
+
+test('after10_line: a host arm with no `set` is covered as far as its own unit lines run; kills, assists, net worth and trips', () => {
+    const store = load();
+    const r = rows(store, { from: 600, until: 800 }).filter(x => x.label === 'a10_A_onrad_3' && x.team === 2)[0];
+    assert.deepStrictEqual([r.logged_until, r.theirs, r.t_lh], [805, 1, 1], 'covered: a creep line at 790 is past the default 720');
+    assert.deepStrictEqual([r.kills, r.assists, r.nw_gain, r.nw_gain_cores], [2, 5, 1900, 1500]);
+    assert.deepStrictEqual([r.trips, r.trips_cleared, r.trips_lane, r.trip_lh], [2, 1, 1, 3], 'the trip that left at 590 is before the window');
+    assert.deepStrictEqual([r.batch, r.lineup, r.arm, r.seat_team, r.rep], ['a10', 'A', 'on', 2, 3]);
+    const old = rows(store, { from: 600, until: 800 }).filter(x => x.label === 'a10_A_offrad_1' && x.team === 2)[0];
+    assert.deepStrictEqual([old.kills, old.assists], [0, null], 'a log with no `as` has no assists, not 0');
 });
 
 test('a `-- default:` header gives a param its value only when the caller passes none', () => {
