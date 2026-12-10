@@ -2924,7 +2924,7 @@ local function snapHumans(bot, now)
                         break
                     end
                     local hs = stateFor(member:GetPlayerID())
-                    if hs.snapAt < 0 then
+                    if hs.snapAt == -math.huge then
                         hs.snapAt = now
                         ____exports.Event(
                             "player",

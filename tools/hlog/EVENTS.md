@@ -227,7 +227,7 @@ An ENEMY lane creep (as seen by the logging team) that was seen last frame and i
 
 ## player
 
-The human player's state, printed every frame (noisy). Bots log `snap` instead.
+A human player's hero and team, once, on the first frame it is seen; its state is in `snap` (`human`) like a bot's.
 
 `pid` num, `hero` str, `team` num, `human` bool
 
