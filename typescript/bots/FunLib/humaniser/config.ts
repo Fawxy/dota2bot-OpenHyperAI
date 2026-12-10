@@ -45,7 +45,7 @@ export function Get(): HumaniserConfig {
         // Customize.Enable = false turns off every custom setting, humaniser and telemetry included.
         if (Customize.Enable === false) {
             merged.Enable = false;
-            merged.Telemetry = DEFAULTS.Telemetry;
+            merged.Telemetry = { Enable: false, LuaErrors: false };
         }
         cached = merged;
     }

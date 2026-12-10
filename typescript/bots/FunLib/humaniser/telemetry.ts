@@ -184,8 +184,11 @@ let forced = false;
 /** A lua_error and a !mark's lines print with telemetry off: rare, and what a tester's bug report needs. */
 function printAlways<K extends EventName>(ev: K, fields: Fields<K>): void {
     forced = true;
-    pcall(Event, ev, fields);
-    forced = false;
+    try {
+        Event(ev, fields);
+    } finally {
+        forced = false;
+    }
 }
 
 /** For names built at run time (farm_pattern trips, the engine adapter); listed as untyped in tools/hlog/EVENTS.md. */

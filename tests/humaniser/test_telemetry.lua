@@ -310,6 +310,31 @@ do
 	local e = events("lua_error")
 	check("telemetry off: both errors printed", #e == 2 and field(e[1], "where") == "Test.Off" and field(e[2], "where") == "oha.mode_test.Think", table.concat(e, "\n"))
 	check("telemetry off: nothing but lua_error printed", #lines == #e, table.concat(lines, "\n"))
+
+	-- A sink that throws inside a lua_error leaves telemetry off afterwards: the guard still falls back (its report is
+	-- protected), and the next ordinary line is still not printed.
+	local throws = true
+	H.Telemetry.SetSink(function(line) if throws then throws = false error("sink down") end table.insert(lines, line) end)
+	local g2 = H.Telemetry.Guard("Test.SinkDown", function() error("boom 2") end, function() return "fallback" end)
+	local ok2, r2 = pcall(g2)
+	check("telemetry off: a throwing sink, the guard still falls back", ok2 and r2 == "fallback", r2)
+	local before = #lines
+	H.Telemetry.Event("notice", { { "pid", 1 } })
+	check("telemetry off: after a throwing sink, an ordinary line is still not printed", #lines == before, table.concat(lines, "\n"))
+end
+
+-- Customize.Enable = false turns everything off, the error guards included.
+do
+	for k in pairs(package.loaded) do
+		if k:find("humaniser") or k:find("Customize") or k:find("custom_loader") then package.loaded[k] = nil end
+	end
+	local C = require("bots.Customize.general")
+	C.Enable = false
+	C.Humaniser = { Telemetry = { Enable = true, LuaErrors = true } }
+	package.loaded["bots/FunLib/custom_loader"] = C
+	local Telemetry = require("bots/FunLib/humaniser/telemetry")
+	check("Customize.Enable = false: no guards", not Telemetry.GuardsEnabled())
+	check("Customize.Enable = false: no telemetry", not Telemetry.IsEnabled())
 end
 
 -- Telemetry off: a !mark still prints its mark and each bot's state once; !botlog turns full logging on for the team's VM;
@@ -332,8 +357,12 @@ do
 	check("telemetry off: one mark", #events("mark") == 1 and field(events("mark")[1], "text") == "fed mid", table.concat(lines, "\n"))
 	check("telemetry off: a state line per bot", #events("mark_state") == 2, #events("mark_state"))
 	check("telemetry off: no snapshot", #events("snap") == 0, #events("snap"))
+	say(1, "!botlog")
+	check("a bot's !botlog is ignored", not H.Telemetry.IsEnabled())
 	say(0, "!botlog")
 	check("!botlog: telemetry on", H.Telemetry.IsEnabled())
+	H.Telemetry.Tick(b1)
+	check("!botlog adds no mark", #events("mark") == 1, #events("mark"))
 	T = T + 2
 	H.Telemetry.Tick(b1)
 	check("!botlog: snapshots follow", #events("snap") >= 1, #events("snap"))
