@@ -1823,6 +1823,7 @@ ____exports.EVENTS = {
         src = "str",
         lane = "num",
         slot = "num",
+        pls = "str",
         rune = "num",
         ex = "num",
         dr = "num",
