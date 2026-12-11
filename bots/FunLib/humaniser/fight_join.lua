@@ -725,9 +725,7 @@ function ____exports.Desire(bot)
     local pid = bot:GetPlayerID()
     local h = holds[pid]
     if h ~= nil then
-        if h.e:IsAlive() and bot:GetAttackTarget() == h.e then
-            h.hit = h.hit or h.e:WasRecentlyDamagedByHero(bot, 1)
-        elseif sane(h.e) and h.e:WasRecentlyDamagedByHero(bot, 1) then
+        if not h.hit and bot:GetAttackTarget() == h.e and bot:GetLastAttackTime() > h.lat then
             h.hit = true
         end
         if now - h.t0 > 0.5 and bot:GetActiveMode() ~= BotMode.Attack then
@@ -743,13 +741,13 @@ function ____exports.Desire(bot)
     end
     for ____, s in ipairs(situations(bot, now)) do
         do
-            local __continue95
+            local __continue94
             repeat
                 local ____opt_9 = slots[pid]
                 local open = ____opt_9 and ____opt_9[s.e:GetPlayerID()]
                 if open ~= nil and open.went and now - open.last <= ____exports.SETTINGS.Gap then
                     open.last = now
-                    __continue95 = true
+                    __continue94 = true
                     break
                 end
                 local why = checks(bot, s.e, false)
@@ -761,7 +759,7 @@ function ____exports.Desire(bot)
                         true,
                         now
                     )
-                    __continue95 = true
+                    __continue94 = true
                     break
                 end
                 local aid = Telemetry.NextAid(pid)
@@ -788,11 +786,12 @@ function ____exports.Desire(bot)
                     epid = s.e:GetPlayerID(),
                     aid = aid,
                     t0 = now,
-                    hit = false
+                    hit = false,
+                    lat = bot:GetLastAttackTime()
                 }
                 return ____exports.SETTINGS.Desire
             until true
-            if not __continue95 then
+            if not __continue94 then
                 break
             end
         end

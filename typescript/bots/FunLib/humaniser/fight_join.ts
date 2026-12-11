@@ -76,6 +76,8 @@ interface Hold {
     aid: number;
     t0: number;
     hit: boolean;
+    /** B's last attack time when the join began. */
+    lat: number;
 }
 
 const teams: Record<number, Exchange | undefined> = {};
@@ -342,8 +344,9 @@ export function Desire(bot: Unit): number | undefined {
     const pid = bot.GetPlayerID();
     const h = holds[pid];
     if (h !== undefined) {
-        if (h.e.IsAlive() && bot.GetAttackTarget() === h.e) h.hit = h.hit || h.e.WasRecentlyDamagedByHero(bot, 1);
-        else if (sane(h.e) && h.e.WasRecentlyDamagedByHero(bot, 1)) h.hit = true;
+        // An attack fired at E since the join began. Not E's damage flags: on an enemy handle they read false (rig2: seven attacks
+        // on the Dire pos1 logged hit=0).
+        if (!h.hit && bot.GetAttackTarget() === h.e && bot.GetLastAttackTime() > h.lat) h.hit = true;
         // The mode choice before this one gave the hero to another mode: the join has lost it.
         if (now - h.t0 > 0.5 && bot.GetActiveMode() !== BotMode.Attack) {
             finish(bot, h, "lost", now);
@@ -378,7 +381,7 @@ export function Desire(bot: Unit): number | undefined {
             ping = true;
         }
         note(bot, s, why, true, now, aid, ping);
-        holds[pid] = { e: s.e, epid: s.e.GetPlayerID(), aid, t0: now, hit: false };
+        holds[pid] = { e: s.e, epid: s.e.GetPlayerID(), aid, t0: now, hit: false, lat: bot.GetLastAttackTime() };
         return SETTINGS.Desire;
     }
     return undefined;

@@ -82,10 +82,12 @@ do -- B's own hits keep the join after A stops; it ends 3 s after the last excha
 	check("end: joined", fight(w, function() return FJ.Desire(w.b) end) ~= nil)
 	w.b.mode = ATTACK
 	tick(1)
-	w.e.hitBy = { [w.b] = T }
 	w.e.heroHitAt, w.e.heroHitBy = T, w.b.pid
+	-- B's swing at E, read as the join's hit (E's damage flags read false on an enemy handle live).
+	w.b.target, w.b.lastAttack = w.e, T
 	local lastHit = T
 	check("end: B's own hits keep it after A stops", FJ.Desire(w.b) ~= nil)
+	w.b.target = nil
 	local handed
 	for _ = 1, 30 do
 		tick(0.3)
