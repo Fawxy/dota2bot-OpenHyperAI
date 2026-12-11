@@ -702,8 +702,10 @@ export const TABLE: Record<string, Entry> = {
                         d5: ["stand w3"],
                         r5: ["walk ally", "wait r4", "attack d3 from 500 until hp 0.1"],
                     },
-                    // Over the join's own 40% floor, so the danger read, not `hp`, is what refuses it.
-                    ready: { clear: 800, near: 1200, hpAtLeast: 0.42, sees: ["d3", "d1", "d4", "d5"] },
+                    // Over the join's own 40% floor, so the danger read, not `hp`, is what refuses it. `after`: the four Dire
+                    // spots are within RIG_PLACED of one another, so `sees` passes on the first hero placed (rig4: ready before two
+                    // of the four stood there); the recipe has placed all four by about 14 s.
+                    ready: { clear: 800, near: 1200, hpAtLeast: 0.42, sees: ["d3", "d1", "d4", "d5"], after: 15 },
                 },
             ],
         },

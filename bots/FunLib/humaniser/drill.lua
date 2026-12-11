@@ -2453,7 +2453,13 @@ ____exports.TABLE = {
                 d4 = {"stand w2"},
                 d5 = {"stand w3"},
                 r5 = {"walk ally", "wait r4", "attack d3 from 500 until hp 0.1"}
-            }, ready = {clear = 800, near = 1200, hpAtLeast = 0.42, sees = {"d3", "d1", "d4", "d5"}}}}
+            }, ready = {
+                clear = 800,
+                near = 1200,
+                hpAtLeast = 0.42,
+                sees = {"d3", "d1", "d4", "d5"},
+                after = 15
+            }}}
         }
     }
 }
