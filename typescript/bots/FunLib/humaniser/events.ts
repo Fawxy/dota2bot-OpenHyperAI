@@ -1368,8 +1368,6 @@ export const EVENTS = {
         cl: "num",
         /** `job=creep` end: 1 when the attempt ended because a hero with a lower `creep` cell took a claim on the creep before this hero's swing was ordered (`why=interrupted`; creep_row `yieldsTo`, Ours.SupportCreeps). Absent otherwise. */
         yd: "num",
-        /** `job=creep` end: 1 when a last-hit attempt ended because a teammate's hit was forecast to kill the creep first (`why=interrupted`; creep_row `mateTakes`; with Ours.HandsOff a support's hit never ends a core's attempt). Absent otherwise. */
-        ym: "num",
         /** `job=creep` start, when a tower of ours was attacking the creep (Ours.TowerCreeps, the leftover rule, creep_row `Verdict`): `lf` the creep's HP just before the killing tower shot, `tT` the tower's damage on it after armour, `ts` the tower shots before that one, `vd` the verdict (`wait`, `prehit`; `none` is refused and never starts); `vd` also on `phase=reserve` (`wait`: the under-tower last hit reserves, batch trsv1). */
         lf: "num",
         tT: "num",

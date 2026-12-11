@@ -478,8 +478,6 @@ interface Attempt {
     k: "lh" | "dn" | "sp";
     /** The attempt's interrupt was a yield to a lower-cell hero's claim (`yieldsTo`), not a mate's hit: the end line's `yd`. */
     yielded?: boolean;
-    /** The attempt's interrupt was a teammate's hit forecast to kill the creep first (`mateTakes`): the end line's `ym`. */
-    mated?: boolean;
     /** The tower that was attacking the creep at the go (the leftover rule applies to this attempt), and the pre-hits ordered so far (the end line's `ph`). */
     tower?: Unit;
     ph: number;
@@ -650,35 +648,14 @@ function acting(bot: Unit): boolean {
     return bot.NumQueuedActions() > 0 || bot.IsChanneling() || bot.IsUsingAbility() || bot.IsCastingAbility();
 }
 
-/**
- * A teammate's hit kills the creep first in the lane read (the attempt drops before its swing then). With Ours.HandsOff, not the hit
- * of a teammate of a higher `creep` cell: a support's swing counts in the forecast from the moment Valve's laning targets the creep,
- * so yielding to it dropped the core's claim and handed the support the creep (batch hof1); kept, the claim refuses the support's
- * creep row and the hands-off row holds the support off the swing.
- */
+/** A teammate's hit kills the creep first in the lane read (the attempt drops before its swing then). */
 function mateTakes(bot: Unit, creep: unknown): boolean {
     const row = LaneHits.Of(bot.GetTeam(), bot.GetAssignedLane(), creep as Unit);
     if (row === undefined) return false;
     const k = LaneHits.KillingHit(row);
     if (k === undefined || (k.by !== "hero" && k.by !== "self")) return false;
     const a = k.attacker as unknown as Unit;
-    if (a === bot || a.GetTeam() !== bot.GetTeam()) return false;
-    return !(Ours.On("HandsOff") && outranks(bot, a));
-}
-
-/** This hero's `creep` cell is lower than the teammate's (a core's against a support's); false when either has none. */
-function outranks(bot: Unit, m: Unit): boolean {
-    const mine = TripTable.RankOf("creep", LaneConfig.PositionOf(bot));
-    const theirs = TripTable.RankOf("creep", LaneConfig.PositionOf(m));
-    return mine !== undefined && theirs !== undefined && mine < theirs;
-}
-
-/** The last-hit attempt's interrupt for a mate's hit: flags the attempt so its end line says so (`ym`). */
-function mateNow(bot: Unit, creep: unknown): boolean {
-    if (!mateTakes(bot, creep)) return false;
-    const a = running[bot.GetPlayerID()];
-    if (a !== undefined) a.mated = true;
-    return true;
+    return a !== bot && a.GetTeam() === bot.GetTeam();
 }
 
 export type Free = "claimed" | "wait" | "human";
@@ -804,7 +781,6 @@ function endLine(bot: Unit, a: Attempt | undefined, r: Lib.Result, cut: string |
         ["cut", cut],
         ["cl", claimed ? 1 : 0],
         ["yd", a?.yielded === true ? 1 : undefined],
-        ["ym", a?.mated === true ? 1 : undefined],
         ["cid", a?.cid],
         ["ph", a?.tower === undefined ? undefined : a.ph],
         ["tl", a?.tl],
@@ -1269,7 +1245,7 @@ function rowBegin(bot: Unit): boolean {
     const turn: Turn | undefined = k === "sp" && SpellSecure.Turns(cast!.spell) ? {} : undefined;
     const ok = Tasks.Start(bot, { name: "creep", host: HOST, preemptAfter: 1, stallAfter: 4, onEnd: (r) => finish(bot, r) }, (ctx: Lib.Ctx) => {
         if (k === "sp") return castOn(ctx, bot, ability as unknown as Lib.TaskAbility, cast!, creep as unknown as Unit, turn ?? {});
-        const opts = { target: creep, maxWait: math.max(0, t.eta - age) + SETTINGS.WaitSlack, interruptIf: () => mateNow(bot, creep) || yieldNow(pid, best.cid) || towerLost(bot, pid), onPhase: (p: Lib.Verbs.LastHitPhase, at: number) => onPhase(pid, p, at) };
+        const opts = { target: creep, maxWait: math.max(0, t.eta - age) + SETTINGS.WaitSlack, interruptIf: () => mateTakes(bot, creep) || yieldNow(pid, best.cid) || towerLost(bot, pid), onPhase: (p: Lib.Verbs.LastHitPhase, at: number) => onPhase(pid, p, at) };
         if (k === "dn") return ctx.deny(opts);
         if (tr === undefined) return ctx.lastHit(opts);
         return towerAttempt(ctx, bot, pid, creep as unknown as Unit, opts);
