@@ -23,7 +23,7 @@ export const SETTINGS = {
     StandEvery: 1,
     /** A melee hero for the stand lines: base attack range at most this. */
     MeleeRange: 300,
-    /** An unseen enemy is counted for this many seconds after its sighting (judgement: the leash caps its growth at `Leash.UnseenCap`). */
+    /** An unseen enemy is counted for this many seconds after its sighting (judgement: the leash caps its growth at `FogMemory.SETTINGS.RunFor`). */
     UnseenWithin: 8,
     /** The attack reach of an unseen enemy the fog read has never seen (judgement: a ranged hero's); a hero it has seen gets its own range and hulls. */
     UnseenAttack: 600,

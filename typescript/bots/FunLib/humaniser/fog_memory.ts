@@ -13,6 +13,19 @@
 import { Unit, UnitType, Vector } from "bots/ts_libs/dota";
 import * as Threat from "bots/FunLib/humaniser/threat";
 
+export const SETTINGS = {
+    /**
+     * An unseen enemy's run since its sighting is credited for at most this many seconds (judgement): the leash's reach growth and
+     * the danger read's unseen chaser both stop here, so a chaser that dipped into the fog counts and a hero long gone does not.
+     */
+    RunFor: 3,
+};
+
+/** How far an unseen enemy may have run since its sighting: its speed over the seconds unseen, capped at `RunFor`. */
+export function Run(this: void, speed: number, tss: number): number {
+    return speed * math.min(math.max(tss, 0), SETTINGS.RunFor);
+}
+
 /** One enemy hero as the team knows it. */
 export interface Enemy {
     pid: number;

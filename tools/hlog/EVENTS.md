@@ -1665,7 +1665,7 @@ The harass opening's window (harass_offer.ts, slice oha-harass; the batch's line
 - `tdmg` num: Enemy towers' damage on the hero over the window from when each would be on it (SafeGather.TowersOn: now if it targets the hero, else after our lane creeps in its reach die).
 - `sus` num: Damage already landing that repeats: the lesser of the landing sampler's two 1 s halves (SafeGather.Steady), over the window. One hit reads 0.
 - `tot` num: The damage the class reads: dmg + fdmg + cdmg + tdmg, or sus when that is more.
-- `eta` num: Seconds until the nearest enemy within 1,600 is in reach, in sight or unseen within 3 s (absent if none; before oha-danger-gaps in sight only).
+- `eta` num: Seconds until the nearest enemy within 1,600 is in reach, in sight or unseen within 3 s (absent if none; before oha-danger-gaps in sight only). Reach is EnemyReach.Of's from oha-danger-reach: both hulls, every damage spell and no-damage disable castable now at any range; before it, attack range or the longest cast range up to 1,200, no radius.
 - `wt` num: Seconds to walk inside the nearest allied tower's reach (0 inside; absent with no tower), to within 1,200 of our fountain, and the lesser of the two.
 - `mg` num: Margin: eta less the walk to cover, less the longest ready stun when negative before it. Positive reaches cover first, negative is caught (absent without eta).
 - `otw` num: Tier (1..4) of an allied tower whose reach holds the hero, else 0; 1 when an enemy tower's reach does. Raw: discounts nothing in `cls`.

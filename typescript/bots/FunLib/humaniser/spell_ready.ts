@@ -218,18 +218,21 @@ function readyOf(a: CastHandle, added: boolean, zeroOk = false, waiting = false,
 }
 
 /**
- * `bot`'s damage spells it can cast now with their area (`ReadySpell.cast`, `.radius`), and the names of the hard disables it can
- * cast now that deal no damage (AbilityClasses' key class): one pass over the slots, for the enemy reach read.
+ * `bot`'s damage spells it can cast now with their area (`ReadySpell.cast`, `.radius`), and the hard disables it can cast now that
+ * deal no damage (AbilityClasses' key class; `dmg` 0, with their area too): one pass over the slots, for the enemy reach read.
  */
-export function ReadyScan(bot: Unit): { spells: ReadySpell[]; disables: string[] } {
+export function ReadyScan(bot: Unit): { spells: ReadySpell[]; disables: ReadySpell[] } {
     const spells: ReadySpell[] = [];
-    const disables: string[] = [];
+    const disables: ReadySpell[] = [];
     for (let slot = 0; slot < SLOTS; slot++) {
         const a = bot.GetAbilityInSlot(slot) as unknown as CastHandle | null | undefined;
         if (a === undefined || a === null || a.IsNull()) continue;
         const r = readyOf(a, false, false, false, true);
         if (r !== undefined) spells.push(r);
-        else if (a.GetLevel() > 0 && !a.IsHidden() && a.IsFullyCastable() && AbilityClasses.Classify(a.GetName(), false) === "key") disables.push(a.GetName());
+        else if (AbilityClasses.Classify(a.GetName(), false) === "key") {
+            const d = readyOf(a, false, true, false, true);
+            if (d !== undefined) disables.push(d);
+        }
     }
     return { spells, disables };
 }

@@ -1,19 +1,11 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 local ____exports = {}
---- The leash read (design 2026-12-11-leash-read.md s4, ARCHITECTURE rule 18): where to stand to act on a target, kept inside our own reach
--- on it and as far from every enemy's reach on us as the ground allows. Pure geometry over plain numbers: no HP, gold or damage enters
--- it, it orders nothing and it refuses nothing (when every candidate is inside someone's reach it returns the least-negative one).
--- 
--- The spot is the nearest good-enough one: the shortest walk among the candidates that no enemy's reach covers, else the least covered.
--- Clearance `cl` is the least over the enemies of the distance to them less their reach: negative means inside someone's reach. A
--- seen enemy has `tss` 0; an unseen one is where it was last seen and its reach grows by its speed times `min(tss, UnseenCap)`, so a
--- fog-memory read later fills the same list.
+local FogMemory = require(GetScriptDirectory().."/FunLib/humaniser/fog_memory")
 ____exports.SETTINGS = {
     Depth = 75,
     Ring = 100,
     Angles = 16,
     Rings = 3,
-    UnseenCap = 3,
     Tie = 1,
     TieWalk = 0.005,
     MinSpeed = 100,
@@ -24,7 +16,7 @@ local function dist(a, b)
 end
 --- An enemy's reach as the read counts it: the unseen grow by their speed over the seconds unseen, capped.
 function ____exports.ReachOf(e)
-    return e.reach + (e.tss > 0 and e.speed * math.min(e.tss, ____exports.SETTINGS.UnseenCap) or 0)
+    return e.reach + FogMemory.Run(e.speed, e.tss)
 end
 --- The longest counted spell reach plus step among the enemies; undefined when none has a spell counted.
 function ____exports.SpellReachOf(enemies)

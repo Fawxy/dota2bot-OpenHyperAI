@@ -68,4 +68,11 @@ do -- the step and a disable with no damage
 	check("step: the enemy's speed times React", math.abs(o.step - 285 * 0.3) < 1e-6 and math.abs(o.total - (498 + 285 * 0.3)) < 1e-6, o.step)
 	check("disables: a ready hard disable with no damage is named, not counted", o.sdis == "bane_nightmare" and o.spell == 0, tostring(o.sdis))
 end
+do -- a caller's own cap, and a no-damage disable counted when asked
+	local e = foe({ [0] = spell("sniper_assassinate", { cast = 2500 }), [1] = spell("bane_nightmare", { cast = 700, dmg = 0 }) })
+	local o = ER.Of(e, me, { spells = true, spellCap = math.huge })
+	check("cap: with no cap the far spell binds and nothing is named", o.spellName == "sniper_assassinate" and o.spell == 2524 and o.scap == nil, tostring(o.scap) .. " " .. o.spell)
+	local d = ER.Of(foe({ [0] = spell("bane_nightmare", { cast = 700, dmg = 0 }) }), me, { spells = true, disables = true })
+	check("disables: counted when asked, and still named", d.spell == 724 and d.src == "bane_nightmare" and d.total == 724 and d.sdis == "bane_nightmare", d.spell)
+end
 finish()

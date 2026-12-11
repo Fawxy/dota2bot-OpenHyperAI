@@ -5,10 +5,13 @@
  * answer and no decision depends on it. It is graded later against deaths (tools/hlog danger_grade.js).
  *
  * It extends the safe-here pieces rather than repeating them: the hero damage is `SpellReady.DamageOn`, our towers' reach
- * `WorldFacts.TowerReach`, an enemy tower's damage `SafeGather.TowersOn`, the damage already landing `SafeGather.Steady`, and
- * where each enemy hero stands `FogMemory.Enemies`. An enemy hero out of sight for at most `FogWithin` is read where it was last
- * seen, its reach grown by its run since, with the damage last estimated on this hero while it was in sight, as it was made (none if
- * there was none). Its stun counts in `stn`/`stm` and its arrival in `eta` and `mg`, so one near a hero away from cover reads `zone`.
+ * `WorldFacts.TowerReach`, an enemy tower's damage `SafeGather.TowersOn`, the damage already landing `SafeGather.Steady`, where
+ * each enemy hero stands `FogMemory.Enemies`, and how far a hero reaches another `EnemyReach.Of` (both hulls, every spell and
+ * no-damage disable it can cast now at any reach: the scan already bounds who is read). An enemy hero out of sight for at most
+ * `FogMemory.SETTINGS.RunFor` is read where it was last seen, its reach on this hero as last read in sight grown by its run since
+ * (`FogMemory.Run`), with the damage last estimated on this hero while it was in sight, as it was made (none if there was none);
+ * both are used only when read within `EstimateKept`. Its stun counts in `stn`/`stm` and its arrival in `eta` and `mg`, so one
+ * near a hero away from cover reads `zone`.
  *
  * The damage the class reads (`tot`) is the enemy heroes' in reach, seen and unseen, plus the creeps attacking the hero and the
  * enemy towers holding it; or the damage already landing in both halves of the landing window, when that is more (a floor, so
@@ -21,6 +24,7 @@
  * `otw` is a raw field: an allied tower holding the hero discounts nothing in `cls`.
  */
 import { Shop, Team, Tower, Unit, UnitType, Vector } from "bots/ts_libs/dota";
+import * as EnemyReach from "bots/FunLib/humaniser/enemy_reach";
 import * as FogMemory from "bots/FunLib/humaniser/fog_memory";
 import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
 import * as SpellReady from "bots/FunLib/humaniser/spell_ready";
@@ -35,8 +39,6 @@ export const SETTINGS = {
     Every: 1,
     /** Game time after which nothing is logged. */
     Until: 1200,
-    /** The largest cast range that counts toward an enemy's reach. judgement. */
-    CastCap: 1200,
     /** Within this of our fountain a hero is covered (the fountain's own attack and the base's towers). judgement. */
     FountainReach: 1200,
     /** Cap on a time to kill (s). */
@@ -46,12 +48,9 @@ export const SETTINGS = {
     /** An unseen enemy hero last seen within this long ago (s) is counted in `fog`. */
     SeenWithin: 5,
     /**
-     * An unseen enemy hero last seen within this long ago (s) is read as a foe: at its last place, its reach grown by its speed times the
-     * seconds unseen, with its last estimate on this hero. Tight, so a chaser that dipped into the fog counts and a hero gone does not
-     * (judgement: the leash's `UnseenCap`).
+     * An unseen foe's damage estimate and reach on the hero, as last read in sight, are used only if read within this long ago (s): older,
+     * it counts at its attack reach with no damage (judgement; a hero dead or away reads none while the foe was in sight).
      */
-    FogWithin: 3,
-    /** An unseen foe's damage estimate is used only if it was made within this long ago (s): older, it counts in reach with none (judgement). */
     EstimateKept: 6,
     /** An unseen enemy's run since its sighting: speed, and the cap on the distance (fog count). */
     FogSpeed: 350,
@@ -81,7 +80,7 @@ const TOWER_IDS: [number, number][] = [
 export interface FoeIn {
     x: number;
     y: number;
-    hull: number;
+    /** Its reach on the hero, both hulls included (`EnemyReach.Of`); an unseen one's grown by its run since. */
     reach: number;
     speed: number;
     hp: number;
@@ -95,9 +94,8 @@ export interface FoeIn {
 export interface MateIn {
     x: number;
     y: number;
-    hull: number;
-    /** Asked only for a mate when some enemy is in reach of the hero (reading a hero's spells is the dear part). */
-    reach(this: void): number;
+    /** Its reach on foe number `foe`, both hulls included; asked only for a foe in reach of the hero (reading a hero's spells is the dear part). */
+    reach(this: void, foe: number): number;
     speed: number;
     /** This is the hero being read. */
     self: boolean;
@@ -122,7 +120,7 @@ export interface AssessIn {
     hpMax: number;
     hull: number;
     speed: number;
-    /** Enemy heroes in sight in the frame, any distance (the read keeps those within `Scan`), and the unseen ones within `FogWithin`. */
+    /** Enemy heroes in sight in the frame, any distance (the read keeps those within `Scan`), and the unseen ones within `FogMemory.SETTINGS.RunFor`. */
     foes: FoeIn[];
     mates: MateIn[];
     ours: TowerIn[];
@@ -181,9 +179,9 @@ function windowOf(eta: number): number {
     return math.max(SETTINGS.MinWindow, math.ceil((SETTINGS.Window - eta) * 2 - 1e-9) / 2);
 }
 
-/** Seconds until `mover` is in reach of `foe`: the gap beyond its reach and both hulls, at its speed. */
-function arrival(mx: number, my: number, mHull: number, mReach: number, mSpeed: number, fx: number, fy: number, fHull: number): number {
-    return secs(d2(mx, my, fx, fy) - mReach - mHull - fHull, mSpeed);
+/** Seconds until a mover at (`mx`, `my`) is in reach of a unit at (`fx`, `fy`): the gap beyond its reach (hulls included), at its speed. */
+function arrival(mx: number, my: number, reach: number, speed: number, fx: number, fy: number): number {
+    return secs(d2(mx, my, fx, fy) - reach, speed);
 }
 
 export function Assess(i: AssessIn): Danger {
@@ -195,7 +193,7 @@ export function Assess(i: AssessIn): Danger {
     for (let k = 0; k < i.foes.length; k++) {
         const f = i.foes[k];
         if (d2(i.x, i.y, f.x, f.y) > SETTINGS.Scan) continue;
-        const e = arrival(f.x, f.y, f.hull, f.reach, f.speed, i.x, i.y, i.hull);
+        const e = arrival(f.x, f.y, f.reach, f.speed, i.x, i.y);
         near.push(k);
         if (!f.unseen) vis++;
         etas[k] = e;
@@ -247,7 +245,7 @@ export function Assess(i: AssessIn): Danger {
         let sum = 0;
         for (let m = 0; m < i.mates.length; m++) {
             const a = i.mates[m];
-            const e = arrival(a.x, a.y, a.hull, a.reach(), a.speed, f.x, f.y, f.hull);
+            const e = arrival(a.x, a.y, a.reach(k), a.speed, f.x, f.y);
             if (e > T) continue;
             if (!a.self && helping[m] !== true) {
                 helping[m] = true;
@@ -315,17 +313,18 @@ interface Body {
     hp: number;
 }
 interface Foe extends Body {
-    reach: number;
     stun: number;
     slow: number;
 }
-/** An enemy hero out of sight for at most `FogWithin`: its last place and what was last read of it in sight. */
+/** An enemy hero out of sight for at most `FogMemory.SETTINGS.RunFor`: its last place and what was last read of it in sight. */
 interface Ghost {
     pid: number;
     x: number;
     y: number;
-    hull: number;
-    reach: number;
+    tss: number;
+    /** Its attack range and hull as the fog read last saw them, for a hero that never read its reach in sight. */
+    range?: number;
+    hull?: number;
     speed: number;
     hp: number;
     stun: number;
@@ -333,7 +332,6 @@ interface Ghost {
 }
 /** What was last read of an enemy hero in sight, per team and pid (outlives a frame). */
 interface Kept {
-    reach: number;
     stun: number;
     slow: number;
     hp: number;
@@ -355,8 +353,8 @@ interface Frame {
     theirs: TowerIn[];
     fog: FogIn[];
     fountain: { x: number; y: number };
-    /** A mate's reach by pid, read when first asked. */
-    reaches: Record<number, number>;
+    /** `EnemyReach.Of` by the reaching hero's pid and the reached one's, read when first asked. */
+    reaches: Record<string, number>;
     /** DamageOn by attacker, target and window: one estimate a frame. */
     damage: Record<string, number>;
     /** Times this frame was built, for the test that a team's heroes share one. */
@@ -369,6 +367,8 @@ const lastAt: Record<number, number | undefined> = {};
 let kept: Record<number, Record<number, Kept>> = {};
 /** By our hero's pid and the enemy's: its last damage estimate on that hero and when. */
 let estimates: Record<number, Record<number, { d: number; t: number }>> = {};
+/** By our hero's pid and the enemy's: its reach on that hero, as last read in sight. */
+let reachSeen: Record<number, Record<number, { r: number; t: number }>> = {};
 
 /** Clears the frames, cadence and what was kept of enemies in sight. Called by tests; hooked nowhere in the bot, as AssistOffer's and HarassOffer's are not (a frame is keyed by `DotaTime()` and goes stale on its own). */
 export function ResetCache(): void {
@@ -376,6 +376,7 @@ export function ResetCache(): void {
     scans = 0;
     kept = {};
     estimates = {};
+    reachSeen = {};
     for (const [k] of pairs(lastAt)) lastAt[k as number] = undefined;
 }
 
@@ -388,17 +389,8 @@ function sane(u: Unit | null | undefined): u is Unit {
     return u !== null && u !== undefined && !u.IsNull() && u.IsAlive();
 }
 
-/** The farthest this unit's spells or attack reach: its attack range, or the longest cast range of a spell it can cast now (within `CastCap`). */
-function reachOf(u: Unit): number {
-    let reach = u.GetAttackRange();
-    for (let slot = 0; slot < 6; slot++) {
-        const a = u.GetAbilityInSlot(slot);
-        if (a === undefined || a === null || a.IsNull() || a.IsHidden() || a.IsPassive() || !a.IsFullyCastable()) continue;
-        const r = a.GetCastRange();
-        if (type(r) === "number" && r >= 1 && r <= SETTINGS.CastCap && r > reach) reach = r;
-    }
-    return reach;
-}
+/** How the read asks `EnemyReach.Of`: every spell and no-damage disable castable now at any reach (`Scan` bounds who is read), no step (`eta` times the walk). */
+const REACH: EnemyReach.Opts = { spells: true, disables: true, spellCap: math.huge };
 
 function bodyOf(u: Unit, at: Vector): Body {
     return { unit: u, pid: u.GetPlayerID(), x: at.x, y: at.y, hull: u.GetBoundingRadius(), speed: u.GetCurrentMovementSpeed(), hp: u.GetHealth() };
@@ -436,23 +428,23 @@ function frameOf(team: number, now: number): Frame {
         if (!e.alive) continue;
         if (e.seen && e.unit !== undefined) {
             const b = bodyOf(e.unit, e.at);
-            const foe: Foe = { ...b, reach: reachOf(e.unit), stun: e.unit.GetStunDuration(true), slow: e.unit.GetSlowDuration(true) };
+            const foe: Foe = { ...b, stun: e.unit.GetStunDuration(true), slow: e.unit.GetSlowDuration(true) };
             foes.push(foe);
-            keep[e.pid] = { reach: foe.reach, stun: foe.stun, slow: foe.slow, hp: foe.hp };
+            keep[e.pid] = { stun: foe.stun, slow: foe.slow, hp: foe.hp };
             continue;
         }
         if (e.tss > SETTINGS.SeenWithin) continue;
         fog.push({ x: e.at.x, y: e.at.y, seenAgo: e.tss });
-        if (e.tss > SETTINGS.FogWithin) continue;
+        if (e.tss > FogMemory.SETTINGS.RunFor) continue;
         const k = keep[e.pid];
-        const speed = e.speed ?? Threat.SETTINGS.MissingSpeed;
         ghosts.push({
             pid: e.pid,
             x: e.at.x,
             y: e.at.y,
-            hull: e.hull ?? 0,
-            reach: (k?.reach ?? e.range ?? 0) + speed * e.tss,
-            speed,
+            tss: e.tss,
+            range: e.range,
+            hull: e.hull,
+            speed: e.speed ?? Threat.SETTINGS.MissingSpeed,
             hp: k?.hp ?? 0,
             stun: k?.stun ?? 0,
             slow: k?.slow ?? 0,
@@ -497,12 +489,21 @@ function frameOf(team: number, now: number): Frame {
     return f;
 }
 
-function reachMemo(f: Frame, b: Body): number {
-    const known = f.reaches[b.pid];
+function reachMemo(f: Frame, from: Body, to: Body): number {
+    const key = `${from.pid}:${to.pid}`;
+    const known = f.reaches[key];
     if (known !== undefined) return known;
-    const r = reachOf(b.unit);
-    f.reaches[b.pid] = r;
+    const r = EnemyReach.Of(from.unit, to.unit, REACH).total;
+    f.reaches[key] = r;
     return r;
+}
+
+/** An unseen foe's reach on `me`: as last read in sight, else its attack reach from what the fog read kept, grown by its run since. */
+function ghostReach(me: Body, g: Ghost, now: number): number {
+    const seen = reachSeen[me.pid]?.[g.pid];
+    const known = seen !== undefined && now - seen.t <= SETTINGS.EstimateKept ? seen.r : undefined;
+    const base = known ?? (g.range !== undefined ? EnemyReach.Reach(g.range, g.hull ?? 0, me.hull) : 0);
+    return base + FogMemory.Run(g.speed, g.tss);
 }
 
 function damageOf(f: Frame, from: Body, to: Body, w: number): number {
@@ -536,24 +537,39 @@ function inputOf(f: Frame, bot: Unit, at: Vector): AssessIn {
     }
     let towerDmg = 0;
     for (const r of SafeGather.TowersOn(bot, f.t, at, SETTINGS.Window)) towerDmg += r.dmg;
-    const seen: FoeIn[] = f.foes.map((e) => ({
-        x: e.x,
-        y: e.y,
-        hull: e.hull,
-        reach: e.reach,
-        speed: e.speed,
-        hp: e.hp,
-        stun: e.stun,
-        slow: e.slow,
-        unseen: false,
-        dmgOnMe: (w: number) => {
-            const d = damageOf(f, e, me, w);
-            mine[e.pid] = { d, t: f.t };
-            return d;
-        },
-    }));
+    const sawReach = reachSeen[me.pid] ?? {};
+    reachSeen[me.pid] = sawReach;
+    const seen: FoeIn[] = f.foes.map(e => {
+        const reach = reachMemo(f, e, me);
+        sawReach[e.pid] = { r: reach, t: f.t };
+        return {
+            x: e.x,
+            y: e.y,
+            reach,
+            speed: e.speed,
+            hp: e.hp,
+            stun: e.stun,
+            slow: e.slow,
+            unseen: false,
+            dmgOnMe: (w: number) => {
+                const d = damageOf(f, e, me, w);
+                mine[e.pid] = { d, t: f.t };
+                return d;
+            },
+        };
+    });
     for (const g of f.ghosts)
-        seen.push({ x: g.x, y: g.y, hull: g.hull, reach: g.reach, speed: g.speed, hp: g.hp, stun: g.stun, slow: g.slow, unseen: true, dmgOnMe: () => keptDamage(me.pid, g.pid, f.t) });
+        seen.push({
+            x: g.x,
+            y: g.y,
+            reach: ghostReach(me, g, f.t),
+            speed: g.speed,
+            hp: g.hp,
+            stun: g.stun,
+            slow: g.slow,
+            unseen: true,
+            dmgOnMe: () => keptDamage(me.pid, g.pid, f.t),
+        });
     return {
         x: at.x,
         y: at.y,
@@ -562,14 +578,13 @@ function inputOf(f: Frame, bot: Unit, at: Vector): AssessIn {
         hull: me.hull,
         speed: me.speed,
         foes: seen,
-        mates: f.mates.map((a) => {
+        mates: f.mates.map(a => {
             const self = a.unit === bot;
             const body = self ? me : a;
             return {
                 x: body.x,
                 y: body.y,
-                hull: body.hull,
-                reach: () => reachMemo(f, body),
+                reach: (foe: number) => reachMemo(f, body, f.foes[foe]),
                 speed: body.speed,
                 self,
                 dmgOn: (foe: number, w: number) => damageOf(f, body, f.foes[foe], w),
