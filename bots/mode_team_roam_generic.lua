@@ -81,6 +81,8 @@ function GetDesire()
     return res
 end
 function GetDesireHelper()
+    -- Think attacks hTargetCreep first, so only a creep this call returned the last-hit desire for may stay in it.
+    hTargetCreep = nil
     if bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then
         return BOT_MODE_DESIRE_NONE
     end
@@ -125,8 +127,9 @@ function GetDesireHelper()
         return RemapValClamped(J.GetHP(bot), 0, 0.6, BOT_MODE_DESIRE_NONE, 0.98)
     end
 
-	hTargetCreep = X.GetLastHitCreep()
-	if J.IsValid(hTargetCreep) and J.CanBeAttacked(hTargetCreep) then
+	local hCreep = X.GetLastHitCreep()
+	if J.IsValid(hCreep) and J.CanBeAttacked(hCreep) then
+		hTargetCreep = hCreep
 		return 1.5
 	end
 

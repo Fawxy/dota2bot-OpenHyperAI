@@ -396,7 +396,7 @@ function X.ConsiderRollingBoulder()
 	local nDelay = RollingBoulder:GetSpecialValueFloat('delay')
 	local nSpeed = RollingBoulder:GetSpecialValueInt('rock_speed')
 	local nDamage = RollingBoulder:GetSpecialValueInt('damage')
-	local nMana = bot:GetMana() bot:GetMaxMana()
+	local nMana = bot:GetMana() / bot:GetMaxMana()
 	local nDistance2 = math.min(nDistance * 2, 1600)
 
 	local nNearbyEnemySearchRange = nDistance
