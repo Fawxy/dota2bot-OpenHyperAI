@@ -161,7 +161,7 @@ local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
-____exports.SETTINGS = {Gap = 2}
+____exports.SETTINGS = {Gap = 2, MinHp = 0.4}
 local runs = {}
 function ____exports.ResetCache()
     for k in pairs(runs) do
@@ -196,6 +196,11 @@ local function close(pid, at, why)
             {"hp", r.hp},
             {"hpl", r.hpl},
             {"ret", r.ret and 1 or 0},
+            {"gn", r.gn},
+            {
+                "gs",
+                math.floor(r.gs * 10) / 10
+            },
             {"why", why}
         }
     )
@@ -211,6 +216,7 @@ function ____exports.Apply(bot, desire)
     local r = runs[pid]
     if desire < 0 then
         local hp = hpPct(bot)
+        local guarded = bot:GetHealth() < ____exports.SETTINGS.MinHp * bot:GetMaxHealth()
         if r == nil then
             runs[pid] = {
                 start = now,
@@ -218,15 +224,25 @@ function ____exports.Apply(bot, desire)
                 min = desire,
                 hp = hp,
                 hpl = hp,
-                ret = false
+                ret = false,
+                gs = 0,
+                gn = guarded and 1 or 0,
+                guarded = guarded
             }
         else
+            if r.guarded then
+                r.gs = r.gs + (now - r.last)
+            end
             r.last = now
             r.min = math.min(r.min, desire)
             r.hpl = math.min(r.hpl, hp)
             r.ret = r.ret or bot:GetActiveMode() == BotMode.Retreat
+            if guarded then
+                r.gn = r.gn + 1
+            end
+            r.guarded = guarded
         end
-        return Ours.On("RetreatClamp") and 0 or desire
+        return Ours.On("RetreatClamp") and not guarded and 0 or desire
     end
     if r ~= nil then
         close(pid, now, "rose")

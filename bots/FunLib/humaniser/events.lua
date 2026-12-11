@@ -2378,6 +2378,8 @@ ____exports.EVENTS = {
         hp = "num",
         hpl = "num",
         ret = "num",
+        gn = "num",
+        gs = "num",
         why = "str"
     },
     sustain_tp = {pid = "num", why = "str", hp = "num"},

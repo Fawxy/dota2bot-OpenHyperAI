@@ -2535,6 +2535,8 @@
    "hp": "num",
    "hpl": "num",
    "ret": "num",
+   "gn": "num",
+   "gs": "num",
    "why": "str"
   },
   "sustain_tp": {

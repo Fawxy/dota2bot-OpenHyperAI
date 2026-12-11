@@ -63,6 +63,25 @@ M.Apply(bot, 0.2)
 l = clampLines()
 check("ret: retreat only at the first ask is not counted", #l == 1 and has(l[1], "ret=0"), l[1])
 
+-- Under 40% HP (raw) the clamp is withheld and C++ retreat keeps a hurt hero walking home; at 40% it applies. The line
+-- counts the guarded asks and the seconds after them, in both arms.
+reset(true)
+bot.hp = 39
+check("guard: under 40% HP OHA's negative stands", M.Apply(bot, -0.3) == -0.3)
+T = 101
+bot.hp = 40
+check("guard: at 40% HP the clamp applies", M.Apply(bot, -0.3) == 0)
+T = 102
+M.Apply(bot, 0.2)
+l = clampLines()
+check("guard: one guarded ask and the second after it", #l == 1 and has(l[1], "gn=1", "gs=1 ", "on=1"), l[1])
+reset(false)
+bot.hp = 20
+M.Apply(bot, -0.3)
+M.Apply(bot, 0.2)
+l = clampLines()
+check("guard off: the shadow counts the guarded ask", #l == 1 and has(l[1], "gn=1", "on=0"), l[1])
+
 -- A run not asked about for over 2 s (the hero died, or an earlier OHA branch answered) closes at its last ask.
 reset(true)
 M.Apply(bot, -0.2)
