@@ -1866,14 +1866,17 @@ Retreat clamp (Ours.RetreatClamp, retreat_clamp.ts; `on` 0 is the off arm's shad
 
 ## sanity
 
-OHA sanity bundle 2 (oha_sanity.ts; `on` 0 is the off arm's shadow): one run of refusals (asks under 1 s apart), at its first ask. `kind`: grab_cast (`J.IsGoingOnSomeone` asked during team roam's last-hit grab, `Ours.RoamGrab`), grab_creep (team roam's Think about to attack a creep its latest desire call did not pick), tp_ally (case 2 of the escape teleport with a human ally hero fighting within 1,500, `Ours.EscapeTp`), tp_exempt (case 2 for Huskar, or Slark from level 6), tp_hit (a teleport OHA chose within 2 s of an enemy hero's hit with one within 1,200), tp_go (a teleport OHA's Lua let through, either arm: an `ev=tp` with none before it was Valve's C++).
+OHA sanity bundle 2 (oha_sanity.ts; `on` 0 is the off arm's shadow): one run of refusals (asks under 1 s apart), at its first ask. `kind`: grab_cast (`J.IsGoingOnSomeone` asked during team roam's last-hit grab, `Ours.RoamGrab`), grab_creep (team roam's Think about to attack a creep its latest desire call did not pick), tp_ally (case 2 of the escape teleport with a human ally hero fighting within 1,500, `Ours.EscapeTp`), tp_exempt (case 2 for Huskar, or Slark from level 6), tp_hit (a teleport OHA chose within 2 s of an enemy hero's hit with an enemy hero able to reach it with a ready interrupt), tp_free (the same hit with no such enemy: let through on both arms), tp_go (a teleport OHA's Lua let through, either arm: an `ev=tp` with none before it was Valve's C++).
 
-`pid` num, `kind` str, `on` num, `hp` num
+`pid` num, `kind` str, `on` num, `hp` num, `tpid` num, `tr` num
 
 - `why` str: grab, stale, human, the hero's name (tp_exempt), or the teleport's motive (tp_hit: escape1 to escape3, defend, help, ancient, heal, other).
 - `th` num: grab_cast: 1 when the hero's `GetTarget` was a hero (what an engage branch reads); tp_hit and tp_go: HeroHit.By over 2 s (0 none, 1 a player's units, 2 a listed hero).
-- `ne` num: tp_hit and tp_go: enemy heroes within 1,200.
+- `ne` num: tp_hit, tp_free and tp_go: visible enemy heroes within 3,000.
 - `ap` num: tp_ally: the human ally's pid.
+- `thr` str: tp_hit: the interrupt that reaches (a spell or item name) and its caster's pid.
+- `td` num: tp_hit: the caster's distance and the interrupt's reach on the hero (cast range, radius, both hulls, 2 s of its walk).
+- `its` str: tp_hit and tp_free: the ready interrupt items seen on those enemies, `name@pid` `,`-joined (the item read's probe: an enemy's item cooldown, checked against its owner's casts).
 
 ## sustain_tp
 

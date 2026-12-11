@@ -10,10 +10,13 @@
  *
  * `Ours.EscapeTp` (ability_item_usage_generic.lua `item_tpscroll`): case 2 of the escape teleport is held by a human ally
  * hero fighting nearby (`kind=tp_ally`; OHA counts only allies in attack mode, which a human never is) and exempts Huskar,
- * and Slark from level 6, as case 1 does (`kind=tp_exempt`); no teleport starts while an enemy hero is hitting the hero
- * (`kind=tp_hit`): the 3 s channel stands it still in reach. Every teleport it lets through writes `kind=tp_go`.
+ * and Slark from level 6, as case 1 does (`kind=tp_exempt`); no teleport starts while an enemy hero is hitting the hero and
+ * an enemy hero can reach it with a ready interrupt (`kind=tp_hit`): the 3 s channel stands it still for that cast. Hit
+ * with no interrupt in reach, it goes (`kind=tp_free`, both arms). Every teleport it lets through writes `kind=tp_go`.
  */
-import { BotMode, Unit } from "bots/ts_libs/dota";
+import { BotMode, Item, Unit, UnitType } from "bots/ts_libs/dota";
+import * as AbilityClasses from "bots/FunLib/humaniser/ability_classes";
+import * as EnemyReach from "bots/FunLib/humaniser/enemy_reach";
 import * as Ours from "bots/FunLib/humaniser/ours";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as HeroHit from "bots/FunLib/humaniser/hero_hit";
@@ -31,11 +34,81 @@ export const SETTINGS = {
     /** How recently an enemy hero hit the hero for a teleport to wait (fitted, rc1: teleports started 1 s or less after a hit
      *  were cancelled 22%, 1 to 2 s 15%, 2 to 3 s 4%, none in 6 s 1%; at 1 s the smoke sanity2_smoke2 refusals only waited 0.5 s). */
     HitWindow: 2,
-    /** An enemy hero within this keeps the teleport waiting: an attack range and about a second of its walk (judgement). */
-    HitReach: 1200,
+    /** Enemy heroes farther than this are not read for an interrupt: Fissure's 1,600 and radius, and 2 s of a fast walk. */
+    ThreatScan: 3000,
+    /** The interrupt's reach adds this many seconds of its caster's walk (judgement: the caster closes in while the 3 s channel runs). */
+    Walk: 2,
     /** Case 1's Slark rule: from this level Shadow Dance, not a teleport, is his escape. */
     SlarkLevel: 6,
 };
+
+/** AbilityClasses' key spells that do not stop a channel: silences and spell immunity. Its escapes are left out too; every
+ *  other key spell stuns, roots, hexes, sleeps, fears, taunts, cyclones, banishes or knocks back, and each cancels a teleport. */
+const NOT_INTERRUPT: Record<string, true> = {
+    death_prophet_silence: true,
+    juggernaut_blade_fury: true,
+    life_stealer_rage: true,
+    night_stalker_crippling_fear: true,
+    riki_smoke_screen: true,
+    silencer_global_silence: true,
+    silencer_last_word: true,
+    skywrath_mage_ancient_seal: true,
+};
+
+/** Items whose active cancels a teleport cast on the hero: hex, cyclone, the bash, the roots. */
+const INTERRUPT_ITEMS: Record<string, true> = {
+    item_sheepstick: true,
+    item_cyclone: true,
+    item_wind_waker: true,
+    item_abyssal_blade: true,
+    item_rod_of_atos: true,
+    item_gungir: true,
+};
+
+type CastItem = Item & { GetCastRange(this: CastItem): number; GetSpecialValueInt(this: CastItem, key: string): number };
+type Hulled = Unit & { GetBoundingRadius?(): number };
+
+export function Interrupts(name: string): boolean {
+    return AbilityClasses.Classify(name, false) === "key" && !AbilityClasses.IsEscape(name) && NOT_INTERRUPT[name] !== true;
+}
+
+interface Threat {
+    pid: number;
+    name: string;
+    d: number;
+    reach: number;
+}
+
+/** The first visible enemy hero whose ready interrupt reaches `bot` (`threat`), and the ready interrupt items seen (`items`). */
+function interruptRead(bot: Unit): { threat?: Threat; items: string[]; seen: number } {
+    const items: string[] = [];
+    let threat: Threat | undefined;
+    let seen = 0;
+    const hull = (bot as Hulled).GetBoundingRadius?.() ?? 0;
+    for (const e of GetUnitList(UnitType.EnemyHeroes) ?? []) {
+        if (e.IsNull() || !e.IsAlive() || e.IsIllusion()) continue;
+        const d = GetUnitToUnitDistance(bot, e);
+        if (d > SETTINGS.ThreatScan) continue;
+        seen++;
+        const pid = e.GetPlayerID();
+        const pad = hull + ((e as Hulled).GetBoundingRadius?.() ?? 0) + math.max(0, e.GetCurrentMovementSpeed()) * SETTINGS.Walk;
+        const ready = EnemyReach.Ready(e);
+        for (const s of [...ready.spells, ...ready.disables]) {
+            if (threat !== undefined || !Interrupts(s.name)) continue;
+            const reach = EnemyReach.SpellReach(s) + pad;
+            if (d <= reach) threat = { pid, name: s.name, d, reach };
+        }
+        for (let slot = 0; slot <= 5; slot++) {
+            const it = e.GetItemInSlot(slot) as CastItem | null;
+            if (it === null || it === undefined || INTERRUPT_ITEMS[it.GetName()] !== true || !it.IsFullyCastable()) continue;
+            items.push(`${it.GetName()}@${pid}`);
+            const r = it.GetSpecialValueInt("radius");
+            const reach = it.GetCastRange() + (type(r) === "number" && r > 0 ? r : 0) + pad;
+            if (threat === undefined && d <= reach) threat = { pid, name: it.GetName(), d, reach };
+        }
+    }
+    return { threat, items, seen };
+}
 
 interface Grab {
     on: boolean;
@@ -157,19 +230,43 @@ function motiveWord(m: string | undefined): string {
     return "other";
 }
 
+function tpLine(bot: Unit, kind: string, on: boolean, motive: string | undefined, hit: number, r: ReturnType<typeof interruptRead>): void {
+    const t = r.threat;
+    Telemetry.Event("sanity", [
+        ["pid", bot.GetPlayerID()],
+        ["kind", kind],
+        ["on", on ? 1 : 0],
+        ["why", motiveWord(motive)],
+        ["hp", hpPct(bot)],
+        ["th", hit],
+        ["ne", r.seen],
+        ["thr", t?.name],
+        ["tpid", t?.pid],
+        ["td", t !== undefined ? math.floor(t.d) : undefined],
+        ["tr", t !== undefined ? math.floor(t.reach) : undefined],
+        ["its", r.items.length > 0 ? r.items.join(",") : undefined],
+    ]);
+}
+
 /**
- * After OHA chose to teleport: true refuses it while an enemy hero in reach has just hit the hero, switch on. A teleport let
- * through writes `kind=tp_go` (its motive, the hit read and enemies in reach), once per run, so an `ev=tp` with no `tp_go`
- * before it was cast by Valve's C++, not OHA's Lua.
+ * After OHA chose to teleport: true refuses it while the hero has just been hit by a hero and an enemy hero can reach it with
+ * a ready interrupt, switch on. A teleport let through writes `kind=tp_go` once per run, so an `ev=tp` with no `tp_go`
+ * before it was cast by Valve's C++, not OHA's Lua; one let through after a hit with no interrupt in reach also `kind=tp_free`.
  */
 export function HoldsChannel(bot: Unit, motive: string | undefined): boolean {
+    const pid = bot.GetPlayerID();
+    const on = Ours.On("EscapeTp");
     const hit = HeroHit.By(bot, SETTINGS.HitWindow);
-    const near = bot.GetNearbyHeroes(SETTINGS.HitReach, true, BotMode.None) ?? [];
-    if (hit === 0 || near.length === 0) {
-        if (startsRun(bot.GetPlayerID(), "tp_go")) line(bot, "tp_go", Ours.On("EscapeTp"), motiveWord(motive), hit, near.length);
+    if (hit === 0) {
+        if (startsRun(pid, "tp_go")) line(bot, "tp_go", on, motiveWord(motive), hit);
         return false;
     }
-    const on = Ours.On("EscapeTp");
-    if (startsRun(bot.GetPlayerID(), "tp_hit")) line(bot, "tp_hit", on, motiveWord(motive), hit, near.length);
+    const r = interruptRead(bot);
+    if (r.threat === undefined) {
+        if (startsRun(pid, "tp_free")) tpLine(bot, "tp_free", on, motive, hit, r);
+        if (startsRun(pid, "tp_go")) line(bot, "tp_go", on, motiveWord(motive), hit, r.seen);
+        return false;
+    }
+    if (startsRun(pid, "tp_hit")) tpLine(bot, "tp_hit", on, motive, hit, r);
     return on;
 }

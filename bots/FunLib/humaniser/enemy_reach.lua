@@ -76,6 +76,10 @@ local function scanOf(e)
     scans[pid] = s
     return s
 end
+--- `e`'s damage spells and no-damage hard disables castable now, with their areas: the frame's shared scan.
+function ____exports.Ready(e)
+    return scanOf(e)
+end
 --- The distance from the caster a spell affects: cast range plus the area's radius, or the radius of a no-target spell.
 function ____exports.SpellReach(s)
     local cast = s.cast or 0

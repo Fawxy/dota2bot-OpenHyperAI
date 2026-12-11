@@ -110,17 +110,73 @@ check("exempt: Slark at level 6 is held", M.HoldsCase2(bot) == true)
 bot.name, bot.level = "npc_dota_hero_huskar", 2
 check("exempt: Huskar is held", M.HoldsCase2(bot) == true)
 
--- The channel: no teleport while an enemy hero in reach has just hit the hero.
+-- The channel: no teleport while the hero has just been hit by a hero and an enemy hero can reach it with a ready interrupt
+-- (a hard disable that is not a silence, spell immunity or an escape; or an interrupt item).
+local Reach = require("bots/FunLib/humaniser/enemy_reach")
+local function spell(name, o)
+	o = o or {}
+	return {
+		IsNull = function() return false end, GetName = function() return name end, GetLevel = function() return 1 end,
+		IsHidden = function() return false end, IsPassive = function() return false end, IsUltimate = function() return false end,
+		IsFullyCastable = function() return o.castable ~= false end, GetAbilityDamage = function() return 0 end,
+		GetSpecialValueFloat = function(_, k) return (k == "radius" and o.radius) or 0 end, GetBehavior = function() return 8 end,
+		GetCastRange = function() return o.range or 600 end, GetCastPoint = function() return 0.3 end,
+		GetManaCost = function() return 100 end, GetCooldown = function() return 8 end,
+	}
+end
+local function item(name, o)
+	o = o or {}
+	return {
+		GetName = function() return name end, IsFullyCastable = function() return o.castable ~= false end,
+		GetCastRange = function() return o.range or 1100 end, GetSpecialValueInt = function() return 0 end,
+	}
+end
+local listed = {}
+function GetUnitList() return listed end
+function GetUnitToUnitDistance(a, b) return GetUnitToLocationDistance(a, b.loc) end
+local foe = MakeUnit({ pid = 6, team = 3 })
+local function world(dist, abilities, items)
+	Reach.ResetCache()
+	T = T + 5
+	foe.loc = Vector(dist, 0)
+	foe.abilities = abilities
+	foe.GetItemInSlot = function(_, i) return items and items[i] or nil end
+	listed = { foe }
+	bot.hitByHero = true
+end
+
 reset()
-enemies = { enemy }
-check("channel: not hit, the teleport goes", M.HoldsChannel(bot, "撤退:2") == false)
-bot.hitByHero = true
-check("channel on: hit with an enemy in reach, held", M.HoldsChannel(bot, "撤退:2") == true)
+bot.loc = Vector(0, 0)
+world(1000, { [0] = spell("crystal_maiden_frostbite", { range = 600 }) })
+bot.hitByHero = false
+check("channel: not hit, the teleport goes, even with a root in reach", M.HoldsChannel(bot, "撤退:2") == false)
+check("channel: the teleport let through wrote tp_go", has(sanity("tp_go")[1], "why=escape2", "th=0"), sanity("tp_go")[1])
+-- Frostbite 600 + both hulls 48 + 2 s of a 300 walk = 1,248.
+world(1000, { [0] = spell("crystal_maiden_frostbite", { range = 600 }) })
+check("channel on: hit, a root reaches with its walk, held", M.HoldsChannel(bot, "撤退:2") == true)
 l = sanity("tp_hit")
-check("channel: the line names the case", #l == 1 and has(l[1], "why=escape2", "ne=1"), l[1])
-local go = sanity("tp_go")
-check("channel: the teleport let through before the hit wrote tp_go", #go == 1 and has(go[1], "why=escape2", "th=0", "ne=1"), go[1])
-enemies = {}
-check("channel: hit but no enemy hero in reach (a spell from range), the teleport goes", M.HoldsChannel(bot, "撤退:2") == false)
+check("channel: the line names the interrupt, its caster and reach", #l == 1 and has(l[1], "why=escape2", "thr=crystal_maiden_frostbite", "tpid=6", "td=1000", "tr=1248"), l[1])
+world(1300, { [0] = spell("crystal_maiden_frostbite", { range = 600 }) })
+check("channel: the same root out of reach, the teleport goes", M.HoldsChannel(bot, "撤退:2") == false)
+check("channel: and writes tp_free", #sanity("tp_free") == 1)
+world(500, { [0] = spell("skywrath_mage_ancient_seal", { range = 700 }), [1] = spell("antimage_blink", { range = 1000 }) })
+check("channel: a silence and an escape in reach do not stop a channel, the teleport goes", M.HoldsChannel(bot, "撤退:2") == false)
+world(500, { [0] = spell("crystal_maiden_frostbite", { range = 600, castable = false }) })
+check("channel: the root on cooldown, the teleport goes", M.HoldsChannel(bot, "撤退:2") == false)
+-- Past GetNearbyHeroes' 1,600 cap: a long stun's cast range and radius still reach.
+world(2200, { [0] = spell("earthshaker_fissure", { range = 1400, radius = 225 }) })
+check("channel: a stun from 2,200 that reaches, held", M.HoldsChannel(bot, "撤退:2") == true)
+world(1500, {}, { [2] = item("item_rod_of_atos", { range = 1100 }) })
+check("channel: Rod of Atos ready within its reach, held", M.HoldsChannel(bot, "撤退:2") == true)
+world(1500, {}, { [2] = item("item_rod_of_atos", { range = 1100, castable = false }) })
+check("channel: Rod of Atos on cooldown, the teleport goes", M.HoldsChannel(bot, "撤退:2") == false)
+world(1500, {}, { [2] = item("item_orchid", { range = 900 }) })
+check("channel: Orchid (a silence) ready, the teleport goes", M.HoldsChannel(bot, "撤退:2") == false)
+reset()
+bot.loc = Vector(0, 0)
+Ours.EscapeTp = false
+world(1000, { [0] = spell("crystal_maiden_frostbite", { range = 600 }) })
+check("channel off: OHA teleports", M.HoldsChannel(bot, "撤退:2") == false)
+check("channel off: the shadow", has(sanity("tp_hit")[1], "on=0", "thr=crystal_maiden_frostbite"), sanity("tp_hit")[1])
 
 finish()

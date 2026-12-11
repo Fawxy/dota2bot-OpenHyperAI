@@ -2634,7 +2634,12 @@
    "hp": "num",
    "th": "num",
    "ne": "num",
-   "ap": "num"
+   "ap": "num",
+   "thr": "str",
+   "tpid": "num",
+   "td": "num",
+   "tr": "num",
+   "its": "str"
   },
   "sustain_tp": {
    "pid": "num",
@@ -3568,7 +3573,9 @@
   },
   "ev_sanity": {
    "kind": "text",
-   "why": "text"
+   "why": "text",
+   "thr": "text",
+   "its": "text"
   },
   "ev_sustain_tp": {
    "why": "text"

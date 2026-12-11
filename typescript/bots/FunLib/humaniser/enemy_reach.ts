@@ -76,6 +76,11 @@ function scanOf(e: Unit): Scan {
     return s;
 }
 
+/** `e`'s damage spells and no-damage hard disables castable now, with their areas: the frame's shared scan. */
+export function Ready(this: void, e: Unit): { spells: SpellReady.ReadySpell[]; disables: SpellReady.ReadySpell[] } {
+    return scanOf(e);
+}
+
 /** The distance from the caster a spell affects: cast range plus the area's radius, or the radius of a no-target spell. */
 export function SpellReach(this: void, s: SpellReady.ReadySpell): number {
     const cast = s.cast ?? 0;
