@@ -681,7 +681,7 @@ stack_job: "?" where a phase never ran. Drills (humaniser/drill.ts): `ph=role` p
 
 Slice job-chooser: one start and one end per started job attempt, in both arms of Ours.JobChooser.
 
-`pid` num, `tT` num, `ts` num, `vd` str, `gd` num, `sp` num, `hm` str, `nw` num, `pq` num, `ps` num, `tks` num, `hp1` num, `hofl` num, `rh` num, `nd` num, `xagp` str, `xago` num, `xcf` num, `xci` num, `xat` num, `xor` num, `xdh` num, `xag` num, `xmd` num, `xact` num
+`pid` num, `tT` num, `ts` num, `vd` str, `gd` num, `sp` num, `hm` str, `nw` num, `pq` num, `ps` num, `tks` num, `sd` num, `hp1` num, `hofl` num, `rh` num, `nd` num, `xagp` str, `xago` num, `xcf` num, `xci` num, `xat` num, `xor` num, `xdh` num, `xag` num, `xmd` num, `xact` num
 
 - `aid` num: The attempt id: a number unique per hero within a game, allocated when a decision goes (or the job starts with no decision line) and shared by the go `ev=choice` line of a decider row's attempt, this job's `start` and `end` lines and its result line (`ev=pull_job`, `ev=stack`, `ev=rune_job`; none for `rune_detour`, whose `end` line is its result). On `job=creep` it is allocated at the go (creep_row.ts) and is on the go `ev=choice kind=creep` line, the start and the end; absent on logs before oha-creep-swing, whose creep lines join by `cid`.
 - `tgt` str: On `start`: what the attempt acts on, `<kind>:<id>`: `camp:<spawner index>` (`job=pull`, `job=stack`: as the result line's `camp`) or `rune:<rune id>` (`job=rune_detour`: as its `ev=choice` `rune`) or `creep:<cid>` (`job=aggro`: our ranged creep the draw is for; its claim is keyed `draw:<cid>`). Absent for `job=rune`, whose lines log no rune id, and on `end`.
@@ -731,6 +731,7 @@ Slice job-chooser: one start and one end per started job attempt, in both arms o
 - `wt` num: `job=creep` end: seconds from the go to the row's first step (the wait for the host mode's next call); -1 when it never stepped. Not `tin`: that is the first step inside the verb's range.
 - `tin` num: `job=creep` end: seconds from the start to the first step that ended inside the verb's range (centre distance against the engine's attackReach); -1 never.
 - `sw` num: `job=creep` end: 1 when the engine's lastHit ordered its swing, 0 when it ended before one (`why=ok` with 0: the hero's last-hit count rose from a swing ordered before the verb's, message `hit=other`); absent on a cut (`why=preempted`).
+- `st` num: `job=creep` end, with `Ours.CreepStand` on for a last hit: `st` the move orders the verb gave to the leash's stand spot (0: it was offered and never walked to) and `sd` its distance (units) on the last frame the verb took it as a spot within reach; absent when the verb was given none or never took it (the message's `st sd sk`).
 - `hp0` num: `job=creep` end: the hero's HP (absolute) at the start and at the end.
 - `hofw` str: `job=handsoff` end: why the hold ended (`died` the creep, `mate` the human no longer on it, `backstop` the 3 s timer) and the seconds it held.
 - `hofo` num: `job=handsoff` end with `hofw=died`: 1 when this hero's own last-hit count rose during the hold (its shot already out at the begin, or a spell), else 0.
@@ -1694,6 +1695,7 @@ The leash shadow (leash_shadow.ts; design 2026-12-11-leash-read.md s5): where th
 - `nen` num: Seen and unseen enemies counted; ready spells left out for reaching past `SpellCap`; ready disables with no damage, not counted.
 - `sbk` num: `swing` only: a step-back would fire (`cl0` under 0 and the binding enemy inside its reach without the step, or closing: `ecl` over 0); it would delay the next attack (due within the walk of 150 units); the target would then be beyond our attack range plus 200.
 - `cdur` num: The step-back detail (leash_shadow.ts `Detail`; on `ev=leash` swings and the `kind=harass_exit` and `kind=harass why=closing` choice lines): `cdur` seconds the binding enemy has come at us without a break (its own motion, not ours), `lure` 1 when one of our lane creeps under the lure HP stands within that enemy's reach of it plus the lure margin (lure.ts, the harass read's), `ldue` that creep's due when the lane read has it, `ein` 1 when the enemy is inside its own reach on us without its step, `epos` the enemy's lane position by OHA's `GetPosition` helper (an estimate for an enemy hero), `eat` its `GetAttackTarget()`: `me`, `creep`, `hero`, `other` or `none` (logged only: the API may not answer truthfully for an enemy hero).
+- `std` num: `use=creep`, `ph=offer`: 1 when the creep row gives the verb the leash's spot (`Ours.CreepStand` on, a last hit); 0 when the spot is only logged as a shadow.
 - `due` num: `stand` only: seconds to the next creep's death in the lane; 1 when any enemy reach covers the leash spot (`cl1` under 0).
 
 ## harass_window

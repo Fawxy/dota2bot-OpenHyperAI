@@ -36,12 +36,21 @@ test('leash_creep: attacks inside reach by melee and ranged, what the leash reco
         // the offers are not counted; a ranged hero's inside attack
         leash(9, 'creep', `pid=1 tgt=5 ph=offer hx=0 hy=0 sx=0 sy=0 cl0=-80 cl1=30 wk0=0.1 wk1=0.4 bx=0 by=0 nen=1 nun=0`),
         leash(20, 'creep', `pid=2 tgt=8 ph=act hx=0 hy=0 sx=0 sy=0 cl0=-20 cl1=0 wk0=0 wk1=0.3 bx=0 by=0 nen=1 nun=0`),
+        // Ours.CreepStand: the melee hero's offer was given the spot (std=1), a second was not; two last hits ordered a walk to it (one ended on it)
+        // and one did not; a ranged hero's offer given the spot and no walk; a deny's end and a spell are not counted
+        leash(9.5, 'creep', `pid=1 tgt=6 ph=offer hx=0 hy=0 sx=0 sy=0 cl0=40 cl1=60 wk0=0.1 wk1=0.4 bx=0 by=0 nen=1 nun=0 std=0`),
+        leash(9.6, 'creep', `pid=1 tgt=5 ph=offer hx=0 hy=0 sx=0 sy=0 cl0=-80 cl1=30 wk0=0.1 wk1=0.4 bx=0 by=0 nen=1 nun=0 std=1`),
+        leash(9.7, 'creep', `pid=2 tgt=8 ph=offer hx=0 hy=0 sx=0 sy=0 cl0=-80 cl1=30 wk0=0.1 wk1=0.4 bx=0 by=0 nen=1 nun=0 std=1`),
+        line(13, 'job pid=1 aid=1 job=creep k=lh phase=end why=ok st=3 sd=4'),
+        line(14, 'job pid=1 aid=2 job=creep k=lh phase=end why=ok st=5 sd=120'),
+        line(15, 'job pid=1 aid=3 job=creep k=lh phase=end why=ok st=0 sd=0'),
+        line(16, 'job pid=1 aid=4 job=creep k=dn phase=end why=ok st=2 sd=0'),
     ]);
     const out = s.query(read('leash_creep'), { like: '%', batch: null, until: null });
     s.db.close();
-    assert.deepStrictEqual(out.map((r) => [r.reach, r.n, r.inside, r.inside_share, r.cleared, r.recovers, r.adds_walk]), [
-        ['melee', 3, 1, 0.5, 1, 80, 0.4],
-        ['ranged', 1, 1, 1, 1, 20, 0.3],
+    assert.deepStrictEqual(out.map((r) => [r.reach, r.n, r.inside, r.inside_share, r.cleared, r.recovers, r.adds_walk, r.given, r.ordered, r.on_spot]), [
+        ['melee', 3, 1, 0.5, 1, 80, 0.4, 1, 2, 1],
+        ['ranged', 1, 1, 1, 1, 20, 0.3, 1, 0, 0],
     ]);
 });
 
