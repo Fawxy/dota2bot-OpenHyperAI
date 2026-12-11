@@ -116,6 +116,31 @@ do -- a human ally (not a bot) is in the balance
 	check("a human out of reach is not counted", field(l, "na") == 0 and field(l, "ottk") == 3, l)
 end
 
+do -- an enemy's reach is EnemyReach.Of's: any spell it can cast now, however far, and a disable with no damage
+	local function spell(name, cast, dmg)
+		return {
+			IsNull = function() return false end, GetName = function() return name end, GetLevel = function() return 1 end,
+			IsHidden = function() return false end, IsPassive = function() return false end, IsFullyCastable = function() return true end,
+			GetAbilityDamage = function() return dmg end, GetCastRange = function() return cast end, GetCastPoint = function() return 0.3 end,
+			GetBehavior = function() return 0 end, GetSpecialValueFloat = function() return 0 end,
+		}
+	end
+	-- Melee at 1500: 1302 to walk, 4.3 s, out of the 3 s window on its attack alone.
+	world()
+	foe(10, 1500)
+	check("far melee alone is out of reach", field(read(), "ne") == 0)
+	world()
+	foe(10, 1500).abilities = { [0] = spell("sniper_assassinate", 2000, 300) }
+	local l = read()
+	check("a spell reaching past 1,200 (the old cast cap) puts its caster in reach", field(l, "ne") == 1 and field(l, "eta") == 0, l)
+	-- 1150 away with a 700-range disable: (1150 - 724) / 300 = 1.4 s, so the stun counts and widens the margin.
+	world()
+	foe(10, 1150, { stun = 2 }).abilities = { [0] = spell("bane_nightmare", 700, 0) }
+	l = read()
+	check("a no-damage disable puts its caster in reach", field(l, "ne") == 1 and math.abs(field(l, "eta") - 1.4) < 0.06, l)
+	check("and its stun widens the margin", field(l, "stm") == 2 and math.abs(field(l, "mg") - (field(l, "eta") - field(l, "wc") - 2)) < 0.11, l)
+end
+
 do -- the cadence: one line per hero per second, nothing after Until
 	world()
 	local H2 = MakeUnit({ pid = 2, team = 2, loc = Vector(100, 0), hp = 100, maxhp = 100 })
