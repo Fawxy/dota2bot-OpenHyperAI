@@ -94,8 +94,9 @@ export const DEFAULTS = {
     /** Hands off (hands_off.ts `ROW`, slice oha-hands-off, Track B; doctrine D17): a hero in Valve's laning attacking an enemy lane
      *  creep a human teammate of a lower `creep` cell is on (attacking it or within 800 of it; bot cores are left to stock) keeps
      *  off that creep under a soft hold, stepping sideways, until the creep dies or the human leaves.
-     *  A deny or harass the rows above offer comes first. Off: the decider logs the row's slots as a shadow and stock plays. */
-    HandsOff: false,
+     *  A deny or harass the rows above offer comes first. Off: the decider logs the row's slots as a shadow and stock plays.
+     *  On: it passed the Track B gate (no hold in bot games, the human's lobby games). */
+    HandsOff: true,
     /** Slice threat (design docs/proposals/2026-11-09-fights-and-retreat.md s5.1-5.2): the missing-hero and visible-threat
      *  gates of the jobs' trip read (SafeGather.TripGate) read Threat.Read (the missing belief, a
      *  weight per unseen hero by game minute, in place of a count) and log ev=threat. */
