@@ -29,6 +29,7 @@ import * as Leash from "bots/FunLib/humaniser/leash";
 import * as LeashShadow from "bots/FunLib/humaniser/leash_shadow";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import * as LaneHits from "bots/FunLib/humaniser/lane_hits";
+import * as Lure from "bots/FunLib/humaniser/lure";
 import * as LaneOffers from "bots/FunLib/humaniser/lane_offers";
 import * as Ours from "bots/FunLib/humaniser/ours";
 import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
@@ -83,9 +84,9 @@ export const SETTINGS = {
     Arrive: 50,
     /** No last hit or deny of the hero's own due within this (s; judgement: the creep row's work comes first). */
     Quiet: 3,
-    /** Their hero is "coming for" our creep under `LureHp` of its HP within its reach plus this (judgement). */
-    Lure: 300,
-    LureHp: 0.5,
+    /** Their hero is "coming for" our creep under `LureHp` of its HP within its reach plus this (judgement; the lure read's, lure.ts). */
+    Lure: Lure.SETTINGS.Lure,
+    LureHp: Lure.SETTINGS.LureHp,
     /** Enemy heroes and creeps are read this far from the hero. */
     Radius: 1600,
 };
@@ -438,6 +439,7 @@ export function Refuse(bot: Unit, p: Plan, src: "own" | "shadow"): boolean {
             ["hcl", whole(brk.cl)],
             ["hecl", whole(brk.ecl)],
             ["hbd", brk.bind?.pid],
+            ...LeashShadow.Detail(bot, brk),
         ]);
     }
     return on;
@@ -474,7 +476,7 @@ function start(bot: Unit, now: number): Cycle | undefined {
         const at = c.GetLocation();
         if (at === null || at === undefined) continue;
         own.push({ x: at.x, y: at.y });
-        if (c.GetHealth() < SETTINGS.LureHp * c.GetMaxHealth() && dist(at, eAt) <= reachOn(enemy, c) + SETTINGS.Lure) lure = true;
+        if (Lure.Near(c, enemy, eAt)) lure = true;
     }
     const hull = bot.GetBoundingRadius();
     const towers: Tower[] = [];

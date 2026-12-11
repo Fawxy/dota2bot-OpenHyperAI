@@ -70,6 +70,8 @@ interface Attempt {
     orders: number;
     /** The off arm's exit shadow line was written for this attempt. */
     xshadow?: boolean;
+    /** The step-back detail at the exit, for the job's end line. */
+    xdetail?: Telemetry.Fields<"choice">;
     /** Diagnosis (smoke1: their creeps named the hero in 27 of 84 primed attempts): seconds from the prime to the first, its phase, the orders given by then. */
     drawAt?: number;
     drawPhase?: string;
@@ -138,6 +140,8 @@ function exitNow(bot: Unit, a: Attempt): boolean {
     const brk = LeashShadow.Check(bot);
     if (!brk.sbk) return false;
     if (!on) a.xshadow = true;
+    const detail = LeashShadow.Detail(bot, brk);
+    if (on) a.xdetail = detail;
     Telemetry.Event("choice", [
         ["pid", bot.GetPlayerID()],
         ["kind", "harass_exit"],
@@ -151,6 +155,7 @@ function exitNow(bot: Unit, a: Attempt): boolean {
         ["hecl", brk.ecl !== undefined ? math.floor(brk.ecl + 0.5) : undefined],
         ["hbd", brk.bind?.pid],
         ["hsw", a.attacks],
+        ...detail,
     ]);
     return on;
 }
@@ -290,6 +295,7 @@ function finish(bot: Unit, res: Lib.Result): void {
         ["xsd", math.floor(dist(bot.GetLocation(), a.plan.spot))],
         ["xmd", math.floor(dist(bot.GetLocation(), a.plan.from))],
         ["xact", (bot as unknown as { GetCurrentActionType(): number }).GetCurrentActionType()],
+        ...(closed && a.xdetail !== undefined ? (a.xdetail as unknown as Telemetry.Fields<"job">) : []),
     ]);
 }
 

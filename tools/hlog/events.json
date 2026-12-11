@@ -1031,6 +1031,12 @@
    "xcf": "num",
    "xci": "num",
    "xat": "num",
+   "cdur": "num",
+   "lure": "num",
+   "ldue": "num",
+   "epos": "num",
+   "eat": "str",
+   "ein": "num",
    "xor": "num",
    "xdh": "num",
    "xag": "num",
@@ -2178,6 +2184,11 @@
    "hecl": "num",
    "hbd": "num",
    "hsw": "num",
+   "cdur": "num",
+   "lure": "num",
+   "ldue": "num",
+   "epos": "num",
+   "eat": "str",
    "apid": "num",
    "aehp": "num",
    "ahd": "num",
@@ -2321,6 +2332,12 @@
    "sbk": "num",
    "sdl": "num",
    "sgt": "num",
+   "cdur": "num",
+   "lure": "num",
+   "ldue": "num",
+   "epos": "num",
+   "eat": "str",
+   "ein": "num",
    "due": "num",
    "cov": "num"
   },
@@ -3038,7 +3055,8 @@
    "hm": "text",
    "msg": "text",
    "xph": "text",
-   "xagp": "text"
+   "xagp": "text",
+   "eat": "text"
   },
   "ev_stack": {
    "res": "text",
@@ -3383,6 +3401,7 @@
    "hdl": "text",
    "hrm": "text",
    "hrt": "text",
+   "eat": "text",
    "asl": "text",
    "asp": "text",
    "ask": "text",
@@ -3408,7 +3427,8 @@
    "ph": "text",
    "bsrc": "text",
    "scap": "text",
-   "sdis": "text"
+   "sdis": "text",
+   "eat": "text"
   },
   "ev_harass_window": {
    "src": "text"

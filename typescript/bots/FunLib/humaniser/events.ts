@@ -1498,6 +1498,20 @@ export const EVENTS = {
         xcf: "num",
         xci: "num",
         xat: "num",
+        /**
+         * Ours.HarassExit's step-back detail (leash_shadow.ts `Detail`; on `ev=leash` swings, `kind=harass_exit` and `kind=harass why=closing` choice
+         * lines and the job's `closing` end): `cdur` seconds the binding enemy has come at us without a break (its own motion, not ours), `lure` 1 when
+         * one of our lane creeps under the lure HP stands within that enemy's reach of it plus the lure margin (lure.ts, the harass read's), `ldue` that
+         * creep's due when the lane read has it, `ein` 1 when the enemy is inside its own reach on us without its step, `epos` the enemy's lane position
+         * by OHA's `GetPosition` helper (an estimate for an enemy hero), `eat` its `GetAttackTarget()`: `me`, `creep`, `hero`, `other` or `none` (logged
+         * only: the API may not answer truthfully for an enemy hero).
+         */
+        cdur: "num",
+        lure: "num",
+        ldue: "num",
+        epos: "num",
+        eat: "str",
+        ein: "num",
         xor: "num",
         xdh: "num",
         xag: "num",
@@ -3520,6 +3534,19 @@ export const EVENTS = {
         hbd: "num",
         hsw: "num",
         /**
+         * Ours.HarassExit's step-back detail (leash_shadow.ts `Detail`; on `ev=leash` swings, `kind=harass_exit` and `kind=harass why=closing` choice
+         * lines and the job's `closing` end): `cdur` seconds the binding enemy has come at us without a break (its own motion, not ours), `lure` 1 when
+         * one of our lane creeps under the lure HP stands within that enemy's reach of it plus the lure margin (lure.ts, the harass read's), `ldue` that
+         * creep's due when the lane read has it, `ein` 1 when the enemy is inside its own reach on us without its step, `epos` the enemy's lane position
+         * by OHA's `GetPosition` helper (an estimate for an enemy hero), `eat` its `GetAttackTarget()`: `me`, `creep`, `hero`, `other` or `none` (logged
+         * only: the API may not answer truthfully for an enemy hero).
+         */
+        cdur: "num",
+        lure: "num",
+        ldue: "num",
+        epos: "num",
+        eat: "str",
+        /**
          * kind=assist (assist_offer.ts, slice oha-assist-shadow): one line per hero H and enemy hero E while an allied hero P attacks E
          * within H's reach, in the laning phase; always `src=shadow go=0`, `slot` the second the situation first held, `lane` H's, `hep`
          * E's pid, `mode` H's mode, `hhp` H's HP share. The slot is for the enemy nearest H of those under attack in reach: a second
@@ -3761,6 +3788,20 @@ export const EVENTS = {
         sbk: "num",
         sdl: "num",
         sgt: "num",
+        /**
+         * Ours.HarassExit's step-back detail (leash_shadow.ts `Detail`; on `ev=leash` swings, `kind=harass_exit` and `kind=harass why=closing` choice
+         * lines and the job's `closing` end): `cdur` seconds the binding enemy has come at us without a break (its own motion, not ours), `lure` 1 when
+         * one of our lane creeps under the lure HP stands within that enemy's reach of it plus the lure margin (lure.ts, the harass read's), `ldue` that
+         * creep's due when the lane read has it, `ein` 1 when the enemy is inside its own reach on us without its step, `epos` the enemy's lane position
+         * by OHA's `GetPosition` helper (an estimate for an enemy hero), `eat` its `GetAttackTarget()`: `me`, `creep`, `hero`, `other` or `none` (logged
+         * only: the API may not answer truthfully for an enemy hero).
+         */
+        cdur: "num",
+        lure: "num",
+        ldue: "num",
+        epos: "num",
+        eat: "str",
+        ein: "num",
         /** `stand` only: seconds to the next creep's death in the lane; 1 when any enemy reach covers the leash spot (`cl1` under 0). */
         due: "num",
         cov: "num",

@@ -224,6 +224,10 @@ local function exitNow(bot, a)
     if not on then
         a.xshadow = true
     end
+    local detail = LeashShadow.Detail(bot, brk)
+    if on then
+        a.xdetail = detail
+    end
     local ____Telemetry_Event_3 = Telemetry.Event
     local ____array_2 = __TS__SparseArrayNew(
         {
@@ -247,7 +251,12 @@ local function exitNow(bot, a)
         }
     )
     local ____opt_0 = brk.bind
-    __TS__SparseArrayPush(____array_2, {"hbd", ____opt_0 and ____opt_0.pid}, {"hsw", a.attacks})
+    __TS__SparseArrayPush(
+        ____array_2,
+        {"hbd", ____opt_0 and ____opt_0.pid},
+        {"hsw", a.attacks},
+        unpack(detail)
+    )
     ____Telemetry_Event_3(
         "choice",
         {__TS__SparseArraySpread(____array_2)}
@@ -469,7 +478,8 @@ local function finish(bot, res)
             {
                 "xact",
                 bot:GetCurrentActionType()
-            }
+            },
+            unpack(closed and a.xdetail ~= nil and a.xdetail or ({}))
         }
     )
 end

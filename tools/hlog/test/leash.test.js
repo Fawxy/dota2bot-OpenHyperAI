@@ -159,3 +159,36 @@ test('leash_exit: per arm the starts, the exits taken and shadowed, and the star
         ['on', 3, 1, 0, 2, 0, 0.333, 0.667],
     ]);
 });
+
+test('exit_hits: one row per exit and refusal with the detail and whether a hero hit ours in 3 s; grouped by cdur, lure, ein and position', () => {
+    const d = (cdur, lure, ein, epos) => `cdur=${cdur} lure=${lure} ein=${ein} epos=${epos} eat=me`;
+    const s = arms({
+        eh1_A_on_1: [
+            line(0, 'bot pid=1 hero=ranged team=2 pos=2'),
+            // hit in 2 s after the first exit (20 points), none after the second, a hit 4 s after the refusal
+            ...hp({ 12: 20, 34: 20 }),
+            choice(10, `harass_exit go=1 want=1 why=closing src=own ${d(0.6, 0, 1, 2)}`),
+            choice(20, `harass_exit go=1 want=1 why=closing src=own ${d(0.5, 0, 1, 2)}`),
+            choice(30, `harass go=0 want=1 why=closing src=own hep=6 ${d(1.4, 1, 0, 5)}`),
+        ],
+        eh1_A_off_1: [
+            line(0, 'bot pid=1 hero=ranged team=2 pos=2'),
+            ...hp({}),
+            choice(10, `harass_exit go=0 want=1 why=off src=shadow ${d(0.2, 0, 0, 4)}`),
+        ],
+    });
+    const rows = s.query(read('exit_hits'), { lbl: '%eh1%', grp: 0 });
+    assert.deepStrictEqual(rows.map((r) => [r.arm, r.kind, r.real, r.t, r.cband, r.pos, r.hit3, r.hl5]), [
+        ['off', 'exit', 'would', 10, '0-0.4', 'support', 0, 0],
+        ['on', 'exit', 'real', 10, '0.4-1', 'core', 1, 20],
+        ['on', 'exit', 'real', 20, '0.4-1', 'core', 0, 0],
+        ['on', 'refusal', 'real', 30, '1+', 'support', 0, 20],
+    ]);
+    const g = s.query(read('exit_hits'), { lbl: '%eh1%', grp: 1 });
+    s.db.close();
+    assert.deepStrictEqual(g.map((r) => [r.arm, r.kind, r.real, r.cband, r.lure, r.ein, r.pos, r.n, r.hit3, r.hl5, r.harmed]), [
+        ['off', 'exit', 'would', '0-0.4', 0, 0, 'support', 1, 0, 0, 0],
+        ['on', 'exit', 'real', '0.4-1', 0, 1, 'core', 2, 1, 10, 1],
+        ['on', 'refusal', 'real', '1+', 1, 0, 'support', 1, 0, 20, 1],
+    ]);
+});

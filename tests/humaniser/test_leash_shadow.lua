@@ -90,34 +90,56 @@ do -- not for a ranged hero, a hero with a task or one not in Valve's laning
 	check("stand: a melee hero in laning does", #leashLines(out) == 1)
 end
 
-do -- sbk: the step-back fires for an enemy inside its reach without the step, or one itself coming at us, not for the step's padding alone, and never for our own walk
-	local w = world()
-	local h = hero(1, 600)
-	local foe = MakeUnit({ pid = 6, team = 3, bot = true, loc = Vector(560, -5000) })
-	foe.range, foe.speed = 450, 300
-	local function swing()
-		local out = capture(function()
-			w.LS.Line({ use = "swing", ph = "act", bot = h, tgt = "hero:6", target = { x = foe.loc.x, y = -5000 }, ourReach = 648, heroTarget = true })
-		end)
-		return leashLines(out)[1]
+do -- sbk: the step-back fires for an enemy inside its reach without the step, or one itself coming at us for CloseFor seconds, not for the step's padding, a short step-in, our own walk or a lure
+	local function setup()
+		local w = world()
+		local h = hero(1, 600)
+		local foe = MakeUnit({ pid = 6, team = 3, bot = true, loc = Vector(586, -5000) })
+		foe.range, foe.speed = 450, 300
+		local function swing()
+			local out = capture(function()
+				w.LS.Line({ use = "swing", ph = "act", bot = h, tgt = "hero:6", target = { x = foe.loc.x, y = -5000 }, ourReach = 648, heroTarget = true })
+			end)
+			return leashLines(out)[1]
+		end
+		-- The enemy walks 5 units a tenth of a second at the hero from 586 (its reach with the step is 588, without it 498).
+		local function walk(from, to, check)
+			local l
+			for i = from, to do
+				T = 300 + i / 10
+				foe.loc = Vector(586 - 5 * i, -5000)
+				w.LS.Check(h)
+			end
+			return swing()
+		end
+		return w, h, foe, swing, walk
 	end
-	T = 200 w.LS.Check(h)
-	T = 200.1 w.LS.Check(h)
+	local w, h, foe, swing, walk = setup()
+	T = 300 w.LS.Check(h)
+	T = 300.1 w.LS.Check(h)
 	local l = swing()
-	check("sbk: inside the reach only by the step and standing still, no step-back", num(l, "cl0") < 0 and num(l, "ecl") == 0 and num(l, "sbk") == 0 and num(l, "ebd") == 1, l)
-	h.loc = Vector(40, -5000) -- the hero walks 40 at a standing enemy: distance shrinks, nothing closes
-	T = 200.2 w.LS.Check(h)
+	check("sbk: inside the reach only by the step and standing still, no step-back", num(l, "cl0") < 0 and num(l, "ecl") == 0 and num(l, "sbk") == 0 and num(l, "ein") == 0 and num(l, "ebd") == 1, l)
+	w, h, foe, swing, walk = setup()
+	l = walk(0, 2)
+	check("sbk: a short step-in (0.2 s) is not coming yet", num(l, "ecl") > 0 and num(l, "cdur") < 0.4 and num(l, "sbk") == 0, l)
+	l = walk(3, 5)
+	check("sbk: a sustained walk-in (0.5 s) is a step-back, the enemy still outside its reach without the step", num(l, "cdur") >= 0.4 and num(l, "ein") == 0 and num(l, "sbk") == 1 and num(l, "lure") == 0, l)
+	w, h, foe, swing, walk = setup()
+	h.loc = Vector(0, -5000)
+	for i = 0, 6 do T = 300 + i / 10 h.loc = Vector(i * 3, -5000) foe.loc = Vector(586, -5000) w.LS.Check(h) end
 	l = swing()
-	check("sbk: our own walk at a standing enemy is not closing", num(l, "ecl") == 0 and num(l, "sbk") == 0 and num(l, "cl0") < 0, l)
-	h.loc = Vector(30, -5000)
-	foe.loc = Vector(570, -5000) -- both walking apart: still inside the step's reach, not coming
-	T = 200.3 w.LS.Check(h)
+	check("sbk: our own walk at a standing enemy is not coming, however long", num(l, "ecl") == 0 and num(l, "cdur") == 0 and num(l, "sbk") == 0, l)
+	w, h, foe, swing, walk = setup()
+	for i = 0, 6 do T = 300 + i / 10 h.loc = Vector(-i * 3, -5000) foe.loc = Vector(586 + i * 3, -5000) w.LS.Check(h) end
 	l = swing()
-	check("sbk: both walking apart is not closing", num(l, "ecl") <= 0 and num(l, "sbk") == 0 and num(l, "cl0") < 0, l)
-	foe.loc = Vector(480, -5000) -- the enemy walks 90 at the hero in a tenth of a second, now inside the attack reach (498)
-	T = 200.4 w.LS.Check(h)
-	l = swing()
-	check("sbk: an enemy walking at a standing hero is closing, a step-back", num(l, "ecl") > 0 and num(l, "sbk") == 1, l)
+	check("sbk: both walking apart is not coming", num(l, "ecl") < 0 and num(l, "sbk") == 0, l)
+	-- A lure: our lane creep under half HP within the enemy's reach of it plus 300.
+	w, h, foe, swing, walk = setup()
+	MakeCreep({ team = 2, x = 700, y = -5000, hp = 100, maxhp = 300 })
+	l = walk(0, 5)
+	check("sbk: a sustained walk-in at a hurt creep of ours is a lure, no step-back", num(l, "cdur") >= 0.4 and num(l, "lure") == 1 and num(l, "ein") == 0 and num(l, "sbk") == 0, l)
+	l = walk(6, 20)
+	check("sbk: inside its reach without the step counts even with the lure", num(l, "ein") == 1 and num(l, "lure") == 1 and num(l, "sbk") == 1, l)
 end
 
 do -- the switch

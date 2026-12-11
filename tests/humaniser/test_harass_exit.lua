@@ -57,7 +57,7 @@ local function ctx(w)
 		now = function() return T end,
 		fail = function(r, m) return { success = false, reason = r, message = m } end,
 		ok = function() return { success = true, reason = "ok" } end,
-		walkTo = function() return { success = true } end,
+		walkTo = function() return { ____coroutine = coroutine.create(function() return { success = true } end) } end,
 	}
 end
 
@@ -83,10 +83,16 @@ end
 -- The enemy reaches 498 on the hero, 588 with its step. `still`: it stays at 700; else it walks in to 450 across the first swing.
 local function attempt(o)
 	local w = world(o)
+	if o.lure then MakeCreep({ team = 2, x = 700, y = -5000, hp = 100, maxhp = 300 }) end
 	local out = capture(function() round(w) end)
 	local res
 	out = capture(function()
 		res = drive(w, function(i)
+			if o.path then
+				w.foe.loc = Vector(o.path(i), -5000)
+				if i == o.swingAt then w.lastAttack = T end
+				return
+			end
 			if i == 2 and not o.still then w.foe.loc = Vector(560, -5000) end
 			if i == 3 then
 				w.lastAttack = T
@@ -121,29 +127,51 @@ do -- on, the enemy stays at 700: the swing is clear, no exit
 	check("exit clear: no exit line and the window does not end closing", #lines(out, "kind=harass_exit") == 0 and (res == nil or res.message ~= "closing"), table.concat(out, "\n"))
 end
 
--- The guard: the first round reads the enemy at 700, a later one at 560 (coming) or still 700 / 560 (not coming).
-local function guard(o, second)
+do -- the window: a short step-in, a lure walk-in and a sustained walk-in, each swung on the enemy 5 units a tenth of a second nearer than 586
+	local function path(i) return 586 - 5 * i end
+	local _, res, out = attempt({ exit = true, ex = 586, path = path, swingAt = 2 })
+	check("window: a swing 0.2 s into a walk-in is not an exit", #lines(out, "kind=harass_exit") == 0 and (res == nil or res.message ~= "closing"), table.concat(out, "\n"))
+	_, res, out = attempt({ exit = true, ex = 586, path = path, swingAt = 6 })
+	check("window: a swing 0.6 s into a walk-in ends the window closing, the enemy outside its reach without the step", res ~= nil and res.message == "closing" and field(lines(out, "kind=harass_exit")[1], "ein") == "0" and field(lines(out, "kind=harass_exit")[1], "lure") == "0", table.concat(out, "\n"))
+	_, res, out = attempt({ exit = true, ex = 586, path = path, swingAt = 6, lure = true })
+	check("window: the same walk-in at a hurt creep of ours (the lure) is not an exit", #lines(out, "kind=harass_exit") == 0 and (res == nil or res.message ~= "closing"), table.concat(out, "\n"))
+	_, res, out = attempt({ exit = true, ex = 586, path = function(i) return 586 - 8 * i end, swingAt = 12, lure = true })
+	check("window: inside its reach without the step ends it even with the lure", res ~= nil and res.message == "closing" and field(lines(out, "kind=harass_exit")[1], "ein") == "1", table.concat(out, "\n"))
+end
+
+-- The guard: one round per position of the enemy, 0.3 s apart, the hero standing still; `lure` adds a hurt creep of ours beside the enemy.
+local function guard(o, positions)
 	local w = world(o)
-	local first, later
+	if o.lure then MakeCreep({ team = 2, x = 700, y = -5000, hp = 100, maxhp = 300 }) end
+	local offers = {}
 	local out = capture(function()
-		first = w.HR.ROW.wants(w.hero, {})
-		T = T + 0.3
-		w.foe.loc = Vector(second, -5000)
-		later = w.HR.ROW.wants(w.hero, {})
+		for i, x in ipairs(positions) do
+			if i > 1 then T = T + 0.3 end
+			w.foe.loc = Vector(x, -5000)
+			offers[i] = w.HR.ROW.wants(w.hero, {})
+		end
 	end)
-	return w, first, later, out
+	return w, offers, out
 end
 
 do
-	local w, first, later, out = guard({ exit = true }, 560)
+	local sustained = { 700, 586, 580 } -- 0.6 s of walking at the hero, inside its reach with the step, outside without
+	local w, offers, out = guard({ exit = true }, sustained)
 	local ch = lines(out, "why=closing")
-	check("guard on: the first read (enemy outside its reach, not yet closing) offers", first ~= nil)
-	check("guard on: the enemy closing inside its reach is refused with one line why=closing src=own go=0", later == nil and #ch == 1 and field(ch[1], "src") == "own" and field(ch[1], "go") == "0" and field(ch[1], "hep") == "6" and field(ch[1], "kind") == "harass", table.concat(out, "\n"))
-	w, first, later, out = guard({ exit = false }, 560)
+	check("guard on: before the walk-in has run CloseFor the start is offered", offers[1] ~= nil and offers[2] ~= nil)
+	check("guard on: a sustained walk-in is refused with one line why=closing src=own go=0 and the detail", offers[3] == nil and #ch == 1 and field(ch[1], "src") == "own" and field(ch[1], "go") == "0" and field(ch[1], "hep") == "6" and field(ch[1], "kind") == "harass" and field(ch[1], "ein") == "0" and field(ch[1], "lure") == "0" and tonumber(field(ch[1], "cdur")) >= 0.4, table.concat(out, "\n"))
+	w, offers, out = guard({ exit = false }, sustained)
 	ch = lines(out, "why=closing")
-	check("guard off: the same read still offers, and logs the refusal as a shadow", later ~= nil and #ch == 1 and field(ch[1], "src") == "shadow", table.concat(out, "\n"))
-	w, first, later, out = guard({ exit = true }, 700)
-	check("guard on: an enemy that is not coming is not refused", later ~= nil and #lines(out, "why=closing") == 0, table.concat(out, "\n"))
+	check("guard off: the same read still offers, and logs the refusal as a shadow", offers[3] ~= nil and #ch == 1 and field(ch[1], "src") == "shadow", table.concat(out, "\n"))
+	w, offers, out = guard({ exit = true }, { 700, 586 })
+	check("guard on: a short step-in (0.3 s) is not refused", offers[2] ~= nil and #lines(out, "why=closing") == 0, table.concat(out, "\n"))
+	w, offers, out = guard({ exit = true, lure = true }, sustained)
+	check("guard on: a walk-in at a hurt creep of ours (the lure) is not refused", offers[3] ~= nil and #lines(out, "why=closing") == 0, table.concat(out, "\n"))
+	w, offers, out = guard({ exit = true }, { 700, 586, 586, 586 })
+	check("guard on: an enemy standing at 586 is not coming, not refused", offers[4] ~= nil and #lines(out, "why=closing") == 0, table.concat(out, "\n"))
+	w, offers, out = guard({ exit = true, lure = true }, { 700, 560, 480 })
+	ch = lines(out, "why=closing")
+	check("guard on: inside its reach without the step is refused even with the lure", offers[3] == nil and #ch == 1 and field(ch[1], "ein") == "1" and field(ch[1], "lure") == "1", table.concat(out, "\n"))
 end
 
 do -- the shadow cycle (row off) takes the same guard: a first cycle ends when the enemy leaves sight; it comes back closing

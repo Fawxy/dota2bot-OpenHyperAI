@@ -16,7 +16,8 @@ ____exports.SETTINGS = {
     UnseenCap = 3,
     Tie = 1,
     TieWalk = 0.005,
-    MinSpeed = 100
+    MinSpeed = 100,
+    CloseFor = 0.4
 }
 local function dist(a, b)
     return math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y))
@@ -71,10 +72,10 @@ function ____exports.ClearanceAt(p, enemies)
     end
     return {cl = cl, bind = bind}
 end
---- The step-back condition at `p`: the one definition the shadow's `sbk` and the harass exit and re-entry guard (Ours.HarassExit) share.
--- `closing` answers how fast an enemy itself moves towards `p` (leash_shadow's per-frame samples). The step is left out of the inside test so an enemy
--- reaching us only by its step does not count unless it is coming.
-function ____exports.BreakAt(p, enemies, closing)
+--- The step-back condition at `p`: the one definition the shadow's `sbk` and the harass exit and its re-entry guard (Ours.HarassExit) share.
+-- Under someone's reach (`cl` under 0), and the binding enemy either inside its reach without the step (`ein`), or coming at us (`ecl` over 0)
+-- for at least `CloseFor` seconds without a break and not coming for one of our creeps (`lure`). `closing` and `lure` answer per enemy pid.
+function ____exports.BreakAt(p, enemies, closing, lure)
     local c = ____exports.ClearanceAt(p, enemies)
     local bind = c.bind
     local ____temp_0
@@ -83,9 +84,25 @@ function ____exports.BreakAt(p, enemies, closing)
     else
         ____temp_0 = nil
     end
-    local ecl = ____temp_0
-    local inside = bind ~= nil and dist(p, bind) < ____exports.ReachOf(bind) - (bind.step or 0)
-    return {sbk = c.cl < 0 and (inside or ecl ~= nil and ecl > 0), cl = c.cl, bind = bind, ecl = ecl}
+    local cs = ____temp_0
+    local ein = bind ~= nil and dist(p, bind) < ____exports.ReachOf(bind) - (bind.step or 0)
+    local ____temp_1
+    if bind ~= nil and c.cl < 0 then
+        ____temp_1 = lure(bind.pid)
+    else
+        ____temp_1 = false
+    end
+    local lured = ____temp_1
+    local coming = cs ~= nil and cs.ecl > 0 and cs.cdur >= ____exports.SETTINGS.CloseFor
+    return {
+        sbk = c.cl < 0 and (ein or coming and not lured),
+        cl = c.cl,
+        bind = bind,
+        ecl = cs and cs.ecl,
+        cdur = cs and cs.cdur or 0,
+        ein = ein,
+        lure = lured
+    }
 end
 --- The leash spot for `i`: the nearest candidate with clearance of at least 0, then the one nearer our tower; with none clear, the highest clearance.
 function ____exports.Spot(i)

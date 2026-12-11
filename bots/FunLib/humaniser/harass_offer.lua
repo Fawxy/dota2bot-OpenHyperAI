@@ -39,6 +39,7 @@ local Leash = require(GetScriptDirectory().."/FunLib/humaniser/leash")
 local LeashShadow = require(GetScriptDirectory().."/FunLib/humaniser/leash_shadow")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local LaneHits = require(GetScriptDirectory().."/FunLib/humaniser/lane_hits")
+local Lure = require(GetScriptDirectory().."/FunLib/humaniser/lure")
 local LaneOffers = require(GetScriptDirectory().."/FunLib/humaniser/lane_offers")
 local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local SafeGather = require(GetScriptDirectory().."/FunLib/humaniser/safe_gather")
@@ -251,7 +252,7 @@ function start(bot, now)
                     break
                 end
                 own[#own + 1] = {x = at.x, y = at.y}
-                if c:GetHealth() < ____exports.SETTINGS.LureHp * c:GetMaxHealth() and dist(at, eAt) <= reachOn(enemy, c) + ____exports.SETTINGS.Lure then
+                if Lure.Near(c, enemy, eAt) then
                     lure = true
                 end
                 __continue78 = true
@@ -386,8 +387,8 @@ ____exports.SETTINGS = {
     FightMargin = 300,
     Arrive = 50,
     Quiet = 3,
-    Lure = 300,
-    LureHp = 0.5,
+    Lure = Lure.SETTINGS.Lure,
+    LureHp = Lure.SETTINGS.LureHp,
     Radius = 1600
 }
 FROM = {[BotMode.None] = true, [BotMode.Laning] = true, [BotMode.Farm] = true}
@@ -694,7 +695,11 @@ function ____exports.Refuse(bot, p, src)
             }
         )
         local ____opt_6 = brk.bind
-        __TS__SparseArrayPush(____array_8, {"hbd", ____opt_6 and ____opt_6.pid})
+        __TS__SparseArrayPush(
+            ____array_8,
+            {"hbd", ____opt_6 and ____opt_6.pid},
+            unpack(LeashShadow.Detail(bot, brk))
+        )
         ____Telemetry_Event_9(
             "choice",
             {__TS__SparseArraySpread(____array_8)}

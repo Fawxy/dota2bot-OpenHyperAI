@@ -11,6 +11,7 @@ import * as EnemyReach from "bots/FunLib/humaniser/enemy_reach";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import * as LaneHits from "bots/FunLib/humaniser/lane_hits";
 import * as Leash from "bots/FunLib/humaniser/leash";
+import * as Lure from "bots/FunLib/humaniser/lure";
 import * as Offer from "bots/FunLib/humaniser/offer";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
@@ -44,6 +45,7 @@ interface Foes {
     t: number;
     foes: Leash.Foe[];
     attack: Leash.Foe[];
+    units: Record<number, Unit>;
     nen: number;
     nun: number;
     scap?: string;
@@ -92,6 +94,7 @@ function foesOf(bot: Unit): Foes {
     if (known !== undefined && known.t === now) return known;
     const foes: Leash.Foe[] = [];
     const attack: Leash.Foe[] = [];
+    const units: Record<number, Unit> = {};
     let scap: string | undefined;
     let sdis: string | undefined;
     let nun = 0;
@@ -101,6 +104,7 @@ function foesOf(bot: Unit): Foes {
         if (e.seen && e.unit !== undefined) {
             const r = EnemyReach.Of(e.unit, bot, { spells: true, step: true });
             const speed = e.speed ?? e.unit.GetCurrentMovementSpeed();
+            units[e.pid] = e.unit;
             foes.push({ pid: e.pid, x: e.at.x, y: e.at.y, tss: 0, speed, reach: r.total, src: r.src, spell: r.spell, step: r.step });
             attack.push({ pid: e.pid, x: e.at.x, y: e.at.y, tss: 0, speed, reach: r.attack, src: "attack" });
             for (const [n] of string.gmatch(r.scap ?? "", "[^,]+")) scap = addName(scap, n);
@@ -110,7 +114,7 @@ function foesOf(bot: Unit): Foes {
             nun++;
         }
     }
-    const f: Foes = { t: now, foes, attack, nen: attack.length, nun, scap, sdis };
+    const f: Foes = { t: now, foes, attack, units, nen: attack.length, nun, scap, sdis };
     foesBy[pid] = f;
     return f;
 }
@@ -230,6 +234,7 @@ function write(r: Req): void {
         fields.push(["ebs", Leash.InSpell(hero, f.foes) ? 1 : 0]);
         fields.push(["ecl", whole(brk.ecl)]);
         fields.push(["sbk", brk.sbk ? 1 : 0]);
+        for (const f of Detail(bot, brk)) fields.push(f as unknown as Telemetry.Fields<"leash">[number]);
         if (next !== undefined) fields.push(["sdl", next <= step ? 1 : 0]);
         fields.push(["sgt", dist(hero, r.target) + SETTINGS.StepBack > bot.GetAttackRange() + SETTINGS.GateSlack ? 1 : 0]);
     }
@@ -244,34 +249,37 @@ interface Seen {
     t: number;
     x: number;
     y: number;
+    /** Units a second the enemy itself moved towards the hero since its previous sample (absent without one within a second). */
+    ecl?: number;
+    /** When its unbroken run of moving towards the hero began. */
+    since?: number;
 }
-const gaps: Record<string, [Seen | undefined, Seen | undefined] | undefined> = {};
+const gaps: Record<string, Seen | undefined> = {};
 const breaks: Record<number, { t: number; v: Leash.Break } | undefined> = {};
 
-/** Records each seen enemy's place once a frame (per hero asking); the last two samples within a second give its own motion. */
-function sample(pid: number, foes: Leash.Foe[], now: number): void {
+/** Records each seen enemy's place once a frame per hero asking, and from the last two samples its own motion towards the hero and how long that has run unbroken. */
+function sample(pid: number, hero: Vec, foes: Leash.Foe[], now: number): void {
     for (const f of foes) {
         if (f.tss > 0) continue;
         const key = `${pid}|${f.pid}`;
-        const g = gaps[key] ?? [undefined, undefined];
-        if (g[1] !== undefined && g[1].t === now) continue;
-        gaps[key] = [g[1], { t: now, x: f.x, y: f.y }];
+        const prev = gaps[key];
+        if (prev !== undefined && prev.t === now) continue;
+        const cur: Seen = { t: now, x: f.x, y: f.y };
+        const d = dist(hero, f);
+        if (prev !== undefined && now - prev.t > 0 && now - prev.t <= 1 && d > 0) {
+            const along = ((f.x - prev.x) * (hero.x - f.x) + (f.y - prev.y) * (hero.y - f.y)) / d;
+            cur.ecl = along / (now - prev.t);
+            if (along > 0) cur.since = prev.since ?? prev.t;
+        }
+        gaps[key] = cur;
     }
 }
 
-/**
- * Units a second the enemy itself moves towards the hero: its displacement between its last two samples along the enemy-to-hero direction
- * (positive: coming at us). The hero's own movement is not in it. Undefined with fewer than two samples within a second, or an unseen enemy.
- */
-function closing(pid: number, epid: number, hero: Vec): number | undefined {
+/** The enemy's own motion towards the hero and the seconds it has run without a break, from its last sample; undefined without a reading. */
+function closing(pid: number, epid: number, now: number): Leash.Closing | undefined {
     const g = gaps[`${pid}|${epid}`];
-    if (g === undefined || g[0] === undefined || g[1] === undefined) return undefined;
-    const dt = g[1].t - g[0].t;
-    if (dt <= 0 || dt > 1) return undefined;
-    const d = dist(hero, g[1]);
-    if (d === 0) return undefined;
-    const along = ((g[1].x - g[0].x) * (hero.x - g[1].x) + (g[1].y - g[0].y) * (hero.y - g[1].y)) / d;
-    return along / dt;
+    if (g === undefined || g.t !== now || g.ecl === undefined) return undefined;
+    return { ecl: g.ecl, cdur: g.since !== undefined ? now - g.since : 0 };
 }
 
 /**
@@ -286,11 +294,41 @@ export function Check(bot: Unit): Leash.Break {
     if (known !== undefined && known.t === now) return known.v;
     const me = bot.GetLocation();
     const hero = { x: me.x, y: me.y };
-    const foes = foesOf(bot).foes;
-    sample(pid, foes, now);
-    const v = Leash.BreakAt(hero, foes, (e) => closing(pid, e, hero));
+    const f = foesOf(bot);
+    sample(pid, hero, f.foes, now);
+    const v = Leash.BreakAt(
+        hero,
+        f.foes,
+        (e) => closing(pid, e, now),
+        (e) => f.units[e] !== undefined && Lure.Of(bot, f.units[e]) !== undefined,
+    );
     breaks[pid] = { t: now, v };
     return v;
+}
+
+/** What the enemy that binds is doing, for the lines that write a step-back (or a refusal): `cdur`, `lure`, `ldue`, `ein`, `epos`, `eat`. Logging only. */
+export function Detail(bot: Unit, brk: Leash.Break): Telemetry.Fields<"choice"> {
+    const out: Telemetry.Fields<"choice"> = [
+        ["cdur", r2(brk.cdur)],
+        ["ein", brk.ein ? 1 : 0],
+    ];
+    const e = brk.bind !== undefined ? foesOf(bot).units[brk.bind.pid] : undefined;
+    if (e === undefined) return out;
+    const creep = brk.cl < 0 ? Lure.Of(bot, e) : undefined;
+    out.push(["lure", brk.cl < 0 ? (creep !== undefined ? 1 : 0) : undefined]);
+    if (creep !== undefined) {
+        const verbs = Tasks.Verbs();
+        if (verbs !== undefined) {
+            for (const t of verbs.laneTargets(bot as any, { radius: LaneHits.READER_RADIUS, within: SETTINGS.StandWithin })) {
+                if ((t.creep as unknown) === creep) out.push(["ldue", r2(t.due)]);
+            }
+        }
+    }
+    // The enemy's lane position by OHA's own helper (`LaneConfig.PositionOf`), an estimate for an enemy hero.
+    out.push(["epos", LaneConfig.PositionOf(e)]);
+    const tg = e.GetAttackTarget();
+    out.push(["eat", tg === null || tg === undefined || tg.IsNull() ? "none" : tg === bot ? "me" : tg.IsHero() ? "hero" : tg.IsCreep() ? "creep" : "other"]);
+    return out;
 }
 
 /** One line; an error is reported and swallowed. */
