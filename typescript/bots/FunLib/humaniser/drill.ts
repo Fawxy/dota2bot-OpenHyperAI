@@ -1340,8 +1340,16 @@ export interface RigRep {
      *   (`answerStep`).
      * Each list ends in `stand`, `leave` or one of the three above: a hero is placed once it stands at its last step's point, and ready needs every
      * listed hero of its own team placed (no state is shared across teams: the other team's part is read from the facts).
+     * So on a team with a cast, every step of every listed hero is over before release: an attack or burst there would end
+     * before the cast could answer it, and belongs in `cue`. An enemy actor's steps run on their own clock, beside the cast's.
      */
     setup: Record<string, string[]>;
+    /**
+     * Per actor on a team with a cast: steps it starts once it is placed and every cast of its team is released (or its rep
+     * invalid), so the event the cast answers is live at release (fight-join rig1: with the ally's trade in setup, ready came
+     * only after the trade). Same steps as `setup`; the last one keeps the frame like setup's.
+     */
+    cue?: Record<string, string[]>;
     ready: RigReady;
     /** The kind lets OHA's ability use run for the released cast (`Owns`), as the rig's `release.abilities` does for every kind. */
     abilities?: boolean;
@@ -1419,6 +1427,8 @@ interface RigState {
     /** Per pid: the step index, whether it stands on its last step at its point. */
     step: Record<number, number>;
     placed: Record<number, boolean>;
+    /** Per actor pid with a `cue`: its cue step index, set when the cue starts. */
+    cue: Record<number, number>;
     phase: Record<number, Phase>;
     /** Per pid and item: the first and the last purchase attempt this rep. */
     bought: Record<number, Record<string, [number, number]>>;
@@ -1488,7 +1498,7 @@ function rigState(): RigState | undefined {
     const n = RepAt(DotaTime());
     if (n === 0) return undefined;
     if (rig === undefined || rig.rep !== n) {
-        rig = { rep: n, start: d!.rep.from + (n - 1) * d!.rep.every, step: {}, placed: {}, phase: {}, bought: {}, waiting: {}, idleAt: {}, hpMet: {}, mpMet: {}, atk: {}, inPlace: {}, burst: {}, readyAt: {}, tracedAt: {}, swing: {}, answer: {}, watchAt: {} };
+        rig = { rep: n, start: d!.rep.from + (n - 1) * d!.rep.every, step: {}, placed: {}, cue: {}, phase: {}, bought: {}, waiting: {}, idleAt: {}, hpMet: {}, mpMet: {}, atk: {}, inPlace: {}, burst: {}, readyAt: {}, tracedAt: {}, swing: {}, answer: {}, watchAt: {} };
     }
     return rig;
 }
@@ -2146,15 +2156,32 @@ function rigHold(bot: Unit): boolean {
         waitInFountain(bot);
         return true;
     }
-    // Several steps may end in one frame (buy, sell); a step that keeps the frame stops the loop.
-    for (let guard = 0; guard < steps.length; guard++) {
-        const i = st.step[pid] ?? 0;
-        const last = i >= steps.length - 1;
-        if (!rigStep(bot, st, steps[i], last) || last) return true;
-        st.step[pid] = i + 1;
-        Telemetry.Event("drill", [["ph", "step"], ["name", Name()], ["pid", pid], ["rep", st.rep], ["i", i + 1], ["step", steps[i + 1]]]);
+    const cue = rr?.cue?.[k];
+    if (cue !== undefined && cue.length > 0 && st.cue[pid] === undefined && st.placed[pid] === true && castsReleased(st)) {
+        st.cue[pid] = 0;
+        Telemetry.Event("drill", [["ph", "cue"], ["name", Name()], ["pid", pid], ["rep", st.rep], ["secs", math.floor((DotaTime() - st.start) * 10 + 0.5) / 10], ["step", cue[0]]]);
     }
+    if (cue !== undefined && st.cue[pid] !== undefined) runSteps(bot, st, cue, st.cue, 1);
+    else runSteps(bot, st, steps, st.step, undefined);
     return true;
+}
+
+/** Every cast of the bot's team has left setup this rep (released, or its rep invalid). */
+function castsReleased(st: RigState): boolean {
+    for (const u of Object.values(rigUnits)) if (RoleOf(u) === "cast" && (st.phase[u.GetPlayerID()] ?? "setup") === "setup") return false;
+    return true;
+}
+
+/** Runs a hero's current step of `steps`, moving on as steps end; several may end in one frame (buy, sell). */
+function runSteps(bot: Unit, st: RigState, steps: string[], index: Record<number, number>, cue: 1 | undefined): void {
+    const pid = bot.GetPlayerID();
+    for (let guard = 0; guard < steps.length; guard++) {
+        const i = index[pid] ?? 0;
+        const last = i >= steps.length - 1;
+        if (!rigStep(bot, st, steps[i], last) || last) return;
+        index[pid] = i + 1;
+        Telemetry.Event("drill", [["ph", "step"], ["name", Name()], ["pid", pid], ["rep", st.rep], ["i", i + 1], ["step", steps[i + 1]], ["cue", cue]]);
+    }
 }
 
 /** Enemy heroes that damaged the cast within the last second. */

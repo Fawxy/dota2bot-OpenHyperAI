@@ -801,6 +801,7 @@ ____exports.EVENTS = {
         rel = "str",
         i = "num",
         step = "str",
+        cue = "num",
         ok = "num",
         fail = "str",
         hp = "num",
