@@ -819,7 +819,7 @@ export function Shadow(bot: Unit): void {
                 atk: false,
             };
             m[cid] = o;
-            LeashShadow.Creep(bot, creep, cid, "offer", undefined);
+            LeashShadow.Creep(bot, creep, cid, "offer", undefined, o.snap.due);
         } else if (o.okFrom === undefined && (a.ok || a.slack > o.snap.slk + SETTINGS.SlackStep)) {
             o.snap = P.snapshot(bot, f, t, a.slack, others);
         }

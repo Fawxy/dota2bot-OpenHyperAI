@@ -3,6 +3,7 @@
  * on it and as far from every enemy's reach on us as the ground allows. Pure geometry over plain numbers: no HP, gold or damage enters
  * it, it orders nothing and it refuses nothing (when every candidate is inside someone's reach it returns the least-negative one).
  *
+ * The spot is the nearest good-enough one: the shortest walk among the candidates that no enemy's reach covers, else the least covered.
  * Clearance `cl` is the least over the enemies of the distance to them less their reach: negative means inside someone's reach. A
  * seen enemy has `tss` 0; an unseen one is where it was last seen and its reach grows by its speed times `min(tss, UnseenCap)`, so a
  * fog-memory read later fills the same list.
@@ -17,8 +18,9 @@ export const SETTINGS = {
     Rings: 3,
     /** An unseen enemy's reach grows for at most this many seconds unseen (judgement). */
     UnseenCap: 3,
-    /** Clearances within this of each other are a tie, broken by the shorter walk (world units). */
+    /** Clearances within this of each other are a tie, broken by the shorter walk (world units); walks within `TieWalk` seconds tie too. */
     Tie: 1,
+    TieWalk: 0.005,
     /** The slowest speed a walk is divided by. */
     MinSpeed: 100,
 };
@@ -57,6 +59,8 @@ export interface In {
     ok?: (this: void, p: Vec) => boolean;
     /** Our own tower, nearer which a tie is broken. */
     home?: Vec;
+    /** A creep's seconds until it is due: a candidate the hero cannot walk to by then is dropped (none left: the hero's own place). */
+    due?: number;
 }
 
 export interface Out {
@@ -120,7 +124,7 @@ export function ClearanceAt(this: void, p: Vec, enemies: Foe[]): Clearance {
     return { cl, bind };
 }
 
-/** The leash spot for `i`: the highest clearance among the ring candidates, then the shorter walk, then the one nearer our tower. */
+/** The leash spot for `i`: the nearest candidate with clearance of at least 0, then the one nearer our tower; with none clear, the highest clearance. */
 export function Spot(this: void, i: In): Out {
     const speed = math.max(i.speed, SETTINGS.MinSpeed);
     let best: Vec | undefined;
@@ -131,14 +135,25 @@ export function Spot(this: void, i: In): Out {
         const r = math.max(0, i.ourReach - SETTINGS.Depth - k * SETTINGS.Ring);
         for (let a = 0; a < SETTINGS.Angles; a++) {
             const p = { x: i.target.x + math.cos((2 * math.pi * a) / SETTINGS.Angles) * r, y: i.target.y + math.sin((2 * math.pi * a) / SETTINGS.Angles) * r };
-            const cl = ClearanceAt(p, i.enemies).cl;
             const walk = dist(i.hero, p) / speed;
+            if (i.due !== undefined && walk > i.due) continue;
+            const cl = ClearanceAt(p, i.enemies).cl;
             const home = i.home !== undefined ? dist(p, i.home) : 0;
             if (best !== undefined) {
-                if (cl < bestCl - SETTINGS.Tie) continue;
-                if (cl <= bestCl + SETTINGS.Tie) {
-                    if (walk > bestWalk) continue;
-                    if (walk === bestWalk && home >= bestHome) continue;
+                // A clear spot beats any covered one; among clear spots the nearest wins, among covered ones the highest clearance.
+                const clear = cl >= 0;
+                const bestClear = bestCl >= 0;
+                if (clear !== bestClear) {
+                    if (!clear) continue;
+                } else if (clear) {
+                    if (walk > bestWalk + SETTINGS.TieWalk) continue;
+                    if (walk >= bestWalk - SETTINGS.TieWalk && home >= bestHome) continue;
+                } else {
+                    if (cl < bestCl - SETTINGS.Tie) continue;
+                    if (cl <= bestCl + SETTINGS.Tie) {
+                        if (walk > bestWalk) continue;
+                        if (walk === bestWalk && home >= bestHome) continue;
+                    }
                 }
             }
             // The place checks last: the walkable-ground test is an engine call.

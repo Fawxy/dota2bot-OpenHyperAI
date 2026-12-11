@@ -3701,6 +3701,8 @@ export const EVENTS = {
         ebd: "num",
         /** `swing` only: 1 when the hero stands inside a counted spell's reach (step included). */
         ebs: "num",
+        /** `swing` only: units a second the binding enemy closes on the hero since the previous frame (positive: closing); absent without two frames. */
+        ecl: "num",
         /** Clearance at the row's spot on attack reach alone (today's view; the leash's `cl0` also counts spells and the enemy's step). */
         cla: "num",
         /** Seen and unseen enemies counted; ready spells left out for reaching past `SpellCap`; ready disables with no damage, not counted. */
@@ -3708,7 +3710,7 @@ export const EVENTS = {
         nun: "num",
         scap: "str",
         sdis: "str",
-        /** `swing` only: a step-back would fire (`cl0` under 0); it would delay the next attack (due within the walk of 150 units); the target would then be beyond our attack range plus 200. */
+        /** `swing` only: a step-back would fire (`cl0` under 0 and the binding enemy inside its reach without the step, or closing: `ecl` over 0); it would delay the next attack (due within the walk of 150 units); the target would then be beyond our attack range plus 200. */
         sbk: "num",
         sdl: "num",
         sgt: "num",

@@ -104,6 +104,7 @@ local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
 local HarassOffer = require(GetScriptDirectory().."/FunLib/humaniser/harass_offer")
 local HDebug = require(GetScriptDirectory().."/FunLib/humaniser/debug")
+local LeashShadow = require(GetScriptDirectory().."/FunLib/humaniser/leash_shadow")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Tasks = ____tasks.ForOurs
@@ -189,6 +190,7 @@ local function nearAt(bot)
 end
 --- One step's reads in the hit and back phases: the attacks the hero began since the prime and the draw on it.
 local function watch(bot, a)
+    LeashShadow.Track(bot, a.plan.enemy)
     local n = onMe(bot)
     if n > a.peak then
         a.peak = n

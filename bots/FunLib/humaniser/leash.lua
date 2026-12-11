@@ -4,6 +4,7 @@ local ____exports = {}
 -- on it and as far from every enemy's reach on us as the ground allows. Pure geometry over plain numbers: no HP, gold or damage enters
 -- it, it orders nothing and it refuses nothing (when every candidate is inside someone's reach it returns the least-negative one).
 -- 
+-- The spot is the nearest good-enough one: the shortest walk among the candidates that no enemy's reach covers, else the least covered.
 -- Clearance `cl` is the least over the enemies of the distance to them less their reach: negative means inside someone's reach. A
 -- seen enemy has `tss` 0; an unseen one is where it was last seen and its reach grows by its speed times `min(tss, UnseenCap)`, so a
 -- fog-memory read later fills the same list.
@@ -14,6 +15,7 @@ ____exports.SETTINGS = {
     Rings = 3,
     UnseenCap = 3,
     Tie = 1,
+    TieWalk = 0.005,
     MinSpeed = 100
 }
 local function dist(a, b)
@@ -69,7 +71,7 @@ function ____exports.ClearanceAt(p, enemies)
     end
     return {cl = cl, bind = bind}
 end
---- The leash spot for `i`: the highest clearance among the ring candidates, then the shorter walk, then the one nearer our tower.
+--- The leash spot for `i`: the nearest candidate with clearance of at least 0, then the one nearer our tower; with none clear, the highest clearance.
 function ____exports.Spot(i)
     local speed = math.max(i.speed, ____exports.SETTINGS.MinSpeed)
     local best
@@ -90,22 +92,44 @@ function ____exports.Spot(i)
                                 x = i.target.x + math.cos(2 * math.pi * a / ____exports.SETTINGS.Angles) * r,
                                 y = i.target.y + math.sin(2 * math.pi * a / ____exports.SETTINGS.Angles) * r
                             }
-                            local cl = ____exports.ClearanceAt(p, i.enemies).cl
                             local walk = dist(i.hero, p) / speed
+                            if i.due ~= nil and walk > i.due then
+                                __continue19 = true
+                                break
+                            end
+                            local cl = ____exports.ClearanceAt(p, i.enemies).cl
                             local home = i.home ~= nil and dist(p, i.home) or 0
                             if best ~= nil then
-                                if cl < bestCl - ____exports.SETTINGS.Tie then
-                                    __continue19 = true
-                                    break
-                                end
-                                if cl <= bestCl + ____exports.SETTINGS.Tie then
-                                    if walk > bestWalk then
+                                local clear = cl >= 0
+                                local bestClear = bestCl >= 0
+                                if clear ~= bestClear then
+                                    if not clear then
                                         __continue19 = true
                                         break
                                     end
-                                    if walk == bestWalk and home >= bestHome then
+                                elseif clear then
+                                    if walk > bestWalk + ____exports.SETTINGS.TieWalk then
                                         __continue19 = true
                                         break
+                                    end
+                                    if walk >= bestWalk - ____exports.SETTINGS.TieWalk and home >= bestHome then
+                                        __continue19 = true
+                                        break
+                                    end
+                                else
+                                    if cl < bestCl - ____exports.SETTINGS.Tie then
+                                        __continue19 = true
+                                        break
+                                    end
+                                    if cl <= bestCl + ____exports.SETTINGS.Tie then
+                                        if walk > bestWalk then
+                                            __continue19 = true
+                                            break
+                                        end
+                                        if walk == bestWalk and home >= bestHome then
+                                            __continue19 = true
+                                            break
+                                        end
                                     end
                                 end
                             end

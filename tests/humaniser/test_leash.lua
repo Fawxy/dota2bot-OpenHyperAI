@@ -58,6 +58,21 @@ do -- an unseen enemy's reach grows with the seconds unseen and stops at the cap
 	check("unseen: stops at the cap", atCap == past and math.abs(atCap - (500 + 300 * cap)) < 1e-6, past)
 end
 
+do -- the nearest clear spot beats a farther, clearer one
+	local e = foe({ x = 2000, y = 0, reach = 300 })
+	local near = Leash.Spot({ hero = { x = 600, y = 0 }, target = { x = 0, y = 0 }, ourReach = 600, speed = 300, ap = 0.3, heroTarget = false, enemies = { e } })
+	check("nearest: with every candidate clear the shortest walk wins, not the far side with the most clearance", near.cl >= 0 and math.abs(near.spot.x - 525) < 1 and near.walk < 0.3, tostring(near.spot.x) .. " " .. tostring(near.walk))
+	-- Hero at 600, a creep due in 0.1 s (30 units of walk): the nearest candidate is 75 away, so none is reachable in time.
+	local late = Leash.Spot({ hero = { x = 600, y = 0 }, target = { x = 0, y = 0 }, ourReach = 600, speed = 300, ap = 0.3, heroTarget = false, enemies = { e }, due = 0.1 })
+	check("due: a candidate the hero cannot walk to before the creep is due is dropped; none left, the hero's own place", late.spot.x == 600 and late.spot.y == 0 and late.walk == 0, tostring(late.spot.x))
+	local ontime = Leash.Spot({ hero = { x = 600, y = 0 }, target = { x = 0, y = 0 }, ourReach = 600, speed = 300, ap = 0.3, heroTarget = false, enemies = { e }, due = 0.5 })
+	check("due: reachable in time, the nearest clear spot", math.abs(ontime.spot.x - 525) < 1)
+	-- A covered nearest spot loses to a clear one farther away.
+	local c = foe({ x = 700, y = 0, reach = 400 })
+	local mixed = Leash.Spot({ hero = { x = 400, y = 0 }, target = { x = 0, y = 0 }, ourReach = 600, speed = 300, ap = 0.3, heroTarget = false, enemies = { c } })
+	check("nearest: a clear spot is taken over a nearer covered one", mixed.cl >= 0 and mixed.spot.x < 0 + 301, tostring(mixed.spot.x) .. " " .. tostring(mixed.cl))
+end
+
 do -- the candidate checks and ties
 	local e = foe({ x = 2000, y = 0, reach = 100 })
 	local blocked = Leash.Spot({ hero = { x = 0, y = 0 }, target = { x = 0, y = 0 }, ourReach = 600, speed = 300, ap = 0.3, heroTarget = false, enemies = { e }, ok = function(p) return p.x < 0 end })

@@ -1,5 +1,6 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 local ____exports = {}
+local closing, gaps
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local Team = ____dota.Team
@@ -15,6 +16,14 @@ local Tasks = ____tasks.ForOurs
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local Threat = require(GetScriptDirectory().."/FunLib/humaniser/threat")
 local WorldFacts = require(GetScriptDirectory().."/FunLib/humaniser/world_facts")
+function closing(pid, epid)
+    local g = gaps[(tostring(pid) .. "|") .. tostring(epid)]
+    if g == nil or g[1] == nil or g[2] == nil then
+        return nil
+    end
+    local dt = g[2].t - g[1].t
+    return dt > 0 and dt <= 1 and (g[1].d - g[2].d) / dt or nil
+end
 ____exports.SETTINGS = {
     StandEvery = 1,
     MeleeRange = 300,
@@ -34,6 +43,9 @@ function ____exports.ResetCache()
     end
     for k in pairs(standAt) do
         standAt[k] = nil
+    end
+    for k in pairs(gaps) do
+        gaps[k] = nil
     end
     Leash.ResetCache()
 end
@@ -86,20 +98,20 @@ local function foesOf(bot)
     local sdis
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue16
+            local __continue17
             repeat
                 if e:IsNull() or e:IsIllusion() or e:GetTeam() == team then
-                    __continue16 = true
+                    __continue17 = true
                     break
                 end
                 listed[e:GetPlayerID()] = e
                 if not e:IsAlive() or not e:CanBeSeen() then
-                    __continue16 = true
+                    __continue17 = true
                     break
                 end
                 local at = e:GetLocation()
                 if at == nil or at == nil then
-                    __continue16 = true
+                    __continue17 = true
                     break
                 end
                 local r = EnemyReach.Of(e, bot, {spells = true, step = true})
@@ -131,9 +143,9 @@ local function foesOf(bot)
                 for n in string.gmatch(r.sdis or "", "[^,]+") do
                     sdis = addName(sdis, n)
                 end
-                __continue16 = true
+                __continue17 = true
             until true
-            if not __continue16 then
+            if not __continue17 then
                 break
             end
         end
@@ -144,15 +156,15 @@ local function foesOf(bot)
         local p = 0
         while p <= ____exports.SETTINGS.MaxPlayerId do
             do
-                local __continue23
+                local __continue24
                 repeat
                     if seen[p] == true or GetTeamForPlayer(p) ~= enemy or not IsHeroAlive(p) then
-                        __continue23 = true
+                        __continue24 = true
                         break
                     end
                     local info = GetHeroLastSeenInfo(p)[1]
                     if info == nil or info.time_since_seen > ____exports.SETTINGS.UnseenWithin then
-                        __continue23 = true
+                        __continue24 = true
                         break
                     end
                     local u = listed[p]
@@ -167,9 +179,9 @@ local function foesOf(bot)
                         src = "attack"
                     }
                     nun = nun + 1
-                    __continue23 = true
+                    __continue24 = true
                 until true
-                if not __continue23 then
+                if not __continue24 then
                     break
                 end
             end
@@ -194,11 +206,11 @@ function ____exports.TowerOk(bot)
     local towers = {}
     for ____, t in ipairs(bot:GetNearbyTowers(____exports.SETTINGS.TowerRadius, true) or ({})) do
         do
-            local __continue27
+            local __continue28
             repeat
                 local at = t:GetLocation()
                 if at == nil or at == nil then
-                    __continue27 = true
+                    __continue28 = true
                     break
                 end
                 towers[#towers + 1] = {
@@ -206,9 +218,9 @@ function ____exports.TowerOk(bot)
                     y = at.y,
                     reach = WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull
                 }
-                __continue27 = true
+                __continue28 = true
             until true
-            if not __continue27 then
+            if not __continue28 then
                 break
             end
         end
@@ -237,22 +249,33 @@ local function write(r)
         pid,
         r.tgt,
         function()
-            local ____hero_3 = hero
-            local ____r_target_4 = r.target
-            local ____r_ourReach_5 = r.ourReach
-            local ____speed_6 = speed
+            local ____hero_4 = hero
+            local ____r_target_5 = r.target
+            local ____r_ourReach_6 = r.ourReach
+            local ____speed_7 = speed
             local ____this_2
             ____this_2 = bot
             local ____opt_1 = ____this_2.GetAttackPoint
+            local ____temp_8 = ____opt_1 and ____opt_1(____this_2) or 0
+            local ____r_heroTarget_9 = r.heroTarget
+            local ____f_foes_10 = f.foes
+            local ____r_ok_11 = r.ok
+            local ____temp_3
+            if r.use == "creep" then
+                ____temp_3 = r.due
+            else
+                ____temp_3 = nil
+            end
             return {
-                hero = ____hero_3,
-                target = ____r_target_4,
-                ourReach = ____r_ourReach_5,
-                speed = ____speed_6,
-                ap = ____opt_1 and ____opt_1(____this_2) or 0,
-                heroTarget = r.heroTarget,
-                enemies = f.foes,
-                ok = r.ok
+                hero = ____hero_4,
+                target = ____r_target_5,
+                ourReach = ____r_ourReach_6,
+                speed = ____speed_7,
+                ap = ____temp_8,
+                heroTarget = ____r_heroTarget_9,
+                enemies = ____f_foes_10,
+                ok = ____r_ok_11,
+                due = ____temp_3
             }
         end
     )
@@ -334,23 +357,36 @@ local function write(r)
     }
     if r.use == "swing" then
         local b = bot
-        local ____opt_7 = b.GetLastAttackTime
-        local la = ____opt_7 and ____opt_7(b)
-        local ____temp_11
+        local ____opt_12 = b.GetLastAttackTime
+        local la = ____opt_12 and ____opt_12(b)
+        local ____temp_16
         if la ~= nil then
-            local ____opt_9 = b.GetSecondsPerAttack
-            ____temp_11 = la + (____opt_9 and ____opt_9(b) or 1) - GameTime()
+            local ____opt_14 = b.GetSecondsPerAttack
+            ____temp_16 = la + (____opt_14 and ____opt_14(b) or 1) - GameTime()
         else
-            ____temp_11 = nil
+            ____temp_16 = nil
         end
-        local next = ____temp_11
+        local next = ____temp_16
         local step = ____exports.SETTINGS.StepBack / speed
+        local bind = Leash.ClearanceAt(hero, f.foes).bind
+        local ____temp_17
+        if bind ~= nil then
+            ____temp_17 = closing(pid, bind.pid)
+        else
+            ____temp_17 = nil
+        end
+        local ecl = ____temp_17
+        local inside = bind ~= nil and dist(hero, bind) < Leash.ReachOf(bind) - (bind.step or 0)
         fields[#fields + 1] = {"ebd", cl0 < 0 and 1 or 0}
         fields[#fields + 1] = {
             "ebs",
             Leash.InSpell(hero, f.foes) and 1 or 0
         }
-        fields[#fields + 1] = {"sbk", cl0 < 0 and 1 or 0}
+        fields[#fields + 1] = {
+            "ecl",
+            whole(ecl)
+        }
+        fields[#fields + 1] = {"sbk", cl0 < 0 and (inside or ecl ~= nil and ecl > 0) and 1 or 0}
         if next ~= nil then
             fields[#fields + 1] = {"sdl", next <= step and 1 or 0}
         end
@@ -368,6 +404,26 @@ local function write(r)
     end
     Telemetry.Event("leash", fields)
 end
+gaps = {}
+--- Called each frame of a harass window for the hero's target: the last two distances, from which `ecl` reads how fast it closes.
+function ____exports.Track(bot, enemy)
+    if not on() or enemy:IsNull() or not enemy:CanBeSeen() then
+        return
+    end
+    local key = (tostring(bot:GetPlayerID()) .. "|") .. tostring(enemy:GetPlayerID())
+    local now = GameTime()
+    local g = gaps[key] or ({nil, nil})
+    if g[2] ~= nil and g[2].t == now then
+        return
+    end
+    gaps[key] = {
+        g[2],
+        {
+            t = now,
+            d = GetUnitToUnitDistance(bot, enemy)
+        }
+    }
+end
 --- One line; an error is reported and swallowed.
 function ____exports.Line(r)
     if not on() then
@@ -379,7 +435,7 @@ function ____exports.Line(r)
     end
 end
 --- The creep read's line for `creep` at `ph`: the row's spot is the engine's stand spot at our reach.
-function ____exports.Creep(bot, creep, cid, ph, aid)
+function ____exports.Creep(bot, creep, cid, ph, aid, due)
     if not on() then
         return
     end
@@ -390,17 +446,32 @@ function ____exports.Creep(bot, creep, cid, ph, aid)
         end
         local me = bot:GetLocation()
         local reach = EnemyReach.Attack(bot, creep)
-        write({
+        local ____write_26 = write
+        local ____ph_19 = ph
+        local ____bot_20 = bot
+        local ____tostring_result_21 = tostring(cid)
+        local ____temp_22 = {x = at.x, y = at.y}
+        local ____temp_23 = ph == "offer" and Offer.StandSpot({x = me.x, y = me.y}, {x = at.x, y = at.y}, reach) or nil
+        local ____aid_24 = aid
+        local ____exports_TowerOk_result_25 = ____exports.TowerOk(bot)
+        local ____temp_18
+        if ph == "offer" then
+            ____temp_18 = due
+        else
+            ____temp_18 = nil
+        end
+        ____write_26({
             use = "creep",
-            ph = ph,
-            bot = bot,
-            tgt = tostring(cid),
-            target = {x = at.x, y = at.y},
+            ph = ____ph_19,
+            bot = ____bot_20,
+            tgt = ____tostring_result_21,
+            target = ____temp_22,
             ourReach = reach,
             heroTarget = false,
-            spot = ph == "offer" and Offer.StandSpot({x = me.x, y = me.y}, {x = at.x, y = at.y}, reach) or nil,
-            aid = aid,
-            ok = ____exports.TowerOk(bot)
+            spot = ____temp_23,
+            aid = ____aid_24,
+            ok = ____exports_TowerOk_result_25,
+            due = ____temp_18
         })
     end)
     if not ok then
@@ -433,18 +504,18 @@ function ____exports.Stand(bot)
         local best
         for ____, t in ipairs(verbs.laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = ____exports.SETTINGS.StandWithin})) do
             do
-                local __continue54
+                local __continue60
                 repeat
                     if t.kind ~= "lasthit" then
-                        __continue54 = true
+                        __continue60 = true
                         break
                     end
                     if best == nil or t.due < best.due then
                         best = {creep = t.creep, due = t.due}
                     end
-                    __continue54 = true
+                    __continue60 = true
                 until true
-                if not __continue54 then
+                if not __continue60 then
                     break
                 end
             end

@@ -1156,7 +1156,8 @@ function ____exports.Shadow(bot)
                         creep,
                         cid,
                         "offer",
-                        nil
+                        nil,
+                        o.snap.due
                     )
                 elseif o.okFrom == nil and (a.ok or a.slack > o.snap.slk + ____exports.SETTINGS.SlackStep) then
                     o.snap = P.snapshot(

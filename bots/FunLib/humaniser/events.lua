@@ -2136,6 +2136,7 @@ ____exports.EVENTS = {
         bws = "num",
         ebd = "num",
         ebs = "num",
+        ecl = "num",
         cla = "num",
         nen = "num",
         nun = "num",

@@ -28,6 +28,7 @@ import type { Reads } from "bots/FunLib/humaniser/reads";
 import * as Drill from "bots/FunLib/humaniser/drill";
 import * as HarassOffer from "bots/FunLib/humaniser/harass_offer";
 import * as HDebug from "bots/FunLib/humaniser/debug";
+import * as LeashShadow from "bots/FunLib/humaniser/leash_shadow";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
@@ -125,6 +126,7 @@ function nearAt(bot: Unit): Telemetry.Fields<"job"> {
 
 /** One step's reads in the hit and back phases: the attacks the hero began since the prime and the draw on it. */
 function watch(bot: Unit, a: Attempt): void {
+    LeashShadow.Track(bot, a.plan.enemy);
     const n = onMe(bot);
     if (n > a.peak) a.peak = n;
     if (n > 0 && a.drawAt === undefined && a.primeAt !== undefined) {

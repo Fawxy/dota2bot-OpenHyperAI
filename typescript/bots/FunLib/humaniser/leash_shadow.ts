@@ -56,6 +56,7 @@ const standAt: Record<number, number | undefined> = {};
 export function ResetCache(): void {
     for (const [k] of pairs(foesBy)) foesBy[k as number] = undefined;
     for (const [k] of pairs(standAt)) standAt[k as number] = undefined;
+    for (const [k] of pairs(gaps)) gaps[k as string] = undefined;
     Leash.ResetCache();
 }
 
@@ -153,7 +154,7 @@ export interface Req {
     spot?: Vec;
     aid?: number;
     ok?: (this: void, p: Vec) => boolean;
-    /** `stand`: seconds to the next creep's death in the lane. */
+    /** `creep`: the seconds until the creep is due, which bounds the leash candidates by the walk; `stand`: seconds to the next creep's death, logged only. */
     due?: number;
 }
 
@@ -175,6 +176,7 @@ function write(r: Req): void {
         heroTarget: r.heroTarget,
         enemies: f.foes,
         ok: r.ok,
+        due: r.use === "creep" ? r.due : undefined,
     }));
     const spot = r.spot ?? hero;
     const cl0 = Leash.ClearanceAt(spot, f.foes).cl;
@@ -212,9 +214,14 @@ function write(r: Req): void {
         const la = b.GetLastAttackTime?.();
         const next = la !== undefined ? la + (b.GetSecondsPerAttack?.() ?? 1) - GameTime() : undefined;
         const step = SETTINGS.StepBack / speed;
+        const bind = Leash.ClearanceAt(hero, f.foes).bind;
+        const ecl = bind !== undefined ? closing(pid, bind.pid) : undefined;
+        // A step-back is for an enemy already inside its reach without the step, or one coming at us.
+        const inside = bind !== undefined && dist(hero, bind) < Leash.ReachOf(bind) - (bind.step ?? 0);
         fields.push(["ebd", cl0 < 0 ? 1 : 0]);
         fields.push(["ebs", Leash.InSpell(hero, f.foes) ? 1 : 0]);
-        fields.push(["sbk", cl0 < 0 ? 1 : 0]);
+        fields.push(["ecl", whole(ecl)]);
+        fields.push(["sbk", cl0 < 0 && (inside || (ecl !== undefined && ecl > 0)) ? 1 : 0]);
         if (next !== undefined) fields.push(["sdl", next <= step ? 1 : 0]);
         fields.push(["sgt", dist(hero, r.target) + SETTINGS.StepBack > bot.GetAttackRange() + SETTINGS.GateSlack ? 1 : 0]);
     }
@@ -225,6 +232,30 @@ function write(r: Req): void {
     Telemetry.Event("leash", fields);
 }
 
+interface Seen {
+    t: number;
+    d: number;
+}
+const gaps: Record<string, [Seen | undefined, Seen | undefined] | undefined> = {};
+
+/** Called each frame of a harass window for the hero's target: the last two distances, from which `ecl` reads how fast it closes. */
+export function Track(bot: Unit, enemy: Unit): void {
+    if (!on() || enemy.IsNull() || !enemy.CanBeSeen()) return;
+    const key = `${bot.GetPlayerID()}|${enemy.GetPlayerID()}`;
+    const now = GameTime();
+    const g = gaps[key] ?? [undefined, undefined];
+    if (g[1] !== undefined && g[1].t === now) return;
+    gaps[key] = [g[1], { t: now, d: GetUnitToUnitDistance(bot, enemy) }];
+}
+
+/** Units a second the enemy closes on the hero between the last two tracked frames (positive: closing); undefined with fewer than two within a second. */
+function closing(pid: number, epid: number): number | undefined {
+    const g = gaps[`${pid}|${epid}`];
+    if (g === undefined || g[0] === undefined || g[1] === undefined) return undefined;
+    const dt = g[1].t - g[0].t;
+    return dt > 0 && dt <= 1 ? (g[0].d - g[1].d) / dt : undefined;
+}
+
 /** One line; an error is reported and swallowed. */
 export function Line(r: Req): void {
     if (!on()) return;
@@ -233,7 +264,7 @@ export function Line(r: Req): void {
 }
 
 /** The creep read's line for `creep` at `ph`: the row's spot is the engine's stand spot at our reach. */
-export function Creep(bot: Unit, creep: Unit, cid: number, ph: "offer" | "act", aid: number | undefined): void {
+export function Creep(bot: Unit, creep: Unit, cid: number, ph: "offer" | "act", aid: number | undefined, due?: number): void {
     if (!on()) return;
     const [ok, err] = pcall(() => {
         const at = creep.GetLocation();
@@ -251,6 +282,7 @@ export function Creep(bot: Unit, creep: Unit, cid: number, ph: "offer" | "act", 
             spot: ph === "offer" ? Offer.StandSpot({ x: me.x, y: me.y }, { x: at.x, y: at.y }, reach) : undefined,
             aid,
             ok: TowerOk(bot),
+            due: ph === "offer" ? due : undefined,
         });
     });
     if (!ok) Telemetry.Failed("LeashShadow.Creep", err);

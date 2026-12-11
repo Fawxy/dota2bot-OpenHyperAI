@@ -1669,9 +1669,10 @@ The leash shadow (leash_shadow.ts; design 2026-12-11-leash-read.md s5): where th
 - `bws` num: The band against counted spells alone (our reach less the longest ready spell's reach and the step); absent when no enemy has a spell counted.
 - `ebd` num: `swing` only: 1 when Use 1a would end the window now (`cl0` under 0).
 - `ebs` num: `swing` only: 1 when the hero stands inside a counted spell's reach (step included).
+- `ecl` num: `swing` only: units a second the binding enemy closes on the hero since the previous frame (positive: closing); absent without two frames.
 - `cla` num: Clearance at the row's spot on attack reach alone (today's view; the leash's `cl0` also counts spells and the enemy's step).
 - `nen` num: Seen and unseen enemies counted; ready spells left out for reaching past `SpellCap`; ready disables with no damage, not counted.
-- `sbk` num: `swing` only: a step-back would fire (`cl0` under 0); it would delay the next attack (due within the walk of 150 units); the target would then be beyond our attack range plus 200.
+- `sbk` num: `swing` only: a step-back would fire (`cl0` under 0 and the binding enemy inside its reach without the step, or closing: `ecl` over 0); it would delay the next attack (due within the walk of 150 units); the target would then be beyond our attack range plus 200.
 - `due` num: `stand` only: seconds to the next creep's death in the lane; 1 when any enemy reach covers the leash spot (`cl1` under 0).
 
 ## harass_window
