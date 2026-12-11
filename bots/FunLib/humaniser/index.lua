@@ -209,7 +209,7 @@ local function tick(bot)
         frameSteps(bot)
         return
     end
-    steps.feed(bot)
+    pcall(steps.feed, bot)
     Chat.EnsureInstalled(bot)
     Telemetry.SubscribeChat(bot:GetTeam())
     Chat.FlushDeferred(function(tag, line) return HDebug.Log(tag, line) end)

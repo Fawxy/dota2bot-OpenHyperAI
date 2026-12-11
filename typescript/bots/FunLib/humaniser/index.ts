@@ -171,7 +171,7 @@ function tick(this: void, bot: Unit): void {
         frameSteps(bot);
         return;
     }
-    steps.feed(bot);
+    pcall(steps.feed, bot);
     Chat.EnsureInstalled(bot);
     Telemetry.SubscribeChat(bot.GetTeam());
     Chat.FlushDeferred((tag, line) => HDebug.Log(tag, line));
