@@ -798,7 +798,7 @@ function ____exports.Reader(bot, horizon, opts)
             while i < #enemyTowers and not tower do
                 local r = enemyTowerReach[i + 1]
                 if r == nil then
-                    r = WorldFacts.TowerReach(enemyTowers[i + 1], s.TowerReach)
+                    r = WorldFacts.Reach(s.TowerReach)
                     enemyTowerReach[i + 1] = r
                 end
                 tower = dist(enemyTowerAt[i + 1], place) <= r

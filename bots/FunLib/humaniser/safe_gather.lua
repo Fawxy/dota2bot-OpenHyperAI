@@ -215,6 +215,7 @@ local Safe = require(GetScriptDirectory().."/FunLib/humaniser/safe")
 local SpellReady = require(GetScriptDirectory().."/FunLib/humaniser/spell_ready")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local Threat = require(GetScriptDirectory().."/FunLib/humaniser/threat")
+local HeroHit = require(GetScriptDirectory().."/FunLib/humaniser/hero_hit")
 local WorldFacts = require(GetScriptDirectory().."/FunLib/humaniser/world_facts")
 function distToSegment(p, a, b)
     local vx = b.x - a.x
@@ -489,7 +490,7 @@ function pressed(bot, now)
     if seen ~= nil and seen.t == now then
         return seen.on
     end
-    local on = bot:WasRecentlyDamagedByAnyHero(____exports.SETTINGS.PressWindow)
+    local on = HeroHit.Recent(bot, ____exports.SETTINGS.PressWindow)
     pressSeen[pid] = {t = now, on = on}
     return on
 end
@@ -874,7 +875,7 @@ function ____exports.Sample(bot, now)
         return
     end
     local w = math.max(dt, 0.1)
-    local hero = bot:WasRecentlyDamagedByAnyHero(w)
+    local hero = HeroHit.Recent(bot, w)
     local creeps = bot:WasRecentlyDamagedByCreep(w)
     local tower = bot:WasRecentlyDamagedByTower(w)
     local n = b01(hero) + b01(creeps) + b01(tower)

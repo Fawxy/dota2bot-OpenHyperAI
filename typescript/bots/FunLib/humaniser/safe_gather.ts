@@ -14,6 +14,7 @@ import * as Safe from "bots/FunLib/humaniser/safe";
 import * as SpellReady from "bots/FunLib/humaniser/spell_ready";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as Threat from "bots/FunLib/humaniser/threat";
+import * as HeroHit from "bots/FunLib/humaniser/hero_hit";
 import * as WorldFacts from "bots/FunLib/humaniser/world_facts";
 
 export const SETTINGS = {
@@ -117,7 +118,7 @@ export function Sample(bot: Unit, now: number): void {
     s.ring = keep;
     if (dt > SETTINGS.MaxGap || drop <= 0) return;
     const w = math.max(dt, 0.1);
-    const hero = bot.WasRecentlyDamagedByAnyHero(w);
+    const hero = HeroHit.Recent(bot, w);
     const creeps = bot.WasRecentlyDamagedByCreep(w);
     const tower = bot.WasRecentlyDamagedByTower(w);
     const n = b01(hero) + b01(creeps) + b01(tower);
@@ -337,7 +338,7 @@ function pressed(bot: Unit, now: number): boolean {
     const pid = bot.GetPlayerID();
     const seen = pressSeen[pid];
     if (seen !== undefined && seen.t === now) return seen.on;
-    const on = bot.WasRecentlyDamagedByAnyHero(SETTINGS.PressWindow);
+    const on = HeroHit.Recent(bot, SETTINGS.PressWindow);
     pressSeen[pid] = { t: now, on };
     return on;
 }

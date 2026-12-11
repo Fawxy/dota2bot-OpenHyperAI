@@ -285,17 +285,20 @@ end
 
 do -- damage already landing: a floor only when it repeats in both seconds (damage over time from a hero out of reach)
 	world({ hp = 100 })
+	foe(10, 20000) -- the hitter, out of reach: the flag names an enemy player
 	local G = require("bots/FunLib/humaniser/safe_gather")
 	H.maxhp = 1000
 	-- one nuke of 60: one drop, flagged
 	H.hp = 160
 	G.Tick(H)
 	T = T + 0.1
-	H.hp, H.heroHitAt = 100, T
+	H.hp = 100
+	H.heroHitAt, H.heroHitBy = T, 10
 	G.Tick(H)
 	local l = read()
 	check("one hit lands in one half: no floor", field(l, "sus") == 0 and field(l, "cls") == "safe", l)
 	world({ hp = 100 })
+	foe(10, 20000) -- the hitter, out of reach: the flag names an enemy player
 	G = require("bots/FunLib/humaniser/safe_gather")
 	H.maxhp = 1000
 	-- 20 a second for 2 s, 10 every 0.5 s off the halves' edge, hero-flagged (a damage over time)
@@ -303,7 +306,7 @@ do -- damage already landing: a floor only when it repeats in both seconds (dama
 	H.hp = hp
 	for _ = 1, 20 do
 		T = T + 0.1
-		if math.floor(T * 10 + 0.5) % 5 == 3 then hp = hp - 10 H.heroHitAt = T end
+		if math.floor(T * 10 + 0.5) % 5 == 3 then hp = hp - 10 H.heroHitAt, H.heroHitBy = T, 10 end
 		H.hp = hp
 		G.Tick(H)
 	end

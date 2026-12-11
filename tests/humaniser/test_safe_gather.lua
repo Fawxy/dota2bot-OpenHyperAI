@@ -119,18 +119,32 @@ do
 	check("a far read after an own-place read does not overwrite the remembered damage (200, not the 3 s read's 3)", r and r.dmg == 200, r and r.dmg)
 end
 
+-- The landing sampler: a hero's damage to itself (Rot) sets the any-hero flag but is no enemy hero's, so a drop with only it lands nowhere.
+do
+	local _, G, bot = world()
+	bot.hp = 1000
+	G.Sample(bot, 300)
+	T = 300.5
+	bot.hp, bot.selfHitAt = 900, 300.4
+	G.Sample(bot, T)
+	local l = G.Landing(bot, T)
+	check("a drop from the hero's own damage is not hero damage", l.hero == 0 and l.creeps == 0 and l.tower == 0, l.hero)
+end
+
 -- The landing sampler.
 do
 	local _, G, bot = world()
 	bot.hp = 1000
 	G.Sample(bot, 300)
 	T = 300.5
-	bot.hp, bot.heroHitAt = 900, 300.4
+	bot.hp = 900
+	HeroHit(bot, 300.4)
 	G.Sample(bot, T)
 	local l = G.Landing(bot, T)
 	check("a drop flagged to a hero lands on the hero, per second over the 2 s window", near(l.hero, 50) and l.creeps == 0 and l.tower == 0, l.hero)
 	T = 301
-	bot.hp, bot.heroHitAt, bot.creepHitAt = 840, 300.9, 300.9
+	bot.hp, bot.creepHitAt = 840, 300.9
+	HeroHit(bot, 300.9)
 	G.Sample(bot, T)
 	G.Sample(bot, T)
 	l = G.Landing(bot, T)
@@ -460,7 +474,8 @@ do
 	bot.maxhp, bot.hp = 1000, 1000
 	G.Tick(bot)
 	T = 300.5
-	bot.hp, bot.heroHitAt = 900, 300.4
+	bot.hp = 900
+	HeroHit(bot, 300.4)
 	G.Tick(bot)
 	G.Tick(bot)
 	check("with telemetry off, a drop with the hero flag lands on the hero rate once, though the step ran twice in the tick",
@@ -470,7 +485,8 @@ do
 	G.Tick(bot)
 	check("a drop with no flag adds nothing", near(G.Landing(bot, T).hero, 50))
 	T = 301.5
-	bot.hp, bot.alive, bot.heroHitAt = 0, false, 301.4
+	bot.hp, bot.alive = 0, false
+	HeroHit(bot, 301.4)
 	G.Tick(bot)
 	bot.hp, bot.alive = 1000, true
 	T = 302

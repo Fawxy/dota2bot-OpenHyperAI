@@ -531,7 +531,8 @@ export function Reader(bot: Unit, horizon: number, opts?: ReadOpts): (this: void
         for (let i = 0; i < enemyTowers.length && !tower; i++) {
             let r = enemyTowerReach[i];
             if (r === undefined) {
-                r = WorldFacts.TowerReach(enemyTowers[i], s.TowerReach);
+                // The game's reach, not TowerReach: a fogged enemy tower answers 200 for 700 and TowerReach caches it for the game.
+                r = WorldFacts.Reach(s.TowerReach);
                 enemyTowerReach[i] = r;
             }
             tower = dist(enemyTowerAt[i], place) <= r;

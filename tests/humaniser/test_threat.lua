@@ -109,6 +109,14 @@ do
 	check("tower: outside", Threat.Read(bot, HERE, Vector(1700, -5000), 2).tower == false)
 end
 
+-- A fogged enemy tower answers its attack range as 200 (lctl6): the flag still reads the game's reach.
+do
+	local _, Threat, bot = world()
+	local t = GetTower(3, dota.Tower.Bot1)
+	t.range = 200
+	check("tower: a fogged tower's wrong range does not shrink its reach", Threat.Read(bot, HERE, Vector(2200, -5000), 2).tower == true)
+end
+
 -- The trip gate: an early lone missing hero does not hold a trip; after 4:00 it does.
 local function gate(bot) return require("bots/FunLib/humaniser/safe_gather").TripGate(bot, CAMP, "pull") end
 for _, case in ipairs({ { t = 200, held = false }, { t = 300, held = true } }) do
