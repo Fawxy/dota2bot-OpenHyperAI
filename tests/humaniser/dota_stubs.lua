@@ -102,7 +102,7 @@ function Unit:GetActualIncomingDamage(d) return d * (self.dmgF or 1) end
 function Unit:GetSecondsPerAttack() return self.spa or 1.7 end
 function Unit:FindItemSlot() return -1 end
 if Unit.GetAttackDamage == nil then function Unit:GetAttackDamage() return self.atk or 50 end end
-ANCIENT = { IsAlive = function() return true end, GetHealth = function() return 4500 end }
+ANCIENT = { IsAlive = function() return true end, GetHealth = function() return 4500 end, IsNull = function() return false end, GetLocation = function() return Vector(-6500, -6000, 0) end }
 function GetAncient() return ANCIENT end
 -- Lane geometry for telemetry's lane-front fields; lane_world.lua replaces these with a lane model.
 function GetAmountAlongLane() return { amount = 0.5, distance = 0 } end

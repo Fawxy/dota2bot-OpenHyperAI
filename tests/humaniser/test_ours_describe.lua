@@ -11,7 +11,8 @@ local shipped = require("bots.Customize.general").Ours
 -- Plan s5: a small row or a widening merges on as provisional until the checkpoint batch reads it; a row that beat the
 -- reference arm in its own batch merges on.
 local PROVISIONAL = { SupportCreeps = true, TowerStay = true, CreepSpells = true, FightFirst = true, BusyFirst = true, AimedCasts = true, LaneHarass = true }
-local ON = { LaneCreeps = true, CreepDeny = true, TowerCreeps = true, FarmLoop = true }
+-- Track B passes on its own gate (the fault gone, a no-regression batch, lobby games) and merges on too.
+local ON = { LaneCreeps = true, CreepDeny = true, TowerCreeps = true, FarmLoop = true, RetreatClamp = true }
 local stray = {}
 for name in pairs(Ours.DEFAULTS) do local on = PROVISIONAL[name] == true or ON[name] == true
 	if shipped[name] ~= on or Ours.DEFAULTS[name] ~= on then stray[#stray + 1] = name end end

@@ -7,6 +7,7 @@
  * 2. Given up: what else comes due where the hero stands before it is back (`GivenUp`).
  * 3. Path cost: what the walk to the stand spot meets (`PathCost`).
  */
+import * as EnemyReach from "bots/FunLib/humaniser/enemy_reach";
 
 export interface Vec {
     x: number;
@@ -167,7 +168,7 @@ export function PathCost(this: void, p: PathIn): PathCostAnswer {
     let covering = 0;
     let exposure = 0;
     for (const e of p.enemies) {
-        const r = e.range + e.hull + p.hull;
+        const r = EnemyReach.Reach(e.range, e.hull, p.hull);
         const d = dist(e, p.spot);
         const exp = InsideLength(p.from, p.spot, e, r) / p.speed;
         enemies.push({ pid: e.pid, dist: d, range: e.range, dmg: e.dmg, spa: e.spa, exp });

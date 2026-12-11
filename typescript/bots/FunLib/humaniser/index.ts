@@ -27,6 +27,7 @@ import * as CampRead from "bots/FunLib/humaniser/camp_read";
 import * as CreepOffer from "bots/FunLib/humaniser/creep_offer";
 import * as FarmLoop from "bots/FunLib/humaniser/farm_loop";
 import * as HarassOffer from "bots/FunLib/humaniser/harass_offer";
+import * as LeashShadow from "bots/FunLib/humaniser/leash_shadow";
 import * as AssistOffer from "bots/FunLib/humaniser/assist_offer";
 import * as CreepRow from "bots/FunLib/humaniser/creep_row";
 import * as HarassRow from "bots/FunLib/humaniser/harass_row";
@@ -55,13 +56,19 @@ import * as RetreatClamp from "bots/FunLib/humaniser/retreat_clamp";
 export { RetreatClamp };
 import * as DangerRead from "bots/FunLib/humaniser/danger_read";
 import * as CastLog from "bots/FunLib/humaniser/cast_log";
+import * as FogMemory from "bots/FunLib/humaniser/fog_memory";
+import * as RetreatFall from "bots/FunLib/humaniser/retreat_fall";
+export { RetreatFall };
 
 export function IsEnabled(): boolean {
     return Config.IsEnabled();
 }
 
+const fogSnap = Telemetry.Guard("FogMemory.SnapOf", FogMemory.SnapOf, () => ({}));
+
 function telemetryContext(this: void, bot: Unit): Telemetry.BotContext {
-    return { by: DesireLog.Explain(bot, bot.GetActiveMode()), competing: DesireLog.Competing(bot) };
+    const fog = fogSnap(bot);
+    return { by: DesireLog.Explain(bot, bot.GetActiveMode()), competing: DesireLog.Competing(bot), vd: fog.vd, fog: fog.fog };
 }
 
 // The unguarded steps of tick, so the perf probe can time each (Telemetry.PerfStep; installed below, after the guards).
@@ -80,6 +87,7 @@ const steps = {
     harassShadow: HarassOffer.Shadow,
     assistShadow: AssistOffer.Shadow,
     dangerShadow: DangerRead.Tick,
+    leashStand: LeashShadow.Stand,
     probe: ApiProbe.Tick,
     tasks: Tasks.Tick,
 };
@@ -178,6 +186,8 @@ function tick(this: void, bot: Unit): void {
     pcall(steps.assistShadow, bot);
     // The danger read for every bot hero (ev=danger, shadow): reads and logs, no order.
     pcall(steps.dangerShadow, bot);
+    // The leash spot beside a melee hero's place in Valve's laning (ev=leash use=stand): reads and logs, no order.
+    pcall(steps.leashStand, bot);
     pcall(steps.probe, bot);
     // Overrides.VisionMap only: the map dump for the sight model (reads and logs).
     pcall(VisionMap.Tick, bot);

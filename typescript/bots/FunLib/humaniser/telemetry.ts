@@ -57,6 +57,8 @@ export const DEFAULTS = {
     Cut: true,
     // The shadow danger read (danger_read.ts, ev=danger): off skips the step.
     Danger: true,
+    // The leash shadow's ev=leash lines (leash_shadow.ts): off skips them.
+    Leash: true,
 };
 
 export type TelemetryConfig = typeof DEFAULTS;
@@ -66,6 +68,9 @@ export interface BotContext {
     by?: string;
     order?: string;
     competing?: string;
+    /** The snapshot's `vd` and `fog` (fog_memory.ts, through index.ts: telemetry cannot import the read, which imports threat). */
+    vd?: number;
+    fog?: string;
 }
 export type ContextProvider = (this: void, bot: Unit) => BotContext;
 
@@ -929,6 +934,8 @@ function botFields(bot: Unit, ctx: BotContext | undefined, since: number): BotPa
     if (ctx !== undefined) {
         fields.push(["by", ctx.by]);
         fields.push(["order", ctx.order]);
+        fields.push(["vd", ctx.vd]);
+        fields.push(["fog", ctx.fog]);
     }
     return fields;
 }

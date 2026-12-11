@@ -303,11 +303,13 @@ local TOWER_IDS = {
 local MAX_PLAYER_ID = 23
 local speeds = {}
 local frames = {}
+local sightFrames = {}
 local logged = {}
 function ____exports.ResetCache()
     speeds = {}
     logged = {}
     frames = {}
+    sightFrames = {}
 end
 local function dist(a, b)
     return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
@@ -401,6 +403,93 @@ function ____exports.BandOf(threat, lethal)
     end
     return threat >= ____exports.SETTINGS.Pressured and "pressured" or (threat >= ____exports.SETTINGS.Watch and "watch" or "none")
 end
+local function sightFrameOf(team, now)
+    local cached = sightFrames[team]
+    if cached ~= nil and cached.t == now then
+        return cached
+    end
+    local pids = {}
+    local alive = {}
+    local alivePids = {}
+    do
+        local pid = 0
+        while pid <= MAX_PLAYER_ID do
+            do
+                local __continue31
+                repeat
+                    local t = GetTeamForPlayer(pid)
+                    if t == team or t ~= Team.Radiant and t ~= Team.Dire then
+                        __continue31 = true
+                        break
+                    end
+                    pids[#pids + 1] = pid
+                    if not IsHeroAlive(pid) then
+                        __continue31 = true
+                        break
+                    end
+                    alive[pid] = true
+                    alivePids[#alivePids + 1] = pid
+                    __continue31 = true
+                until true
+                if not __continue31 then
+                    break
+                end
+            end
+            pid = pid + 1
+        end
+    end
+    local f = {
+        t = now,
+        pids = pids,
+        alive = alive,
+        alivePids = alivePids,
+        sightings = {}
+    }
+    sightFrames[team] = f
+    return f
+end
+local function sightingIn(sightings, pid)
+    local s = sightings[pid]
+    if s == nil then
+        s = GetHeroLastSeenInfo(pid)[1] or false
+        sightings[pid] = s
+    end
+    local ____temp_0
+    if s == false then
+        ____temp_0 = nil
+    else
+        ____temp_0 = s
+    end
+    return ____temp_0
+end
+--- The enemy players of `team` this frame, ascending, each with whether its hero is alive. A copy.
+function ____exports.EnemyPlayers(team)
+    local f = sightFrameOf(
+        team,
+        DotaTime()
+    )
+    return __TS__ArrayMap(
+        f.pids,
+        function(____, pid) return {pid = pid, alive = f.alive[pid] == true} end
+    )
+end
+--- `team`'s sighting of enemy player `pid` this frame (GetHeroLastSeenInfo's first entry), or undefined. A copy.
+function ____exports.SightingOf(team, pid)
+    local s = sightingIn(
+        sightFrameOf(
+            team,
+            DotaTime()
+        ).sightings,
+        pid
+    )
+    local ____temp_1
+    if s == nil then
+        ____temp_1 = nil
+    else
+        ____temp_1 = {location = s.location, time_since_seen = s.time_since_seen}
+    end
+    return ____temp_1
+end
 local function fixedOf(team, now)
     local cached = frames[team]
     if cached ~= nil and cached.t == now then
@@ -410,15 +499,15 @@ local function fixedOf(team, now)
     local allies = {}
     for ____, a in ipairs(GetUnitList(UnitType.AlliedHeroes) or ({})) do
         do
-            local __continue31
+            local __continue41
             repeat
                 if not valid(a) then
-                    __continue31 = true
+                    __continue41 = true
                     break
                 end
                 local at = a:GetLocation()
                 if at == nil or at == nil then
-                    __continue31 = true
+                    __continue41 = true
                     break
                 end
                 allies[#allies + 1] = {
@@ -429,9 +518,9 @@ local function fixedOf(team, now)
                     range = a:GetAttackRange(),
                     hull = a:GetBoundingRadius()
                 }
-                __continue31 = true
+                __continue41 = true
             until true
-            if not __continue31 then
+            if not __continue41 then
                 break
             end
         end
@@ -451,28 +540,7 @@ local function fixedOf(team, now)
             function(____, tw) return tw:GetLocation() end
         ))
     end
-    local enemyPids = {}
-    do
-        local pid = 0
-        while pid <= MAX_PLAYER_ID do
-            do
-                local __continue39
-                repeat
-                    local t = GetTeamForPlayer(pid)
-                    if t == team or t ~= Team.Radiant and t ~= Team.Dire or not IsHeroAlive(pid) then
-                        __continue39 = true
-                        break
-                    end
-                    enemyPids[#enemyPids + 1] = pid
-                    __continue39 = true
-                until true
-                if not __continue39 then
-                    break
-                end
-            end
-            pid = pid + 1
-        end
-    end
+    local sight = sightFrameOf(team, now)
     local f = {
         team = team,
         t = now,
@@ -483,8 +551,8 @@ local function fixedOf(team, now)
         enemyTowerReach = {},
         ownDepthAt = depthAt(team, nil),
         enemyDepthAt = depthAt(enemyTeam, enemyTowerAt),
-        enemyPids = enemyPids,
-        sightings = {}
+        enemyPids = sight.alivePids,
+        sightings = sight.sightings
     }
     frames[team] = f
     return f
@@ -492,13 +560,13 @@ end
 local function enemyOf(f, e)
     local cached = f.enemies:get(e)
     if cached ~= nil then
-        local ____temp_0
+        local ____temp_2
         if cached == false then
-            ____temp_0 = nil
+            ____temp_2 = nil
         else
-            ____temp_0 = cached
+            ____temp_2 = cached
         end
-        return ____temp_0
+        return ____temp_2
     end
     if not valid(e) or not e:CanBeSeen() then
         f.enemies:set(e, false)
@@ -516,18 +584,7 @@ local function enemyOf(f, e)
     return x
 end
 local function sightingOf(f, pid)
-    local s = f.sightings[pid]
-    if s == nil then
-        s = GetHeroLastSeenInfo(pid)[1] or false
-        f.sightings[pid] = s
-    end
-    local ____temp_1
-    if s == false then
-        ____temp_1 = nil
-    else
-        ____temp_1 = s
-    end
-    return ____temp_1
+    return sightingIn(f.sightings, pid)
 end
 --- The reads for `bot` with `horizon` seconds ahead, as a function of the walk (`from` to `place`). What does not depend on the
 -- walk (who is seen and where, the standing towers, the unseen heroes' sightings, an escape item) is read from the game once,
@@ -552,11 +609,11 @@ function ____exports.Reader(bot, horizon, opts)
     local enemies = {}
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue47
+            local __continue54
             repeat
                 local f = enemyOf(fixed, e)
                 if f == nil then
-                    __continue47 = true
+                    __continue54 = true
                     break
                 end
                 visible[f.pid] = true
@@ -564,13 +621,13 @@ function ____exports.Reader(bot, horizon, opts)
                     speeds[f.pid] = f.sp
                 end
                 if f.at == nil or f.at == nil then
-                    __continue47 = true
+                    __continue54 = true
                     break
                 end
                 enemies[#enemies + 1] = {u = e, pid = f.pid, at = f.at, run = f.sp * horizon + f.range + f.hull + hull}
-                __continue47 = true
+                __continue54 = true
             until true
-            if not __continue47 then
+            if not __continue54 then
                 break
             end
         end
@@ -578,16 +635,16 @@ function ____exports.Reader(bot, horizon, opts)
     local allies = {}
     for ____, a in ipairs(fixed.allies) do
         do
-            local __continue52
+            local __continue59
             repeat
                 if a.u == bot or RetreatState.Running(a.u) then
-                    __continue52 = true
+                    __continue59 = true
                     break
                 end
                 allies[#allies + 1] = {u = a.u, pid = a.pid, at = a.at, run = a.sp * horizon + a.range + a.hull + hull}
-                __continue52 = true
+                __continue59 = true
             until true
-            if not __continue52 then
+            if not __continue59 then
                 break
             end
         end
@@ -602,10 +659,10 @@ function ____exports.Reader(bot, horizon, opts)
     local nos = 0
     for ____, pid in ipairs(fixed.enemyPids) do
         do
-            local __continue55
+            local __continue62
             repeat
                 if visible[pid] == true then
-                    __continue55 = true
+                    __continue62 = true
                     break
                 end
                 local info = sightingOf(fixed, pid)
@@ -615,11 +672,11 @@ function ____exports.Reader(bot, horizon, opts)
                     uns[#uns + 1] = {pid = pid, at = info.location, tss = info.time_since_seen}
                 end
                 if pid == (opts and opts.exclude) then
-                    __continue55 = true
+                    __continue62 = true
                     break
                 end
                 if info == nil or info.time_since_seen <= s.MissingAfter then
-                    __continue55 = true
+                    __continue62 = true
                     break
                 end
                 unseen[#unseen + 1] = {
@@ -628,9 +685,9 @@ function ____exports.Reader(bot, horizon, opts)
                     tss = info.time_since_seen,
                     r = math.min((speeds[pid] or s.MissingSpeed) * info.time_since_seen, s.MissingReachMax) + s.MissingMargin
                 }
-                __continue55 = true
+                __continue62 = true
             until true
-            if not __continue55 then
+            if not __continue62 then
                 break
             end
         end
@@ -650,10 +707,10 @@ function ____exports.Reader(bot, horizon, opts)
         local dmg = 0
         for ____, e in ipairs(enemies) do
             do
-                local __continue63
+                local __continue70
                 repeat
                     if distToSegment(e.at, from, place) > e.run then
-                        __continue63 = true
+                        __continue70 = true
                         break
                     end
                     reach[#reach + 1] = e.pid
@@ -684,9 +741,9 @@ function ____exports.Reader(bot, horizon, opts)
                         u = e.u
                     }
                     dmg = dmg + e.dmg
-                    __continue63 = true
+                    __continue70 = true
                 until true
-                if not __continue63 then
+                if not __continue70 then
                     break
                 end
             end
@@ -708,17 +765,17 @@ function ____exports.Reader(bot, horizon, opts)
         local points
         for ____, m in ipairs(unseen) do
             do
-                local __continue74
+                local __continue81
                 repeat
                     if distToSegment(m.at, from, place) > m.r then
-                        __continue74 = true
+                        __continue81 = true
                         break
                     end
                     if s.VisionCut then
                         points = points or ____exports.WalkPoints(from, place)
                         if not unseenWithin(points, m.at, m.r) then
                             mcut = mcut + 1
-                            __continue74 = true
+                            __continue81 = true
                             break
                         end
                     end
@@ -728,9 +785,9 @@ function ____exports.Reader(bot, horizon, opts)
                     )
                     mpids[#mpids + 1] = m.pid
                     mtss = math.max(mtss or 0, m.tss)
-                    __continue74 = true
+                    __continue81 = true
                 until true
-                if not __continue74 then
+                if not __continue81 then
                     break
                 end
             end
@@ -834,8 +891,8 @@ function ____exports.Log(bot, consumer, r, decision)
         return false
     end
     logged[key] = {t = r.t, decision = decision}
-    local ____Telemetry_Event_12 = Telemetry.Event
-    local ____array_11 = __TS__SparseArrayNew(
+    local ____Telemetry_Event_13 = Telemetry.Event
+    local ____array_12 = __TS__SparseArrayNew(
         {"pid", pid},
         {"who", consumer},
         {"dec", decision},
@@ -871,15 +928,15 @@ function ____exports.Log(bot, consumer, r, decision)
         },
         {"ally", r.allies}
     )
-    local ____temp_10
+    local ____temp_11
     if #r.reach > 0 then
-        ____temp_10 = r.escape
+        ____temp_11 = r.escape
     else
-        ____temp_10 = nil
+        ____temp_11 = nil
     end
     __TS__SparseArrayPush(
-        ____array_11,
-        {"esc", ____temp_10},
+        ____array_12,
+        {"esc", ____temp_11},
         {"tower", r.tower},
         {
             "miss",
@@ -902,9 +959,9 @@ function ____exports.Log(bot, consumer, r, decision)
             ))
         }
     )
-    ____Telemetry_Event_12(
+    ____Telemetry_Event_13(
         "threat",
-        {__TS__SparseArraySpread(____array_11)}
+        {__TS__SparseArraySpread(____array_12)}
     )
     return true
 end

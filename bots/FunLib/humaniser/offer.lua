@@ -1,5 +1,6 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 local ____exports = {}
+local EnemyReach = require(GetScriptDirectory().."/FunLib/humaniser/enemy_reach")
 function ____exports.Arrive(walk, act, deadline)
     local slack = deadline - (walk + act)
     return {ok = slack > 0, slack = slack}
@@ -93,7 +94,7 @@ function ____exports.PathCost(p)
     local covering = 0
     local exposure = 0
     for ____, e in ipairs(p.enemies) do
-        local r = e.range + e.hull + p.hull
+        local r = EnemyReach.Reach(e.range, e.hull, p.hull)
         local d = dist(e, p.spot)
         local exp = ____exports.InsideLength(p.from, p.spot, e, r) / p.speed
         enemies[#enemies + 1] = {

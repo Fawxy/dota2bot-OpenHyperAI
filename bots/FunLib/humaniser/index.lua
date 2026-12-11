@@ -50,6 +50,7 @@ local CampRead = require(GetScriptDirectory().."/FunLib/humaniser/camp_read")
 local CreepOffer = require(GetScriptDirectory().."/FunLib/humaniser/creep_offer")
 local FarmLoop = require(GetScriptDirectory().."/FunLib/humaniser/farm_loop")
 local HarassOffer = require(GetScriptDirectory().."/FunLib/humaniser/harass_offer")
+local LeashShadow = require(GetScriptDirectory().."/FunLib/humaniser/leash_shadow")
 local AssistOffer = require(GetScriptDirectory().."/FunLib/humaniser/assist_offer")
 local CreepRow = require(GetScriptDirectory().."/FunLib/humaniser/creep_row")
 local HarassRow = require(GetScriptDirectory().."/FunLib/humaniser/harass_row")
@@ -67,6 +68,8 @@ local SafeGather = require(GetScriptDirectory().."/FunLib/humaniser/safe_gather"
 local RetreatClamp = require(GetScriptDirectory().."/FunLib/humaniser/retreat_clamp")
 local DangerRead = require(GetScriptDirectory().."/FunLib/humaniser/danger_read")
 local CastLog = require(GetScriptDirectory().."/FunLib/humaniser/cast_log")
+local FogMemory = require(GetScriptDirectory().."/FunLib/humaniser/fog_memory")
+local RetreatFall = require(GetScriptDirectory().."/FunLib/humaniser/retreat_fall")
 ____exports.Config = Config
 ____exports.HDebug = HDebug
 ____exports.Chat = Chat
@@ -94,16 +97,25 @@ ____exports.SustainGather = SustainGather
 ____exports.SustainAct = SustainAct
 ____exports.SafeGather = SafeGather
 ____exports.RetreatClamp = RetreatClamp
+____exports.RetreatFall = RetreatFall
 function ____exports.IsEnabled()
     return Config.IsEnabled()
 end
+local fogSnap = Telemetry.Guard(
+    "FogMemory.SnapOf",
+    FogMemory.SnapOf,
+    function() return {} end
+)
 local function telemetryContext(bot)
+    local fog = fogSnap(bot)
     return {
         by = DesireLog.Explain(
             bot,
             bot:GetActiveMode()
         ),
-        competing = DesireLog.Competing(bot)
+        competing = DesireLog.Competing(bot),
+        vd = fog.vd,
+        fog = fog.fog
     }
 end
 local steps = {
@@ -121,6 +133,7 @@ local steps = {
     harassShadow = HarassOffer.Shadow,
     assistShadow = AssistOffer.Shadow,
     dangerShadow = DangerRead.Tick,
+    leashStand = LeashShadow.Stand,
     probe = ApiProbe.Tick,
     tasks = Tasks.Tick
 }
@@ -199,6 +212,7 @@ local function tick(bot)
     pcall(steps.harassShadow, bot)
     pcall(steps.assistShadow, bot)
     pcall(steps.dangerShadow, bot)
+    pcall(steps.leashStand, bot)
     pcall(steps.probe, bot)
     pcall(VisionMap.Tick, bot)
     steps.tasks(bot)

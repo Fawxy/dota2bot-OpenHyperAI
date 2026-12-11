@@ -250,7 +250,8 @@ ____exports.DEFAULTS = {
     PerfDeep = false,
     PerfTop = 25,
     Cut = true,
-    Danger = true
+    Danger = true,
+    Leash = true
 }
 --- Tests capture lines here instead of printing them.
 function ____exports.SetSink(fn)
@@ -1487,6 +1488,8 @@ local function botFields(bot, ctx, since)
     if ctx ~= nil then
         fields[#fields + 1] = {"by", ctx.by}
         fields[#fields + 1] = {"order", ctx.order}
+        fields[#fields + 1] = {"vd", ctx.vd}
+        fields[#fields + 1] = {"fog", ctx.fog}
     end
     return fields
 end

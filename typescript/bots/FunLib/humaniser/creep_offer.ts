@@ -13,7 +13,9 @@
 import type * as Lib from "bots/FunLib/engine/tasks";
 import { Lane, Unit, UnitType, Vector as Vec } from "bots/ts_libs/dota";
 import * as Drill from "bots/FunLib/humaniser/drill";
+import * as EnemyReach from "bots/FunLib/humaniser/enemy_reach";
 import * as HDebug from "bots/FunLib/humaniser/debug";
+import * as LeashShadow from "bots/FunLib/humaniser/leash_shadow";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import * as LaneHits from "bots/FunLib/humaniser/lane_hits";
 import * as LaneOffers from "bots/FunLib/humaniser/lane_offers";
@@ -531,7 +533,7 @@ function snapshot(bot: Unit, f: Frame, t: Lib.Verbs.LaneTarget, slack: number, o
     const md = bot.GetAttackDamage();
     const hull = creep.GetBoundingRadius();
     for (const e of enemiesOf(f)) {
-        const gap = dist(e, at) - (e.range + e.hull + hull);
+        const gap = dist(e, at) - EnemyReach.Reach(e.range, e.hull, hull);
         // The race: an enemy hero whose hit is at least ours and who can stand in its own range of the creep before it comes
         // due for us (the enemy walking straight at its speed).
         const reach = math.max(0, gap) / math.max(100, e.speed ?? 300);
@@ -817,6 +819,7 @@ export function Shadow(bot: Unit): void {
                 atk: false,
             };
             m[cid] = o;
+            LeashShadow.Creep(bot, creep, cid, "offer", undefined, o.snap.due);
         } else if (o.okFrom === undefined && (a.ok || a.slack > o.snap.slk + SETTINGS.SlackStep)) {
             o.snap = P.snapshot(bot, f, t, a.slack, others);
         }
@@ -824,7 +827,10 @@ export function Shadow(bot: Unit): void {
             if (o.okFrom === undefined) o.okFrom = now;
             o.okTo = now;
         }
-        if (atkTarget !== null && atkTarget !== undefined && atkTarget === creep) o.atk = true;
+        if (atkTarget !== null && atkTarget !== undefined && atkTarget === creep) {
+            if (!o.atk) LeashShadow.Creep(bot, creep, cid, "act", o.aid);
+            o.atk = true;
+        }
         if (t.kind === "lasthit") spellTargets.push([creep, o]);
         if (rowHook !== undefined) cands.push(candidate(bot, f, targets, t, creep, cid, o, a, now));
     }
