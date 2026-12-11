@@ -4205,13 +4205,12 @@ export const EVENTS = {
         dead: "num",
         d: "num",
     },
-    /** Sustain: OHA's retreat teleport home would have cast and sustain held it (SustainAct.HoldsTeleport), once per run of refusals; `why` is OHA's case (1: no enemy near, 3: level 9+ and at most one enemy), `hp` %. A refused case 1 may fall through to OHA's escape (case 2) in the same call, so a refusal followed by an `ev=cast ab=item_tpscroll` at the same `t` is an escape, not a held trip. */
     /** Retreat clamp (Ours.RetreatClamp, retreat_clamp.ts; `on` 0 is the off arm's shadow): one run of negative answers from
      *  OHA's retreat formula, at its end, before the clamp (the hand-offs Valve got after it are `ev=retreat_fall`'s). `secs` the run lasted, `min` its lowest raw desire, `hp` % at its start and `hpl` its
-     *  lowest, `ret` 1 if retreat was the hero's active mode at some ask after the run's first (off: Valve's C++ retreat had the hero; on it
-     *  should be 0), `gn` asks in the run with HP under the guard (`SETTINGS.MinHp`, 40% raw: the clamp withheld on, would be
+     *  lowest, `ret` 1 if retreat was the hero's active mode at some ask after the run's first: Valve's C++ retreat had the hero (off, or
+     *  under the guard), or Valve still kept a retreat OHA's own positive desire chose before the run (up to about 1.4 s, both arms), `gn` asks in the run with HP under the guard (`SETTINGS.MinHp`, 40% raw: the clamp withheld on, would be
      *  withheld off) and `gs` the seconds after them; `why` rose (OHA answered 0 or more, from the formula or an earlier branch)
-     *  or gap (not asked for 2 s: died). */
+     *  or gap (not asked for 2 s: died, or `Ours.Retreat` answered instead). */
     clamp: {
         pid: "num",
         on: "num",
@@ -4224,6 +4223,7 @@ export const EVENTS = {
         gs: "num",
         why: "str",
     },
+    /** Sustain: OHA's retreat teleport home would have cast and sustain held it (SustainAct.HoldsTeleport), once per run of refusals; `why` is OHA's case (1: no enemy near, 3: level 9+ and at most one enemy), `hp` %. A refused case 1 may fall through to OHA's escape (case 2) in the same call, so a refusal followed by an `ev=cast ab=item_tpscroll` at the same `t` is an escape, not a held trip. */
     sustain_tp: {
         pid: "num",
         why: "str",

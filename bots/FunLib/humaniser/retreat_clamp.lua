@@ -177,6 +177,9 @@ local function close(pid, at, why)
         return
     end
     runs[pid] = nil
+    if r.guarded then
+        r.gs = r.gs + (at - r.last)
+    end
     Telemetry.Event(
         "clamp",
         {

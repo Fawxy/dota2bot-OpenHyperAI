@@ -44,6 +44,7 @@ function close(pid: number, at: number, why: string): void {
     const r = runs[pid];
     if (r === undefined) return;
     runs[pid] = undefined;
+    if (r.guarded) r.gs += at - r.last;
     Telemetry.Event("clamp", [
         ["pid", pid],
         ["on", Ours.On("RetreatClamp") ? 1 : 0],

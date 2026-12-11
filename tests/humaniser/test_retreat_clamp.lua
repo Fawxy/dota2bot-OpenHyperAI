@@ -78,9 +78,10 @@ check("guard: one guarded ask and the second after it", #l == 1 and has(l[1], "g
 reset(false)
 bot.hp = 20
 M.Apply(bot, -0.3)
+T = 101
 M.Apply(bot, 0.2)
 l = clampLines()
-check("guard off: the shadow counts the guarded ask", #l == 1 and has(l[1], "gn=1", "on=0"), l[1])
+check("guard off: the shadow counts the guarded ask and the second after it to the run's end", #l == 1 and has(l[1], "gn=1", "gs=1 ", "on=0"), l[1])
 
 -- A run not asked about for over 2 s (the hero died, or an earlier OHA branch answered) closes at its last ask.
 reset(true)
