@@ -641,6 +641,60 @@ export const TABLE: Record<string, Entry> = {
         rep: { every: 120, from: 30 },
         forces: "pull",
     },
+    // Slice fight-join (Track B ticket 4a, D10): the Radiant pos5, an actor (held, so never in Valve's attack mode: the way Valve
+    // sees a human), attacks the Dire pos3 from 500; the cast, the Radiant pos4, stands 1,200 from it and is released to attack and
+    // idle. `open`: in the bot lane 1,660 from the Dire T1, the join's case. `tower`: the Dire pos3 behind its own T1, so the spot
+    // beside it is under the tower (the refusal). `dive`: as open with the Dire pos1, pos4 and pos5 beside it (the danger read's
+    // lethal at the spot, the refusal). 60 s reps from 1:00 (the walk from the fountain is about 40 s); full HP each rep (recipe).
+    // Run with `--set Overrides.Drill=fight-join --at "0:10 script_reload_code bots/rigs/setters" --every "1:00@0:55 rig_hp_all 1"`.
+    "fight-join": {
+        note: "rig: Radiant pos5 (actor) attacks the Dire pos3 from 500; the cast Radiant pos4 stands 1,200 off and is released to attack and idle; reps open, tower (the Dire pos3 behind its T1), dive (three more Dire heroes beside it); everyone else benched; 60 s reps from 1:00",
+        cast: { r: [4] },
+        others: "bench",
+        rep: { every: 60, from: 60 },
+        rig: {
+            half: "execution",
+            switch: "FightJoin",
+            window: 1200,
+            spots: {
+                foe: ["d:bot1", 31, -1660],
+                cast: ["d:bot1", 31, -2860],
+                foeT: ["d:bot1", 11, 290],
+                castT: ["d:bot1", 11, -910],
+                w1: ["d:bot1", -119, -1560],
+                w2: ["d:bot1", 181, -1560],
+                w3: ["d:bot1", 31, -1460],
+            },
+            timeout: 45,
+            keeps: ["levelup"],
+            release: { modes: ["attack", "idle"] },
+            watch: true,
+            reps: [
+                {
+                    name: "open",
+                    setup: { r4: ["stand cast"], d3: ["stand foe"], r5: ["attack d3 from 500 until hp 0.1", "leave"] },
+                    ready: { clear: 1000, near: 1500, hpAtLeast: 0.9 },
+                },
+                {
+                    name: "tower",
+                    setup: { r4: ["stand castT"], d3: ["stand foeT"], r5: ["attack d3 from 500 until hp 0.1", "leave"] },
+                    ready: { clear: 1000, near: 1500, hpAtLeast: 0.9 },
+                },
+                {
+                    name: "dive",
+                    setup: {
+                        r4: ["stand cast"],
+                        d3: ["stand foe"],
+                        d1: ["stand w1"],
+                        d4: ["stand w2"],
+                        d5: ["stand w3"],
+                        r5: ["attack d3 from 500 until hp 0.1", "leave"],
+                    },
+                    ready: { clear: 1000, near: 1500, hpAtLeast: 0.9 },
+                },
+            ],
+        },
+    },
 };
 
 function overrides(): Record<string, unknown> | undefined {

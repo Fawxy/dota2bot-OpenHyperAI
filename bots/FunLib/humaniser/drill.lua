@@ -2418,6 +2418,38 @@ ____exports.TABLE = {
         others = "bench",
         rep = {every = 120, from = 30},
         forces = "pull"
+    },
+    ["fight-join"] = {
+        note = "rig: Radiant pos5 (actor) attacks the Dire pos3 from 500; the cast Radiant pos4 stands 1,200 off and is released to attack and idle; reps open, tower (the Dire pos3 behind its T1), dive (three more Dire heroes beside it); everyone else benched; 60 s reps from 1:00",
+        cast = {r = {4}},
+        others = "bench",
+        rep = {every = 60, from = 60},
+        rig = {
+            half = "execution",
+            switch = "FightJoin",
+            window = 1200,
+            spots = {
+                foe = {"d:bot1", 31, -1660},
+                cast = {"d:bot1", 31, -2860},
+                foeT = {"d:bot1", 11, 290},
+                castT = {"d:bot1", 11, -910},
+                w1 = {"d:bot1", -119, -1560},
+                w2 = {"d:bot1", 181, -1560},
+                w3 = {"d:bot1", 31, -1460}
+            },
+            timeout = 45,
+            keeps = {"levelup"},
+            release = {modes = {"attack", "idle"}},
+            watch = true,
+            reps = {{name = "open", setup = {r4 = {"stand cast"}, d3 = {"stand foe"}, r5 = {"attack d3 from 500 until hp 0.1", "leave"}}, ready = {clear = 1000, near = 1500, hpAtLeast = 0.9}}, {name = "tower", setup = {r4 = {"stand castT"}, d3 = {"stand foeT"}, r5 = {"attack d3 from 500 until hp 0.1", "leave"}}, ready = {clear = 1000, near = 1500, hpAtLeast = 0.9}}, {name = "dive", setup = {
+                r4 = {"stand cast"},
+                d3 = {"stand foe"},
+                d1 = {"stand w1"},
+                d4 = {"stand w2"},
+                d5 = {"stand w3"},
+                r5 = {"attack d3 from 500 until hp 0.1", "leave"}
+            }, ready = {clear = 1000, near = 1500, hpAtLeast = 0.9}}}
+        }
     }
 }
 --- Benched, a statue, a sentry or a chaser: the hero holds farm mode above every other mode, takes the drill's step and never casts.

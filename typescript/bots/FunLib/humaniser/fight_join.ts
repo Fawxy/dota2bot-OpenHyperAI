@@ -189,7 +189,9 @@ function checks(bot: Unit, e: Unit, holding: boolean): Why {
     if (bot.GetActiveMode() === BotMode.Retreat) return "retreat";
     if (bot.IsChanneling()) return "busy";
     if (!holding && HeroHit.By(bot, 1) > 0 && !bot.WasRecentlyDamagedByHero(e, 1)) return "hit";
-    if (Drill.InLaneDenies(bot, "attack")) return "drill";
+    // The join's desire skips Chooser.Gate, so it asks the drill what the Gate would: a held hero (bench, statue, actor, a cast
+    // in setup) and a released cast whose rig does not release attack take no join.
+    if (Drill.Held(bot) || Drill.InLaneDenies(bot, "attack") || Drill.RigDesire(bot, "attack") === 0) return "drill";
     if (DangerRead.At(bot, bot.GetLocation()).cls === "lethal") return "lethal";
     const there = DangerRead.At(bot, spotOf(bot, e));
     if (there.etw > 0) return "tower";

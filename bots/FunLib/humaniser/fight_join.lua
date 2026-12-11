@@ -425,7 +425,7 @@ local function checks(bot, e, holding)
     if not holding and HeroHit.By(bot, 1) > 0 and not bot:WasRecentlyDamagedByHero(e, 1) then
         return "hit"
     end
-    if Drill.InLaneDenies(bot, "attack") then
+    if Drill.Held(bot) or Drill.InLaneDenies(bot, "attack") or Drill.RigDesire(bot, "attack") == 0 then
         return "drill"
     end
     if DangerRead.At(
