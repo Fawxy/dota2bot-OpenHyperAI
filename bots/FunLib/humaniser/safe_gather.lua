@@ -276,24 +276,24 @@ function lanerRows(bot, r, remember)
     local out = {}
     for k, c in pairs(mine) do
         do
-            local __continue27
+            local __continue34
             repeat
                 if c == nil or visible[k] == true then
-                    __continue27 = true
+                    __continue34 = true
                     break
                 end
                 if now - c.at > ____exports.SETTINGS.LanerSeen then
                     mine[k] = nil
-                    __continue27 = true
+                    __continue34 = true
                     break
                 end
                 if not IsHeroAlive(k) then
-                    __continue27 = true
+                    __continue34 = true
                     break
                 end
                 local info = GetHeroLastSeenInfo(k)[1]
                 if info == nil or info.time_since_seen <= ____exports.SETTINGS.UnseenAfter then
-                    __continue27 = true
+                    __continue34 = true
                     break
                 end
                 local run = math.min(
@@ -301,13 +301,13 @@ function lanerRows(bot, r, remember)
                     Threat.SETTINGS.MissingReachMax
                 ) + Threat.SETTINGS.MissingMargin
                 if distToSegment(info.location, r.from, r.place) > run then
-                    __continue27 = true
+                    __continue34 = true
                     break
                 end
                 out[#out + 1] = {pid = k, hitting = false, dmg = c.dmg, unseen = true}
-                __continue27 = true
+                __continue34 = true
             until true
-            if not __continue27 then
+            if not __continue34 then
                 break
             end
         end
@@ -323,25 +323,25 @@ function towerOnMe(bot, now, place)
         local here = bot:GetLocation()
         for ____, tw in ipairs(bot:GetNearbyTowers(1200, true) or ({})) do
             do
-                local __continue35
+                local __continue42
                 repeat
                     if not tw:IsAlive() then
-                        __continue35 = true
+                        __continue42 = true
                         break
                     end
                     local at = tw:GetLocation()
                     local reach = WorldFacts.TowerReach(tw, Threat.SETTINGS.TowerReach) + br
                     if dist(at, here) > reach then
-                        __continue35 = true
+                        __continue42 = true
                         break
                     end
                     if tw:GetAttackTarget() == bot or bot:WasRecentlyDamagedByTower(0.5) then
                         local ____seen_on_0 = seen.on
                         ____seen_on_0[#____seen_on_0 + 1] = {at = at, reach = reach}
                     end
-                    __continue35 = true
+                    __continue42 = true
                 until true
-                if not __continue35 then
+                if not __continue42 then
                     break
                 end
             end
@@ -370,11 +370,11 @@ function enemyTowers(bot, now)
         local enemy = team == Team.Radiant and Team.Dire or Team.Radiant
         for ____, id in ipairs(TOWER_IDS) do
             do
-                local __continue46
+                local __continue53
                 repeat
                     local tw = GetTower(enemy, id)
                     if tw == nil or tw == nil or tw:IsNull() or not tw:IsAlive() then
-                        __continue46 = true
+                        __continue53 = true
                         break
                     end
                     local ____this_2
@@ -390,9 +390,9 @@ function enemyTowers(bot, now)
                         spa = spa ~= nil and spa > 0 and spa or 1,
                         target = tw:GetAttackTarget() or nil
                     }
-                    __continue46 = true
+                    __continue53 = true
                 until true
-                if not __continue46 then
+                if not __continue53 then
                     break
                 end
             end
@@ -408,26 +408,26 @@ function creepHitsOf(tw)
     local hits = 0
     for ____, c in ipairs(GetUnitList(UnitType.AlliedCreeps) or ({})) do
         do
-            local __continue51
+            local __continue58
             repeat
                 if c == nil or c:IsNull() or not c:IsAlive() or not LaneConfig.IsLaneCreepName(c:GetUnitName()) then
-                    __continue51 = true
+                    __continue58 = true
                     break
                 end
                 if dist(
                     c:GetLocation(),
                     tw.at
                 ) > tw.reach + c:GetBoundingRadius() then
-                    __continue51 = true
+                    __continue58 = true
                     break
                 end
                 hits = hits + math.ceil(c:GetHealth() / math.max(
                     1,
                     c:GetActualIncomingDamage(tw.dmg, DamageType.Physical)
                 ))
-                __continue51 = true
+                __continue58 = true
             until true
-            if not __continue51 then
+            if not __continue58 then
                 break
             end
         end
@@ -446,15 +446,19 @@ function physFactor(bot, now)
     return f
 end
 function drawnAt(bot, now, place)
+    return ____exports.TowersOn(bot, now, place, ____exports.SETTINGS.KillWindow)
+end
+--- One row per live enemy tower whose reach holds `place`: its damage on `bot` over `window` s from when it would be on us (`TowerDrawn`); none when that is 0.
+function ____exports.TowersOn(bot, now, place, window)
     local out = {}
     local br = bot:GetBoundingRadius()
     local physF
     for ____, tw in ipairs(enemyTowers(bot, now)) do
         do
-            local __continue58
+            local __continue66
             repeat
                 if dist(tw.at, place) > tw.reach + br then
-                    __continue58 = true
+                    __continue66 = true
                     break
                 end
                 physF = physF or physFactor(bot, now)
@@ -464,14 +468,14 @@ function drawnAt(bot, now, place)
                     tw.spa,
                     onUs,
                     onUs and 0 or creepHitsOf(tw),
-                    ____exports.SETTINGS.KillWindow
+                    window
                 )
                 if dmg > 0 then
                     out[#out + 1] = {src = "tower", dmg = dmg}
                 end
-                __continue58 = true
+                __continue66 = true
             until true
-            if not __continue58 then
+            if not __continue66 then
                 break
             end
         end
@@ -891,6 +895,39 @@ function ____exports.Tick(bot)
         bot,
         DotaTime()
     )
+end
+--- HP a second lost to damage that repeats: the lesser of the landing window's two halves, every source together. One hit (a nuke, a
+-- single shot) lands in one half and reads 0; damage over time, creeps or a tower on the hero land in both. Reads the samples only.
+function ____exports.Steady(bot, now)
+    local s = samplers[bot:GetPlayerID()]
+    if s == nil then
+        return 0
+    end
+    local half = ____exports.SETTINGS.Window / 2
+    local early = 0
+    local late = 0
+    for ____, x in ipairs(s.ring) do
+        do
+            local __continue25
+            repeat
+                local age = now - x.t
+                if age < 0 or age > ____exports.SETTINGS.Window then
+                    __continue25 = true
+                    break
+                end
+                if age < half then
+                    late = late + (x.hero + x.creeps + x.tower)
+                else
+                    early = early + (x.hero + x.creeps + x.tower)
+                end
+                __continue25 = true
+            until true
+            if not __continue25 then
+                break
+            end
+        end
+    end
+    return math.min(early, late) / half
 end
 laners = {}
 towerSeen = {}
