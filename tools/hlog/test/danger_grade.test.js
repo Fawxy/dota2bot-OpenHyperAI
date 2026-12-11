@@ -193,3 +193,17 @@ test('a bare label matches exactly, so one label does not take the label that ex
     assert.strictEqual(load(a, likeOf('dgxA_rad_1')).rows.length, 0);
     a.close();
 });
+
+test('low HP: a safe line under 40% is after a zone or lethal line in the 6 s before, after 6 clean seconds, or short of 6 s of lines', () => {
+    const line = (pid, t, cls, hpp, death) => ({ game_id: 1, pid, t, cls, hpp, to_death: death === undefined ? null : death - t });
+    const rows = [];
+    for (let t = 0; t <= 20; t++) rows.push(line(0, t, t === 10 ? 'zone' : 'safe', 30, 22));
+    rows.push(line(1, 50, 'safe', 80, 52));
+    const g = grade(rows, []);
+    // 0-4 have under 5 s of lines behind them; 5-9 are clean; 11-16 follow the zone line at 10; 17-20 are clean again and die at 22.
+    assert.deepStrictEqual(g.lowHp.gap, { lines: 5, deaths: 0 });
+    assert.deepStrictEqual(g.lowHp.after, { lines: 6, deaths: 1 });
+    assert.deepStrictEqual(g.lowHp.clean, { lines: 9, deaths: 4 });
+    // Every safe line at any HP, the 80% hero's too.
+    assert.deepStrictEqual(g.lowHp.safe, { lines: 21, deaths: 6 });
+});

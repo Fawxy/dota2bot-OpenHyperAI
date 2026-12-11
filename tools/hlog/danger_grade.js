@@ -12,6 +12,8 @@
 //           and soft (a retreat entry or a teleport start within 5 s). Each class's rates are printed.
 //   Zone    a diagnostic, no bar: its rates sit in sections 1 and 4
 //   Slice   lines with an allied tower holding the hero and HP under 40%, by class
+//   Low HP  safe lines under 40% HP and a death within 6 s: after a zone or lethal line of the hero in the 6 s before, after 6 clean
+//           seconds (lines covering them, none zone or lethal), against every safe line ([D2]'s stay-in-lane question; no bar)
 const fs = require('fs');
 const path = require('path');
 const { Store, DB, LOGS, JOBS } = require('./store');
@@ -92,7 +94,27 @@ function grade(rows, deaths) {
         if (r.to_death != null && r.to_death <= 5) s.deaths++;
         if (r.lost5 != null && r.lost5 >= BARS.lost) s.lost++;
     }
-    return { lines: rows.length, deaths: deaths.length, cls, a, b, volume, precision, slice };
+    const lowHp = { after: { lines: 0, deaths: 0 }, clean: { lines: 0, deaths: 0 }, gap: { lines: 0, deaths: 0 }, safe: { lines: 0, deaths: 0 } };
+    const died6 = r => r.to_death != null && r.to_death <= 6;
+    for (const list of Object.values(by)) {
+        list.sort((x, y) => x.t - y.t);
+        let lo = 0;
+        for (let i = 0; i < list.length; i++) {
+            const r = list[i];
+            if (r.cls !== 'safe') continue;
+            lowHp.safe.lines++;
+            if (died6(r)) lowHp.safe.deaths++;
+            if (!(r.hpp < 40)) continue;
+            while (list[lo].t < r.t - 6) lo++;
+            let hot = false;
+            for (let j = lo; j < i; j++) if (list[j].cls === 'zone' || list[j].cls === 'lethal') hot = true;
+            // Clean needs the 6 s covered: a line at least 5 s back (lines are about a second apart), so a respawn is not read as clean.
+            const k = hot ? 'after' : lo < i && list[lo].t <= r.t - 5 ? 'clean' : 'gap';
+            lowHp[k].lines++;
+            if (died6(r)) lowHp[k].deaths++;
+        }
+    }
+    return { lines: rows.length, deaths: deaths.length, cls, a, b, volume, precision, slice, lowHp };
 }
 
 function text(g) {
@@ -121,6 +143,12 @@ function text(g) {
     }
     say('\n5. Slice: an allied tower on the hero and HP under 40%');
     for (const c of CLASSES) say(`  ${c.padEnd(7)} lines ${String(g.slice[c].lines).padStart(5)}  death in 5 s ${String(g.slice[c].deaths).padStart(4)}  ${BARS.lost}+ points lost in 5 s ${String(g.slice[c].lost).padStart(4)}`);
+    say('\n6. Low HP: safe lines under 40% HP, death within 6 s, by what the hero\'s lines read in the 6 s before');
+    const LOW = [['after', 'after a zone or lethal line'], ['clean', '6 clean seconds'], ['gap', 'fewer than 6 s of lines'], ['safe', 'every safe line, any HP']];
+    for (const [k, name] of LOW) {
+        const r = g.lowHp[k];
+        say(`  ${name.padEnd(28)} lines ${String(r.lines).padStart(6)}  death in 6 s ${String(r.deaths).padStart(4)}  ${pct(ratio(r.deaths, r.lines))}`);
+    }
     return out.join('\n');
 }
 
