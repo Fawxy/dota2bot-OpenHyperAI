@@ -1,12 +1,19 @@
 /**
  * The danger read, a shadow (design: the grading plan for danger at a place and a window): for each living bot hero, at its own
- * place, what the enemy heroes that can reach it within `Window` seconds would do to it, how long it is from cover, and how the
- * fight would trade. Logged once a second as `ev=danger`; nothing reads the answer and no decision depends on it. It is graded
- * later against deaths (tools/hlog danger_grade.js).
+ * place, what the enemy heroes that can reach it within `Window` seconds would do to it, what the enemy creeps and towers on it
+ * would add, how long it is from cover, and how the fight would trade. Logged once a second as `ev=danger`; nothing reads the
+ * answer and no decision depends on it. It is graded later against deaths (tools/hlog danger_grade.js).
  *
- * It extends the safe-here pieces rather than repeating them: the damage is `SpellReady.DamageOn`, the tower reach
- * `WorldFacts.TowerReach`. Where each enemy stands comes from a positions provider (`SetPositions`), so a later read that
- * remembers the fog can feed it; the default is every enemy hero in sight and the ones last seen within `SeenWithin`.
+ * It extends the safe-here pieces rather than repeating them: the hero damage is `SpellReady.DamageOn`, our towers' reach
+ * `WorldFacts.TowerReach`, an enemy tower's damage `SafeGather.TowersOn`, the damage already landing `SafeGather.Steady`, and
+ * where each enemy hero stands `FogMemory.Enemies`. An enemy hero out of sight for at most `FogWithin` is read where it was last
+ * seen, its reach grown by its run since, with the damage last estimated on this hero while it was in sight, as it was made (none if
+ * there was none). Its stun counts in `stn`/`stm` and its arrival in `eta` and `mg`, so one near a hero away from cover reads `zone`.
+ *
+ * The damage the class reads (`tot`) is the enemy heroes' in reach, seen and unseen, plus the creeps attacking the hero and the
+ * enemy towers holding it; or the damage already landing in both halves of the landing window, when that is more (a floor, so
+ * a hit is never counted twice). A ready enemy stun widens the margin to cover (`mg`); a slow, and a disable already on the
+ * hero, are logged or not read (an open gap).
  *
  * The team frame (ARCHITECTURE rule 18) is scanned once per team per `DotaTime()` and shared by the team's heroes; the per-hero
  * part, `Assess`, is a pure function over plain numbers.
@@ -14,6 +21,8 @@
  * `otw` is a raw field: an allied tower holding the hero discounts nothing in `cls`.
  */
 import { Shop, Team, Tower, Unit, UnitType, Vector } from "bots/ts_libs/dota";
+import * as FogMemory from "bots/FunLib/humaniser/fog_memory";
+import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
 import * as SpellReady from "bots/FunLib/humaniser/spell_ready";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as Threat from "bots/FunLib/humaniser/threat";
@@ -34,8 +43,16 @@ export const SETTINGS = {
     TtkCap: 30,
     /** Enemies are read this far from the hero. */
     Scan: 1600,
-    /** The default positions provider keeps an unseen enemy hero last seen within this long ago (s). */
+    /** An unseen enemy hero last seen within this long ago (s) is counted in `fog`. */
     SeenWithin: 5,
+    /**
+     * An unseen enemy hero last seen within this long ago (s) is read as a foe: at its last place, its reach grown by its speed times the
+     * seconds unseen, with its last estimate on this hero. Tight, so a chaser that dipped into the fog counts and a hero gone does not
+     * (judgement: the leash's `UnseenCap`).
+     */
+    FogWithin: 3,
+    /** An unseen foe's damage estimate is used only if it was made within this long ago (s): older, it counts in reach with none (judgement). */
+    EstimateKept: 6,
     /** An unseen enemy's run since its sighting: speed, and the cap on the distance (fog count). */
     FogSpeed: 350,
     FogRunCap: 1200,
@@ -45,15 +62,6 @@ export const SETTINGS = {
     MinWindow: 0.5,
 };
 
-export interface EnemyPos {
-    pid: number;
-    at: Vector;
-    unit?: Unit;
-    seenAgo: number;
-}
-export type Positions = (this: void, team: number) => EnemyPos[];
-
-const MAX_PLAYER_ID = 23;
 const TOWER_IDS: [number, number][] = [
     [Tower.Top1, 1],
     [Tower.Top2, 2],
@@ -79,6 +87,8 @@ export interface FoeIn {
     hp: number;
     stun: number;
     slow: number;
+    /** Out of sight (read from its last sighting): its damage counts in `fdmg`, it is left out of `vis`, `ne` and the trade. */
+    unseen: boolean;
     /** Its estimated damage on the hero over `w` seconds; asked only for a foe in reach. */
     dmgOnMe(this: void, w: number): number;
 }
@@ -112,13 +122,20 @@ export interface AssessIn {
     hpMax: number;
     hull: number;
     speed: number;
-    /** Visible enemy hero in the frame, any distance (the read keeps those within `Scan`). */
+    /** Enemy heroes in sight in the frame, any distance (the read keeps those within `Scan`), and the unseen ones within `FogWithin`. */
     foes: FoeIn[];
     mates: MateIn[];
     ours: TowerIn[];
     theirs: TowerIn[];
     fog: FogIn[];
     fountain: { x: number; y: number };
+    /** Enemy creeps (lane and neutral) attacking the hero now: how many, and their damage on it over `Window`. */
+    ncr: number;
+    creepDmg: number;
+    /** The enemy towers' damage on the hero over `Window` from when each would be on it (`SafeGather.TowersOn`). */
+    towerDmg: number;
+    /** HP a second the hero is losing to damage that repeats (`SafeGather.Steady`). */
+    steady: number;
 }
 export interface Danger {
     hp: number;
@@ -130,6 +147,13 @@ export interface Danger {
     ne: number;
     vis: number;
     fog: number;
+    fne: number;
+    fdmg: number;
+    ncr: number;
+    cdmg: number;
+    tdmg: number;
+    sus: number;
+    tot: number;
     eta?: number;
     wt?: number;
     wf: number;
@@ -167,15 +191,19 @@ export function Assess(i: AssessIn): Danger {
     const near: number[] = [];
     const etas: number[] = [];
     let eta: number | undefined;
+    let vis = 0;
     for (let k = 0; k < i.foes.length; k++) {
         const f = i.foes[k];
         if (d2(i.x, i.y, f.x, f.y) > SETTINGS.Scan) continue;
         const e = arrival(f.x, f.y, f.hull, f.reach, f.speed, i.x, i.y, i.hull);
         near.push(k);
+        if (!f.unseen) vis++;
         etas[k] = e;
         if (eta === undefined || e < eta) eta = e;
     }
     let dmg = 0;
+    let fdmg = 0;
+    let fne = 0;
     let stn = 0;
     let stm = 0;
     let slw = 0;
@@ -183,8 +211,14 @@ export function Assess(i: AssessIn): Danger {
     for (const k of near) {
         if (etas[k] > T) continue;
         const f = i.foes[k];
-        inReach.push(k);
-        dmg += f.dmgOnMe(windowOf(etas[k]));
+        const d = f.dmgOnMe(windowOf(etas[k]));
+        if (f.unseen) {
+            fne++;
+            fdmg += d;
+        } else {
+            inReach.push(k);
+            dmg += d;
+        }
         stn += f.stun;
         stm = math.max(stm, f.stun);
         slw += f.slow;
@@ -224,7 +258,9 @@ export function Assess(i: AssessIn): Danger {
         const ttk = sum > 0 ? math.min(SETTINGS.TtkCap, (f.hp * T) / sum) : SETTINGS.TtkCap;
         if (ottk === undefined || ttk < ottk) ottk = ttk;
     }
-    const tttk = dmg > 0 ? math.min(SETTINGS.TtkCap, (i.hp * T) / dmg) : undefined;
+    const sus = i.steady * T;
+    const tot = math.max(dmg + fdmg + i.creepDmg + i.towerDmg, sus);
+    const tttk = tot > 0 ? math.min(SETTINGS.TtkCap, (i.hp * T) / tot) : undefined;
 
     let fog = 0;
     for (const p of i.fog) {
@@ -232,9 +268,9 @@ export function Assess(i: AssessIn): Danger {
         if (d2(i.x, i.y, p.x, p.y) <= SETTINGS.Scan + run) fog++;
     }
     let cls: Danger["cls"];
-    if (dmg >= i.hp) cls = "lethal";
+    if (tot >= i.hp) cls = "lethal";
     else if (mg !== undefined && mg < 0) cls = "zone";
-    else if (inReach.length > 0) cls = "chip";
+    else if (inReach.length > 0 || fne > 0 || tot > 0) cls = "chip";
     else cls = "safe";
     return {
         hp: i.hp,
@@ -244,8 +280,15 @@ export function Assess(i: AssessIn): Danger {
         stm,
         slw,
         ne: inReach.length,
-        vis: near.length,
+        vis,
         fog,
+        fne,
+        fdmg,
+        ncr: i.ncr,
+        cdmg: i.creepDmg,
+        tdmg: i.towerDmg,
+        sus,
+        tot,
         eta,
         wt,
         wf,
@@ -276,10 +319,37 @@ interface Foe extends Body {
     stun: number;
     slow: number;
 }
+/** An enemy hero out of sight for at most `FogWithin`: its last place and what was last read of it in sight. */
+interface Ghost {
+    pid: number;
+    x: number;
+    y: number;
+    hull: number;
+    reach: number;
+    speed: number;
+    hp: number;
+    stun: number;
+    slow: number;
+}
+/** What was last read of an enemy hero in sight, per team and pid (outlives a frame). */
+interface Kept {
+    reach: number;
+    stun: number;
+    slow: number;
+    hp: number;
+}
+interface CreepOn {
+    target: Unit;
+    dmg: number;
+    spa: number;
+}
 interface Frame {
     t: number;
     team: number;
     foes: Foe[];
+    ghosts: Ghost[];
+    /** Enemy creeps attacking some hero. */
+    creeps: CreepOn[];
     mates: Body[];
     ours: TowerIn[];
     theirs: TowerIn[];
@@ -296,12 +366,16 @@ interface Frame {
 let frames: Record<number, Frame | undefined> = {};
 let scans = 0;
 const lastAt: Record<number, number | undefined> = {};
-let positions: Positions | undefined;
+let kept: Record<number, Record<number, Kept>> = {};
+/** By our hero's pid and the enemy's: its last damage estimate on that hero and when. */
+let estimates: Record<number, Record<number, { d: number; t: number }>> = {};
 
-/** Clears the frames and cadence. Called by tests; hooked nowhere in the bot, as AssistOffer's and HarassOffer's are not (a frame is keyed by `DotaTime()` and goes stale on its own). */
+/** Clears the frames, cadence and what was kept of enemies in sight. Called by tests; hooked nowhere in the bot, as AssistOffer's and HarassOffer's are not (a frame is keyed by `DotaTime()` and goes stale on its own). */
 export function ResetCache(): void {
     frames = {};
     scans = 0;
+    kept = {};
+    estimates = {};
     for (const [k] of pairs(lastAt)) lastAt[k as number] = undefined;
 }
 
@@ -310,34 +384,8 @@ export function Scans(): number {
     return scans;
 }
 
-/** Replaces where the enemies are taken to be (a later fog memory read); undefined restores the default. */
-export function SetPositions(fn: Positions | undefined): void {
-    positions = fn;
-}
-
 function sane(u: Unit | null | undefined): u is Unit {
     return u !== null && u !== undefined && !u.IsNull() && u.IsAlive();
-}
-
-/** Every enemy hero alive and in sight now, plus each alive one out of sight that was last seen within `SeenWithin`. */
-function defaultPositions(team: number): EnemyPos[] {
-    const out: EnemyPos[] = [];
-    const seen: Record<number, boolean> = {};
-    for (const u of GetUnitList(UnitType.EnemyHeroes) ?? []) {
-        if (!sane(u) || u.IsIllusion() || !u.CanBeSeen() || u.GetTeam() === team) continue;
-        const at = u.GetLocation();
-        if (at === null || at === undefined) continue;
-        seen[u.GetPlayerID()] = true;
-        out.push({ pid: u.GetPlayerID(), at, unit: u, seenAgo: 0 });
-    }
-    const enemy = team === Team.Radiant ? Team.Dire : Team.Radiant;
-    for (let pid = 0; pid <= MAX_PLAYER_ID; pid++) {
-        if (seen[pid] === true || GetTeamForPlayer(pid) !== enemy || !IsHeroAlive(pid)) continue;
-        const info = GetHeroLastSeenInfo(pid)[0];
-        if (info === undefined || info.time_since_seen > SETTINGS.SeenWithin) continue;
-        out.push({ pid, at: info.location, seenAgo: info.time_since_seen });
-    }
-    return out;
 }
 
 /** The farthest this unit's spells or attack reach: its attack range, or the longest cast range of a spell it can cast now (within `CastCap`). */
@@ -380,14 +428,45 @@ function frameOf(team: number, now: number): Frame {
     scans++;
     const enemy = team === Team.Radiant ? Team.Dire : Team.Radiant;
     const foes: Foe[] = [];
+    const ghosts: Ghost[] = [];
     const fog: FogIn[] = [];
-    for (const p of (positions ?? defaultPositions)(team)) {
-        if (p.unit === undefined) {
-            fog.push({ x: p.at.x, y: p.at.y, seenAgo: p.seenAgo });
+    const keep = kept[team] ?? {};
+    kept[team] = keep;
+    for (const e of FogMemory.Enemies(team)) {
+        if (!e.alive) continue;
+        if (e.seen && e.unit !== undefined) {
+            const b = bodyOf(e.unit, e.at);
+            const foe: Foe = { ...b, reach: reachOf(e.unit), stun: e.unit.GetStunDuration(true), slow: e.unit.GetSlowDuration(true) };
+            foes.push(foe);
+            keep[e.pid] = { reach: foe.reach, stun: foe.stun, slow: foe.slow, hp: foe.hp };
             continue;
         }
-        const b = bodyOf(p.unit, p.at);
-        foes.push({ ...b, reach: reachOf(p.unit), stun: p.unit.GetStunDuration(true), slow: p.unit.GetSlowDuration(true) });
+        if (e.tss > SETTINGS.SeenWithin) continue;
+        fog.push({ x: e.at.x, y: e.at.y, seenAgo: e.tss });
+        if (e.tss > SETTINGS.FogWithin) continue;
+        const k = keep[e.pid];
+        const speed = e.speed ?? Threat.SETTINGS.MissingSpeed;
+        ghosts.push({
+            pid: e.pid,
+            x: e.at.x,
+            y: e.at.y,
+            hull: e.hull ?? 0,
+            reach: (k?.reach ?? e.range ?? 0) + speed * e.tss,
+            speed,
+            hp: k?.hp ?? 0,
+            stun: k?.stun ?? 0,
+            slow: k?.slow ?? 0,
+        });
+    }
+    const creeps: CreepOn[] = [];
+    for (const kind of [UnitType.EnemyCreeps, UnitType.NeutralCreeps]) {
+        for (const c of GetUnitList(kind) ?? []) {
+            if (!sane(c) || c.GetTeam() === team) continue;
+            const tgt = c.GetAttackTarget();
+            if (tgt === null || tgt === undefined || !tgt.IsHero()) continue;
+            const spa = (c as Unit & { GetSecondsPerAttack?(): number }).GetSecondsPerAttack?.();
+            creeps.push({ target: tgt, dmg: c.GetAttackDamage(), spa: spa !== undefined && spa > 0 ? spa : 1 });
+        }
     }
     // The team's five by seat, humans and every mode included: they are in the balance of a fight.
     const mates: Body[] = [];
@@ -403,6 +482,8 @@ function frameOf(team: number, now: number): Frame {
         t: now,
         team,
         foes,
+        ghosts,
+        creeps,
         mates,
         ours: towersOf(team, false),
         theirs: towersOf(enemy, true),
@@ -433,8 +514,46 @@ function damageOf(f: Frame, from: Body, to: Body, w: number): number {
     return d;
 }
 
+/** The last estimate of `foe` on `me` as it was made, when made within `EstimateKept`; else 0. Not scaled to another window: DamageOn includes ready nukes, so it is no rate. */
+function keptDamage(me: number, foe: number, now: number): number {
+    const e = estimates[me]?.[foe];
+    if (e === undefined || now - e.t > SETTINGS.EstimateKept) return 0;
+    return e.d;
+}
+
 function inputOf(f: Frame, bot: Unit, at: Vector): AssessIn {
     const me: Body = { unit: bot, pid: bot.GetPlayerID(), x: at.x, y: at.y, hull: bot.GetBoundingRadius(), speed: bot.GetCurrentMovementSpeed(), hp: bot.GetHealth() };
+    const mine = estimates[me.pid] ?? {};
+    estimates[me.pid] = mine;
+    let phys: number | undefined;
+    let ncr = 0;
+    let creepDmg = 0;
+    for (const c of f.creeps) {
+        if (c.target !== bot) continue;
+        phys = phys ?? SafeGather.PhysFactor(bot, f.t);
+        ncr++;
+        creepDmg += ((c.dmg * phys) / math.max(c.spa, 0.1)) * SETTINGS.Window;
+    }
+    let towerDmg = 0;
+    for (const r of SafeGather.TowersOn(bot, f.t, at, SETTINGS.Window)) towerDmg += r.dmg;
+    const seen: FoeIn[] = f.foes.map((e) => ({
+        x: e.x,
+        y: e.y,
+        hull: e.hull,
+        reach: e.reach,
+        speed: e.speed,
+        hp: e.hp,
+        stun: e.stun,
+        slow: e.slow,
+        unseen: false,
+        dmgOnMe: (w: number) => {
+            const d = damageOf(f, e, me, w);
+            mine[e.pid] = { d, t: f.t };
+            return d;
+        },
+    }));
+    for (const g of f.ghosts)
+        seen.push({ x: g.x, y: g.y, hull: g.hull, reach: g.reach, speed: g.speed, hp: g.hp, stun: g.stun, slow: g.slow, unseen: true, dmgOnMe: () => keptDamage(me.pid, g.pid, f.t) });
     return {
         x: at.x,
         y: at.y,
@@ -442,17 +561,7 @@ function inputOf(f: Frame, bot: Unit, at: Vector): AssessIn {
         hpMax: bot.GetMaxHealth(),
         hull: me.hull,
         speed: me.speed,
-        foes: f.foes.map((e) => ({
-            x: e.x,
-            y: e.y,
-            hull: e.hull,
-            reach: e.reach,
-            speed: e.speed,
-            hp: e.hp,
-            stun: e.stun,
-            slow: e.slow,
-            dmgOnMe: (w: number) => damageOf(f, e, me, w),
-        })),
+        foes: seen,
         mates: f.mates.map((a) => {
             const self = a.unit === bot;
             const body = self ? me : a;
@@ -471,6 +580,10 @@ function inputOf(f: Frame, bot: Unit, at: Vector): AssessIn {
         theirs: f.theirs,
         fog: f.fog,
         fountain: f.fountain,
+        ncr,
+        creepDmg,
+        towerDmg,
+        steady: SafeGather.Steady(bot, f.t),
     };
 }
 
@@ -495,6 +608,13 @@ function line(bot: Unit, now: number): void {
         ["ne", d.ne],
         ["vis", d.vis],
         ["fog", d.fog],
+        ["fne", d.fne],
+        ["fdmg", whole(d.fdmg)],
+        ["ncr", d.ncr],
+        ["cdmg", whole(d.cdmg)],
+        ["tdmg", whole(d.tdmg)],
+        ["sus", whole(d.sus)],
+        ["tot", whole(d.tot)],
         ["eta", one(d.eta)],
         ["wt", one(d.wt)],
         ["wf", r1(d.wf)],

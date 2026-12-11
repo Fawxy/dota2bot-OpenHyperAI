@@ -154,6 +154,25 @@ export function Landing(bot: Unit, now: number): Safe.Inputs["landing"] {
     return out;
 }
 
+/**
+ * HP a second lost to damage that repeats: the lesser of the landing window's two halves, every source together. One hit (a nuke, a
+ * single shot) lands in one half and reads 0; damage over time, creeps or a tower on the hero land in both. Reads the samples only.
+ */
+export function Steady(bot: Unit, now: number): number {
+    const s = samplers[bot.GetPlayerID()];
+    if (s === undefined) return 0;
+    const half = SETTINGS.Window / 2;
+    let early = 0;
+    let late = 0;
+    for (const x of s.ring) {
+        const age = now - x.t;
+        if (age < 0 || age > SETTINGS.Window) continue;
+        if (age < half) late += x.hero + x.creeps + x.tower;
+        else early += x.hero + x.creeps + x.tower;
+    }
+    return math.min(early, late) / half;
+}
+
 // -------------------------------------------------------------------------------------------------------------- laners
 
 /** Per bot, per enemy pid: the damage it could deal us when it last reached us, and when. */
@@ -259,7 +278,8 @@ function enemyTowers(bot: Unit, now: number): TowerFact[] {
             const tw = GetTower(enemy, id);
             if (tw === undefined || tw === null || tw.IsNull() || !tw.IsAlive()) continue;
             const spa = (tw as Unit & { GetSecondsPerAttack?(): number }).GetSecondsPerAttack?.();
-            seen.towers.push({ unit: tw, at: tw.GetLocation(), reach: WorldFacts.TowerReach(tw, Threat.SETTINGS.TowerReach), dmg: tw.GetAttackDamage(), spa: spa !== undefined && spa > 0 ? spa : 1, target: tw.GetAttackTarget() ?? undefined });
+            // The game's reach, not TowerReach: a fogged enemy tower answers a wrong attack range and TowerReach caches it for every reader (danger_read towersOf).
+            seen.towers.push({ unit: tw, at: tw.GetLocation(), reach: WorldFacts.Reach(Threat.SETTINGS.TowerReach), dmg: tw.GetAttackDamage(), spa: spa !== undefined && spa > 0 ? spa : 1, target: tw.GetAttackTarget() ?? undefined });
         }
         towerFacts[team] = seen;
     }
@@ -281,7 +301,7 @@ function creepHitsOf(tw: TowerFact): number {
 const physSeen: Record<number, { t: number; f: number } | undefined> = {};
 
 /** The share of physical damage `bot` takes, read once a frame per hero (the lane spot asks about 50 places a frame). */
-function physFactor(bot: Unit, now: number): number {
+export function PhysFactor(bot: Unit, now: number): number {
     const pid = bot.GetPlayerID();
     const seen = physSeen[pid];
     if (seen !== undefined && seen.t === now) return seen.f;
@@ -292,14 +312,19 @@ function physFactor(bot: Unit, now: number): number {
 
 /** `Safe.Inputs.drawn` for `place` (`Ours.TowerRead`): one row per live enemy tower whose reach holds it and that would be on us inside the kill window. */
 function drawnAt(bot: Unit, now: number, place: Vector): Safe.Drawn[] {
+    return TowersOn(bot, now, place, SETTINGS.KillWindow);
+}
+
+/** One row per live enemy tower whose reach holds `place`: its damage on `bot` over `window` s from when it would be on us (`TowerDrawn`); none when that is 0. */
+export function TowersOn(bot: Unit, now: number, place: Vector, window: number): Safe.Drawn[] {
     const out: Safe.Drawn[] = [];
     const br = bot.GetBoundingRadius();
     let physF: number | undefined;
     for (const tw of enemyTowers(bot, now)) {
         if (dist(tw.at, place) > tw.reach + br) continue;
-        physF = physF ?? physFactor(bot, now);
+        physF = physF ?? PhysFactor(bot, now);
         const onUs = tw.target === bot;
-        const dmg = TowerDrawn(tw.dmg * physF, tw.spa, onUs, onUs ? 0 : creepHitsOf(tw), SETTINGS.KillWindow);
+        const dmg = TowerDrawn(tw.dmg * physF, tw.spa, onUs, onUs ? 0 : creepHitsOf(tw), window);
         if (dmg > 0) out.push({ src: "tower", dmg });
     }
     return out;
