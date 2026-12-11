@@ -11,7 +11,7 @@
  * `Ours.EscapeTp` (ability_item_usage_generic.lua `item_tpscroll`): case 2 of the escape teleport is held by a human ally
  * hero fighting nearby (`kind=tp_ally`; OHA counts only allies in attack mode, which a human never is) and exempts Huskar,
  * and Slark from level 6, as case 1 does (`kind=tp_exempt`); no teleport starts while an enemy hero is hitting the hero
- * (`kind=tp_hit`): the 3 s channel stands it still in reach.
+ * (`kind=tp_hit`): the 3 s channel stands it still in reach. Every teleport it lets through writes `kind=tp_go`.
  */
 import { BotMode, Unit } from "bots/ts_libs/dota";
 import * as Ours from "bots/FunLib/humaniser/ours";
@@ -149,12 +149,19 @@ function motiveWord(m: string | undefined): string {
     return "other";
 }
 
-/** After OHA chose to teleport: true refuses it while an enemy hero in reach has just hit the hero, switch on. */
+/**
+ * After OHA chose to teleport: true refuses it while an enemy hero in reach has just hit the hero, switch on. A teleport let
+ * through writes `kind=tp_go` (its motive, the hit read and enemies in reach), once per run, so an `ev=tp` with no `tp_go`
+ * before it was cast by Valve's C++, not OHA's Lua.
+ */
 export function HoldsChannel(bot: Unit, motive: string | undefined): boolean {
-    if (HeroHit.By(bot, SETTINGS.HitWindow) === 0) return false;
+    const hit = HeroHit.By(bot, SETTINGS.HitWindow);
     const near = bot.GetNearbyHeroes(SETTINGS.HitReach, true, BotMode.None) ?? [];
-    if (near.length === 0) return false;
+    if (hit === 0 || near.length === 0) {
+        if (startsRun(bot.GetPlayerID(), "tp_go")) line(bot, "tp_go", Ours.On("EscapeTp"), motiveWord(motive), hit, near.length);
+        return false;
+    }
     const on = Ours.On("EscapeTp");
-    if (startsRun(bot.GetPlayerID(), "tp_hit")) line(bot, "tp_hit", on, motiveWord(motive), undefined, near.length);
+    if (startsRun(bot.GetPlayerID(), "tp_hit")) line(bot, "tp_hit", on, motiveWord(motive), hit, near.length);
     return on;
 }

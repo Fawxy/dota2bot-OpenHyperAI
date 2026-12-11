@@ -332,13 +332,26 @@ local function motiveWord(m)
     end
     return "other"
 end
---- After OHA chose to teleport: true refuses it while an enemy hero in reach has just hit the hero, switch on.
+--- After OHA chose to teleport: true refuses it while an enemy hero in reach has just hit the hero, switch on. A teleport let
+-- through writes `kind=tp_go` (its motive, the hit read and enemies in reach), once per run, so an `ev=tp` with no `tp_go`
+-- before it was cast by Valve's C++, not OHA's Lua.
 function ____exports.HoldsChannel(bot, motive)
-    if HeroHit.By(bot, ____exports.SETTINGS.HitWindow) == 0 then
-        return false
-    end
+    local hit = HeroHit.By(bot, ____exports.SETTINGS.HitWindow)
     local near = bot:GetNearbyHeroes(____exports.SETTINGS.HitReach, true, BotMode.None) or ({})
-    if #near == 0 then
+    if hit == 0 or #near == 0 then
+        if startsRun(
+            bot:GetPlayerID(),
+            "tp_go"
+        ) then
+            line(
+                bot,
+                "tp_go",
+                Ours.On("EscapeTp"),
+                motiveWord(motive),
+                hit,
+                #near
+            )
+        end
         return false
     end
     local on = Ours.On("EscapeTp")
@@ -351,7 +364,7 @@ function ____exports.HoldsChannel(bot, motive)
             "tp_hit",
             on,
             motiveWord(motive),
-            nil,
+            hit,
             #near
         )
     end

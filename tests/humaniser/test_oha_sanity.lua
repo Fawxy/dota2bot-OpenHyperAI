@@ -113,6 +113,8 @@ bot.hitByHero = true
 check("channel on: hit with an enemy in reach, held", M.HoldsChannel(bot, "撤退:2") == true)
 l = sanity("tp_hit")
 check("channel: the line names the case", #l == 1 and has(l[1], "why=escape2", "ne=1"), l[1])
+local go = sanity("tp_go")
+check("channel: the teleport let through before the hit wrote tp_go", #go == 1 and has(go[1], "why=escape2", "th=0", "ne=1"), go[1])
 enemies = {}
 check("channel: hit but no enemy hero in reach (a spell from range), the teleport goes", M.HoldsChannel(bot, "撤退:2") == false)
 

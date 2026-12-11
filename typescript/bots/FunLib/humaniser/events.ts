@@ -4244,7 +4244,8 @@ export const EVENTS = {
      *  first ask. `kind`: grab_cast (`J.IsGoingOnSomeone` asked during team roam's last-hit grab, `Ours.RoamGrab`), grab_creep
      *  (team roam's Think about to attack a creep its latest desire call did not pick), tp_ally (case 2 of the escape teleport
      *  with a human ally hero fighting within 1,500, `Ours.EscapeTp`), tp_exempt (case 2 for Huskar, or Slark from level 6),
-     *  tp_hit (a teleport OHA chose within 1 s of an enemy hero's hit with one within 1,200). */
+     *  tp_hit (a teleport OHA chose within 1 s of an enemy hero's hit with one within 1,200), tp_go (a teleport OHA's Lua let
+     *  through, either arm: an `ev=tp` with none before it was Valve's C++). */
     sanity: {
         pid: "num",
         kind: "str",
@@ -4252,9 +4253,9 @@ export const EVENTS = {
         /** grab, stale, human, the hero's name (tp_exempt), or the teleport's motive (tp_hit: escape1 to escape3, defend, help, ancient, heal, other). */
         why: "str",
         hp: "num",
-        /** grab_cast: 1 when the hero's `GetTarget` was a hero (what an engage branch reads). */
+        /** grab_cast: 1 when the hero's `GetTarget` was a hero (what an engage branch reads); tp_hit and tp_go: HeroHit.By over 1 s (0 none, 1 a player's units, 2 a listed hero). */
         th: "num",
-        /** tp_hit: enemy heroes within 1,200. */
+        /** tp_hit and tp_go: enemy heroes within 1,200. */
         ne: "num",
     },
     /** Sustain: OHA's retreat teleport home would have cast and sustain held it (SustainAct.HoldsTeleport), once per run of refusals; `why` is OHA's case (1: no enemy near, 3: level 9+ and at most one enemy), `hp` %. A refused case 1 may fall through to OHA's escape (case 2) in the same call, so a refusal followed by an `ev=cast ab=item_tpscroll` at the same `t` is an escape, not a held trip. */
