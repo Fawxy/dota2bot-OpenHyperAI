@@ -182,14 +182,14 @@ export function Spot(this: void, i: In): Out {
 let frameAt = -1;
 const frame: Record<string, Out | undefined> = {};
 
-/** One answer per hero and target per frame (`DotaTime()`); `make` builds the input only on the first ask. */
-export function Ask(this: void, pid: number, tgt: string, make: () => In): Out {
+/** One answer per hero, target, use and due time per frame (`DotaTime()`); `make` builds the input only on the first ask. */
+export function Ask(this: void, pid: number, tgt: string, use: string, due: number | undefined, make: () => In): Out {
     const now = DotaTime();
     if (now !== frameAt) {
         frameAt = now;
         for (const [k] of pairs(frame)) frame[k as string] = undefined;
     }
-    const key = `${pid}|${tgt}`;
+    const key = `${pid}|${tgt}|${use}|${due ?? "-"}`;
     let o = frame[key];
     if (o === undefined) {
         o = Spot(make());

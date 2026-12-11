@@ -24,7 +24,7 @@ export const SETTINGS = {
     MeleeRange: 300,
     /** An unseen enemy is counted for this many seconds after its sighting (judgement: the leash caps its growth at `Leash.UnseenCap`). */
     UnseenWithin: 8,
-    /** The attack reach an unseen enemy is given: the fog read carries no unit to read its range from (judgement: a ranged hero's). */
+    /** The attack reach of an unseen enemy the fog read has never seen (judgement: a ranged hero's); a hero it has seen gets its own range and hulls. */
     UnseenAttack: 600,
     /** The step-back the `sbk` fields assume (world units; the design's 150). */
     StepBack: 150,
@@ -105,7 +105,7 @@ function foesOf(bot: Unit): Foes {
             for (const [n] of string.gmatch(r.scap ?? "", "[^,]+")) scap = addName(scap, n);
             for (const [n] of string.gmatch(r.sdis ?? "", "[^,]+")) sdis = addName(sdis, n);
         } else if (!e.seen && e.tss <= SETTINGS.UnseenWithin) {
-            foes.push({ pid: e.pid, x: e.at.x, y: e.at.y, tss: math.max(e.tss, 0.01), speed: e.speed ?? Threat.SETTINGS.MissingSpeed, reach: SETTINGS.UnseenAttack, src: "attack" });
+            foes.push({ pid: e.pid, x: e.at.x, y: e.at.y, tss: math.max(e.tss, 0.01), speed: e.speed ?? Threat.SETTINGS.MissingSpeed, reach: e.range !== undefined && e.hull !== undefined ? EnemyReach.Reach(e.range, e.hull, bot.GetBoundingRadius()) : SETTINGS.UnseenAttack, src: "attack" });
             nun++;
         }
     }
@@ -128,6 +128,26 @@ export function TowerOk(bot: Unit): (this: void, p: Vec) => boolean {
         for (const t of towers) if (dist(p, t) < t.reach) return false;
         return IsLocationPassable(Vector(p.x, p.y, z));
     };
+}
+
+/** Our nearest standing tower, or our ancient: the place a tie between spots is broken towards. */
+function homeOf(bot: Unit): Vec | undefined {
+    const me = bot.GetLocation();
+    let best: Vec | undefined;
+    let bd = math.huge;
+    for (const t of bot.GetNearbyTowers(SETTINGS.TowerRadius, false) ?? []) {
+        const at = t.GetLocation();
+        if (at === null || at === undefined) continue;
+        const d = dist(me, at);
+        if (d < bd) {
+            bd = d;
+            best = { x: at.x, y: at.y };
+        }
+    }
+    if (best !== undefined) return best;
+    const a = GetAncient(bot.GetTeam());
+    const at = a !== undefined && a !== null && !a.IsNull() ? a.GetLocation() : undefined;
+    return at !== undefined && at !== null ? { x: at.x, y: at.y } : undefined;
 }
 
 export interface Req {
@@ -155,7 +175,8 @@ function write(r: Req): void {
     const hero = { x: me.x, y: me.y };
     const speed = math.max(bot.GetCurrentMovementSpeed(), Leash.SETTINGS.MinSpeed);
     const f = foesOf(bot);
-    const out = Leash.Ask(pid, r.tgt, () => ({
+    const dueFor = r.use === "creep" ? r.due : undefined;
+    const out = Leash.Ask(pid, r.tgt, r.use, dueFor, () => ({
         hero,
         target: r.target,
         ourReach: r.ourReach,
@@ -164,7 +185,8 @@ function write(r: Req): void {
         heroTarget: r.heroTarget,
         enemies: f.foes,
         ok: r.ok,
-        due: r.use === "creep" ? r.due : undefined,
+        due: dueFor,
+        home: homeOf(bot),
     }));
     const spot = r.spot ?? hero;
     const cl0 = Leash.ClearanceAt(spot, f.foes).cl;

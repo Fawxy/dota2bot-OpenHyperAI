@@ -6,7 +6,6 @@
  * docs/team/slices/threat.md says otherwise.
  */
 import { Team, Tower, Unit, UnitType, Vector } from "bots/ts_libs/dota";
-import * as EnemyReach from "bots/FunLib/humaniser/enemy_reach";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as WorldFacts from "bots/FunLib/humaniser/world_facts";
 import * as RetreatState from "bots/FunLib/humaniser/retreat_state";
@@ -447,12 +446,13 @@ export function Reader(bot: Unit, horizon: number, opts?: ReadOpts): (this: void
         visible[f.pid] = true;
         if (opts?.passive !== true && f.sp !== undefined && f.sp > 0) speeds[f.pid] = f.sp;
         if (f.at === null || f.at === undefined) continue;
-        enemies.push({ u: e, pid: f.pid, at: f.at, run: f.sp * horizon + EnemyReach.Reach(f.range, f.hull, hull) });
+        // Attack range plus both hulls, summed in this order so the answers match the bit; EnemyReach.Reach is the home of the quantity.
+        enemies.push({ u: e, pid: f.pid, at: f.at, run: f.sp * horizon + f.range + f.hull + hull });
     }
     const allies: Seen[] = [];
     for (const a of fixed.allies) {
         if (a.u === bot || RetreatState.Running(a.u)) continue;
-        allies.push({ u: a.u, pid: a.pid, at: a.at, run: a.sp * horizon + EnemyReach.Reach(a.range, a.hull, hull) });
+        allies.push({ u: a.u, pid: a.pid, at: a.at, run: a.sp * horizon + a.range + a.hull + hull });
     }
     const enemyTowers = fixed.enemyTowers;
     const enemyTowerAt = fixed.enemyTowerAt;
@@ -547,7 +547,7 @@ export function Reader(bot: Unit, horizon: number, opts?: ReadOpts): (this: void
             if (!escapeItem) {
                 const ours = bot.GetCurrentMovementSpeed();
                 for (const e of chasers) {
-                    if (e.GetCurrentMovementSpeed() >= ours || GetUnitToUnitDistance(bot, e) - EnemyReach.Attack(e, bot) < s.EscapeMargin) {
+                    if (e.GetCurrentMovementSpeed() >= ours || GetUnitToUnitDistance(bot, e) - e.GetAttackRange() - e.GetBoundingRadius() - hull < s.EscapeMargin) {
                         escape = false;
                         break;
                     }

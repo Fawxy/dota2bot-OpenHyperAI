@@ -73,6 +73,17 @@ do -- the nearest clear spot beats a farther, clearer one
 	check("nearest: a clear spot is taken over a nearer covered one", mixed.cl >= 0 and mixed.spot.x < 0 + 301, tostring(mixed.spot.x) .. " " .. tostring(mixed.cl))
 end
 
+do -- two equal spots are split by the tower the hero stays nearer
+	local free = { hero = { x = 0, y = 0 }, target = { x = 0, y = 0 }, ourReach = 600, speed = 300, ap = 0.3, heroTarget = false, enemies = {} }
+	free.home = { x = -1000, y = 0 }
+	local west = Leash.Spot(free)
+	free.home = { x = 1000, y = 0 }
+	local east = Leash.Spot(free)
+	free.home = { x = 0, y = 1000 }
+	local north = Leash.Spot(free)
+	check("home: with every ring-325 spot equally near, the one nearer our tower", west.spot.x < -300 and east.spot.x > 300 and north.spot.y > 300, west.spot.x .. " " .. east.spot.x .. " " .. north.spot.y)
+end
+
 do -- the candidate checks and ties
 	local e = foe({ x = 2000, y = 0, reach = 100 })
 	local blocked = Leash.Spot({ hero = { x = 0, y = 0 }, target = { x = 0, y = 0 }, ourReach = 600, speed = 300, ap = 0.3, heroTarget = false, enemies = { e }, ok = function(p) return p.x < 0 end })

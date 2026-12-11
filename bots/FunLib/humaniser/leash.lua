@@ -177,8 +177,8 @@ function ____exports.Spot(i)
 end
 local frameAt = -1
 local frame = {}
---- One answer per hero and target per frame (`DotaTime()`); `make` builds the input only on the first ask.
-function ____exports.Ask(pid, tgt, make)
+--- One answer per hero, target, use and due time per frame (`DotaTime()`); `make` builds the input only on the first ask.
+function ____exports.Ask(pid, tgt, use, due, make)
     local now = DotaTime()
     if now ~= frameAt then
         frameAt = now
@@ -186,7 +186,7 @@ function ____exports.Ask(pid, tgt, make)
             frame[k] = nil
         end
     end
-    local key = (tostring(pid) .. "|") .. tgt
+    local key = (((((tostring(pid) .. "|") .. tgt) .. "|") .. use) .. "|") .. tostring(due or "-")
     local o = frame[key]
     if o == nil then
         o = ____exports.Spot(make())

@@ -432,7 +432,7 @@ end
 --- The leash shadow's line for `bot` on `enemy` (`ev=leash`, leash_shadow.ts): the harass go decision, its prime or a swing. The leash's
 -- candidate checks are PickSpot's: their creeps' draw (`Clear`), enemy towers, walkable ground. Reads and logs; nothing is ordered.
 function ____exports.LeashLine(bot, enemy, use, ph, aid, spot)
-    if not Telemetry.IsEnabled() or not seen(enemy) then
+    if not Telemetry.IsEnabled() or Telemetry.Get().Leash ~= true or not seen(enemy) then
         return
     end
     local at = enemy:GetLocation()

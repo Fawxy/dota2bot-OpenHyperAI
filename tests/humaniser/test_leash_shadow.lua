@@ -59,17 +59,21 @@ do -- a melee hero standing 400 from a creep, with an enemy hero 700 from it: th
 	check("stand: again the next second", #leashLines(out) == 1)
 end
 
-do -- an enemy out of sight counts from the fog read: its last place and seconds unseen
+do -- an enemy out of sight counts from the fog read: its last place and seconds unseen, at its own range and speed
 	local w = world()
 	local h = hero(1)
-	local hid = MakeUnit({ pid = 7, team = 3, bot = true, loc = Vector(5000, 5000) })
-	hid.hiddenFrom = { [OBSERVER] = true }
-	LAST_SEEN[7] = { location = Vector(500, -5000), time_since_seen = 2 }
+	local hid = MakeUnit({ pid = 7, team = 3, bot = true, loc = Vector(500, -5000) })
+	hid.range, hid.hull, hid.speed = 150, 24, 300
 	local c = MakeCreep({ team = 3, x = 400, y = -5000, hp = 80 })
 	w.targets = { { creep = c, kind = "lasthit", eta = 0, due = 2, walk = 0, dies = 3, ranged = false } }
+	capture(function() w.LS.Stand(h) end) -- in sight: the fog read keeps its range, hull and speed
+	hid.hiddenFrom = { [OBSERVER] = true }
+	LAST_SEEN[7] = { location = Vector(500, -5000), time_since_seen = 2 }
+	T = 101
 	local out = capture(function() w.LS.Stand(h) end)
 	local l = leashLines(out)
-	check("unseen: counted in nun, not nen, and binding by its grown reach", #l == 1 and num(l[1], "nun") == 1 and num(l[1], "nen") == 0 and num(l[1], "bind") == 7 and num(l[1], "brch") > 600, l[1])
+	check("unseen: counted in nun, not nen", #l == 1 and num(l[1], "nun") == 1 and num(l[1], "nen") == 0 and num(l[1], "bind") == 7, l[1])
+	check("unseen: a melee hero binds at its own range and hulls plus two seconds of its speed, not at the 600 fallback", num(l[1], "brch") == 150 + 24 + 24 + 300 * 2 and field(l[1], "bsrc") == "attack", l[1])
 end
 
 do -- not for a ranged hero, a hero with a task or one not in Valve's laning
@@ -109,6 +113,8 @@ end
 
 do -- the switch
 	local w = world({ Enable = true, Leash = false })
+	local c = MakeCreep({ team = 3, x = 300, y = -5000, hp = 80 })
+	w.targets = { { creep = c, kind = "lasthit", eta = 0, due = 2, walk = 0, dies = 3, ranged = false } }
 	local out = capture(function() w.LS.Stand(hero(1)) end)
 	check("switch: Telemetry.Leash off writes nothing", #leashLines(out) == 0)
 end

@@ -259,7 +259,7 @@ function reachOn(a: Unit, b: Unit): number {
  * candidate checks are PickSpot's: their creeps' draw (`Clear`), enemy towers, walkable ground. Reads and logs; nothing is ordered.
  */
 export function LeashLine(bot: Unit, enemy: Unit, use: "harass" | "swing", ph: "offer" | "act", aid: number | undefined, spot?: Vec): void {
-    if (!Telemetry.IsEnabled() || !seen(enemy)) return;
+    if (!Telemetry.IsEnabled() || Telemetry.Get().Leash !== true || !seen(enemy)) return;
     const at = enemy.GetLocation();
     const creeps = theirCreeps(bot);
     const towers = LeashShadow.TowerOk(bot);

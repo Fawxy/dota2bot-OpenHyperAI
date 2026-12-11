@@ -221,7 +221,6 @@ local Shop = ____dota.Shop
 local Team = ____dota.Team
 local Tower = ____dota.Tower
 local UnitType = ____dota.UnitType
-local EnemyReach = require(GetScriptDirectory().."/FunLib/humaniser/enemy_reach")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local Threat = require(GetScriptDirectory().."/FunLib/humaniser/threat")
 local WorldFacts = require(GetScriptDirectory().."/FunLib/humaniser/world_facts")
@@ -440,11 +439,7 @@ local function pointCost(bot, p, t, towers, creeps, heroes)
     end
     local n = 0
     for ____, e in ipairs(heroes) do
-        local run = e:GetCurrentMovementSpeed() * t + EnemyReach.Reach(
-            e:GetAttackRange(),
-            e:GetBoundingRadius(),
-            br
-        )
+        local run = e:GetCurrentMovementSpeed() * t + e:GetAttackRange() + e:GetBoundingRadius() + br
         if dist(
             e:GetLocation(),
             p

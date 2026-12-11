@@ -136,7 +136,11 @@ local function foesOf(bot)
                         y = e.at.y,
                         tss = math.max(e.tss, 0.01),
                         speed = e.speed or Threat.SETTINGS.MissingSpeed,
-                        reach = ____exports.SETTINGS.UnseenAttack,
+                        reach = e.range ~= nil and e.hull ~= nil and EnemyReach.Reach(
+                            e.range,
+                            e.hull,
+                            bot:GetBoundingRadius()
+                        ) or ____exports.SETTINGS.UnseenAttack,
                         src = "attack"
                     }
                     nun = nun + 1
@@ -195,6 +199,39 @@ function ____exports.TowerOk(bot)
         return IsLocationPassable(Vector(p.x, p.y, z))
     end
 end
+--- Our nearest standing tower, or our ancient: the place a tie between spots is broken towards.
+local function homeOf(bot)
+    local me = bot:GetLocation()
+    local best
+    local bd = math.huge
+    for ____, t in ipairs(bot:GetNearbyTowers(____exports.SETTINGS.TowerRadius, false) or ({})) do
+        do
+            local __continue33
+            repeat
+                local at = t:GetLocation()
+                if at == nil or at == nil then
+                    __continue33 = true
+                    break
+                end
+                local d = dist(me, at)
+                if d < bd then
+                    bd = d
+                    best = {x = at.x, y = at.y}
+                end
+                __continue33 = true
+            until true
+            if not __continue33 then
+                break
+            end
+        end
+    end
+    if best ~= nil then
+        return best
+    end
+    local a = GetAncient(bot:GetTeam())
+    local at = a ~= nil and a ~= nil and not a:IsNull() and a:GetLocation() or nil
+    return at ~= nil and at ~= nil and ({x = at.x, y = at.y}) or nil
+end
 local function write(r)
     local bot = r.bot
     local pid = bot:GetPlayerID()
@@ -205,37 +242,37 @@ local function write(r)
         Leash.SETTINGS.MinSpeed
     )
     local f = foesOf(bot)
+    local ____temp_1
+    if r.use == "creep" then
+        ____temp_1 = r.due
+    else
+        ____temp_1 = nil
+    end
+    local dueFor = ____temp_1
     local out = Leash.Ask(
         pid,
         r.tgt,
+        r.use,
+        dueFor,
         function()
             local ____hero_4 = hero
             local ____r_target_5 = r.target
             local ____r_ourReach_6 = r.ourReach
             local ____speed_7 = speed
-            local ____this_2
-            ____this_2 = bot
-            local ____opt_1 = ____this_2.GetAttackPoint
-            local ____temp_8 = ____opt_1 and ____opt_1(____this_2) or 0
-            local ____r_heroTarget_9 = r.heroTarget
-            local ____f_foes_10 = f.foes
-            local ____r_ok_11 = r.ok
-            local ____temp_3
-            if r.use == "creep" then
-                ____temp_3 = r.due
-            else
-                ____temp_3 = nil
-            end
+            local ____this_3
+            ____this_3 = bot
+            local ____opt_2 = ____this_3.GetAttackPoint
             return {
                 hero = ____hero_4,
                 target = ____r_target_5,
                 ourReach = ____r_ourReach_6,
                 speed = ____speed_7,
-                ap = ____temp_8,
-                heroTarget = ____r_heroTarget_9,
-                enemies = ____f_foes_10,
-                ok = ____r_ok_11,
-                due = ____temp_3
+                ap = ____opt_2 and ____opt_2(____this_3) or 0,
+                heroTarget = r.heroTarget,
+                enemies = f.foes,
+                ok = r.ok,
+                due = dueFor,
+                home = homeOf(bot)
             }
         end
     )
@@ -317,25 +354,25 @@ local function write(r)
     }
     if r.use == "swing" then
         local b = bot
-        local ____opt_12 = b.GetLastAttackTime
-        local la = ____opt_12 and ____opt_12(b)
-        local ____temp_16
+        local ____opt_8 = b.GetLastAttackTime
+        local la = ____opt_8 and ____opt_8(b)
+        local ____temp_12
         if la ~= nil then
-            local ____opt_14 = b.GetSecondsPerAttack
-            ____temp_16 = la + (____opt_14 and ____opt_14(b) or 1) - GameTime()
+            local ____opt_10 = b.GetSecondsPerAttack
+            ____temp_12 = la + (____opt_10 and ____opt_10(b) or 1) - GameTime()
         else
-            ____temp_16 = nil
+            ____temp_12 = nil
         end
-        local next = ____temp_16
+        local next = ____temp_12
         local step = ____exports.SETTINGS.StepBack / speed
         local bind = Leash.ClearanceAt(hero, f.foes).bind
-        local ____temp_17
+        local ____temp_13
         if bind ~= nil then
-            ____temp_17 = closing(pid, bind.pid)
+            ____temp_13 = closing(pid, bind.pid)
         else
-            ____temp_17 = nil
+            ____temp_13 = nil
         end
-        local ecl = ____temp_17
+        local ecl = ____temp_13
         local inside = bind ~= nil and dist(hero, bind) < Leash.ReachOf(bind) - (bind.step or 0)
         fields[#fields + 1] = {"ebd", cl0 < 0 and 1 or 0}
         fields[#fields + 1] = {
@@ -406,32 +443,32 @@ function ____exports.Creep(bot, creep, cid, ph, aid, due)
         end
         local me = bot:GetLocation()
         local reach = EnemyReach.Attack(bot, creep)
-        local ____write_26 = write
-        local ____ph_19 = ph
-        local ____bot_20 = bot
-        local ____tostring_result_21 = tostring(cid)
-        local ____temp_22 = {x = at.x, y = at.y}
-        local ____temp_23 = ph == "offer" and Offer.StandSpot({x = me.x, y = me.y}, {x = at.x, y = at.y}, reach) or nil
-        local ____aid_24 = aid
-        local ____exports_TowerOk_result_25 = ____exports.TowerOk(bot)
-        local ____temp_18
+        local ____write_22 = write
+        local ____ph_15 = ph
+        local ____bot_16 = bot
+        local ____tostring_result_17 = tostring(cid)
+        local ____temp_18 = {x = at.x, y = at.y}
+        local ____temp_19 = ph == "offer" and Offer.StandSpot({x = me.x, y = me.y}, {x = at.x, y = at.y}, reach) or nil
+        local ____aid_20 = aid
+        local ____exports_TowerOk_result_21 = ____exports.TowerOk(bot)
+        local ____temp_14
         if ph == "offer" then
-            ____temp_18 = due
+            ____temp_14 = due
         else
-            ____temp_18 = nil
+            ____temp_14 = nil
         end
-        ____write_26({
+        ____write_22({
             use = "creep",
-            ph = ____ph_19,
-            bot = ____bot_20,
-            tgt = ____tostring_result_21,
-            target = ____temp_22,
+            ph = ____ph_15,
+            bot = ____bot_16,
+            tgt = ____tostring_result_17,
+            target = ____temp_18,
             ourReach = reach,
             heroTarget = false,
-            spot = ____temp_23,
-            aid = ____aid_24,
-            ok = ____exports_TowerOk_result_25,
-            due = ____temp_18
+            spot = ____temp_19,
+            aid = ____aid_20,
+            ok = ____exports_TowerOk_result_21,
+            due = ____temp_14
         })
     end)
     if not ok then
@@ -464,18 +501,18 @@ function ____exports.Stand(bot)
         local best
         for ____, t in ipairs(verbs.laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = ____exports.SETTINGS.StandWithin})) do
             do
-                local __continue57
+                local __continue63
                 repeat
                     if t.kind ~= "lasthit" then
-                        __continue57 = true
+                        __continue63 = true
                         break
                     end
                     if best == nil or t.due < best.due then
                         best = {creep = t.creep, due = t.due}
                     end
-                    __continue57 = true
+                    __continue63 = true
                 until true
-                if not __continue57 then
+                if not __continue63 then
                     break
                 end
             end
