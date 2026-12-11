@@ -11,7 +11,7 @@
  *    again (`Recheck`) and, rule 9, an action of the hero's under way is not ordered over.
  * 2. `hit`, hard from the prime (the commit point; `phase=order` on the job line): `Action_AttackUnit(enemy)`, re-given only when the hero
  *    is not attacking the enemy and at most every `Reorder`, the last order by `Free` after the prime, so every order falls inside the
- *    cooldown. At a swing where the leash's step-back condition holds the row writes one shadow line a attempt (`kind=harass_exit`) and goes on. It ends at `Free`, or early when the enemy is dead or unseen (`gone`) or beyond our reach plus `Flee` (`fled`).
+ *    cooldown. At a swing where the leash's step-back condition holds the row writes one shadow line an attempt (`kind=harass_exit`) and goes on. It ends at `Free`, or early when the enemy is dead or unseen (`gone`) or beyond our reach plus `Flee` (`fled`).
  * 3. `back`, soft: a walk to `Back` outside the enemy's reach on the line from it through the hero, for at most `BackFor`; then the
  *    next row down (stock's laning, the creep row).
  * The creep row sits above: a creep of ours coming due takes the hero at its own read (`Decider.Offer`), replacing this task.
@@ -131,7 +131,7 @@ function nearAt(bot: Unit): Telemetry.Fields<"job"> {
  * attempt (`ev=choice kind=harass_exit go=0 why=off src=shadow`). Nothing is ended or ordered.
  */
 function exitShadow(bot: Unit, a: Attempt): void {
-    if (a.xshadow || !Telemetry.IsEnabled()) return;
+    if (a.xshadow || !LeashShadow.On()) return;
     const brk = LeashShadow.Check(bot);
     if (!brk.sbk) return;
     a.xshadow = true;
@@ -155,7 +155,7 @@ function exitShadow(bot: Unit, a: Attempt): void {
 /** One step's reads in the hit and back phases: the attacks the hero began since the prime and the draw on it. */
 function watch(bot: Unit, a: Attempt): void {
     // Every frame, so `ecl` has two samples within a second at a swing.
-    if (Telemetry.IsEnabled()) LeashShadow.Sample(bot);
+    LeashShadow.Sample(bot);
     const n = onMe(bot);
     if (n > a.peak) a.peak = n;
     if (n > 0 && a.drawAt === undefined && a.primeAt !== undefined) {

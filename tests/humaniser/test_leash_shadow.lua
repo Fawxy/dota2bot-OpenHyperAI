@@ -125,6 +125,10 @@ do -- sbk: the step-back fires for an enemy inside its reach without the step, o
 	l = walk(3, 5)
 	check("sbk: a sustained walk-in (0.5 s) is a step-back, the enemy still outside its reach without the step", num(l, "cdur") >= 0.4 and num(l, "ein") == 0 and num(l, "sbk") == 1 and num(l, "lure") == 0, l)
 	w, h, foe, swing, walk = setup()
+	for _, i in ipairs({ 0, 6 }) do T = 300 + i / 10 foe.loc = Vector(586 - 5 * i, -5000) w.LS.Check(h) end
+	l = swing()
+	check("sbk: two samples 0.6 s apart are one movement, not a run held CloseFor", num(l, "ecl") > 0 and num(l, "cdur") < 0.4 and num(l, "sbk") == 0, l)
+	w, h, foe, swing, walk = setup()
 	h.loc = Vector(0, -5000)
 	for i = 0, 6 do T = 300 + i / 10 h.loc = Vector(i * 3, -5000) foe.loc = Vector(586, -5000) w.LS.Check(h) end
 	l = swing()

@@ -221,9 +221,7 @@ function start(bot, now)
     if enemy == nil then
         return nil
     end
-    if Telemetry.IsEnabled() then
-        LeashShadow.Sample(bot)
-    end
+    LeashShadow.Sample(bot)
     local reach = reachOn(bot, enemy)
     local theirReach = reachOn(enemy, bot)
     if ed > reach + ____exports.SETTINGS.WalkIn + ____exports.SETTINGS.Step then
@@ -236,24 +234,24 @@ function start(bot, now)
     local lure = false
     for ____, c in ipairs(mine) do
         do
-            local __continue77
+            local __continue76
             repeat
                 if not c:IsAlive() then
-                    __continue77 = true
+                    __continue76 = true
                     break
                 end
                 local at = c:GetLocation()
                 if at == nil or at == nil then
-                    __continue77 = true
+                    __continue76 = true
                     break
                 end
                 own[#own + 1] = {x = at.x, y = at.y}
                 if Lure.Near(c, enemy, eAt) then
                     lure = true
                 end
-                __continue77 = true
+                __continue76 = true
             until true
-            if not __continue77 then
+            if not __continue76 then
                 break
             end
         end
@@ -262,11 +260,11 @@ function start(bot, now)
     local towers = {}
     for ____, t in ipairs(bot:GetNearbyTowers(____exports.SETTINGS.TowerRadius, true) or ({})) do
         do
-            local __continue82
+            local __continue81
             repeat
                 local at = t:GetLocation()
                 if at == nil or at == nil then
-                    __continue82 = true
+                    __continue81 = true
                     break
                 end
                 towers[#towers + 1] = {
@@ -274,9 +272,9 @@ function start(bot, now)
                     y = at.y,
                     reach = WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull
                 }
-                __continue82 = true
+                __continue81 = true
             until true
-            if not __continue82 then
+            if not __continue81 then
                 break
             end
         end
@@ -301,18 +299,18 @@ function start(bot, now)
     local offers = Tasks.Verbs().laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = ____exports.SETTINGS.Quiet})
     for ____, t in ipairs(offers) do
         do
-            local __continue87
+            local __continue86
             repeat
                 if t.kind == "prehit" or not LaneOffers.Reachable(t) then
-                    __continue87 = true
+                    __continue86 = true
                     break
                 end
                 if soon == nil or t.due < soon then
                     soon = t.due
                 end
-                __continue87 = true
+                __continue86 = true
             until true
-            if not __continue87 then
+            if not __continue86 then
                 break
             end
         end
@@ -383,8 +381,6 @@ ____exports.SETTINGS = {
     FightMargin = 300,
     Arrive = 50,
     Quiet = 3,
-    Lure = Lure.SETTINGS.Lure,
-    LureHp = Lure.SETTINGS.LureHp,
     Radius = 1600
 }
 FROM = {[BotMode.None] = true, [BotMode.Laning] = true, [BotMode.Farm] = true}
@@ -653,7 +649,7 @@ end
 --- The would-be refusal, shadow only: a start (the row's, or the shadow cycle's) while the step-back condition holds at the hero's place is
 -- written as `ev=choice kind=harass go=0 why=closing src=shadow` (a line a second a hero at most) and goes on. Nothing is refused.
 function ____exports.RefuseShadow(bot, p)
-    if not Telemetry.IsEnabled() then
+    if not LeashShadow.On() then
         return
     end
     local brk = LeashShadow.Check(bot)
@@ -703,9 +699,7 @@ function ____exports.RefuseShadow(bot, p)
 end
 --- Stages 2 and 3 for an open cycle, each frame the shadow runs; closes it with its fate.
 local function advance(bot, pid, c, now)
-    if Telemetry.IsEnabled() then
-        LeashShadow.Sample(bot)
-    end
+    LeashShadow.Sample(bot)
     if onHero(bot) then
         c.realHit = true
     end

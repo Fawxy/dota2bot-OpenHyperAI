@@ -212,7 +212,7 @@ end
 --- The would-be exit, shadow only: at a swing in the hit phase where the leash's step-back condition holds for the binding enemy, one line an
 -- attempt (`ev=choice kind=harass_exit go=0 why=off src=shadow`). Nothing is ended or ordered.
 local function exitShadow(bot, a)
-    if a.xshadow or not Telemetry.IsEnabled() then
+    if a.xshadow or not LeashShadow.On() then
         return
     end
     local brk = LeashShadow.Check(bot)
@@ -256,9 +256,7 @@ local function exitShadow(bot, a)
 end
 --- One step's reads in the hit and back phases: the attacks the hero began since the prime and the draw on it.
 local function watch(bot, a)
-    if Telemetry.IsEnabled() then
-        LeashShadow.Sample(bot)
-    end
+    LeashShadow.Sample(bot)
     local n = onMe(bot)
     if n > a.peak then
         a.peak = n

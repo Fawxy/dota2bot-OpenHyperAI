@@ -68,7 +68,8 @@ export function ResetCache(): void {
     Leash.ResetCache();
 }
 
-function on(): boolean {
+/** Telemetry on with the leash key: the gate of every read here. */
+export function On(): boolean {
     return Telemetry.IsEnabled() && Telemetry.Get().Leash === true;
 }
 
@@ -274,7 +275,7 @@ function sample(pid: number, hero: Vec, foes: { pid: number; x: number; y: numbe
         if (prev !== undefined && now - prev.t > 0 && now - prev.t <= 1 && d > 0) {
             const along = ((f.x - prev.x) * (hero.x - f.x) + (f.y - prev.y) * (hero.y - f.y)) / d;
             cur.ecl = along / (now - prev.t);
-            if (along > 0) cur.since = prev.since ?? prev.t;
+            if (along > 0) cur.since = now - prev.t <= 2 * SETTINGS.SampleEvery ? (prev.since ?? prev.t) : now;
         }
         gaps[key] = cur;
     }
@@ -292,6 +293,7 @@ function closing(pid: number, epid: number, now: number): Leash.Closing | undefi
  * closing of `Check` has two samples within a second at the moment a line is written. No reach, spell or lure read happens here.
  */
 export function Sample(bot: Unit, force = false): void {
+    if (!On()) return;
     const pid = bot.GetPlayerID();
     const now = DotaTime();
     const last = sampledAt[pid];
@@ -353,14 +355,14 @@ export function Detail(bot: Unit, brk: Leash.Break): Telemetry.Fields<"choice"> 
 
 /** One line; an error is reported and swallowed. */
 export function Line(r: Req): void {
-    if (!on()) return;
+    if (!On()) return;
     const [ok, err] = pcall(write, r);
     if (!ok) Telemetry.Failed("LeashShadow.Line", err);
 }
 
 /** The creep read's line for `creep` at `ph`: the row's spot is the engine's stand spot at our reach. */
 export function Creep(bot: Unit, creep: Unit, cid: number, ph: "offer" | "act", aid: number | undefined, due?: number): void {
-    if (!on()) return;
+    if (!On()) return;
     const [ok, err] = pcall(() => {
         const at = creep.GetLocation();
         if (at === null || at === undefined) return;
@@ -385,7 +387,7 @@ export function Creep(bot: Unit, creep: Unit, cid: number, ph: "offer" | "act", 
 
 /** Once a second for a melee hero in Valve's laning with no task of ours: the leash spot beside the hero's place, for the next creep to die. Both teams. */
 export function Stand(bot: Unit): void {
-    if (!on() || !bot.IsBot() || !bot.IsAlive()) return;
+    if (!On() || !bot.IsBot() || !bot.IsAlive()) return;
     const pid = bot.GetPlayerID();
     const now = DotaTime();
     const n = math.floor((now + (pid % 2) * (SETTINGS.StandEvery / 2)) / SETTINGS.StandEvery + 1e-6);

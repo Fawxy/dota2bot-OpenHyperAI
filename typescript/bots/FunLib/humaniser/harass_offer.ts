@@ -84,9 +84,6 @@ export const SETTINGS = {
     Arrive: 50,
     /** No last hit or deny of the hero's own due within this (s; judgement: the creep row's work comes first). */
     Quiet: 3,
-    /** Their hero is "coming for" our creep under `LureHp` of its HP within its reach plus this (judgement; the lure read's, lure.ts). */
-    Lure: Lure.SETTINGS.Lure,
-    LureHp: Lure.SETTINGS.LureHp,
     /** Enemy heroes and creeps are read this far from the hero. */
     Radius: 1600,
 };
@@ -411,7 +408,7 @@ export function MayOffer(bot: Unit): boolean {
  * written as `ev=choice kind=harass go=0 why=closing src=shadow` (a line a second a hero at most) and goes on. Nothing is refused.
  */
 export function RefuseShadow(bot: Unit, p: Plan): void {
-    if (!Telemetry.IsEnabled()) return;
+    if (!LeashShadow.On()) return;
     const brk = LeashShadow.Check(bot);
     if (!brk.sbk) return;
     const pid = bot.GetPlayerID();
@@ -453,7 +450,7 @@ function start(bot: Unit, now: number): Cycle | undefined {
         }
     }
     if (enemy === undefined) return undefined;
-    if (Telemetry.IsEnabled()) LeashShadow.Sample(bot);
+    LeashShadow.Sample(bot);
     const reach = reachOn(bot, enemy);
     const theirReach = reachOn(enemy, bot);
     if (ed > reach + SETTINGS.WalkIn + SETTINGS.Step) return undefined;
@@ -523,7 +520,7 @@ function start(bot: Unit, now: number): Cycle | undefined {
 
 /** Stages 2 and 3 for an open cycle, each frame the shadow runs; closes it with its fate. */
 function advance(bot: Unit, pid: number, c: Cycle, now: number): void {
-    if (Telemetry.IsEnabled()) LeashShadow.Sample(bot);
+    LeashShadow.Sample(bot);
     if (onHero(bot)) c.realHit = true;
     if (!bot.IsAlive()) return close(bot, pid, "dead");
     if (bot.GetActiveMode() === BotMode.Retreat) return close(bot, pid, "retreat");

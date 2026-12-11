@@ -7,6 +7,7 @@
 -- attacker's pid, so a second enemy near counts); `hl5`: HP-% lost to heroes in (t, t + 5].
 -- Params: lbl (LIKE pattern on games.label); grp (0 or absent: one row per event; 1: grouped by arm, kind, `cband` of cdur (0-0.4, 0.4-1,
 -- 1+), lure, ein and `pos` (core 1-3, support 4-5, unk), with `n`, `hit3` (count), `hit3_pct`, mean `hl5` and `harmed` (hl5 over 15)).
+-- Only events with t < 600 (the laning phase) are counted.
 -- ensure: ev_choice(kind, why, src, go, cdur, lure, ldue, ein, epos, eat)
 WITH gm AS MATERIALIZED (SELECT +game_id AS game_id, file, coalesce(run_label_part(label, 'arm'), '-') AS arm FROM games WHERE bots > 0 AND label LIKE :lbl),
 e AS MATERIALIZED (

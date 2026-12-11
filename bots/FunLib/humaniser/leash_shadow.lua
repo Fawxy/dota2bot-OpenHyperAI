@@ -16,6 +16,10 @@ local Tasks = ____tasks.ForOurs
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local Threat = require(GetScriptDirectory().."/FunLib/humaniser/threat")
 local WorldFacts = require(GetScriptDirectory().."/FunLib/humaniser/world_facts")
+--- Telemetry on with the leash key: the gate of every read here.
+function ____exports.On()
+    return Telemetry.IsEnabled() and Telemetry.Get().Leash == true
+end
 function dist(a, b)
     return math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y))
 end
@@ -140,7 +144,7 @@ function sample(pid, hero, foes, now)
                     local along = ((f.x - prev.x) * (hero.x - f.x) + (f.y - prev.y) * (hero.y - f.y)) / d
                     cur.ecl = along / (now - prev.t)
                     if along > 0 then
-                        cur.since = prev.since or prev.t
+                        cur.since = now - prev.t <= 2 * ____exports.SETTINGS.SampleEvery and (prev.since or prev.t) or now
                     end
                 end
                 gaps[key] = cur
@@ -164,6 +168,9 @@ end
 function ____exports.Sample(bot, force)
     if force == nil then
         force = false
+    end
+    if not ____exports.On() then
+        return
     end
     local pid = bot:GetPlayerID()
     local now = DotaTime()
@@ -284,9 +291,6 @@ function ____exports.ResetCache()
         sampledAt[k] = nil
     end
     Leash.ResetCache()
-end
-local function on()
-    return Telemetry.IsEnabled() and Telemetry.Get().Leash == true
 end
 local function whole(x)
     local ____temp_0
@@ -534,7 +538,7 @@ breaks = {}
 sampledAt = {}
 --- One line; an error is reported and swallowed.
 function ____exports.Line(r)
-    if not on() then
+    if not ____exports.On() then
         return
     end
     local ok, err = pcall(write, r)
@@ -544,7 +548,7 @@ function ____exports.Line(r)
 end
 --- The creep read's line for `creep` at `ph`: the row's spot is the engine's stand spot at our reach.
 function ____exports.Creep(bot, creep, cid, ph, aid, due)
-    if not on() then
+    if not ____exports.On() then
         return
     end
     local ok, err = pcall(function()
@@ -588,7 +592,7 @@ function ____exports.Creep(bot, creep, cid, ph, aid, due)
 end
 --- Once a second for a melee hero in Valve's laning with no task of ours: the leash spot beside the hero's place, for the next creep to die. Both teams.
 function ____exports.Stand(bot)
-    if not on() or not bot:IsBot() or not bot:IsAlive() then
+    if not ____exports.On() or not bot:IsBot() or not bot:IsAlive() then
         return
     end
     local pid = bot:GetPlayerID()
@@ -612,18 +616,18 @@ function ____exports.Stand(bot)
         local best
         for ____, t in ipairs(verbs.laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = ____exports.SETTINGS.StandWithin})) do
             do
-                local __continue83
+                local __continue84
                 repeat
                     if t.kind ~= "lasthit" then
-                        __continue83 = true
+                        __continue84 = true
                         break
                     end
                     if best == nil or t.due < best.due then
                         best = {creep = t.creep, due = t.due}
                     end
-                    __continue83 = true
+                    __continue84 = true
                 until true
-                if not __continue83 then
+                if not __continue84 then
                     break
                 end
             end
