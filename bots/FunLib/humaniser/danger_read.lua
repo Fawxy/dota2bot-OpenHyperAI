@@ -510,9 +510,10 @@ local function reachMemo(f, from, to)
     return r
 end
 --- An unseen foe's reach on `me`: as last read in sight, else its attack reach from what the fog read kept, grown by its run since.
-local function ghostReach(me, g)
+local function ghostReach(me, g, now)
     local ____opt_8 = reachSeen[me.pid]
-    local known = ____opt_8 and ____opt_8[g.pid]
+    local seen = ____opt_8 and ____opt_8[g.pid]
+    local known = seen ~= nil and now - seen.t <= ____exports.SETTINGS.EstimateKept and seen.r or nil
     local base = known or (g.range ~= nil and EnemyReach.Reach(g.range, g.hull or 0, me.hull) or 0)
     return base + FogMemory.Run(g.speed, g.tss)
 end
@@ -578,7 +579,7 @@ local function inputOf(f, bot, at)
         f.foes,
         function(____, e)
             local reach = reachMemo(f, e, me)
-            sawReach[e.pid] = reach
+            sawReach[e.pid] = {r = reach, t = f.t}
             return {
                 x = e.x,
                 y = e.y,
@@ -600,7 +601,7 @@ local function inputOf(f, bot, at)
         seen[#seen + 1] = {
             x = g.x,
             y = g.y,
-            reach = ghostReach(me, g),
+            reach = ghostReach(me, g, f.t),
             speed = g.speed,
             hp = g.hp,
             stun = g.stun,

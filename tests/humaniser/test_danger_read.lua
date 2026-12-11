@@ -116,15 +116,16 @@ do -- a human ally (not a bot) is in the balance
 	check("a human out of reach is not counted", field(l, "na") == 0 and field(l, "ottk") == 3, l)
 end
 
+local function spell(name, cast, dmg)
+	return {
+		IsNull = function() return false end, GetName = function() return name end, GetLevel = function() return 1 end,
+		IsHidden = function() return false end, IsPassive = function() return false end, IsFullyCastable = function() return true end,
+		GetAbilityDamage = function() return dmg end, GetCastRange = function() return cast end, GetCastPoint = function() return 0.3 end,
+		GetBehavior = function() return 0 end, GetSpecialValueFloat = function() return 0 end,
+	}
+end
+
 do -- an enemy's reach is EnemyReach.Of's: any spell it can cast now, however far, and a disable with no damage
-	local function spell(name, cast, dmg)
-		return {
-			IsNull = function() return false end, GetName = function() return name end, GetLevel = function() return 1 end,
-			IsHidden = function() return false end, IsPassive = function() return false end, IsFullyCastable = function() return true end,
-			GetAbilityDamage = function() return dmg end, GetCastRange = function() return cast end, GetCastPoint = function() return 0.3 end,
-			GetBehavior = function() return 0 end, GetSpecialValueFloat = function() return 0 end,
-		}
-	end
 	-- Melee at 1500: 1302 to walk, 4.3 s, out of the 3 s window on its attack alone.
 	world()
 	foe(10, 1500)
@@ -139,6 +140,23 @@ do -- an enemy's reach is EnemyReach.Of's: any spell it can cast now, however fa
 	l = read()
 	check("a no-damage disable puts its caster in reach", field(l, "ne") == 1 and math.abs(field(l, "eta") - 1.4) < 0.06, l)
 	check("and its stun widens the margin", field(l, "stm") == 2 and math.abs(field(l, "mg") - (field(l, "eta") - field(l, "wc") - 2)) < 0.11, l)
+end
+
+do -- an unseen foe keeps the reach this hero last read on it in sight, for EstimateKept; then its attack reach
+	-- In sight at 900 with a 700-range spell: reach 724, 0.6 s to arrive.
+	world()
+	local e = foe(10, 900)
+	e.abilities = { [0] = spell("lina_dragon_slave", 700, 50) }
+	local l = read()
+	check("in sight: the spell's reach binds", math.abs(field(l, "eta") - 0.6) < 0.06, l)
+	-- Unseen 1 s: 724 + 300 run reaches it now; on its attack alone (198 + 300) it would take 1.3 s.
+	e.CanBeSeen = function() return false end
+	LAST_SEEN[10] = { location = Vector(900, 0), time_since_seen = 1 }
+	l = read()
+	check("unseen 1 s: the kept spell reach, grown by its run", field(l, "fne") == 1 and field(l, "eta") == 0, l)
+	T = T + 7
+	l = read()
+	check("read in sight more than EstimateKept ago: its attack reach, grown by its run", field(l, "fne") == 1 and math.abs(field(l, "eta") - 1.3) < 0.06, l)
 end
 
 do -- the cadence: one line per hero per second, nothing after Until
@@ -187,7 +205,7 @@ do -- a fogged enemy tower is never asked its attack range (the cache is shared 
 	check("fogged tower: etw 1 within the fallback reach", field(l, "etw") == 1, l)
 end
 
-do -- an enemy gone longer than FogWithin feeds fog only
+do -- an enemy gone longer than RunFor feeds fog only
 	world()
 	local e = foe(10, 1000)
 	e.CanBeSeen = function() return false end

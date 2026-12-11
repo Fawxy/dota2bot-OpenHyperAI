@@ -9,7 +9,9 @@
  * each enemy hero stands `FogMemory.Enemies`, and how far a hero reaches another `EnemyReach.Of` (both hulls, every spell and
  * no-damage disable it can cast now at any reach: the scan already bounds who is read). An enemy hero out of sight for at most
  * `FogMemory.SETTINGS.RunFor` is read where it was last seen, its reach on this hero as last read in sight grown by its run since
- * (`FogMemory.Run`), with the damage last estimated on this hero while it was in sight, as it was made (none if there was none). Its stun counts in `stn`/`stm` and its arrival in `eta` and `mg`, so one near a hero away from cover reads `zone`.
+ * (`FogMemory.Run`), with the damage last estimated on this hero while it was in sight, as it was made (none if there was none);
+ * both are used only when read within `EstimateKept`. Its stun counts in `stn`/`stm` and its arrival in `eta` and `mg`, so one
+ * near a hero away from cover reads `zone`.
  *
  * The damage the class reads (`tot`) is the enemy heroes' in reach, seen and unseen, plus the creeps attacking the hero and the
  * enemy towers holding it; or the damage already landing in both halves of the landing window, when that is more (a floor, so
@@ -45,7 +47,10 @@ export const SETTINGS = {
     Scan: 1600,
     /** An unseen enemy hero last seen within this long ago (s) is counted in `fog`. */
     SeenWithin: 5,
-    /** An unseen foe's damage estimate is used only if it was made within this long ago (s): older, it counts in reach with none (judgement). */
+    /**
+     * An unseen foe's damage estimate and reach on the hero, as last read in sight, are used only if read within this long ago (s): older,
+     * it counts at its attack reach with no damage (judgement; a hero dead or away reads none while the foe was in sight).
+     */
     EstimateKept: 6,
     /** An unseen enemy's run since its sighting: speed, and the cap on the distance (fog count). */
     FogSpeed: 350,
@@ -363,7 +368,7 @@ let kept: Record<number, Record<number, Kept>> = {};
 /** By our hero's pid and the enemy's: its last damage estimate on that hero and when. */
 let estimates: Record<number, Record<number, { d: number; t: number }>> = {};
 /** By our hero's pid and the enemy's: its reach on that hero, as last read in sight. */
-let reachSeen: Record<number, Record<number, number>> = {};
+let reachSeen: Record<number, Record<number, { r: number; t: number }>> = {};
 
 /** Clears the frames, cadence and what was kept of enemies in sight. Called by tests; hooked nowhere in the bot, as AssistOffer's and HarassOffer's are not (a frame is keyed by `DotaTime()` and goes stale on its own). */
 export function ResetCache(): void {
@@ -494,8 +499,9 @@ function reachMemo(f: Frame, from: Body, to: Body): number {
 }
 
 /** An unseen foe's reach on `me`: as last read in sight, else its attack reach from what the fog read kept, grown by its run since. */
-function ghostReach(me: Body, g: Ghost): number {
-    const known = reachSeen[me.pid]?.[g.pid];
+function ghostReach(me: Body, g: Ghost, now: number): number {
+    const seen = reachSeen[me.pid]?.[g.pid];
+    const known = seen !== undefined && now - seen.t <= SETTINGS.EstimateKept ? seen.r : undefined;
     const base = known ?? (g.range !== undefined ? EnemyReach.Reach(g.range, g.hull ?? 0, me.hull) : 0);
     return base + FogMemory.Run(g.speed, g.tss);
 }
@@ -535,7 +541,7 @@ function inputOf(f: Frame, bot: Unit, at: Vector): AssessIn {
     reachSeen[me.pid] = sawReach;
     const seen: FoeIn[] = f.foes.map(e => {
         const reach = reachMemo(f, e, me);
-        sawReach[e.pid] = reach;
+        sawReach[e.pid] = { r: reach, t: f.t };
         return {
             x: e.x,
             y: e.y,
@@ -556,7 +562,7 @@ function inputOf(f: Frame, bot: Unit, at: Vector): AssessIn {
         seen.push({
             x: g.x,
             y: g.y,
-            reach: ghostReach(me, g),
+            reach: ghostReach(me, g, f.t),
             speed: g.speed,
             hp: g.hp,
             stun: g.stun,
