@@ -263,7 +263,7 @@ ____exports.SETTINGS = {
     StandWithin = 12,
     TowerRadius = 2500,
     SampleRadius = 1600,
-    SampleEvery = 0.1
+    SampleEvery = 0.2
 }
 foesBy = {}
 local standAt = {}

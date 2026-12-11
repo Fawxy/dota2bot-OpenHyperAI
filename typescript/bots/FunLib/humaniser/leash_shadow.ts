@@ -37,7 +37,7 @@ export const SETTINGS = {
     /** Seen enemies farther than this from the hero get no closing sample. */
     SampleRadius: 1600,
     /** Seconds between the per-frame closing samples of a hero (a sample is also taken whenever `Check` runs). */
-    SampleEvery: 0.1,
+    SampleEvery: 0.2,
 };
 
 interface Vec {
