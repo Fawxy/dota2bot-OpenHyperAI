@@ -3526,6 +3526,29 @@ export const EVENTS = {
         hmv: "num",
         hlen: "num",
         /**
+         * The harass's step-back shadow (leash_shadow.ts `Check`, `Leash.BreakAt`; design 2026-12-11-leash-read.md s7 Q2), writing and ordering nothing:
+         * `kind=harass_exit go=0 why=off src=shadow` at a swing of the hit phase where the step-back condition holds (the window would have ended),
+         * once an attempt; `kind=harass go=0 why=closing src=shadow` at a start, row or shadow cycle, where it holds at the hero's place (the start
+         * would have been refused), at most a line a second a hero. `hcl` the clearance at the hero's place (under 0), `hecl` units a second the
+         * binding enemy itself moves towards the hero (absent without two samples in a second), `hbd` its pid, `hsw` on the exit line the swings so far.
+         */
+        hcl: "num",
+        hecl: "num",
+        hbd: "num",
+        hsw: "num",
+        /**
+         * The step-back detail (leash_shadow.ts `Detail`; on `ev=leash` swings and the `kind=harass_exit` and `kind=harass why=closing` choice lines): `cdur` seconds the binding enemy has come at us without a break (its own motion, not ours), `lure` 1 when
+         * one of our lane creeps under the lure HP stands within that enemy's reach of it plus the lure margin (lure.ts, the harass read's), `ldue` that
+         * creep's due when the lane read has it, `ein` 1 when the enemy is inside its own reach on us without its step, `epos` the enemy's lane position
+         * by OHA's `GetPosition` helper (an estimate for an enemy hero), `eat` its `GetAttackTarget()`: `me`, `creep`, `hero`, `other` or `none` (logged
+         * only: the API may not answer truthfully for an enemy hero).
+         */
+        cdur: "num",
+        lure: "num",
+        ldue: "num",
+        epos: "num",
+        eat: "str",
+        /**
          * kind=assist (assist_offer.ts, slice oha-assist-shadow): one line per hero H and enemy hero E while an allied hero P attacks E
          * within H's reach, in the laning phase; always `src=shadow go=0`, `slot` the second the situation first held, `lane` H's, `hep`
          * E's pid, `mode` H's mode, `hhp` H's HP share. The slot is for the enemy nearest H of those under attack in reach: a second
@@ -3754,7 +3777,7 @@ export const EVENTS = {
         ebd: "num",
         /** `swing` only: 1 when the hero stands inside a counted spell's reach (step included). */
         ebs: "num",
-        /** `swing` only: units a second the binding enemy closes on the hero since the previous frame (positive: closing); absent without two frames. */
+        /** `swing` only: units a second the binding enemy itself moves towards the hero since its previous sample, along the enemy-to-hero line (positive: coming at us; the hero's own movement is not in it); absent without two samples within a second or for an unseen enemy. */
         ecl: "num",
         /** Clearance at the row's spot on attack reach alone (today's view; the leash's `cl0` also counts spells and the enemy's step). */
         cla: "num",
@@ -3767,6 +3790,19 @@ export const EVENTS = {
         sbk: "num",
         sdl: "num",
         sgt: "num",
+        /**
+         * The step-back detail (leash_shadow.ts `Detail`; on `ev=leash` swings and the `kind=harass_exit` and `kind=harass why=closing` choice lines): `cdur` seconds the binding enemy has come at us without a break (its own motion, not ours), `lure` 1 when
+         * one of our lane creeps under the lure HP stands within that enemy's reach of it plus the lure margin (lure.ts, the harass read's), `ldue` that
+         * creep's due when the lane read has it, `ein` 1 when the enemy is inside its own reach on us without its step, `epos` the enemy's lane position
+         * by OHA's `GetPosition` helper (an estimate for an enemy hero), `eat` its `GetAttackTarget()`: `me`, `creep`, `hero`, `other` or `none` (logged
+         * only: the API may not answer truthfully for an enemy hero).
+         */
+        cdur: "num",
+        lure: "num",
+        ldue: "num",
+        epos: "num",
+        eat: "str",
+        ein: "num",
         /** `stand` only: seconds to the next creep's death in the lane; 1 when any enemy reach covers the leash spot (`cl1` under 0). */
         due: "num",
         cov: "num",

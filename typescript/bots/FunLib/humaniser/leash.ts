@@ -23,6 +23,8 @@ export const SETTINGS = {
     TieWalk: 0.005,
     /** The slowest speed a walk is divided by. */
     MinSpeed: 100,
+    /** An enemy counts as coming at us only once it has done so this many seconds without a break (judgement: a step-in is not an approach). */
+    CloseFor: 0.4,
 };
 
 export interface Vec {
@@ -122,6 +124,41 @@ export function ClearanceAt(this: void, p: Vec, enemies: Foe[]): Clearance {
         }
     }
     return { cl, bind };
+}
+
+export interface Break {
+    /** A step-back would fire (`BreakAt`). */
+    sbk: boolean;
+    cl: number;
+    bind?: Foe;
+    /** Units a second the binding enemy itself moves towards `p` (positive: coming at us; our own movement is excluded); undefined with no reading. */
+    ecl?: number;
+    /** Seconds the binding enemy has been coming at us without a break; 0 when it is not. */
+    cdur: number;
+    /** The binding enemy is inside its own reach on `p` without its step. */
+    ein: boolean;
+    /** The binding enemy is coming for one of our creeps (the lure read); read only where `cl` is under 0. */
+    lure: boolean;
+}
+
+export interface Closing {
+    ecl: number;
+    cdur: number;
+}
+
+/**
+ * The step-back condition at `p`: the one definition of the shadow's `sbk` and of the harass's would-be exit and would-be refusal lines.
+ * Under someone's reach (`cl` under 0), and the binding enemy either inside its reach without the step (`ein`), or coming at us (`ecl` over 0)
+ * for at least `CloseFor` seconds without a break and not coming for one of our creeps (`lure`). `closing` and `lure` answer per enemy pid.
+ */
+export function BreakAt(this: void, p: Vec, enemies: Foe[], closing: (this: void, pid: number) => Closing | undefined, lure: (this: void, pid: number) => boolean): Break {
+    const c = ClearanceAt(p, enemies);
+    const bind = c.bind;
+    const cs = bind !== undefined ? closing(bind.pid) : undefined;
+    const ein = bind !== undefined && dist(p, bind) < ReachOf(bind) - (bind.step ?? 0);
+    const lured = bind !== undefined && c.cl < 0 ? lure(bind.pid) : false;
+    const coming = cs !== undefined && cs.ecl > 0 && cs.cdur >= SETTINGS.CloseFor;
+    return { sbk: c.cl < 0 && (ein || (coming && !lured)), cl: c.cl, bind, ecl: cs?.ecl, cdur: cs?.cdur ?? 0, ein, lure: lured };
 }
 
 /** The leash spot for `i`: the nearest candidate with clearance of at least 0, then the one nearer our tower; with none clear, the highest clearance. */

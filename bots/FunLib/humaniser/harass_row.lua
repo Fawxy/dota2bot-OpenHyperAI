@@ -1,5 +1,30 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 -- Lua Library inline imports
+local function __TS__CountVarargs(...)
+    return select("#", ...)
+end
+
+local function __TS__SparseArrayNew(...)
+    local sparseArray = {...}
+    sparseArray.sparseLength = __TS__CountVarargs(...)
+    return sparseArray
+end
+
+local function __TS__SparseArrayPush(sparseArray, ...)
+    local args = {...}
+    local argsLen = __TS__CountVarargs(...)
+    local listLen = sparseArray.sparseLength
+    for i = 1, argsLen do
+        sparseArray[listLen + i] = args[i]
+    end
+    sparseArray.sparseLength = listLen + argsLen
+end
+
+local function __TS__SparseArraySpread(sparseArray)
+    local _unpack = unpack or table.unpack
+    return _unpack(sparseArray, 1, sparseArray.sparseLength)
+end
+
 local __TS__Symbol, Symbol
 do
     local symbolMetatable = {__tostring = function(self)
@@ -16,10 +41,6 @@ do
         species = __TS__Symbol("Symbol.species"),
         toStringTag = __TS__Symbol("Symbol.toStringTag")
     }
-end
-
-local function __TS__CountVarargs(...)
-    return select("#", ...)
 end
 
 local __TS__Unpack = table.unpack or unpack
@@ -188,9 +209,54 @@ local function nearAt(bot)
         }
     }
 end
+--- The would-be exit, shadow only: at a swing in the hit phase where the leash's step-back condition holds for the binding enemy, one line an
+-- attempt (`ev=choice kind=harass_exit go=0 why=off src=shadow`). Nothing is ended or ordered.
+local function exitShadow(bot, a)
+    if a.xshadow or not LeashShadow.On() then
+        return
+    end
+    local brk = LeashShadow.Check(bot)
+    if not brk.sbk then
+        return
+    end
+    a.xshadow = true
+    local ____Telemetry_Event_3 = Telemetry.Event
+    local ____array_2 = __TS__SparseArrayNew(
+        {
+            "pid",
+            bot:GetPlayerID()
+        },
+        {"kind", "harass_exit"},
+        {"aid", a.aid},
+        {"go", 0},
+        {"want", 1},
+        {"why", "off"},
+        {"src", "shadow"},
+        {"hep", a.plan.epid},
+        {
+            "hcl",
+            math.floor(brk.cl + 0.5)
+        },
+        {
+            "hecl",
+            brk.ecl ~= nil and math.floor(brk.ecl + 0.5) or nil
+        }
+    )
+    local ____opt_0 = brk.bind
+    __TS__SparseArrayPush(
+        ____array_2,
+        {"hbd", ____opt_0 and ____opt_0.pid},
+        {"hsw", a.attacks},
+        unpack(LeashShadow.Detail(bot, brk))
+    )
+    ____Telemetry_Event_3(
+        "choice",
+        {__TS__SparseArraySpread(____array_2)}
+    )
+end
 --- One step's reads in the hit and back phases: the attacks the hero began since the prime and the draw on it.
 local function watch(bot, a)
-    LeashShadow.Track(bot, a.plan.enemy)
+    LeashShadow.Sample(bot)
     local n = onMe(bot)
     if n > a.peak then
         a.peak = n
@@ -200,10 +266,10 @@ local function watch(bot, a)
         a.drawPhase = a.phase
         a.drawOrders = a.orders
     end
-    local ____this_1
-    ____this_1 = bot
-    local ____opt_0 = ____this_1.GetLastAttackTime
-    local la = ____opt_0 and ____opt_0(____this_1)
+    local ____this_5
+    ____this_5 = bot
+    local ____opt_4 = ____this_5.GetLastAttackTime
+    local la = ____opt_4 and ____opt_4(____this_5)
     if la ~= nil and a.primeAt ~= nil and la >= a.primeAt and la ~= a.lastAttack then
         a.attacks = a.attacks + 1
         a.lastAttack = la
@@ -214,6 +280,9 @@ local function watch(bot, a)
             "act",
             a.aid
         )
+        if a.phase == "hit" then
+            exitShadow(bot, a)
+        end
     end
 end
 --- The back walk's spot: `Back` outside the enemy's reach on us, on the line from it through the hero.
@@ -490,6 +559,7 @@ local function rowWants(bot, _reads)
         return nil
     end
     HarassOffer.OpenWindow(bot, p, "own")
+    HarassOffer.RefuseShadow(bot, p)
     pending[pid] = p
     local loc = bot:GetLocation()
     return {
@@ -561,8 +631,8 @@ local function rowStep(bot)
 end
 --- Soft while walking to the spot and back out; hard from the prime to the end of the hit phase (the commit point).
 local function rowSoft(bot)
-    local ____opt_2 = running[bot:GetPlayerID()]
-    return (____opt_2 and ____opt_2.phase) ~= "hit"
+    local ____opt_6 = running[bot:GetPlayerID()]
+    return (____opt_6 and ____opt_6.phase) ~= "hit"
 end
 --- The decider's row (registered in index.ts, below the creep row, so the decider imports no row).
 ____exports.ROW = {

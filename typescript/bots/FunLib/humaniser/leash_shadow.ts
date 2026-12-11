@@ -11,6 +11,7 @@ import * as EnemyReach from "bots/FunLib/humaniser/enemy_reach";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import * as LaneHits from "bots/FunLib/humaniser/lane_hits";
 import * as Leash from "bots/FunLib/humaniser/leash";
+import * as Lure from "bots/FunLib/humaniser/lure";
 import * as Offer from "bots/FunLib/humaniser/offer";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
@@ -33,6 +34,10 @@ export const SETTINGS = {
     /** Seconds the stand lines look ahead for a creep's death. */
     StandWithin: 12,
     TowerRadius: 2500,
+    /** Seen enemies farther than this from the hero get no closing sample. */
+    SampleRadius: 1600,
+    /** Seconds between the per-frame closing samples of a hero (a sample is also taken whenever `Check` runs). */
+    SampleEvery: 0.2,
 };
 
 interface Vec {
@@ -44,6 +49,7 @@ interface Foes {
     t: number;
     foes: Leash.Foe[];
     attack: Leash.Foe[];
+    units: Record<number, Unit>;
     nen: number;
     nun: number;
     scap?: string;
@@ -57,10 +63,13 @@ export function ResetCache(): void {
     for (const [k] of pairs(foesBy)) foesBy[k as number] = undefined;
     for (const [k] of pairs(standAt)) standAt[k as number] = undefined;
     for (const [k] of pairs(gaps)) gaps[k as string] = undefined;
+    for (const [k] of pairs(breaks)) breaks[k as number] = undefined;
+    for (const [k] of pairs(sampledAt)) sampledAt[k as number] = undefined;
     Leash.ResetCache();
 }
 
-function on(): boolean {
+/** Telemetry on with the leash key: the gate of every read here. */
+export function On(): boolean {
     return Telemetry.IsEnabled() && Telemetry.Get().Leash === true;
 }
 
@@ -91,6 +100,7 @@ function foesOf(bot: Unit): Foes {
     if (known !== undefined && known.t === now) return known;
     const foes: Leash.Foe[] = [];
     const attack: Leash.Foe[] = [];
+    const units: Record<number, Unit> = {};
     let scap: string | undefined;
     let sdis: string | undefined;
     let nun = 0;
@@ -100,6 +110,7 @@ function foesOf(bot: Unit): Foes {
         if (e.seen && e.unit !== undefined) {
             const r = EnemyReach.Of(e.unit, bot, { spells: true, step: true });
             const speed = e.speed ?? e.unit.GetCurrentMovementSpeed();
+            units[e.pid] = e.unit;
             foes.push({ pid: e.pid, x: e.at.x, y: e.at.y, tss: 0, speed, reach: r.total, src: r.src, spell: r.spell, step: r.step });
             attack.push({ pid: e.pid, x: e.at.x, y: e.at.y, tss: 0, speed, reach: r.attack, src: "attack" });
             for (const [n] of string.gmatch(r.scap ?? "", "[^,]+")) scap = addName(scap, n);
@@ -109,7 +120,7 @@ function foesOf(bot: Unit): Foes {
             nun++;
         }
     }
-    const f: Foes = { t: now, foes, attack, nen: attack.length, nun, scap, sdis };
+    const f: Foes = { t: now, foes, attack, units, nen: attack.length, nun, scap, sdis };
     foesBy[pid] = f;
     return f;
 }
@@ -224,14 +235,12 @@ function write(r: Req): void {
         const la = b.GetLastAttackTime?.();
         const next = la !== undefined ? la + (b.GetSecondsPerAttack?.() ?? 1) - GameTime() : undefined;
         const step = SETTINGS.StepBack / speed;
-        const bind = Leash.ClearanceAt(hero, f.foes).bind;
-        const ecl = bind !== undefined ? closing(pid, bind.pid) : undefined;
-        // A step-back is for an enemy already inside its reach without the step, or one coming at us.
-        const inside = bind !== undefined && dist(hero, bind) < Leash.ReachOf(bind) - (bind.step ?? 0);
+        const brk = Check(bot);
         fields.push(["ebd", cl0 < 0 ? 1 : 0]);
         fields.push(["ebs", Leash.InSpell(hero, f.foes) ? 1 : 0]);
-        fields.push(["ecl", whole(ecl)]);
-        fields.push(["sbk", cl0 < 0 && (inside || (ecl !== undefined && ecl > 0)) ? 1 : 0]);
+        fields.push(["ecl", whole(brk.ecl)]);
+        fields.push(["sbk", brk.sbk ? 1 : 0]);
+        for (const f of Detail(bot, brk)) fields.push(f as unknown as Telemetry.Fields<"leash">[number]);
         if (next !== undefined) fields.push(["sdl", next <= step ? 1 : 0]);
         fields.push(["sgt", dist(hero, r.target) + SETTINGS.StepBack > bot.GetAttackRange() + SETTINGS.GateSlack ? 1 : 0]);
     }
@@ -244,38 +253,116 @@ function write(r: Req): void {
 
 interface Seen {
     t: number;
-    d: number;
+    x: number;
+    y: number;
+    /** Units a second the enemy itself moved towards the hero since its previous sample (absent without one within a second). */
+    ecl?: number;
+    /** When its unbroken run of moving towards the hero began. */
+    since?: number;
 }
-const gaps: Record<string, [Seen | undefined, Seen | undefined] | undefined> = {};
+const gaps: Record<string, Seen | undefined> = {};
+const breaks: Record<number, { t: number; v: Leash.Break } | undefined> = {};
+const sampledAt: Record<number, number | undefined> = {};
 
-/** Called each frame of a harass window for the hero's target: the last two distances, from which `ecl` reads how fast it closes. */
-export function Track(bot: Unit, enemy: Unit): void {
-    if (!on() || enemy.IsNull() || !enemy.CanBeSeen()) return;
-    const key = `${bot.GetPlayerID()}|${enemy.GetPlayerID()}`;
-    const now = GameTime();
-    const g = gaps[key] ?? [undefined, undefined];
-    if (g[1] !== undefined && g[1].t === now) return;
-    gaps[key] = [g[1], { t: now, d: GetUnitToUnitDistance(bot, enemy) }];
+/** Records each seen enemy's place once a frame per hero asking, and from the last two samples its own motion towards the hero and how long that has run unbroken. */
+function sample(pid: number, hero: Vec, foes: { pid: number; x: number; y: number }[], now: number): void {
+    for (const f of foes) {
+        const key = `${pid}|${f.pid}`;
+        const prev = gaps[key];
+        if (prev !== undefined && prev.t === now) continue;
+        const cur: Seen = { t: now, x: f.x, y: f.y };
+        const d = dist(hero, f);
+        if (prev !== undefined && now - prev.t > 0 && now - prev.t <= 1 && d > 0) {
+            const along = ((f.x - prev.x) * (hero.x - f.x) + (f.y - prev.y) * (hero.y - f.y)) / d;
+            cur.ecl = along / (now - prev.t);
+            if (along > 0) cur.since = now - prev.t <= 2 * SETTINGS.SampleEvery ? (prev.since ?? prev.t) : now;
+        }
+        gaps[key] = cur;
+    }
 }
 
-/** Units a second the enemy closes on the hero between the last two tracked frames (positive: closing); undefined with fewer than two within a second. */
-function closing(pid: number, epid: number): number | undefined {
+/** The enemy's own motion towards the hero and the seconds it has run without a break, from its last sample; undefined without a reading. */
+function closing(pid: number, epid: number, now: number): Leash.Closing | undefined {
     const g = gaps[`${pid}|${epid}`];
-    if (g === undefined || g[0] === undefined || g[1] === undefined) return undefined;
-    const dt = g[1].t - g[0].t;
-    return dt > 0 && dt <= 1 ? (g[0].d - g[1].d) / dt : undefined;
+    if (g === undefined || g.t !== now || g.ecl === undefined) return undefined;
+    return { ecl: g.ecl, cdur: g.since !== undefined ? now - g.since : 0 };
+}
+
+/**
+ * The cheap per-frame part of `Check`: each seen enemy within `SampleRadius` of the hero gets its place sampled, at most every `SampleEvery` seconds per hero (and at every `Check`), so the
+ * closing of `Check` has two samples within a second at the moment a line is written. No reach, spell or lure read happens here.
+ */
+export function Sample(bot: Unit, force = false): void {
+    if (!On()) return;
+    const pid = bot.GetPlayerID();
+    const now = DotaTime();
+    const last = sampledAt[pid];
+    if (last === now || (!force && last !== undefined && now - last < SETTINGS.SampleEvery)) return;
+    sampledAt[pid] = now;
+    const me = bot.GetLocation();
+    const hero = { x: me.x, y: me.y };
+    sample(pid, hero, FogMemory.SeenPlaces(bot.GetTeam(), me, SETTINGS.SampleRadius), now);
+}
+
+/**
+ * The step-back condition at the hero's place (`Leash.BreakAt`), the one read the shadow's `sbk`, the harass exit and its re-entry guard share.
+ * One answer per hero per frame (`DotaTime()`, rule 18). The full read (reach, spells, lure) runs only here; `Sample` is the per-frame part, and `ecl` needs the hero sampled in
+ * at least two frames within a second; telemetry need not be on.
+ */
+export function Check(bot: Unit): Leash.Break {
+    const pid = bot.GetPlayerID();
+    const now = DotaTime();
+    const known = breaks[pid];
+    if (known !== undefined && known.t === now) return known.v;
+    const me = bot.GetLocation();
+    const hero = { x: me.x, y: me.y };
+    Sample(bot, true);
+    const f = foesOf(bot);
+    const v = Leash.BreakAt(
+        hero,
+        f.foes,
+        (e) => closing(pid, e, now),
+        (e) => f.units[e] !== undefined && Lure.Of(bot, f.units[e]) !== undefined,
+    );
+    breaks[pid] = { t: now, v };
+    return v;
+}
+
+/** What the enemy that binds is doing, for the lines that write a step-back (or a refusal): `cdur`, `lure`, `ldue`, `ein`, `epos`, `eat`. Logging only. */
+export function Detail(bot: Unit, brk: Leash.Break): Telemetry.Fields<"choice"> {
+    const out: Telemetry.Fields<"choice"> = [
+        ["cdur", r2(brk.cdur)],
+        ["ein", brk.ein ? 1 : 0],
+    ];
+    const e = brk.bind !== undefined ? foesOf(bot).units[brk.bind.pid] : undefined;
+    if (e === undefined) return out;
+    const creep = brk.cl < 0 ? Lure.Of(bot, e) : undefined;
+    out.push(["lure", brk.cl < 0 ? (creep !== undefined ? 1 : 0) : undefined]);
+    if (creep !== undefined) {
+        const verbs = Tasks.Verbs();
+        if (verbs !== undefined) {
+            for (const t of verbs.laneTargets(bot as any, { radius: LaneHits.READER_RADIUS, within: SETTINGS.StandWithin })) {
+                if ((t.creep as unknown) === creep) out.push(["ldue", r2(t.due)]);
+            }
+        }
+    }
+    // The enemy's lane position by OHA's own helper (`LaneConfig.PositionOf`), an estimate for an enemy hero.
+    out.push(["epos", LaneConfig.PositionOf(e)]);
+    const tg = e.GetAttackTarget();
+    out.push(["eat", tg === null || tg === undefined || tg.IsNull() ? "none" : tg === bot ? "me" : tg.IsHero() ? "hero" : tg.IsCreep() ? "creep" : "other"]);
+    return out;
 }
 
 /** One line; an error is reported and swallowed. */
 export function Line(r: Req): void {
-    if (!on()) return;
+    if (!On()) return;
     const [ok, err] = pcall(write, r);
     if (!ok) Telemetry.Failed("LeashShadow.Line", err);
 }
 
 /** The creep read's line for `creep` at `ph`: the row's spot is the engine's stand spot at our reach. */
 export function Creep(bot: Unit, creep: Unit, cid: number, ph: "offer" | "act", aid: number | undefined, due?: number): void {
-    if (!on()) return;
+    if (!On()) return;
     const [ok, err] = pcall(() => {
         const at = creep.GetLocation();
         if (at === null || at === undefined) return;
@@ -300,7 +387,7 @@ export function Creep(bot: Unit, creep: Unit, cid: number, ph: "offer" | "act", 
 
 /** Once a second for a melee hero in Valve's laning with no task of ours: the leash spot beside the hero's place, for the next creep to die. Both teams. */
 export function Stand(bot: Unit): void {
-    if (!on() || !bot.IsBot() || !bot.IsAlive()) return;
+    if (!On() || !bot.IsBot() || !bot.IsAlive()) return;
     const pid = bot.GetPlayerID();
     const now = DotaTime();
     const n = math.floor((now + (pid % 2) * (SETTINGS.StandEvery / 2)) / SETTINGS.StandEvery + 1e-6);
