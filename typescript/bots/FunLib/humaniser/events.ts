@@ -3068,7 +3068,7 @@ export const EVENTS = {
         /** kind=join (fight_join.ts, `src=own` with Ours.FightJoin on, else `src=shadow`; one line when the (hero, enemy) slot opens and one more
          *  if its answer turns to go): `jt` the enemy hero's pid, `ja` the ally trading with it (a human first), `jh` 1 when that ally is human,
          *  `jd` the hero's distance to it, `jar` seconds to stand in attack range, `jex` seconds from the first to the last sighting of an ally
-         *  trading with it within the last 3, `jvia` the signals that held at the ally's latest sighting (`a` the ally targets it, `e` it
+         *  trading with it within the last 3, `jvia` every signal seen for that ally and enemy in those 3 s (`a` the ally targets it, `e` it
          *  targets the ally, `h` the ally was damaged by it, `p` it was damaged by the ally's player), `png` 1 when the go pinged it. `why` the first failing check: `stock` (Valve's attack already has it), `hp`, `retreat`, `busy` (channelling), `hit` (in
          *  its own exchange), `drill`, `lethal` (the danger read where it stands), `tower`, `lethal_there` (at the spot beside the enemy); `off` on
          *  a wanted shadow line. */

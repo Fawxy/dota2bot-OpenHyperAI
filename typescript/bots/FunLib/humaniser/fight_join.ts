@@ -161,16 +161,25 @@ export function TradeSpan(x: Exchange, epid: number, except?: number): number | 
     return first === undefined || last === undefined ? undefined : last - first;
 }
 
-/** The latest sighting of an ally of `pid` trading with `epid`, a human's first. */
-function allyOf(x: Exchange, epid: number, pid: number): Seen1 | undefined {
+const VIA_ORDER = ["a", "e", "h", "p"];
+
+/** The ally of `pid` seen trading with `epid` most recently (a human first), and every signal seen for that pair in the window. */
+function allyOf(x: Exchange, epid: number, pid: number): { pid: number; via: string } | undefined {
     let human: Seen1 | undefined;
     let best: Seen1 | undefined;
-    for (const o of x.obs[epid] ?? []) {
+    const list = x.obs[epid] ?? [];
+    for (const o of list) {
         if (o.pid === pid) continue;
         if (!IsPlayerBot(o.pid) && (human === undefined || o.t > human.t)) human = o;
         if (best === undefined || o.t > best.t) best = o;
     }
-    return human ?? best;
+    const who = (human ?? best)?.pid;
+    if (who === undefined) return undefined;
+    const seen: Record<string, boolean> = {};
+    for (const o of list) if (o.pid === who) for (const c of VIA_ORDER) if (string.find(o.via, c, 1, true)[0] !== undefined) seen[c] = true;
+    let via = "";
+    for (const c of VIA_ORDER) if (seen[c]) via += c;
+    return { pid: who, via };
 }
 
 /** Where B would stand to hit E: E's place, stepped back towards B by B's attack range. */

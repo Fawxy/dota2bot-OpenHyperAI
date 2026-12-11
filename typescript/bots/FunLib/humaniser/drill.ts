@@ -642,15 +642,21 @@ export const TABLE: Record<string, Entry> = {
         forces: "pull",
     },
     // Slice fight-join (Track B ticket 4a, D10): the Radiant pos5, an actor (held, so never in Valve's attack mode: the way Valve
-    // sees a human), attacks the Dire pos3 from 500; the cast, the Radiant pos4, stands 1,200 from it and is released to attack and
-    // idle. `open`: in the bot lane 1,660 from the Dire T1, the join's case. `tower`: the Dire pos3 behind its own T1, so the spot
-    // beside it is under the tower (the refusal). `dive`: as open with the Dire pos1, pos4 and pos5 beside it (the danger read's
-    // lethal at the spot, the refusal). The Radiant pos5 walks to 500 off the Dire pos3, waits for the cast to stand, then hits, and the
-    // rep is ready on its first hit (rig1: with the hit before a walk home as setup, ready came only after the trade). 60 s reps
-    // from 1:00 (the walk from the fountain is about 40 s); full HP each rep (recipe).
-    // Run with `--set Overrides.Drill=fight-join --at "0:10 script_reload_code bots/rigs/setters" --every "1:00@0:55 rig_hp_all 1"`.
+    // sees a human), attacks the Dire pos3 from 500; the cast, the Radiant pos4 (melee, so 900 off keeps its walk in under 3 s), stands
+    // 900 from it and is released to attack and idle. `open`: in the bot lane 1,660 from the Dire T1, the join's case. `tower`: the
+    // Dire pos3 450 in front of its T1 (reach 844), so the spot beside it is under the tower and the actor's is not (the refusal).
+    // `dive`: as open with the Dire pos1, pos4 and pos5 beside it and the cast at 45% (the danger read's lethal at the spot, the
+    // refusal). The Radiant pos5 walks to 500 off the Dire pos3, waits for the cast to stand, then hits; the rep is ready on its
+    // first hit (rig1: with the hit before a walk home as setup, ready came only after the trade). Each rep's heroes are placed by
+    // the recipe (rig2: walks from the fountain after a death or a respawn cost 5 of 11 reps).
+    // Run with `--set Overrides.Drill=fight-join --at "0:10 script_reload_code bots/rigs/setters" --every "1:00@0:55 rig_hp_all 1"`
+    // and, for the reps' places (pid 4 the cast, 3 the actor, 9 the Dire pos3, 5-7 the dive's three; lineup A):
+    // `--every "3:00@1:01 rig_rep 4 6300 -4800 3 6300 -4400" --every "3:00@1:02 rig_rep 9 6300 -3900 9 6300 -3900"`
+    // `--every "3:00@2:01 rig_rep 4 6280 -3590 3 6280 -3190" --every "3:00@2:02 rig_rep 9 6280 -2690 9 6280 -2690"`
+    // `--every "3:00@3:01 rig_rep 4 6300 -4800 3 6300 -4400" --every "3:00@3:02 rig_rep 9 6300 -3900 5 6150 -3800"`
+    // `--every "3:00@3:03 rig_rep 6 6450 -3800 7 6300 -3700" --every "3:00@3:05 rig_hp_share 4 0.45"`.
     "fight-join": {
-        note: "rig: Radiant pos5 (actor) attacks the Dire pos3 from 500; the cast Radiant pos4 stands 1,200 off and is released to attack and idle; reps open, tower (the Dire pos3 behind its T1), dive (three more Dire heroes beside it); everyone else benched; 60 s reps from 1:00",
+        note: "rig: Radiant pos5 (actor) attacks the Dire pos3 from 500; the cast Radiant pos4 stands 900 off and is released to attack and idle; reps open, tower (the Dire pos3 in its T1's reach), dive (three more Dire heroes beside it, the cast at 45%); everyone else benched; 60 s reps from 1:00",
         cast: { r: [4] },
         others: "bench",
         rep: { every: 60, from: 60 },
@@ -660,11 +666,11 @@ export const TABLE: Record<string, Entry> = {
             window: 1200,
             spots: {
                 foe: ["d:bot1", 31, -1660],
-                cast: ["d:bot1", 31, -2860],
-                foeT: ["d:bot1", 11, 290],
-                castT: ["d:bot1", 11, -910],
+                cast: ["d:bot1", 31, -2560],
+                foeT: ["d:bot1", 11, -450],
+                castT: ["d:bot1", 11, -1350],
                 ally: ["d:bot1", 31, -2160],
-                allyT: ["d:bot1", 11, -210],
+                allyT: ["d:bot1", 11, -950],
                 w1: ["d:bot1", -119, -1560],
                 w2: ["d:bot1", 181, -1560],
                 w3: ["d:bot1", 31, -1460],
@@ -677,12 +683,12 @@ export const TABLE: Record<string, Entry> = {
                 {
                     name: "open",
                     setup: { r4: ["stand cast"], d3: ["stand foe"], r5: ["walk ally", "wait r4", "attack d3 from 500 until hp 0.1"] },
-                    ready: { clear: 1000, near: 1500, hpAtLeast: 0.9, sees: ["d3"] },
+                    ready: { clear: 800, near: 1200, hpAtLeast: 0.9, sees: ["d3"] },
                 },
                 {
                     name: "tower",
                     setup: { r4: ["stand castT"], d3: ["stand foeT"], r5: ["walk allyT", "wait r4", "attack d3 from 500 until hp 0.1"] },
-                    ready: { clear: 1000, near: 1500, hpAtLeast: 0.9, sees: ["d3"] },
+                    ready: { clear: 800, near: 1200, hpAtLeast: 0.9, sees: ["d3"] },
                 },
                 {
                     name: "dive",
@@ -694,7 +700,8 @@ export const TABLE: Record<string, Entry> = {
                         d5: ["stand w3"],
                         r5: ["walk ally", "wait r4", "attack d3 from 500 until hp 0.1"],
                     },
-                    ready: { clear: 1000, near: 1500, hpAtLeast: 0.9, sees: ["d3", "d1", "d4", "d5"] },
+                    // Over the join's own 40% floor, so the danger read, not `hp`, is what refuses it.
+                    ready: { clear: 800, near: 1200, hpAtLeast: 0.42, sees: ["d3", "d1", "d4", "d5"] },
                 },
             ],
         },
