@@ -18,8 +18,10 @@ local function num(line, k) return tonumber(field(line, k)) end
 
 local function world(telemetry)
 	local H = LaneFresh({ Enable = true }, { skill = 1, telemetry = telemetry or { Enable = true } })
-	CURRENT_TEAM = 2
+	CURRENT_TEAM, OBSERVER = 2, 1
 	T = 100
+	require("bots/FunLib/humaniser/threat").ResetCache()
+	require("bots/FunLib/humaniser/fog_memory").ResetCache()
 	local w = { targets = {} }
 	local F = package.loaded["bots/FunLib/humaniser/tasks"].ForOurs
 	F.Verbs = function()
@@ -55,6 +57,19 @@ do -- a melee hero standing 400 from a creep, with an enemy hero 700 from it: th
 	T = 101
 	out = capture(function() w.LS.Stand(h) end)
 	check("stand: again the next second", #leashLines(out) == 1)
+end
+
+do -- an enemy out of sight counts from the fog read: its last place and seconds unseen
+	local w = world()
+	local h = hero(1)
+	local hid = MakeUnit({ pid = 7, team = 3, bot = true, loc = Vector(5000, 5000) })
+	hid.hiddenFrom = { [OBSERVER] = true }
+	LAST_SEEN[7] = { location = Vector(500, -5000), time_since_seen = 2 }
+	local c = MakeCreep({ team = 3, x = 400, y = -5000, hp = 80 })
+	w.targets = { { creep = c, kind = "lasthit", eta = 0, due = 2, walk = 0, dies = 3, ranged = false } }
+	local out = capture(function() w.LS.Stand(h) end)
+	local l = leashLines(out)
+	check("unseen: counted in nun, not nen, and binding by its grown reach", #l == 1 and num(l[1], "nun") == 1 and num(l[1], "nen") == 0 and num(l[1], "bind") == 7 and num(l[1], "brch") > 600, l[1])
 end
 
 do -- not for a ranged hero, a hero with a task or one not in Valve's laning

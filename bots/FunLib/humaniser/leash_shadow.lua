@@ -3,8 +3,7 @@ local ____exports = {}
 local closing, gaps
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
-local Team = ____dota.Team
-local UnitType = ____dota.UnitType
+local FogMemory = require(GetScriptDirectory().."/FunLib/humaniser/fog_memory")
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
 local EnemyReach = require(GetScriptDirectory().."/FunLib/humaniser/enemy_reach")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
@@ -32,8 +31,7 @@ ____exports.SETTINGS = {
     StepBack = 150,
     GateSlack = 200,
     StandWithin = 12,
-    TowerRadius = 2500,
-    MaxPlayerId = 23
+    TowerRadius = 2500
 }
 local foesBy = {}
 local standAt = {}
@@ -89,103 +87,65 @@ local function foesOf(bot)
     if known ~= nil and known.t == now then
         return known
     end
-    local team = bot:GetTeam()
     local foes = {}
     local attack = {}
-    local seen = {}
-    local listed = {}
     local scap
     local sdis
-    for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
+    local nun = 0
+    for ____, e in ipairs(FogMemory.Enemies(bot:GetTeam())) do
         do
             local __continue17
             repeat
-                if e:IsNull() or e:IsIllusion() or e:GetTeam() == team then
+                if not e.alive then
                     __continue17 = true
                     break
                 end
-                listed[e:GetPlayerID()] = e
-                if not e:IsAlive() or not e:CanBeSeen() then
-                    __continue17 = true
-                    break
-                end
-                local at = e:GetLocation()
-                if at == nil or at == nil then
-                    __continue17 = true
-                    break
-                end
-                local r = EnemyReach.Of(e, bot, {spells = true, step = true})
-                local speed = e:GetCurrentMovementSpeed()
-                seen[e:GetPlayerID()] = true
-                foes[#foes + 1] = {
-                    pid = e:GetPlayerID(),
-                    x = at.x,
-                    y = at.y,
-                    tss = 0,
-                    speed = speed,
-                    reach = r.total,
-                    src = r.src,
-                    spell = r.spell,
-                    step = r.step
-                }
-                attack[#attack + 1] = {
-                    pid = e:GetPlayerID(),
-                    x = at.x,
-                    y = at.y,
-                    tss = 0,
-                    speed = speed,
-                    reach = r.attack,
-                    src = "attack"
-                }
-                for n in string.gmatch(r.scap or "", "[^,]+") do
-                    scap = addName(scap, n)
-                end
-                for n in string.gmatch(r.sdis or "", "[^,]+") do
-                    sdis = addName(sdis, n)
+                if e.seen and e.unit ~= nil then
+                    local r = EnemyReach.Of(e.unit, bot, {spells = true, step = true})
+                    local speed = e.speed or e.unit:GetCurrentMovementSpeed()
+                    foes[#foes + 1] = {
+                        pid = e.pid,
+                        x = e.at.x,
+                        y = e.at.y,
+                        tss = 0,
+                        speed = speed,
+                        reach = r.total,
+                        src = r.src,
+                        spell = r.spell,
+                        step = r.step
+                    }
+                    attack[#attack + 1] = {
+                        pid = e.pid,
+                        x = e.at.x,
+                        y = e.at.y,
+                        tss = 0,
+                        speed = speed,
+                        reach = r.attack,
+                        src = "attack"
+                    }
+                    for n in string.gmatch(r.scap or "", "[^,]+") do
+                        scap = addName(scap, n)
+                    end
+                    for n in string.gmatch(r.sdis or "", "[^,]+") do
+                        sdis = addName(sdis, n)
+                    end
+                elseif not e.seen and e.tss <= ____exports.SETTINGS.UnseenWithin then
+                    foes[#foes + 1] = {
+                        pid = e.pid,
+                        x = e.at.x,
+                        y = e.at.y,
+                        tss = math.max(e.tss, 0.01),
+                        speed = e.speed or Threat.SETTINGS.MissingSpeed,
+                        reach = ____exports.SETTINGS.UnseenAttack,
+                        src = "attack"
+                    }
+                    nun = nun + 1
                 end
                 __continue17 = true
             until true
             if not __continue17 then
                 break
             end
-        end
-    end
-    local enemy = team == Team.Radiant and Team.Dire or Team.Radiant
-    local nun = 0
-    do
-        local p = 0
-        while p <= ____exports.SETTINGS.MaxPlayerId do
-            do
-                local __continue24
-                repeat
-                    if seen[p] == true or GetTeamForPlayer(p) ~= enemy or not IsHeroAlive(p) then
-                        __continue24 = true
-                        break
-                    end
-                    local info = GetHeroLastSeenInfo(p)[1]
-                    if info == nil or info.time_since_seen > ____exports.SETTINGS.UnseenWithin then
-                        __continue24 = true
-                        break
-                    end
-                    local u = listed[p]
-                    local reach = u ~= nil and EnemyReach.Attack(u, bot) or ____exports.SETTINGS.UnseenAttack
-                    foes[#foes + 1] = {
-                        pid = p,
-                        x = info.location.x,
-                        y = info.location.y,
-                        tss = math.max(info.time_since_seen, 0.01),
-                        speed = Threat.SETTINGS.MissingSpeed,
-                        reach = reach,
-                        src = "attack"
-                    }
-                    nun = nun + 1
-                    __continue24 = true
-                until true
-                if not __continue24 then
-                    break
-                end
-            end
-            p = p + 1
         end
     end
     local f = {
@@ -206,11 +166,11 @@ function ____exports.TowerOk(bot)
     local towers = {}
     for ____, t in ipairs(bot:GetNearbyTowers(____exports.SETTINGS.TowerRadius, true) or ({})) do
         do
-            local __continue28
+            local __continue25
             repeat
                 local at = t:GetLocation()
                 if at == nil or at == nil then
-                    __continue28 = true
+                    __continue25 = true
                     break
                 end
                 towers[#towers + 1] = {
@@ -218,9 +178,9 @@ function ____exports.TowerOk(bot)
                     y = at.y,
                     reach = WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull
                 }
-                __continue28 = true
+                __continue25 = true
             until true
-            if not __continue28 then
+            if not __continue25 then
                 break
             end
         end
@@ -504,18 +464,18 @@ function ____exports.Stand(bot)
         local best
         for ____, t in ipairs(verbs.laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = ____exports.SETTINGS.StandWithin})) do
             do
-                local __continue60
+                local __continue57
                 repeat
                     if t.kind ~= "lasthit" then
-                        __continue60 = true
+                        __continue57 = true
                         break
                     end
                     if best == nil or t.due < best.due then
                         best = {creep = t.creep, due = t.due}
                     end
-                    __continue60 = true
+                    __continue57 = true
                 until true
-                if not __continue60 then
+                if not __continue57 then
                     break
                 end
             end

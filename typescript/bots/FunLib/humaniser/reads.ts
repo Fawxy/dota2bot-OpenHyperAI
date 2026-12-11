@@ -6,12 +6,15 @@
 import * as CampRead from "bots/FunLib/humaniser/camp_read";
 import * as Claims from "bots/FunLib/humaniser/claims";
 import * as CreepClaim from "bots/FunLib/humaniser/creep_claim";
+import * as FogMemory from "bots/FunLib/humaniser/fog_memory";
 
 export interface Reads {
     camp: typeof CampRead;
     creep: typeof CreepClaim;
     /** Who holds a claim on a target (the decider's). */
     claims: typeof Claims;
+    /** Where each enemy hero is, or was last seen (perception only). */
+    fog: typeof FogMemory;
 }
 
-export const READS: Reads = { camp: CampRead, creep: CreepClaim, claims: Claims };
+export const READS: Reads = { camp: CampRead, creep: CreepClaim, claims: Claims, fog: FogMemory };

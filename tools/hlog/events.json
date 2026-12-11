@@ -117,6 +117,8 @@
    "od": "num",
    "ar": "num",
    "ed": "num",
+   "vd": "num",
+   "fog": "str",
    "hv": "num",
    "hit": "bool",
    "hite": "num",
@@ -275,6 +277,8 @@
    "od": "num",
    "ar": "num",
    "ed": "num",
+   "vd": "num",
+   "fog": "str",
    "hv": "num",
    "hit": "bool",
    "hite": "num",
@@ -351,6 +355,22 @@
    "mode": "num",
    "held": "num",
    "d": "num"
+  },
+  "retreat_fall": {
+   "pid": "num",
+   "ph": "str",
+   "d": "num",
+   "drop": "num",
+   "push": "num",
+   "un": "num",
+   "ne": "num",
+   "hp": "num",
+   "am": "str",
+   "ad": "num",
+   "secs": "num",
+   "dmin": "num",
+   "calls": "num",
+   "npush": "num"
   },
   "vmap": {
    "kind": "str",
@@ -2746,6 +2766,7 @@
    "ln": "text",
    "mode": "text",
    "lf": "text",
+   "fog": "text",
    "step": "text",
    "pb": "text",
    "by": "text",
@@ -2782,6 +2803,7 @@
    "ln": "text",
    "mode": "text",
    "lf": "text",
+   "fog": "text",
    "step": "text",
    "pb": "text",
    "by": "text",
@@ -2811,6 +2833,10 @@
    "vm": "text",
    "kind": "text",
    "where": "text"
+  },
+  "ev_retreat_fall": {
+   "ph": "text",
+   "am": "text"
   },
   "ev_vmap": {
    "kind": "text",

@@ -54,13 +54,19 @@ import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
 export { SafeGather };
 import * as DangerRead from "bots/FunLib/humaniser/danger_read";
 import * as CastLog from "bots/FunLib/humaniser/cast_log";
+import * as FogMemory from "bots/FunLib/humaniser/fog_memory";
+import * as RetreatFall from "bots/FunLib/humaniser/retreat_fall";
+export { RetreatFall };
 
 export function IsEnabled(): boolean {
     return Config.IsEnabled();
 }
 
+const fogSnap = Telemetry.Guard("FogMemory.SnapOf", FogMemory.SnapOf, () => ({}));
+
 function telemetryContext(this: void, bot: Unit): Telemetry.BotContext {
-    return { by: DesireLog.Explain(bot, bot.GetActiveMode()), competing: DesireLog.Competing(bot) };
+    const fog = fogSnap(bot);
+    return { by: DesireLog.Explain(bot, bot.GetActiveMode()), competing: DesireLog.Competing(bot), vd: fog.vd, fog: fog.fog };
 }
 
 // The unguarded steps of tick, so the perf probe can time each (Telemetry.PerfStep; installed below, after the guards).

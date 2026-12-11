@@ -50,6 +50,8 @@ ____exports.BOT = __TS__ObjectAssign({}, ____exports.UNIT, {
     od = "num",
     ar = "num",
     ed = "num",
+    vd = "num",
+    fog = "str",
     hv = "num",
     hit = "bool",
     hite = "num",
@@ -266,6 +268,22 @@ ____exports.EVENTS = {
         max_ms = "num"
     },
     oha_idle = {pid = "num", mode = "num", held = "num", d = "num"},
+    retreat_fall = {
+        pid = "num",
+        ph = "str",
+        d = "num",
+        drop = "num",
+        push = "num",
+        un = "num",
+        ne = "num",
+        hp = "num",
+        am = "str",
+        ad = "num",
+        secs = "num",
+        dmin = "num",
+        calls = "num",
+        npush = "num"
+    },
     vmap = {
         kind = "str",
         bx0 = "num",

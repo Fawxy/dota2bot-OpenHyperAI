@@ -4,7 +4,8 @@
  * melee hero in Valve's laning; it reads, logs and orders nothing, and an error in it is reported and swallowed so a row never feels it.
  * Switch: `Telemetry.Leash`.
  */
-import { BotMode, Team, Unit, UnitType } from "bots/ts_libs/dota";
+import { BotMode, Unit } from "bots/ts_libs/dota";
+import * as FogMemory from "bots/FunLib/humaniser/fog_memory";
 import * as Drill from "bots/FunLib/humaniser/drill";
 import * as EnemyReach from "bots/FunLib/humaniser/enemy_reach";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
@@ -23,7 +24,7 @@ export const SETTINGS = {
     MeleeRange: 300,
     /** An unseen enemy is counted for this many seconds after its sighting (judgement: the leash caps its growth at `Leash.UnseenCap`). */
     UnseenWithin: 8,
-    /** The attack reach an unseen enemy is given when its unit is not listed (judgement: a ranged hero's). */
+    /** The attack reach an unseen enemy is given: the fog read carries no unit to read its range from (judgement: a ranged hero's). */
     UnseenAttack: 600,
     /** The step-back the `sbk` fields assume (world units; the design's 150). */
     StepBack: 150,
@@ -32,7 +33,6 @@ export const SETTINGS = {
     /** Seconds the stand lines look ahead for a creep's death. */
     StandWithin: 12,
     TowerRadius: 2500,
-    MaxPlayerId: 23,
 };
 
 interface Vec {
@@ -89,37 +89,25 @@ function foesOf(bot: Unit): Foes {
     const now = DotaTime();
     const known = foesBy[pid];
     if (known !== undefined && known.t === now) return known;
-    const team = bot.GetTeam();
     const foes: Leash.Foe[] = [];
     const attack: Leash.Foe[] = [];
-    const seen: Record<number, boolean> = {};
-    const listed: Record<number, Unit | undefined> = {};
     let scap: string | undefined;
     let sdis: string | undefined;
-    for (const e of GetUnitList(UnitType.EnemyHeroes) ?? []) {
-        if (e.IsNull() || e.IsIllusion() || e.GetTeam() === team) continue;
-        listed[e.GetPlayerID()] = e;
-        if (!e.IsAlive() || !e.CanBeSeen()) continue;
-        const at = e.GetLocation();
-        if (at === null || at === undefined) continue;
-        const r = EnemyReach.Of(e, bot, { spells: true, step: true });
-        const speed = e.GetCurrentMovementSpeed();
-        seen[e.GetPlayerID()] = true;
-        foes.push({ pid: e.GetPlayerID(), x: at.x, y: at.y, tss: 0, speed, reach: r.total, src: r.src, spell: r.spell, step: r.step });
-        attack.push({ pid: e.GetPlayerID(), x: at.x, y: at.y, tss: 0, speed, reach: r.attack, src: "attack" });
-        for (const [n] of string.gmatch(r.scap ?? "", "[^,]+")) scap = addName(scap, n);
-        for (const [n] of string.gmatch(r.sdis ?? "", "[^,]+")) sdis = addName(sdis, n);
-    }
-    const enemy = team === Team.Radiant ? Team.Dire : Team.Radiant;
     let nun = 0;
-    for (let p = 0; p <= SETTINGS.MaxPlayerId; p++) {
-        if (seen[p] === true || GetTeamForPlayer(p) !== enemy || !IsHeroAlive(p)) continue;
-        const info = GetHeroLastSeenInfo(p)[0];
-        if (info === undefined || info.time_since_seen > SETTINGS.UnseenWithin) continue;
-        const u = listed[p];
-        const reach = u !== undefined ? EnemyReach.Attack(u, bot) : SETTINGS.UnseenAttack;
-        foes.push({ pid: p, x: info.location.x, y: info.location.y, tss: math.max(info.time_since_seen, 0.01), speed: Threat.SETTINGS.MissingSpeed, reach, src: "attack" });
-        nun++;
+    // One home for sightings: the team's fog memory read (seen heroes with `tss` 0, the unseen ones with their last place and seconds).
+    for (const e of FogMemory.Enemies(bot.GetTeam())) {
+        if (!e.alive) continue;
+        if (e.seen && e.unit !== undefined) {
+            const r = EnemyReach.Of(e.unit, bot, { spells: true, step: true });
+            const speed = e.speed ?? e.unit.GetCurrentMovementSpeed();
+            foes.push({ pid: e.pid, x: e.at.x, y: e.at.y, tss: 0, speed, reach: r.total, src: r.src, spell: r.spell, step: r.step });
+            attack.push({ pid: e.pid, x: e.at.x, y: e.at.y, tss: 0, speed, reach: r.attack, src: "attack" });
+            for (const [n] of string.gmatch(r.scap ?? "", "[^,]+")) scap = addName(scap, n);
+            for (const [n] of string.gmatch(r.sdis ?? "", "[^,]+")) sdis = addName(sdis, n);
+        } else if (!e.seen && e.tss <= SETTINGS.UnseenWithin) {
+            foes.push({ pid: e.pid, x: e.at.x, y: e.at.y, tss: math.max(e.tss, 0.01), speed: e.speed ?? Threat.SETTINGS.MissingSpeed, reach: SETTINGS.UnseenAttack, src: "attack" });
+            nun++;
+        }
     }
     const f: Foes = { t: now, foes, attack, nen: attack.length, nun, scap, sdis };
     foesBy[pid] = f;
