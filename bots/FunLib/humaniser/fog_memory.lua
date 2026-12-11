@@ -35,6 +35,14 @@ local ____exports = {}
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local UnitType = ____dota.UnitType
 local Threat = require(GetScriptDirectory().."/FunLib/humaniser/threat")
+____exports.SETTINGS = {RunFor = 3}
+--- How far an unseen enemy may have run since its sighting: its speed over the seconds unseen, capped at `RunFor`.
+function ____exports.Run(speed, tss)
+    return speed * math.min(
+        math.max(tss, 0),
+        ____exports.SETTINGS.RunFor
+    )
+end
 local frames = {}
 local speeds = {}
 local bodies = {}
@@ -66,16 +74,16 @@ local function frameOf(team, now)
     local inSight = {}
     for ____, u in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue7
+            local __continue8
             repeat
                 if not valid(u) or u:GetTeam() == team then
-                    __continue7 = true
+                    __continue8 = true
                     break
                 end
                 inSight[u:GetPlayerID()] = u
-                __continue7 = true
+                __continue8 = true
             until true
-            if not __continue7 then
+            if not __continue8 then
                 break
             end
         end
@@ -83,7 +91,7 @@ local function frameOf(team, now)
     local list = {}
     for ____, p in ipairs(Threat.EnemyPlayers(team)) do
         do
-            local __continue10
+            local __continue11
             repeat
                 local u = p.alive and inSight[p.pid] or nil
                 local loc = u ~= nil and u:GetLocation() or nil
@@ -108,12 +116,12 @@ local function frameOf(team, now)
                         hull = hl,
                         unit = u
                     }
-                    __continue10 = true
+                    __continue11 = true
                     break
                 end
                 local s = Threat.SightingOf(team, p.pid)
                 if s == nil then
-                    __continue10 = true
+                    __continue11 = true
                     break
                 end
                 local ____p_pid_4 = p.pid
@@ -134,9 +142,9 @@ local function frameOf(team, now)
                     range = ____temp_9,
                     hull = ____opt_2 and ____opt_2[2]
                 }
-                __continue10 = true
+                __continue11 = true
             until true
-            if not __continue10 then
+            if not __continue11 then
                 break
             end
         end
@@ -164,19 +172,19 @@ function ____exports.UnseenNear(team, at, radius)
         DotaTime()
     ).list) do
         do
-            local __continue19
+            local __continue20
             repeat
                 if e.seen or not e.alive then
-                    __continue19 = true
+                    __continue20 = true
                     break
                 end
                 local d = math.sqrt((e.at.x - at.x) ^ 2 + (e.at.y - at.y) ^ 2)
                 if d <= radius then
                     out[#out + 1] = __TS__ObjectAssign({}, e, {dist = d})
                 end
-                __continue19 = true
+                __continue20 = true
             until true
-            if not __continue19 then
+            if not __continue20 then
                 break
             end
         end
@@ -195,10 +203,10 @@ function ____exports.SeenPlaces(team, at, radius)
         DotaTime()
     ).list) do
         do
-            local __continue25
+            local __continue26
             repeat
                 if not e.seen then
-                    __continue25 = true
+                    __continue26 = true
                     break
                 end
                 local dx = e.at.x - at.x
@@ -206,9 +214,9 @@ function ____exports.SeenPlaces(team, at, radius)
                 if dx * dx + dy * dy <= radius * radius then
                     out[#out + 1] = {pid = e.pid, x = e.at.x, y = e.at.y}
                 end
-                __continue25 = true
+                __continue26 = true
             until true
-            if not __continue25 then
+            if not __continue26 then
                 break
             end
         end
@@ -223,19 +231,19 @@ function ____exports.NearestSeen(team, at, radius)
         DotaTime()
     ).list) do
         do
-            local __continue30
+            local __continue31
             repeat
                 if not e.seen then
-                    __continue30 = true
+                    __continue31 = true
                     break
                 end
                 local d = math.sqrt((e.at.x - at.x) ^ 2 + (e.at.y - at.y) ^ 2)
                 if d <= radius and (best == nil or d < best.dist) then
                     best = {pid = e.pid, dist = d}
                 end
-                __continue30 = true
+                __continue31 = true
             until true
-            if not __continue30 then
+            if not __continue31 then
                 break
             end
         end
