@@ -39,6 +39,7 @@ local Leash = require(GetScriptDirectory().."/FunLib/humaniser/leash")
 local LeashShadow = require(GetScriptDirectory().."/FunLib/humaniser/leash_shadow")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local LaneHits = require(GetScriptDirectory().."/FunLib/humaniser/lane_hits")
+local Lure = require(GetScriptDirectory().."/FunLib/humaniser/lure")
 local LaneOffers = require(GetScriptDirectory().."/FunLib/humaniser/lane_offers")
 local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local SafeGather = require(GetScriptDirectory().."/FunLib/humaniser/safe_gather")
@@ -157,15 +158,15 @@ function theirCreeps(bot)
     local out = {}
     for ____, c in ipairs(bot:GetNearbyLaneCreeps(____exports.SETTINGS.Radius, true) or ({})) do
         do
-            local __continue44
+            local __continue45
             repeat
                 if not c:IsAlive() then
-                    __continue44 = true
+                    __continue45 = true
                     break
                 end
                 local at = c:GetLocation()
                 if at == nil or at == nil then
-                    __continue44 = true
+                    __continue45 = true
                     break
                 end
                 local tg = c:GetAttackTarget()
@@ -174,9 +175,9 @@ function theirCreeps(bot)
                     y = at.y,
                     fight = tg ~= nil and tg ~= nil and tg:GetTeam() == team
                 }
-                __continue44 = true
+                __continue45 = true
             until true
-            if not __continue44 then
+            if not __continue45 then
                 break
             end
         end
@@ -196,10 +197,10 @@ function start(bot, now)
     local ed = math.huge
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue65
+            local __continue70
             repeat
                 if not seen(e) or e:IsIllusion() or e:GetTeam() == bot:GetTeam() then
-                    __continue65 = true
+                    __continue70 = true
                     break
                 end
                 local d = dist(
@@ -210,9 +211,9 @@ function start(bot, now)
                     ed = d
                     enemy = e
                 end
-                __continue65 = true
+                __continue70 = true
             until true
-            if not __continue65 then
+            if not __continue70 then
                 break
             end
         end
@@ -220,6 +221,7 @@ function start(bot, now)
     if enemy == nil then
         return nil
     end
+    LeashShadow.Sample(bot)
     local reach = reachOn(bot, enemy)
     local theirReach = reachOn(enemy, bot)
     if ed > reach + ____exports.SETTINGS.WalkIn + ____exports.SETTINGS.Step then
@@ -232,24 +234,24 @@ function start(bot, now)
     local lure = false
     for ____, c in ipairs(mine) do
         do
-            local __continue71
+            local __continue76
             repeat
                 if not c:IsAlive() then
-                    __continue71 = true
+                    __continue76 = true
                     break
                 end
                 local at = c:GetLocation()
                 if at == nil or at == nil then
-                    __continue71 = true
+                    __continue76 = true
                     break
                 end
                 own[#own + 1] = {x = at.x, y = at.y}
-                if c:GetHealth() < ____exports.SETTINGS.LureHp * c:GetMaxHealth() and dist(at, eAt) <= reachOn(enemy, c) + ____exports.SETTINGS.Lure then
+                if Lure.Near(c, enemy, eAt) then
                     lure = true
                 end
-                __continue71 = true
+                __continue76 = true
             until true
-            if not __continue71 then
+            if not __continue76 then
                 break
             end
         end
@@ -258,11 +260,11 @@ function start(bot, now)
     local towers = {}
     for ____, t in ipairs(bot:GetNearbyTowers(____exports.SETTINGS.TowerRadius, true) or ({})) do
         do
-            local __continue76
+            local __continue81
             repeat
                 local at = t:GetLocation()
                 if at == nil or at == nil then
-                    __continue76 = true
+                    __continue81 = true
                     break
                 end
                 towers[#towers + 1] = {
@@ -270,9 +272,9 @@ function start(bot, now)
                     y = at.y,
                     reach = WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull
                 }
-                __continue76 = true
+                __continue81 = true
             until true
-            if not __continue76 then
+            if not __continue81 then
                 break
             end
         end
@@ -297,18 +299,18 @@ function start(bot, now)
     local offers = Tasks.Verbs().laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = ____exports.SETTINGS.Quiet})
     for ____, t in ipairs(offers) do
         do
-            local __continue81
+            local __continue86
             repeat
                 if t.kind == "prehit" or not LaneOffers.Reachable(t) then
-                    __continue81 = true
+                    __continue86 = true
                     break
                 end
                 if soon == nil or t.due < soon then
                     soon = t.due
                 end
-                __continue81 = true
+                __continue86 = true
             until true
-            if not __continue81 then
+            if not __continue86 then
                 break
             end
         end
@@ -379,8 +381,6 @@ ____exports.SETTINGS = {
     FightMargin = 300,
     Arrive = 50,
     Quiet = 3,
-    Lure = 300,
-    LureHp = 0.5,
     Radius = 1600
 }
 FROM = {[BotMode.None] = true, [BotMode.Laning] = true, [BotMode.Farm] = true}
@@ -395,6 +395,7 @@ function ____exports.Chase(h, e, reach, move)
 end
 local open = {}
 local readAt = {}
+local refusedAt = {}
 function ____exports.ResetCache()
     for k in pairs(open) do
         open[k] = nil
@@ -404,6 +405,9 @@ function ____exports.ResetCache()
     end
     for k in pairs(wins) do
         wins[k] = nil
+    end
+    for k in pairs(refusedAt) do
+        refusedAt[k] = nil
     end
 end
 local function due(pid, now)
@@ -642,8 +646,60 @@ function ____exports.MayOffer(bot)
         LaneConfig.PositionOf(bot)
     )
 end
+--- The would-be refusal, shadow only: a start (the row's, or the shadow cycle's) while the step-back condition holds at the hero's place is
+-- written as `ev=choice kind=harass go=0 why=closing src=shadow` (a line a second a hero at most) and goes on. Nothing is refused.
+function ____exports.RefuseShadow(bot, p)
+    if not LeashShadow.On() then
+        return
+    end
+    local brk = LeashShadow.Check(bot)
+    if not brk.sbk then
+        return
+    end
+    local pid = bot:GetPlayerID()
+    local now = DotaTime()
+    local last = refusedAt[pid]
+    if last ~= nil and now - last < 1 then
+        return
+    end
+    refusedAt[pid] = now
+    local ____Telemetry_Event_9 = Telemetry.Event
+    local ____array_8 = __TS__SparseArrayNew(
+        {"pid", pid},
+        {"kind", "harass"},
+        {"go", 0},
+        {"want", 1},
+        {"why", "closing"},
+        {"src", "shadow"},
+        {"lane", p.lane},
+        {
+            "slot",
+            r1(p.t0)
+        },
+        {"hep", p.epid},
+        {
+            "hcl",
+            whole(brk.cl)
+        },
+        {
+            "hecl",
+            whole(brk.ecl)
+        }
+    )
+    local ____opt_6 = brk.bind
+    __TS__SparseArrayPush(
+        ____array_8,
+        {"hbd", ____opt_6 and ____opt_6.pid},
+        unpack(LeashShadow.Detail(bot, brk))
+    )
+    ____Telemetry_Event_9(
+        "choice",
+        {__TS__SparseArraySpread(____array_8)}
+    )
+end
 --- Stages 2 and 3 for an open cycle, each frame the shadow runs; closes it with its fate.
 local function advance(bot, pid, c, now)
+    LeashShadow.Sample(bot)
     if onHero(bot) then
         c.realHit = true
     end
@@ -798,8 +854,9 @@ function ____exports.Shadow(bot)
     end
     local n = start(bot, now)
     if n ~= nil then
-        open[pid] = n
         ____exports.OpenWindow(bot, n, "shadow")
+        ____exports.RefuseShadow(bot, n)
+        open[pid] = n
         ____exports.LeashLine(
             bot,
             n.enemy,

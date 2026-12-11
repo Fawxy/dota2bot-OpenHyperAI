@@ -25,6 +25,9 @@ local Shop = ____dota.Shop
 local Team = ____dota.Team
 local Tower = ____dota.Tower
 local UnitType = ____dota.UnitType
+local EnemyReach = require(GetScriptDirectory().."/FunLib/humaniser/enemy_reach")
+local FogMemory = require(GetScriptDirectory().."/FunLib/humaniser/fog_memory")
+local SafeGather = require(GetScriptDirectory().."/FunLib/humaniser/safe_gather")
 local SpellReady = require(GetScriptDirectory().."/FunLib/humaniser/spell_ready")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local Threat = require(GetScriptDirectory().."/FunLib/humaniser/threat")
@@ -33,17 +36,16 @@ ____exports.SETTINGS = {
     Window = 3,
     Every = 1,
     Until = 1200,
-    CastCap = 1200,
     FountainReach = 1200,
     TtkCap = 30,
     Scan = 1600,
     SeenWithin = 5,
+    EstimateKept = 6,
     FogSpeed = 350,
     FogRunCap = 1200,
     MinSpeed = 100,
     MinWindow = 0.5
 }
-local MAX_PLAYER_ID = 23
 local TOWER_IDS = {
     {Tower.Top1, 1},
     {Tower.Top2, 2},
@@ -71,11 +73,11 @@ local function windowOf(eta)
         math.ceil((____exports.SETTINGS.Window - eta) * 2 - 1e-9) / 2
     )
 end
---- Seconds until `mover` is in reach of `foe`: the gap beyond its reach and both hulls, at its speed.
-local function arrival(mx, my, mHull, mReach, mSpeed, fx, fy, fHull)
+--- Seconds until a mover at (`mx`, `my`) is in reach of a unit at (`fx`, `fy`): the gap beyond its reach (hulls included), at its speed.
+local function arrival(mx, my, reach, speed, fx, fy)
     return secs(
-        d2(mx, my, fx, fy) - mReach - mHull - fHull,
-        mSpeed
+        d2(mx, my, fx, fy) - reach,
+        speed
     )
 end
 function ____exports.Assess(i)
@@ -83,6 +85,7 @@ function ____exports.Assess(i)
     local near = {}
     local etas = {}
     local eta
+    local vis = 0
     do
         local k = 0
         while k < #i.foes do
@@ -97,14 +100,15 @@ function ____exports.Assess(i)
                     local e = arrival(
                         f.x,
                         f.y,
-                        f.hull,
                         f.reach,
                         f.speed,
                         i.x,
-                        i.y,
-                        i.hull
+                        i.y
                     )
                     near[#near + 1] = k
+                    if not f.unseen then
+                        vis = vis + 1
+                    end
                     etas[k + 1] = e
                     if eta == nil or e < eta then
                         eta = e
@@ -119,27 +123,35 @@ function ____exports.Assess(i)
         end
     end
     local dmg = 0
+    local fdmg = 0
+    local fne = 0
     local stn = 0
     local stm = 0
     local slw = 0
     local inReach = {}
     for ____, k in ipairs(near) do
         do
-            local __continue10
+            local __continue11
             repeat
                 if etas[k + 1] > T then
-                    __continue10 = true
+                    __continue11 = true
                     break
                 end
                 local f = i.foes[k + 1]
-                inReach[#inReach + 1] = k
-                dmg = dmg + f.dmgOnMe(windowOf(etas[k + 1]))
+                local d = f.dmgOnMe(windowOf(etas[k + 1]))
+                if f.unseen then
+                    fne = fne + 1
+                    fdmg = fdmg + d
+                else
+                    inReach[#inReach + 1] = k
+                    dmg = dmg + d
+                end
                 stn = stn + f.stun
                 stm = math.max(stm, f.stun)
                 slw = slw + f.slow
-                __continue10 = true
+                __continue11 = true
             until true
-            if not __continue10 then
+            if not __continue11 then
                 break
             end
         end
@@ -182,21 +194,19 @@ function ____exports.Assess(i)
             local m = 0
             while m < #i.mates do
                 do
-                    local __continue22
+                    local __continue25
                     repeat
                         local a = i.mates[m + 1]
                         local e = arrival(
                             a.x,
                             a.y,
-                            a.hull,
-                            a.reach(),
+                            a.reach(k),
                             a.speed,
                             f.x,
-                            f.y,
-                            f.hull
+                            f.y
                         )
                         if e > T then
-                            __continue22 = true
+                            __continue25 = true
                             break
                         end
                         if not a.self and helping[m] ~= true then
@@ -207,9 +217,9 @@ function ____exports.Assess(i)
                             k,
                             windowOf(e)
                         )
-                        __continue22 = true
+                        __continue25 = true
                     until true
-                    if not __continue22 then
+                    if not __continue25 then
                         break
                     end
                 end
@@ -221,7 +231,9 @@ function ____exports.Assess(i)
             ottk = ttk
         end
     end
-    local tttk = dmg > 0 and math.min(____exports.SETTINGS.TtkCap, i.hp * T / dmg) or nil
+    local sus = i.steady * T
+    local tot = math.max(dmg + fdmg + i.creepDmg + i.towerDmg, sus)
+    local tttk = tot > 0 and math.min(____exports.SETTINGS.TtkCap, i.hp * T / tot) or nil
     local fog = 0
     for ____, p in ipairs(i.fog) do
         local run = math.min(____exports.SETTINGS.FogSpeed * p.seenAgo, ____exports.SETTINGS.FogRunCap)
@@ -230,11 +242,11 @@ function ____exports.Assess(i)
         end
     end
     local cls
-    if dmg >= i.hp then
+    if tot >= i.hp then
         cls = "lethal"
     elseif mg ~= nil and mg < 0 then
         cls = "zone"
-    elseif #inReach > 0 then
+    elseif #inReach > 0 or fne > 0 or tot > 0 then
         cls = "chip"
     else
         cls = "safe"
@@ -247,8 +259,15 @@ function ____exports.Assess(i)
         stm = stm,
         slw = slw,
         ne = #inReach,
-        vis = #near,
+        vis = vis,
         fog = fog,
+        fne = fne,
+        fdmg = fdmg,
+        ncr = i.ncr,
+        cdmg = i.creepDmg,
+        tdmg = i.towerDmg,
+        sus = sus,
+        tot = tot,
         eta = eta,
         wt = wt,
         wf = wf,
@@ -265,11 +284,18 @@ end
 local frames = {}
 local scans = 0
 local lastAt = {}
-local positions
---- Clears the frames and cadence. Called by tests; hooked nowhere in the bot, as AssistOffer's and HarassOffer's are not (a frame is keyed by `DotaTime()` and goes stale on its own).
+local kept = {}
+--- By our hero's pid and the enemy's: its last damage estimate on that hero and when.
+local estimates = {}
+--- By our hero's pid and the enemy's: its reach on that hero, as last read in sight.
+local reachSeen = {}
+--- Clears the frames, cadence and what was kept of enemies in sight. Called by tests; hooked nowhere in the bot, as AssistOffer's and HarassOffer's are not (a frame is keyed by `DotaTime()` and goes stale on its own).
 function ____exports.ResetCache()
     frames = {}
     scans = 0
+    kept = {}
+    estimates = {}
+    reachSeen = {}
     for k in pairs(lastAt) do
         lastAt[k] = nil
     end
@@ -278,101 +304,11 @@ end
 function ____exports.Scans()
     return scans
 end
---- Replaces where the enemies are taken to be (a later fog memory read); undefined restores the default.
-function ____exports.SetPositions(fn)
-    positions = fn
-end
 local function sane(u)
     return u ~= nil and u ~= nil and not u:IsNull() and u:IsAlive()
 end
---- Every enemy hero alive and in sight now, plus each alive one out of sight that was last seen within `SeenWithin`.
-local function defaultPositions(team)
-    local out = {}
-    local seen = {}
-    for ____, u in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
-        do
-            local __continue40
-            repeat
-                if not sane(u) or u:IsIllusion() or not u:CanBeSeen() or u:GetTeam() == team then
-                    __continue40 = true
-                    break
-                end
-                local at = u:GetLocation()
-                if at == nil or at == nil then
-                    __continue40 = true
-                    break
-                end
-                seen[u:GetPlayerID()] = true
-                out[#out + 1] = {
-                    pid = u:GetPlayerID(),
-                    at = at,
-                    unit = u,
-                    seenAgo = 0
-                }
-                __continue40 = true
-            until true
-            if not __continue40 then
-                break
-            end
-        end
-    end
-    local enemy = team == Team.Radiant and Team.Dire or Team.Radiant
-    do
-        local pid = 0
-        while pid <= MAX_PLAYER_ID do
-            do
-                local __continue44
-                repeat
-                    if seen[pid] == true or GetTeamForPlayer(pid) ~= enemy or not IsHeroAlive(pid) then
-                        __continue44 = true
-                        break
-                    end
-                    local info = GetHeroLastSeenInfo(pid)[1]
-                    if info == nil or info.time_since_seen > ____exports.SETTINGS.SeenWithin then
-                        __continue44 = true
-                        break
-                    end
-                    out[#out + 1] = {pid = pid, at = info.location, seenAgo = info.time_since_seen}
-                    __continue44 = true
-                until true
-                if not __continue44 then
-                    break
-                end
-            end
-            pid = pid + 1
-        end
-    end
-    return out
-end
---- The farthest this unit's spells or attack reach: its attack range, or the longest cast range of a spell it can cast now (within `CastCap`).
-local function reachOf(u)
-    local reach = u:GetAttackRange()
-    do
-        local slot = 0
-        while slot < 6 do
-            do
-                local __continue48
-                repeat
-                    local a = u:GetAbilityInSlot(slot)
-                    if a == nil or a == nil or a:IsNull() or a:IsHidden() or a:IsPassive() or not a:IsFullyCastable() then
-                        __continue48 = true
-                        break
-                    end
-                    local r = a:GetCastRange()
-                    if type(r) == "number" and r >= 1 and r <= ____exports.SETTINGS.CastCap and r > reach then
-                        reach = r
-                    end
-                    __continue48 = true
-                until true
-                if not __continue48 then
-                    break
-                end
-            end
-            slot = slot + 1
-        end
-    end
-    return reach
-end
+--- How the read asks `EnemyReach.Of`: every spell and no-damage disable castable now at any reach (`Scan` bounds who is read), no step (`eta` times the walk).
+local REACH = {spells = true, disables = true, spellCap = math.huge}
 local function bodyOf(u, at)
     return {
         unit = u,
@@ -394,16 +330,16 @@ local function towersOf(team, enemy)
         local id = ____value[1]
         local tier = ____value[2]
         do
-            local __continue53
+            local __continue43
             repeat
                 local t = GetTower(team, id)
                 if not sane(t) then
-                    __continue53 = true
+                    __continue43 = true
                     break
                 end
                 local at = t:GetLocation()
                 if at == nil or at == nil then
-                    __continue53 = true
+                    __continue43 = true
                     break
                 end
                 out[#out + 1] = {
@@ -412,9 +348,9 @@ local function towersOf(team, enemy)
                     reach = enemy and shared or WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach),
                     tier = tier
                 }
-                __continue53 = true
+                __continue43 = true
             until true
-            if not __continue53 then
+            if not __continue43 then
                 break
             end
         end
@@ -429,30 +365,91 @@ local function frameOf(team, now)
     scans = scans + 1
     local enemy = team == Team.Radiant and Team.Dire or Team.Radiant
     local foes = {}
+    local ghosts = {}
     local fog = {}
-    for ____, p in ipairs((positions or defaultPositions)(team)) do
+    local keep = kept[team] or ({})
+    kept[team] = keep
+    for ____, e in ipairs(FogMemory.Enemies(team)) do
         do
-            local __continue59
+            local __continue49
             repeat
-                if p.unit == nil then
-                    fog[#fog + 1] = {x = p.at.x, y = p.at.y, seenAgo = p.seenAgo}
-                    __continue59 = true
+                if not e.alive then
+                    __continue49 = true
                     break
                 end
-                local b = bodyOf(p.unit, p.at)
-                foes[#foes + 1] = __TS__ObjectAssign(
-                    {},
-                    b,
-                    {
-                        reach = reachOf(p.unit),
-                        stun = p.unit:GetStunDuration(true),
-                        slow = p.unit:GetSlowDuration(true)
-                    }
-                )
-                __continue59 = true
+                if e.seen and e.unit ~= nil then
+                    local b = bodyOf(e.unit, e.at)
+                    local foe = __TS__ObjectAssign(
+                        {},
+                        b,
+                        {
+                            stun = e.unit:GetStunDuration(true),
+                            slow = e.unit:GetSlowDuration(true)
+                        }
+                    )
+                    foes[#foes + 1] = foe
+                    keep[e.pid] = {stun = foe.stun, slow = foe.slow, hp = foe.hp}
+                    __continue49 = true
+                    break
+                end
+                if e.tss > ____exports.SETTINGS.SeenWithin then
+                    __continue49 = true
+                    break
+                end
+                fog[#fog + 1] = {x = e.at.x, y = e.at.y, seenAgo = e.tss}
+                if e.tss > FogMemory.SETTINGS.RunFor then
+                    __continue49 = true
+                    break
+                end
+                local k = keep[e.pid]
+                ghosts[#ghosts + 1] = {
+                    pid = e.pid,
+                    x = e.at.x,
+                    y = e.at.y,
+                    tss = e.tss,
+                    range = e.range,
+                    hull = e.hull,
+                    speed = e.speed or Threat.SETTINGS.MissingSpeed,
+                    hp = k and k.hp or 0,
+                    stun = k and k.stun or 0,
+                    slow = k and k.slow or 0
+                }
+                __continue49 = true
             until true
-            if not __continue59 then
+            if not __continue49 then
                 break
+            end
+        end
+    end
+    local creeps = {}
+    for ____, kind in ipairs({UnitType.EnemyCreeps, UnitType.NeutralCreeps}) do
+        for ____, c in ipairs(GetUnitList(kind) or ({})) do
+            do
+                local __continue56
+                repeat
+                    if not sane(c) or c:GetTeam() == team then
+                        __continue56 = true
+                        break
+                    end
+                    local tgt = c:GetAttackTarget()
+                    if tgt == nil or tgt == nil or not tgt:IsHero() then
+                        __continue56 = true
+                        break
+                    end
+                    local ____this_7
+                    ____this_7 = c
+                    local ____opt_6 = ____this_7.GetSecondsPerAttack
+                    local spa = ____opt_6 and ____opt_6(____this_7)
+                    creeps[#creeps + 1] = {
+                        target = tgt,
+                        dmg = c:GetAttackDamage(),
+                        spa = spa ~= nil and spa > 0 and spa or 1
+                    }
+                    __continue56 = true
+                until true
+                if not __continue56 then
+                    break
+                end
             end
         end
     end
@@ -461,22 +458,22 @@ local function frameOf(team, now)
         local i = 1
         while i <= 5 do
             do
-                local __continue62
+                local __continue61
                 repeat
                     local m = GetTeamMember(i)
                     if not sane(m) then
-                        __continue62 = true
+                        __continue61 = true
                         break
                     end
                     local at = m:GetLocation()
                     if at == nil or at == nil then
-                        __continue62 = true
+                        __continue61 = true
                         break
                     end
                     mates[#mates + 1] = bodyOf(m, at)
-                    __continue62 = true
+                    __continue61 = true
                 until true
-                if not __continue62 then
+                if not __continue61 then
                     break
                 end
             end
@@ -488,6 +485,8 @@ local function frameOf(team, now)
         t = now,
         team = team,
         foes = foes,
+        ghosts = ghosts,
+        creeps = creeps,
         mates = mates,
         ours = towersOf(team, false),
         theirs = towersOf(enemy, true),
@@ -500,14 +499,23 @@ local function frameOf(team, now)
     frames[team] = f
     return f
 end
-local function reachMemo(f, b)
-    local known = f.reaches[b.pid]
+local function reachMemo(f, from, to)
+    local key = (tostring(from.pid) .. ":") .. tostring(to.pid)
+    local known = f.reaches[key]
     if known ~= nil then
         return known
     end
-    local r = reachOf(b.unit)
-    f.reaches[b.pid] = r
+    local r = EnemyReach.Of(from.unit, to.unit, REACH).total
+    f.reaches[key] = r
     return r
+end
+--- An unseen foe's reach on `me`: as last read in sight, else its attack reach from what the fog read kept, grown by its run since.
+local function ghostReach(me, g, now)
+    local ____opt_8 = reachSeen[me.pid]
+    local seen = ____opt_8 and ____opt_8[g.pid]
+    local known = seen ~= nil and now - seen.t <= ____exports.SETTINGS.EstimateKept and seen.r or nil
+    local base = known or (g.range ~= nil and EnemyReach.Reach(g.range, g.hull or 0, me.hull) or 0)
+    return base + FogMemory.Run(g.speed, g.tss)
 end
 local function damageOf(f, from, to, w)
     local key = (((tostring(from.pid) .. ":") .. tostring(to.pid)) .. ":") .. tostring(w)
@@ -519,6 +527,15 @@ local function damageOf(f, from, to, w)
     f.damage[key] = d
     return d
 end
+--- The last estimate of `foe` on `me` as it was made, when made within `EstimateKept`; else 0. Not scaled to another window: DamageOn includes ready nukes, so it is no rate.
+local function keptDamage(me, foe, now)
+    local ____opt_10 = estimates[me]
+    local e = ____opt_10 and ____opt_10[foe]
+    if e == nil or now - e.t > ____exports.SETTINGS.EstimateKept then
+        return 0
+    end
+    return e.d
+end
 local function inputOf(f, bot, at)
     local me = {
         unit = bot,
@@ -529,6 +546,70 @@ local function inputOf(f, bot, at)
         speed = bot:GetCurrentMovementSpeed(),
         hp = bot:GetHealth()
     }
+    local mine = estimates[me.pid] or ({})
+    estimates[me.pid] = mine
+    local phys
+    local ncr = 0
+    local creepDmg = 0
+    for ____, c in ipairs(f.creeps) do
+        do
+            local __continue72
+            repeat
+                if c.target ~= bot then
+                    __continue72 = true
+                    break
+                end
+                phys = phys or SafeGather.PhysFactor(bot, f.t)
+                ncr = ncr + 1
+                creepDmg = creepDmg + c.dmg * phys / math.max(c.spa, 0.1) * ____exports.SETTINGS.Window
+                __continue72 = true
+            until true
+            if not __continue72 then
+                break
+            end
+        end
+    end
+    local towerDmg = 0
+    for ____, r in ipairs(SafeGather.TowersOn(bot, f.t, at, ____exports.SETTINGS.Window)) do
+        towerDmg = towerDmg + r.dmg
+    end
+    local sawReach = reachSeen[me.pid] or ({})
+    reachSeen[me.pid] = sawReach
+    local seen = __TS__ArrayMap(
+        f.foes,
+        function(____, e)
+            local reach = reachMemo(f, e, me)
+            sawReach[e.pid] = {r = reach, t = f.t}
+            return {
+                x = e.x,
+                y = e.y,
+                reach = reach,
+                speed = e.speed,
+                hp = e.hp,
+                stun = e.stun,
+                slow = e.slow,
+                unseen = false,
+                dmgOnMe = function(w)
+                    local d = damageOf(f, e, me, w)
+                    mine[e.pid] = {d = d, t = f.t}
+                    return d
+                end
+            }
+        end
+    )
+    for ____, g in ipairs(f.ghosts) do
+        seen[#seen + 1] = {
+            x = g.x,
+            y = g.y,
+            reach = ghostReach(me, g, f.t),
+            speed = g.speed,
+            hp = g.hp,
+            stun = g.stun,
+            slow = g.slow,
+            unseen = true,
+            dmgOnMe = function() return keptDamage(me.pid, g.pid, f.t) end
+        }
+    end
     return {
         x = at.x,
         y = at.y,
@@ -536,20 +617,7 @@ local function inputOf(f, bot, at)
         hpMax = bot:GetMaxHealth(),
         hull = me.hull,
         speed = me.speed,
-        foes = __TS__ArrayMap(
-            f.foes,
-            function(____, e) return {
-                x = e.x,
-                y = e.y,
-                hull = e.hull,
-                reach = e.reach,
-                speed = e.speed,
-                hp = e.hp,
-                stun = e.stun,
-                slow = e.slow,
-                dmgOnMe = function(w) return damageOf(f, e, me, w) end
-            } end
-        ),
+        foes = seen,
         mates = __TS__ArrayMap(
             f.mates,
             function(____, a)
@@ -558,8 +626,7 @@ local function inputOf(f, bot, at)
                 return {
                     x = body.x,
                     y = body.y,
-                    hull = body.hull,
-                    reach = function() return reachMemo(f, body) end,
+                    reach = function(foe) return reachMemo(f, body, f.foes[foe + 1]) end,
                     speed = body.speed,
                     self = ____self,
                     dmgOn = function(foe, w) return damageOf(f, body, f.foes[foe + 1], w) end
@@ -569,7 +636,11 @@ local function inputOf(f, bot, at)
         ours = f.ours,
         theirs = f.theirs,
         fog = f.fog,
-        fountain = f.fountain
+        fountain = f.fountain,
+        ncr = ncr,
+        creepDmg = creepDmg,
+        towerDmg = towerDmg,
+        steady = SafeGather.Steady(bot, f.t)
     }
 end
 --- The read for this hero standing at `place` instead of where it is (the fight join's spot beside its target), from the same team
@@ -591,13 +662,13 @@ local function whole(x)
     return math.floor(x + 0.5)
 end
 local function one(x)
-    local ____temp_0
+    local ____temp_12
     if x == nil then
-        ____temp_0 = nil
+        ____temp_12 = nil
     else
-        ____temp_0 = r1(x)
+        ____temp_12 = r1(x)
     end
-    return ____temp_0
+    return ____temp_12
 end
 local function line(bot, now)
     local at = bot:GetLocation()
@@ -643,6 +714,28 @@ local function line(bot, now)
             {"ne", d.ne},
             {"vis", d.vis},
             {"fog", d.fog},
+            {"fne", d.fne},
+            {
+                "fdmg",
+                whole(d.fdmg)
+            },
+            {"ncr", d.ncr},
+            {
+                "cdmg",
+                whole(d.cdmg)
+            },
+            {
+                "tdmg",
+                whole(d.tdmg)
+            },
+            {
+                "sus",
+                whole(d.sus)
+            },
+            {
+                "tot",
+                whole(d.tot)
+            },
             {
                 "eta",
                 one(d.eta)

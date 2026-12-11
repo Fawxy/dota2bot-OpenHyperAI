@@ -7,8 +7,9 @@
         "test": "node run.js",
         "mining": "node ../../tools/replay-mining/test/run.js",
         "hlog": "node --test \"../../tools/hlog/test/*.test.js\"",
-        "check": "npm run syntax && npm test && npm run fixtures && npm run mining && npm run hlog && npm run anycall",
+        "check": "npm run syntax && npm test && npm run fixtures && npm run mining && npm run hlog && npm run anycall && npm run drillmanifest",
         "anycall": "node --test ../../tools/anycall/test/check.test.js",
+        "drillmanifest": "node --test ../../tools/drill-manifest/test/drill-manifest.test.js",
         "fixtures": "node --test fixtures.test.js free_names.test.js && node fixtures.js",
         "fixtures:controls": "node fixtures.js --controls"
     },

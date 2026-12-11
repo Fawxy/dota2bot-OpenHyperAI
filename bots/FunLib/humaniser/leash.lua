@@ -1,29 +1,22 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 local ____exports = {}
---- The leash read (design 2026-12-11-leash-read.md s4, ARCHITECTURE rule 18): where to stand to act on a target, kept inside our own reach
--- on it and as far from every enemy's reach on us as the ground allows. Pure geometry over plain numbers: no HP, gold or damage enters
--- it, it orders nothing and it refuses nothing (when every candidate is inside someone's reach it returns the least-negative one).
--- 
--- The spot is the nearest good-enough one: the shortest walk among the candidates that no enemy's reach covers, else the least covered.
--- Clearance `cl` is the least over the enemies of the distance to them less their reach: negative means inside someone's reach. A
--- seen enemy has `tss` 0; an unseen one is where it was last seen and its reach grows by its speed times `min(tss, UnseenCap)`, so a
--- fog-memory read later fills the same list.
+local FogMemory = require(GetScriptDirectory().."/FunLib/humaniser/fog_memory")
 ____exports.SETTINGS = {
     Depth = 75,
     Ring = 100,
     Angles = 16,
     Rings = 3,
-    UnseenCap = 3,
     Tie = 1,
     TieWalk = 0.005,
-    MinSpeed = 100
+    MinSpeed = 100,
+    CloseFor = 0.4
 }
 local function dist(a, b)
     return math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y))
 end
 --- An enemy's reach as the read counts it: the unseen grow by their speed over the seconds unseen, capped.
 function ____exports.ReachOf(e)
-    return e.reach + (e.tss > 0 and e.speed * math.min(e.tss, ____exports.SETTINGS.UnseenCap) or 0)
+    return e.reach + FogMemory.Run(e.speed, e.tss)
 end
 --- The longest counted spell reach plus step among the enemies; undefined when none has a spell counted.
 function ____exports.SpellReachOf(enemies)
@@ -71,6 +64,38 @@ function ____exports.ClearanceAt(p, enemies)
     end
     return {cl = cl, bind = bind}
 end
+--- The step-back condition at `p`: the one definition of the shadow's `sbk` and of the harass's would-be exit and would-be refusal lines.
+-- Under someone's reach (`cl` under 0), and the binding enemy either inside its reach without the step (`ein`), or coming at us (`ecl` over 0)
+-- for at least `CloseFor` seconds without a break and not coming for one of our creeps (`lure`). `closing` and `lure` answer per enemy pid.
+function ____exports.BreakAt(p, enemies, closing, lure)
+    local c = ____exports.ClearanceAt(p, enemies)
+    local bind = c.bind
+    local ____temp_0
+    if bind ~= nil then
+        ____temp_0 = closing(bind.pid)
+    else
+        ____temp_0 = nil
+    end
+    local cs = ____temp_0
+    local ein = bind ~= nil and dist(p, bind) < ____exports.ReachOf(bind) - (bind.step or 0)
+    local ____temp_1
+    if bind ~= nil and c.cl < 0 then
+        ____temp_1 = lure(bind.pid)
+    else
+        ____temp_1 = false
+    end
+    local lured = ____temp_1
+    local coming = cs ~= nil and cs.ecl > 0 and cs.cdur >= ____exports.SETTINGS.CloseFor
+    return {
+        sbk = c.cl < 0 and (ein or coming and not lured),
+        cl = c.cl,
+        bind = bind,
+        ecl = cs and cs.ecl,
+        cdur = cs and cs.cdur or 0,
+        ein = ein,
+        lure = lured
+    }
+end
 --- The leash spot for `i`: the nearest candidate with clearance of at least 0, then the one nearer our tower; with none clear, the highest clearance.
 function ____exports.Spot(i)
     local speed = math.max(i.speed, ____exports.SETTINGS.MinSpeed)
@@ -86,7 +111,7 @@ function ____exports.Spot(i)
                 local a = 0
                 while a < ____exports.SETTINGS.Angles do
                     do
-                        local __continue19
+                        local __continue20
                         repeat
                             local p = {
                                 x = i.target.x + math.cos(2 * math.pi * a / ____exports.SETTINGS.Angles) * r,
@@ -94,7 +119,7 @@ function ____exports.Spot(i)
                             }
                             local walk = dist(i.hero, p) / speed
                             if i.due ~= nil and walk > i.due then
-                                __continue19 = true
+                                __continue20 = true
                                 break
                             end
                             local cl = ____exports.ClearanceAt(p, i.enemies).cl
@@ -104,46 +129,46 @@ function ____exports.Spot(i)
                                 local bestClear = bestCl >= 0
                                 if clear ~= bestClear then
                                     if not clear then
-                                        __continue19 = true
+                                        __continue20 = true
                                         break
                                     end
                                 elseif clear then
                                     if walk > bestWalk + ____exports.SETTINGS.TieWalk then
-                                        __continue19 = true
+                                        __continue20 = true
                                         break
                                     end
                                     if walk >= bestWalk - ____exports.SETTINGS.TieWalk and home >= bestHome then
-                                        __continue19 = true
+                                        __continue20 = true
                                         break
                                     end
                                 else
                                     if cl < bestCl - ____exports.SETTINGS.Tie then
-                                        __continue19 = true
+                                        __continue20 = true
                                         break
                                     end
                                     if cl <= bestCl + ____exports.SETTINGS.Tie then
                                         if walk > bestWalk then
-                                            __continue19 = true
+                                            __continue20 = true
                                             break
                                         end
                                         if walk == bestWalk and home >= bestHome then
-                                            __continue19 = true
+                                            __continue20 = true
                                             break
                                         end
                                     end
                                 end
                             end
                             if i.ok ~= nil and not i.ok(p) then
-                                __continue19 = true
+                                __continue20 = true
                                 break
                             end
                             best = p
                             bestCl = cl
                             bestWalk = walk
                             bestHome = home
-                            __continue19 = true
+                            __continue20 = true
                         until true
-                        if not __continue19 then
+                        if not __continue20 then
                             break
                         end
                     end

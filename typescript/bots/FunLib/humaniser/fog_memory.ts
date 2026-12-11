@@ -13,6 +13,19 @@
 import { Unit, UnitType, Vector } from "bots/ts_libs/dota";
 import * as Threat from "bots/FunLib/humaniser/threat";
 
+export const SETTINGS = {
+    /**
+     * An unseen enemy's run since its sighting is credited for at most this many seconds (judgement): the leash's reach growth and
+     * the danger read's unseen chaser both stop here, so a chaser that dipped into the fog counts and a hero long gone does not.
+     */
+    RunFor: 3,
+};
+
+/** How far an unseen enemy may have run since its sighting: its speed over the seconds unseen, capped at `RunFor`. */
+export function Run(this: void, speed: number, tss: number): number {
+    return speed * math.min(math.max(tss, 0), SETTINGS.RunFor);
+}
+
 /** One enemy hero as the team knows it. */
 export interface Enemy {
     pid: number;
@@ -111,6 +124,18 @@ export function UnseenNear(team: number, at: Vector, radius: number): (Enemy & {
         if (d <= radius) out.push({ ...e, dist: d });
     }
     out.sort((a, b) => a.dist - b.dist);
+    return out;
+}
+
+/** The alive enemy heroes in sight within `radius` of `at`: pid and place only, no copy of the entry. */
+export function SeenPlaces(team: number, at: Vector, radius: number): { pid: number; x: number; y: number }[] {
+    const out: { pid: number; x: number; y: number }[] = [];
+    for (const e of frameOf(team, DotaTime()).list) {
+        if (!e.seen) continue;
+        const dx = e.at.x - at.x;
+        const dy = e.at.y - at.y;
+        if (dx * dx + dy * dy <= radius * radius) out.push({ pid: e.pid, x: e.at.x, y: e.at.y });
+    }
     return out;
 }
 

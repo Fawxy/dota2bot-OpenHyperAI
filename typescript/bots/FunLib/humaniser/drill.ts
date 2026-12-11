@@ -167,7 +167,8 @@ function sustainReps(): RigRep[] {
 
 /**
  * The drill table. Names match dotactl's recipes.json `drills`. A slice whose drill has no entry adds it here (and a
- * recipe when it needs reset steps or a later `--until`).
+ * recipe when it needs reset steps or a later `--until`). The build writes these keys to `drill_manifest.json`, which
+ * dotactl checks a run's `--drill` name against.
  */
 export const TABLE: Record<string, Entry> = {
     // The lone-hero stand (slice mid-stand, D11 against D1; the stand rule is `Safe.At` since oha-safe-behave; switch `Ours.Retreat`). half: execution. Facts the stand reads:
@@ -646,9 +647,10 @@ export const TABLE: Record<string, Entry> = {
     // 900 from it and is released to attack and idle. `open`: in the bot lane 1,660 from the Dire T1, the join's case. `tower`: the
     // Dire pos3 450 in front of its T1 (reach 844), so the spot beside it is under the tower and the actor's is not (the refusal).
     // `dive`: as open with the Dire pos1, pos4 and pos5 beside it and the cast at 45% (the danger read's lethal at the spot, the
-    // refusal). The Radiant pos5 walks to 500 off the Dire pos3, waits for the cast to stand, then hits; the rep is ready on its
-    // first hit (rig1: with the hit before a walk home as setup, ready came only after the trade). Each rep's heroes are placed by
-    // the recipe (rig2: walks from the fountain after a death or a respawn cost 5 of 11 reps).
+    // refusal). Each rep's heroes are placed by the recipe (rig2: walks from the fountain cost 5 of 11 reps).
+    //   T0 (setup done): the cast 900 off the Dire pos3, the ally standing 500 off it (dive: the other three beside it)
+    //   T1 (release):    the cast released; the ally's cue starts its attack on the Dire pos3
+    //   T2 (window):     the ally trades it down to 10% (about 15 s) while the cast decides; then the ally stands
     // Run with `--set Overrides.Drill=fight-join --at "0:10 script_reload_code bots/rigs/setters" --every "1:00@0:55 rig_hp_all 1"`
     // and, for the reps' places (pid 4 the cast, 3 the actor, 9 the Dire pos3, 5-7 the dive's three; lineup A):
     // `--every "3:00@1:01 rig_rep 4 6300 -4800 3 6300 -4400" --every "3:00@1:02 rig_rep 9 6300 -3900 9 6300 -3900"`
@@ -684,12 +686,14 @@ export const TABLE: Record<string, Entry> = {
             reps: [
                 {
                     name: "open",
-                    setup: { r4: ["stand cast"], d3: ["stand foe"], r5: ["walk ally", "wait r4", "attack d3 from 500 until hp 0.1"] },
+                    setup: { r4: ["stand cast"], d3: ["stand foe"], r5: ["stand ally"] },
+                    cue: { r5: ["attack d3 from 500 until hp 0.1", "stand ally"] },
                     ready: { clear: 800, near: 1200, hpAtLeast: 0.9, sees: ["d3"] },
                 },
                 {
                     name: "tower",
-                    setup: { r4: ["stand castT"], d3: ["stand foeT"], r5: ["walk allyT", "wait r4", "attack d3 from 500 until hp 0.1"] },
+                    setup: { r4: ["stand castT"], d3: ["stand foeT"], r5: ["stand allyT"] },
+                    cue: { r5: ["attack d3 from 500 until hp 0.1", "stand allyT"] },
                     ready: { clear: 800, near: 1200, hpAtLeast: 0.9, sees: ["d3"] },
                 },
                 {
@@ -700,8 +704,9 @@ export const TABLE: Record<string, Entry> = {
                         d1: ["stand w1"],
                         d4: ["stand w2"],
                         d5: ["stand w3"],
-                        r5: ["walk ally", "wait r4", "attack d3 from 500 until hp 0.1"],
+                        r5: ["stand ally"],
                     },
+                    cue: { r5: ["attack d3 from 500 until hp 0.1", "stand ally"] },
                     // Over the join's own 40% floor, so the danger read, not `hp`, is what refuses it. `after`: the four Dire
                     // spots are within RIG_PLACED of one another, so `sees` passes on the first hero placed (rig4: ready before two
                     // of the four stood there); the recipe has placed all four by about 14 s.
@@ -1409,8 +1414,16 @@ export interface RigRep {
      *   (`answerStep`).
      * Each list ends in `stand`, `leave` or one of the three above: a hero is placed once it stands at its last step's point, and ready needs every
      * listed hero of its own team placed (no state is shared across teams: the other team's part is read from the facts).
+     * So on a team with a cast, every step of every listed hero is over before release: an attack or burst there would end
+     * before the cast could answer it, and belongs in `cue`. An enemy actor's steps run on their own clock, beside the cast's.
      */
     setup: Record<string, string[]>;
+    /**
+     * Per actor on a team with a cast: steps it starts once it is placed and every cast of its team is released (or its rep
+     * invalid), so the event the cast answers is live at release (fight-join rig1: with the ally's trade in setup, ready came
+     * only after the trade). Same steps as `setup`; the last one keeps the frame like setup's.
+     */
+    cue?: Record<string, string[]>;
     ready: RigReady;
     /** The kind lets OHA's ability use run for the released cast (`Owns`), as the rig's `release.abilities` does for every kind. */
     abilities?: boolean;
@@ -1488,6 +1501,8 @@ interface RigState {
     /** Per pid: the step index, whether it stands on its last step at its point. */
     step: Record<number, number>;
     placed: Record<number, boolean>;
+    /** Per actor pid with a `cue`: its cue step index, set when the cue starts. */
+    cue: Record<number, number>;
     phase: Record<number, Phase>;
     /** Per pid and item: the first and the last purchase attempt this rep. */
     bought: Record<number, Record<string, [number, number]>>;
@@ -1557,7 +1572,7 @@ function rigState(): RigState | undefined {
     const n = RepAt(DotaTime());
     if (n === 0) return undefined;
     if (rig === undefined || rig.rep !== n) {
-        rig = { rep: n, start: d!.rep.from + (n - 1) * d!.rep.every, step: {}, placed: {}, phase: {}, bought: {}, waiting: {}, idleAt: {}, hpMet: {}, mpMet: {}, atk: {}, inPlace: {}, burst: {}, readyAt: {}, tracedAt: {}, swing: {}, answer: {}, watchAt: {} };
+        rig = { rep: n, start: d!.rep.from + (n - 1) * d!.rep.every, step: {}, placed: {}, cue: {}, phase: {}, bought: {}, waiting: {}, idleAt: {}, hpMet: {}, mpMet: {}, atk: {}, inPlace: {}, burst: {}, readyAt: {}, tracedAt: {}, swing: {}, answer: {}, watchAt: {} };
     }
     return rig;
 }
@@ -2171,8 +2186,6 @@ function rigStep(bot: Unit, st: RigState, step: string, last: boolean): boolean 
         const target = kept !== undefined && !kept.IsNull() && kept.IsAlive() && kept.CanBeSeen() ? kept : attackTarget(bot, st, words[1]);
         if (target !== undefined) st.atk[pid] = target;
         if (target !== undefined && hpShare(target) <= share) return true;
-        // An attack as the last step is the rep's input itself (fight-join: the ally's trade the cast may join), so its actor
-        // counts as placed once it hits, not when the trade is over.
         if (target === undefined) {
             // Not seen at its spot yet (still walking there, or in fog): go to that spot (fix3, 12/11/2026: a respawned
             // attacker that stood waiting in its fountain never saw the cast again).
@@ -2195,7 +2208,6 @@ function rigStep(bot: Unit, st: RigState, step: string, last: boolean): boolean 
             st.inPlace[pid] = true;
         }
         bot.Action_AttackUnit(target, true);
-        if (last) st.placed[pid] = true;
         return false;
     }
     return false;
@@ -2218,15 +2230,32 @@ function rigHold(bot: Unit): boolean {
         waitInFountain(bot);
         return true;
     }
-    // Several steps may end in one frame (buy, sell); a step that keeps the frame stops the loop.
-    for (let guard = 0; guard < steps.length; guard++) {
-        const i = st.step[pid] ?? 0;
-        const last = i >= steps.length - 1;
-        if (!rigStep(bot, st, steps[i], last) || last) return true;
-        st.step[pid] = i + 1;
-        Telemetry.Event("drill", [["ph", "step"], ["name", Name()], ["pid", pid], ["rep", st.rep], ["i", i + 1], ["step", steps[i + 1]]]);
+    const cue = rr?.cue?.[k];
+    if (cue !== undefined && cue.length > 0 && st.cue[pid] === undefined && st.placed[pid] === true && castsReleased(st)) {
+        st.cue[pid] = 0;
+        Telemetry.Event("drill", [["ph", "cue"], ["name", Name()], ["pid", pid], ["rep", st.rep], ["secs", math.floor((DotaTime() - st.start) * 10 + 0.5) / 10], ["step", cue[0]]]);
     }
+    if (cue !== undefined && st.cue[pid] !== undefined) runSteps(bot, st, cue, st.cue, 1);
+    else runSteps(bot, st, steps, st.step, undefined);
     return true;
+}
+
+/** Every cast of the bot's team has left setup this rep (released, or its rep invalid). */
+function castsReleased(st: RigState): boolean {
+    for (const u of Object.values(rigUnits)) if (RoleOf(u) === "cast" && (st.phase[u.GetPlayerID()] ?? "setup") === "setup") return false;
+    return true;
+}
+
+/** Runs a hero's current step of `steps`, moving on as steps end; several may end in one frame (buy, sell). */
+function runSteps(bot: Unit, st: RigState, steps: string[], index: Record<number, number>, cue: 1 | undefined): void {
+    const pid = bot.GetPlayerID();
+    for (let guard = 0; guard < steps.length; guard++) {
+        const i = index[pid] ?? 0;
+        const last = i >= steps.length - 1;
+        if (!rigStep(bot, st, steps[i], last) || last) return;
+        index[pid] = i + 1;
+        Telemetry.Event("drill", [["ph", "step"], ["name", Name()], ["pid", pid], ["rep", st.rep], ["i", i + 1], ["step", steps[i + 1]], ["cue", cue]]);
+    }
 }
 
 /** Enemy heroes that damaged the cast within the last second. */

@@ -1,0 +1,30 @@
+{
+    "drills": [
+        "lane-stand",
+        "retreat-walk",
+        "retreat-chase",
+        "retreat-linger",
+        "retreat-chase2",
+        "retreat-even",
+        "retreat-heal",
+        "burst-read",
+        "sight-probe",
+        "retreat-heal-items",
+        "sustain",
+        "harass",
+        "ladder-solo",
+        "ladder-support",
+        "ladder-duel",
+        "lane-only",
+        "pull",
+        "pull-long",
+        "pull-stack",
+        "camp-clear",
+        "camp-price",
+        "farm-loop",
+        "pull-stack-row",
+        "pull-statue",
+        "threat-support",
+        "fight-join"
+    ]
+}

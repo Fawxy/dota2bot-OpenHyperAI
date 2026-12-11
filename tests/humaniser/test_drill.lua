@@ -355,7 +355,7 @@ do
 	check("linger: a point inside our T1's reach is pulled out to its reach + 100 (844 + 100)", tb ~= nil and math.abs(dTw - 944) < 2, dTw)
 end
 
--- Rigs (slice drill-rig): every rig entry's setup lists end in a step that places its hero (a stand, or an attack that is the rep's input), name only
+-- Rigs (slice drill-rig): every rig entry's setup lists end in a step that stands (a hero is placed only there), name only
 -- spots the rig defines, and attack heroes the rep lists; rep kinds and release are non-empty.
 do
 	local H = world(nil)
@@ -366,10 +366,29 @@ do
 			-- A rep that cannot finish its setup inside its own length overlaps the next; one that ends after the window is not a
 			-- rep of the rule at all, so rep 1 must end inside it.
 			check(name .. ": rep 1 ends inside the rig's window, and the ready timeout fits the rep", type(r.window) == "number" and e.rep.from + e.rep.every <= r.window and r.timeout < e.rep.every, r.window)
+			-- On a team with a cast, every listed hero's setup is over before release, so an attack or burst there ends before the
+			-- cast can answer it (fight-join rig1: 0 of 18 reps ready): it belongs in the rep's cue.
+			local castTeam = { r = e.cast.r ~= nil and #e.cast.r > 0, d = e.cast.d ~= nil and #e.cast.d > 0 }
+			local castKey = {}
+			for _, side in ipairs({ "r", "d" }) do for _, pos in ipairs(e.cast[side] or {}) do castKey[side .. pos] = true end end
 			for _, rr in ipairs(r.reps) do
+				for k, steps in pairs(rr.cue or {}) do
+					check(name .. "/" .. rr.name .. "/" .. k .. ": a cue is an actor's, on a team with a cast, listed in setup", rr.setup[k] ~= nil and #rr.setup[k] > 0 and not castKey[k] and castTeam[k:sub(1, 1)] and #steps > 0)
+				end
 				for k, steps in pairs(rr.setup) do
 					local last = steps[#steps]:match("^(%a+)")
-					check(name .. "/" .. rr.name .. "/" .. k .. ": the last step places the hero", last == "stand" or last == "attack" or last == "camp" or last == "leave" or last == "front" or last == "lasthit" or last == "hitback", steps[#steps])
+					check(name .. "/" .. rr.name .. "/" .. k .. ": the last step stands", last == "stand" or last == "camp" or last == "leave" or last == "front" or last == "lasthit" or last == "hitback", steps[#steps])
+					if castTeam[k:sub(1, 1)] then
+						for _, s in ipairs(steps) do
+							local verb = s:match("^(%a+)")
+							check(name .. "/" .. rr.name .. "/" .. k .. ": no attack or burst in setup on a cast's team (it goes in cue)", verb ~= "attack" and verb ~= "burst", s)
+						end
+					end
+				end
+				local lists = {}
+				for k, steps in pairs(rr.setup) do lists[#lists + 1] = steps end
+				for k, steps in pairs(rr.cue or {}) do lists[#lists + 1] = steps end
+				for _, steps in ipairs(lists) do
 					for _, s in ipairs(steps) do
 						local verb, a = s:match("^(%a+)%s*(%S*)")
 						if verb == "stand" or verb == "walk" or (verb == "leave" and a ~= "") then
@@ -1217,9 +1236,21 @@ do
 	check("fountain wait: benched heroes and actors before rep 1 each walk to a slot of their own, 150+ apart, within 400 of the fountain", ok)
 end
 
--- fight-join (rig1): the actor's attack is the rep's input, so the cast is ready on the actor's first hit, not after the trade.
+-- A cue: the same-team actor stands until the cast is released, then plays the event, so the event is live at release
+-- (fight-join rig1 had it in setup: ready came only after the trade).
 do
-	local H = world("fight-join")
+	local H = world(nil)
+	H.Drill.TABLE["cue-test"] = {
+		note = "test", cast = { r = { 4 } }, others = "bench", rep = { every = 60, from = 60 },
+		rig = {
+			half = "execution", switch = "none", window = 1200, timeout = 45, release = { modes = { "attack", "idle" } },
+			spots = { foe = { "d:bot1", 31, -1660 }, cast = { "d:bot1", 31, -2860 }, ally = { "d:bot1", 31, -2160 } },
+			reps = { { name = "open", setup = { r4 = { "stand cast" }, d3 = { "stand foe" }, r5 = { "stand ally" } },
+				cue = { r5 = { "attack d3 until hp 0.1", "leave" } }, ready = { hpAtLeast = 0.9, sees = { "d3" } } } },
+		},
+	}
+	package.loaded["bots/FunLib/custom_loader"].Overrides = { Drill = "cue-test" }
+	H.Drill.ResetCache()
 	local cast = hero(3, RAD, 4, 3)
 	local ally = hero(4, RAD, 5, 3)
 	local foe = hero(7, DIRE, 3, 3)
@@ -1227,21 +1258,58 @@ do
 	ACTIONS = {}
 	local function tick(...) for _, u in ipairs({ ... }) do CURRENT_TEAM = u.team H.Drill.Tick(u) if H.Drill.Held(u) then H.Drill.Hold(u) end end CURRENT_TEAM = 2 end
 	local function lastMoveTo(pid) local mv = ActionsOf(pid, "MoveToLocation") return mv[#mv] and mv[#mv].args[1] end
-	local function ready(ls) for _, l in ipairs(ls) do if field(l, "ph") == "ready" then return l end end end
+	local function find(ls, ph) for _, l in ipairs(ls) do if field(l, "ph") == ph then return l end end end
 	T = 61
 	tick(cast, ally, foe)
 	local cs, as, fs = lastMoveTo(3), lastMoveTo(4), lastMoveTo(7)
 	foe.loc = Vector(fs.x, fs.y, 0)
 	ally.loc = Vector(as.x, as.y, 0)
-	tick(ally)
-	tick(ally)
-	check("fight-join rig: the ally at its spot does not hit before the cast stands", #ActionsOf(4, "AttackUnit") == 0)
+	local pre = capture(function() tick(ally, foe) tick(ally, foe) end)
+	check("cue: the actor placed at its spot does not start before the cast is released", find(pre, "cue") == nil and #ActionsOf(4, "AttackUnit") == 0)
 	cast.loc = Vector(cs.x, cs.y, 0)
-	local ls = capture(function() tick(cast, ally) tick(cast) end)
+	local ls = capture(function() tick(cast, ally) tick(cast, ally) end)
+	local r, c = find(ls, "ready"), find(ls, "cue")
 	local hits = ActionsOf(4, "AttackUnit")
-	check("fight-join rig: once the cast stands the ally hits the Dire pos3", #hits > 0 and hits[1].args[1] == foe)
-	local r = ready(ls)
-	check("fight-join rig: the cast is ready on that first hit, the Dire pos3 still at full HP", r ~= nil and field(r, "ok") == "1" and foe.hp == 100, r)
+	check("cue: the cast is released with the event not yet played", r ~= nil and field(r, "ok") == "1" and foe.hp == 100, r)
+	check("cue: then the actor starts its cue and attacks the Dire pos3", c ~= nil and field(c, "pid") == "4" and #hits > 0 and hits[1].args[1] == foe, c)
+	foe.hp = 5
+	ACTIONS = {}
+	tick(ally)
+	tick(ally)
+	local home = lastMoveTo(4)
+	check("cue: once the attack's bar is met the actor walks to its next cue step (its fountain)", #ActionsOf(4, "AttackUnit") == 0 and home ~= nil and home.x < -6000, home and home.x)
+end
+
+-- With two casts on the actor's team the cue waits for both: one released and the other still walking holds it.
+do
+	local H = world(nil)
+	H.Drill.TABLE["cue-test2"] = {
+		note = "test", cast = { r = { 3, 4 } }, others = "bench", rep = { every = 60, from = 60 },
+		rig = {
+			half = "execution", switch = "none", window = 1200, timeout = 45, release = { modes = { "attack", "idle" } },
+			spots = { foe = { "d:bot1", 31, -1660 }, cast = { "d:bot1", 31, -2860 }, cast2 = { "d:bot1", 400, -2860 }, ally = { "d:bot1", 31, -2160 } },
+			reps = { { name = "open", setup = { r3 = { "stand cast2" }, r4 = { "stand cast" }, d3 = { "stand foe" }, r5 = { "stand ally" } },
+				cue = { r5 = { "attack d3 until hp 0.1", "leave" } }, ready = { hpAtLeast = 0.9 } } },
+		},
+	}
+	package.loaded["bots/FunLib/custom_loader"].Overrides = { Drill = "cue-test2" }
+	H.Drill.ResetCache()
+	local c3, c4, ally, foe = hero(2, RAD, 3, 3), hero(3, RAD, 4, 3), hero(4, RAD, 5, 3), hero(7, DIRE, 3, 3)
+	for _, u in ipairs({ c3, c4, ally, foe }) do u.maxhp, u.hp = 100, 100 end
+	ACTIONS = {}
+	local function tick(...) for _, u in ipairs({ ... }) do CURRENT_TEAM = u.team H.Drill.Tick(u) if H.Drill.Held(u) then H.Drill.Hold(u) end end CURRENT_TEAM = 2 end
+	local function lastMoveTo(pid) local mv = ActionsOf(pid, "MoveToLocation") return mv[#mv] and mv[#mv].args[1] end
+	local function count(ls, ph, pid) local n = 0 for _, l in ipairs(ls) do if field(l, "ph") == ph and (pid == nil or field(l, "pid") == pid) then n = n + 1 end end return n end
+	T = 61
+	tick(c3, c4, ally, foe)
+	local s4, sa, sf = lastMoveTo(3), lastMoveTo(4), lastMoveTo(7)
+	foe.loc, ally.loc, c4.loc = Vector(sf.x, sf.y, 0), Vector(sa.x, sa.y, 0), Vector(s4.x, s4.y, 0)
+	local ls = capture(function() tick(c3, c4, ally, foe) tick(c3, c4, ally, foe) end)
+	check("cue, two casts: one cast released, the other still walking: no cue yet", count(ls, "ready", "3") == 1 and count(ls, "ready", "2") == 0 and count(ls, "cue") == 0, #ls)
+	local s3 = lastMoveTo(2)
+	c3.loc = Vector(s3.x, s3.y, 0)
+	ls = capture(function() tick(c3, c4, ally) tick(c3, c4, ally) end)
+	check("cue, two casts: once both are released the cue starts", count(ls, "ready", "2") == 1 and count(ls, "cue", "4") == 1, #ls)
 end
 
 finish()

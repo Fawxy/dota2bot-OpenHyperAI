@@ -339,6 +339,16 @@ local function __TS__ArrayFind(self, predicate, thisArg)
     return nil
 end
 
+local function __TS__ObjectValues(obj)
+    local result = {}
+    local len = 0
+    for key in pairs(obj) do
+        len = len + 1
+        result[len] = obj[key]
+    end
+    return result
+end
+
 local function __TS__ArraySort(self, compareFn)
     if compareFn ~= nil then
         table.sort(
@@ -362,7 +372,7 @@ local function __TS__ObjectEntries(obj)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local overrides, swapped, listed, spotPoint, noteSpot, behindOwnT1, endLinger, lingerPoint, nearbyHero, startLinger, lingerTick, chase, sentryAttack, keyOf, rigOf, rigVerb, rigCamps, rigState, rigActor, rigCastHeld, releasedModes, rigIdle, rawSpot, nearestTower, rigPoint, logSpot, heroOf, lastPoint, attackTarget, hpShare, holdsItem, standAt, waitInFountain, atFountain, burstStep, lastHitPlace, swingStep, answerStep, rigStep, rigHold, pastReach, pairFacts, controlRep, Customize, brokeOff, STATUE_BEHIND, STATUE_SWAY, statueSide, lastSpot, SPOT_OFFSET, CHASER_WAIT_BEHIND, LINGER_HP, LINGER_SECS, LINGER_DIST, LINGER_STANDOFF_SLACK, TOWER_REACH_FALLBACK, LINGER_TOWER_MARGIN, lingering, lingered, rig, rigSpots, RIG_IDLE_DESIRE, TOWER_IDS, RIG_SNAP_STEP, RIG_SNAP_RINGS, rigUnits, RIG_PLACED, RIG_APPROACH, RIG_SHOP_REACH, RIG_BUY_SECS, RIG_FULL_HP, RIG_AT, RIG_FROM_SLACK, WAIT_RADIUS, WAIT_STEP, WAIT_AT, waitSlots, RIG_CHANNEL_SECS, RIG_REORDER_SECS, LH_INSIDE, LH_BACK_MIN, SWING_REACH, SWING_HITS, SWING_SECS, ANSWER_HIT, ANSWER_KEEP, ANSWER_LEASH
+local overrides, swapped, listed, spotPoint, noteSpot, behindOwnT1, endLinger, lingerPoint, nearbyHero, startLinger, lingerTick, chase, sentryAttack, keyOf, rigOf, rigVerb, rigCamps, rigState, rigActor, rigCastHeld, releasedModes, rigIdle, rawSpot, nearestTower, rigPoint, logSpot, heroOf, lastPoint, attackTarget, hpShare, holdsItem, standAt, waitInFountain, atFountain, burstStep, lastHitPlace, swingStep, answerStep, rigStep, rigHold, castsReleased, runSteps, pastReach, pairFacts, controlRep, Customize, brokeOff, STATUE_BEHIND, STATUE_SWAY, statueSide, lastSpot, SPOT_OFFSET, CHASER_WAIT_BEHIND, LINGER_HP, LINGER_SECS, LINGER_DIST, LINGER_STANDOFF_SLACK, TOWER_REACH_FALLBACK, LINGER_TOWER_MARGIN, lingering, lingered, rig, rigSpots, RIG_IDLE_DESIRE, TOWER_IDS, RIG_SNAP_STEP, RIG_SNAP_RINGS, rigUnits, RIG_PLACED, RIG_APPROACH, RIG_SHOP_REACH, RIG_BUY_SECS, RIG_FULL_HP, RIG_AT, RIG_FROM_SLACK, WAIT_RADIUS, WAIT_STEP, WAIT_AT, waitSlots, RIG_CHANNEL_SECS, RIG_REORDER_SECS, LH_INSIDE, LH_BACK_MIN, SWING_REACH, SWING_HITS, SWING_SECS, ANSWER_HIT, ANSWER_KEEP, ANSWER_LEASH
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local DamageType = ____dota.DamageType
@@ -974,6 +984,7 @@ function rigState()
             start = d.rep.from + (n - 1) * d.rep.every,
             step = {},
             placed = {},
+            cue = {},
             phase = {},
             bought = {},
             waiting = {},
@@ -1721,9 +1732,6 @@ function rigStep(bot, st, step, last)
             st.inPlace[pid] = true
         end
         bot:Action_AttackUnit(target, true)
-        if last then
-            st.placed[pid] = true
-        end
         return false
     end
     return false
@@ -1743,15 +1751,66 @@ function rigHold(bot)
         waitInFountain(bot)
         return true
     end
+    local ____opt_88 = rr and rr.cue
+    local cue = ____opt_88 and ____opt_88[k]
+    if cue ~= nil and #cue > 0 and st.cue[pid] == nil and st.placed[pid] == true and castsReleased(st) then
+        st.cue[pid] = 0
+        Telemetry.Event(
+            "drill",
+            {
+                {"ph", "cue"},
+                {
+                    "name",
+                    ____exports.Name()
+                },
+                {"pid", pid},
+                {"rep", st.rep},
+                {
+                    "secs",
+                    math.floor((DotaTime() - st.start) * 10 + 0.5) / 10
+                },
+                {"step", cue[1]}
+            }
+        )
+    end
+    if cue ~= nil and st.cue[pid] ~= nil then
+        runSteps(
+            bot,
+            st,
+            cue,
+            st.cue,
+            1
+        )
+    else
+        runSteps(
+            bot,
+            st,
+            steps,
+            st.step,
+            nil
+        )
+    end
+    return true
+end
+function castsReleased(st)
+    for ____, u in ipairs(__TS__ObjectValues(rigUnits)) do
+        if ____exports.RoleOf(u) == "cast" and (st.phase[u:GetPlayerID()] or "setup") == "setup" then
+            return false
+        end
+    end
+    return true
+end
+function runSteps(bot, st, steps, index, cue)
+    local pid = bot:GetPlayerID()
     do
         local guard = 0
         while guard < #steps do
-            local i = st.step[pid] or 0
+            local i = index[pid] or 0
             local last = i >= #steps - 1
             if not rigStep(bot, st, steps[i + 1], last) or last then
-                return true
+                return
             end
-            st.step[pid] = i + 1
+            index[pid] = i + 1
             Telemetry.Event(
                 "drill",
                 {
@@ -1763,13 +1822,13 @@ function rigHold(bot)
                     {"pid", pid},
                     {"rep", st.rep},
                     {"i", i + 1},
-                    {"step", steps[i + 1 + 1]}
+                    {"step", steps[i + 1 + 1]},
+                    {"cue", cue}
                 }
             )
             guard = guard + 1
         end
     end
-    return true
 end
 function pastReach(bot, h)
     return GetUnitToUnitDistance(bot, h) - (bot:GetAttackRange() + bot:GetBoundingRadius() * 2 + 100)
@@ -1783,44 +1842,44 @@ function ____exports.LowFacts(bot, low)
     local allies = 0
     for ____, h in ipairs(GetUnitList(UnitType.AlliedHeroes) or ({})) do
         do
-            local __continue389
+            local __continue396
             repeat
                 if h:GetPlayerID() == bot:GetPlayerID() or not h:IsAlive() or h:GetLocation() == nil or h:IsIllusion() then
-                    __continue389 = true
+                    __continue396 = true
                     break
                 end
                 if GetUnitToUnitDistance(bot, h) <= 1200 then
                     allies = allies + 1
                 end
-                __continue389 = true
+                __continue396 = true
             until true
-            if not __continue389 then
+            if not __continue396 then
                 break
             end
         end
     end
     for ____, h in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue393
+            local __continue400
             repeat
                 if not h:IsAlive() or h:GetLocation() == nil or not h:CanBeSeen() or h:IsIllusion() then
-                    __continue393 = true
+                    __continue400 = true
                     break
                 end
                 if GetUnitToUnitDistance(bot, h) <= 1200 then
                     foes = foes + 1
                 end
                 if low == nil or hpShare(h) > low[1] then
-                    __continue393 = true
+                    __continue400 = true
                     break
                 end
                 local p = pastReach(bot, h)
                 if p >= low[2] and p <= low[3] then
                     found = true
                 end
-                __continue393 = true
+                __continue400 = true
             until true
-            if not __continue393 then
+            if not __continue400 then
                 break
             end
         end
@@ -1831,23 +1890,23 @@ end
 function ____exports.TowerOnCreep(bot, d)
     for ____, tower in ipairs(bot:GetNearbyTowers(1200, false) or ({})) do
         do
-            local __continue400
+            local __continue407
             repeat
                 local t = tower:GetAttackTarget()
                 if t == nil or t == nil or t:IsNull() or not t:IsAlive() then
-                    __continue400 = true
+                    __continue407 = true
                     break
                 end
                 if t:GetTeam() == bot:GetTeam() or not t:IsCreep() or t:IsHero() then
-                    __continue400 = true
+                    __continue407 = true
                     break
                 end
                 if GetUnitToUnitDistance(bot, t) <= d then
                     return true
                 end
-                __continue400 = true
+                __continue407 = true
             until true
-            if not __continue400 then
+            if not __continue407 then
                 break
             end
         end
@@ -1865,18 +1924,18 @@ function pairFacts(bot, ally, foe)
     local hit
     for ____, a in ipairs(allies) do
         do
-            local __continue408
+            local __continue415
             repeat
                 if GetUnitToUnitDistance(a, bot) > ally or not a:WasRecentlyDamagedByAnyHero(1) then
-                    __continue408 = true
+                    __continue415 = true
                     break
                 end
                 if hit == nil or hpShare(a) < hpShare(hit) then
                     hit = a
                 end
-                __continue408 = true
+                __continue415 = true
             until true
-            if not __continue408 then
+            if not __continue415 then
                 break
             end
         end
@@ -2083,7 +2142,8 @@ local function sustainReps()
     return reps
 end
 --- The drill table. Names match dotactl's recipes.json `drills`. A slice whose drill has no entry adds it here (and a
--- recipe when it needs reset steps or a later `--until`).
+-- recipe when it needs reset steps or a later `--until`). The build writes these keys to `drill_manifest.json`, which
+-- dotactl checks a run's `--drill` name against.
 ____exports.TABLE = {
     ["lane-stand"] = {
         note = "rig: Radiant pos2 behind the mid river, the Dire pos2 a statue across it (one hero in reach, not hitting, burst between 0.35 and 1 of the cast's HP at level 6, HP at half or more); then laning, retreat; HP set to 70% before each rep; 30 s reps from 1:00; seed 30",
@@ -2446,14 +2506,14 @@ ____exports.TABLE = {
             keeps = {"levelup"},
             release = {modes = {"attack", "idle"}},
             watch = true,
-            reps = {{name = "open", setup = {r4 = {"stand cast"}, d3 = {"stand foe"}, r5 = {"walk ally", "wait r4", "attack d3 from 500 until hp 0.1"}}, ready = {clear = 800, near = 1200, hpAtLeast = 0.9, sees = {"d3"}}}, {name = "tower", setup = {r4 = {"stand castT"}, d3 = {"stand foeT"}, r5 = {"walk allyT", "wait r4", "attack d3 from 500 until hp 0.1"}}, ready = {clear = 800, near = 1200, hpAtLeast = 0.9, sees = {"d3"}}}, {name = "dive", setup = {
+            reps = {{name = "open", setup = {r4 = {"stand cast"}, d3 = {"stand foe"}, r5 = {"stand ally"}}, cue = {r5 = {"attack d3 from 500 until hp 0.1", "stand ally"}}, ready = {clear = 800, near = 1200, hpAtLeast = 0.9, sees = {"d3"}}}, {name = "tower", setup = {r4 = {"stand castT"}, d3 = {"stand foeT"}, r5 = {"stand allyT"}}, cue = {r5 = {"attack d3 from 500 until hp 0.1", "stand allyT"}}, ready = {clear = 800, near = 1200, hpAtLeast = 0.9, sees = {"d3"}}}, {name = "dive", setup = {
                 r4 = {"stand cast"},
                 d3 = {"stand foe"},
                 d1 = {"stand w1"},
                 d4 = {"stand w2"},
                 d5 = {"stand w3"},
-                r5 = {"walk ally", "wait r4", "attack d3 from 500 until hp 0.1"}
-            }, ready = {
+                r5 = {"stand ally"}
+            }, cue = {r5 = {"attack d3 from 500 until hp 0.1", "stand ally"}}, ready = {
                 clear = 800,
                 near = 1200,
                 hpAtLeast = 0.42,
@@ -3005,24 +3065,24 @@ local function foggedWithin(bot, r)
         local pid = 0
         while pid <= 23 do
             do
-                local __continue297
+                local __continue304
                 repeat
                     local t = GetTeamForPlayer(pid)
                     if t == bot:GetTeam() or t ~= Team.Radiant and t ~= Team.Dire or not IsHeroAlive(pid) then
-                        __continue297 = true
+                        __continue304 = true
                         break
                     end
                     local info = GetHeroLastSeenInfo(pid)[1]
                     if info == nil or info.time_since_seen >= RIG_FOG_CLEAR then
-                        __continue297 = true
+                        __continue304 = true
                         break
                     end
                     if GetUnitToLocationDistance(bot, info.location) <= r then
                         return true
                     end
-                    __continue297 = true
+                    __continue304 = true
                 until true
-                if not __continue297 then
+                if not __continue304 then
                     break
                 end
             end
@@ -3033,8 +3093,8 @@ local function foggedWithin(bot, r)
 end
 --- The spot of hero `key`'s last `stand` step this rep, or undefined when it has none (a `leave` names no point we can read).
 local function standPoint(st, key, bot)
-    local ____opt_88 = ____exports.RigRepOf(st.rep)
-    local steps = ____opt_88 and ____opt_88.setup[key] or ({})
+    local ____opt_92 = ____exports.RigRepOf(st.rep)
+    local steps = ____opt_92 and ____opt_92.setup[key] or ({})
     do
         local i = #steps - 1
         while i >= 0 do
@@ -3083,17 +3143,17 @@ local function loneBurst(bot, r)
     local dmg = 0
     for ____, h in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue315
+            local __continue322
             repeat
                 if not h:IsAlive() or h:GetLocation() == nil or not h:CanBeSeen() or GetUnitToUnitDistance(bot, h) > r then
-                    __continue315 = true
+                    __continue322 = true
                     break
                 end
                 n = n + 1
                 dmg = dmg + h:GetEstimatedDamageToTarget(true, bot, 3, DamageType.All)
-                __continue315 = true
+                __continue322 = true
             until true
-            if not __continue315 then
+            if not __continue322 then
                 break
             end
         end
@@ -3185,8 +3245,8 @@ local function failingCheck(bot, st, rr)
         return "courier"
     end
     if r.camp ~= nil then
-        local ____opt_90 = rigVerb()
-        local f = ____opt_90 and ____opt_90.Ready(bot, r.camp)
+        local ____opt_94 = rigVerb()
+        local f = ____opt_94 and ____opt_94.Ready(bot, r.camp)
         if f ~= nil then
             return f
         end
@@ -3198,8 +3258,8 @@ local function failingCheck(bot, st, rr)
         return "items"
     end
     if r.farm ~= nil then
-        local ____opt_92 = rigCamps()
-        local f = ____opt_92 and ____opt_92.FarmReady(bot, r.farm[1], {r.farm[2], r.farm[3]})
+        local ____opt_96 = rigCamps()
+        local f = ____opt_96 and ____opt_96.FarmReady(bot, r.farm[1], {r.farm[2], r.farm[3]})
         if f ~= nil then
             return f
         end
@@ -3211,19 +3271,19 @@ local function failingCheck(bot, st, rr)
         local nearest = math.huge
         for ____, h in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
             do
-                local __continue360
+                local __continue367
                 repeat
                     if not h:IsAlive() or h:GetLocation() == nil then
-                        __continue360 = true
+                        __continue367 = true
                         break
                     end
                     nearest = math.min(
                         nearest,
                         GetUnitToUnitDistance(bot, h)
                     )
-                    __continue360 = true
+                    __continue367 = true
                 until true
-                if not __continue360 then
+                if not __continue367 then
                     break
                 end
             end
@@ -3307,13 +3367,13 @@ local function burstField(bot, rr)
         return nil
     end
     local b = loneBurst(bot, rr.ready.lone[1])
-    local ____temp_94
+    local ____temp_98
     if b == nil then
-        ____temp_94 = nil
+        ____temp_98 = nil
     else
-        ____temp_94 = math.floor(b * 100 + 0.5) / 100
+        ____temp_98 = math.floor(b * 100 + 0.5) / 100
     end
-    return ____temp_94
+    return ____temp_98
 end
 local RIG_TRACE_EVERY = 0.25
 --- The trace's enemy heroes: in sight within this of the cast (the lone stand's reach).
@@ -3338,10 +3398,10 @@ local function rigTrace(bot, st, secs)
     local near
     for ____, h in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue427
+            local __continue434
             repeat
                 if not h:IsAlive() or h:GetLocation() == nil or not h:CanBeSeen() or GetUnitToUnitDistance(bot, h) > RIG_TRACE_REACH then
-                    __continue427 = true
+                    __continue434 = true
                     break
                 end
                 n = n + 1
@@ -3349,15 +3409,15 @@ local function rigTrace(bot, st, secs)
                 if near == nil or GetUnitToUnitDistance(bot, h) < GetUnitToUnitDistance(bot, near) then
                     near = h
                 end
-                __continue427 = true
+                __continue434 = true
             until true
-            if not __continue427 then
+            if not __continue434 then
                 break
             end
         end
     end
-    local ____Telemetry_Event_104 = Telemetry.Event
-    local ____array_103 = __TS__SparseArrayNew(
+    local ____Telemetry_Event_108 = Telemetry.Event
+    local ____array_107 = __TS__SparseArrayNew(
         {"ph", "trace"},
         {
             "name",
@@ -3387,47 +3447,47 @@ local function rigTrace(bot, st, secs)
             near and near:GetUnitName()
         }
     )
-    local ____temp_97
+    local ____temp_101
     if near == nil then
-        ____temp_97 = nil
+        ____temp_101 = nil
     else
-        ____temp_97 = math.floor(near:GetMana() / math.max(
+        ____temp_101 = math.floor(near:GetMana() / math.max(
             1,
             near:GetMaxMana()
         ) * 100 + 0.5) / 100
     end
     __TS__SparseArrayPush(
-        ____array_103,
-        {"fmana", ____temp_97},
+        ____array_107,
+        {"fmana", ____temp_101},
         {
             "flvl",
             near and near:GetLevel()
         }
     )
-    local ____temp_100
+    local ____temp_104
     if near == nil then
-        ____temp_100 = nil
+        ____temp_104 = nil
     else
-        ____temp_100 = math.floor(GetUnitToUnitDistance(bot, near))
+        ____temp_104 = math.floor(GetUnitToUnitDistance(bot, near))
     end
-    __TS__SparseArrayPush(____array_103, {"d", ____temp_100})
-    local ____this_102
-    ____this_102 = bot
-    local ____opt_101 = ____this_102.IsRooted
+    __TS__SparseArrayPush(____array_107, {"d", ____temp_104})
+    local ____this_106
+    ____this_106 = bot
+    local ____opt_105 = ____this_106.IsRooted
     __TS__SparseArrayPush(
-        ____array_103,
+        ____array_107,
         {
             "root",
-            (____opt_101 and ____opt_101(____this_102)) == true and 1 or 0
+            (____opt_105 and ____opt_105(____this_106)) == true and 1 or 0
         },
         {
             "alive",
             bot:IsAlive() and 1 or 0
         }
     )
-    ____Telemetry_Event_104(
+    ____Telemetry_Event_108(
         "drill",
-        {__TS__SparseArraySpread(____array_103)}
+        {__TS__SparseArraySpread(____array_107)}
     )
 end
 --- Enemy lane creeps within this of a watched cast are read for attacks on it (a ranged creep's reach and its walk).
@@ -3513,9 +3573,9 @@ local function rigWatch(bot, st)
 end
 --- Per frame, a rig's cast: in setup, checks ready; logs `ph=ready` once per rep (ok=1, or ok=0 with the failing check at timeout).
 local function rigTick(bot)
-    local ____opt_105 = rigVerb()
-    if ____opt_105 ~= nil then
-        ____opt_105.Tick(
+    local ____opt_109 = rigVerb()
+    if ____opt_109 ~= nil then
+        ____opt_109.Tick(
             bot,
             ____exports.RepAt(DotaTime())
         )
@@ -3546,8 +3606,8 @@ local function rigTick(bot)
     local secs = DotaTime() - st.start
     if fail ~= nil and st.waiting[pid] ~= fail then
         st.waiting[pid] = fail
-        local ____Telemetry_Event_114 = Telemetry.Event
-        local ____array_113 = __TS__SparseArrayNew(
+        local ____Telemetry_Event_118 = Telemetry.Event
+        local ____array_117 = __TS__SparseArrayNew(
             {"ph", "wait"},
             {
                 "name",
@@ -3577,17 +3637,17 @@ local function rigTick(bot)
                 sightField(bot, st, rr)
             }
         )
-        local ____opt_111 = rigCamps()
+        local ____opt_115 = rigCamps()
         __TS__SparseArrayPush(
-            ____array_113,
+            ____array_117,
             {
                 "cn",
-                ____opt_111 and ____opt_111.Count(bot)
+                ____opt_115 and ____opt_115.Count(bot)
             }
         )
-        ____Telemetry_Event_114(
+        ____Telemetry_Event_118(
             "drill",
-            {__TS__SparseArraySpread(____array_113)}
+            {__TS__SparseArraySpread(____array_117)}
         )
     end
     if fail ~= nil and secs < r.timeout then
@@ -3595,16 +3655,16 @@ local function rigTick(bot)
     end
     st.phase[pid] = fail == nil and "released" or "invalid"
     st.readyAt[pid] = DotaTime()
-    local ____temp_117
+    local ____temp_121
     if rr.ready.farm ~= nil then
-        local ____opt_115 = rigCamps()
-        ____temp_117 = ____opt_115 and ____opt_115.Facts(bot)
+        local ____opt_119 = rigCamps()
+        ____temp_121 = ____opt_119 and ____opt_119.Facts(bot)
     else
-        ____temp_117 = nil
+        ____temp_121 = nil
     end
-    local facts = ____temp_117
-    local ____Telemetry_Event_141 = Telemetry.Event
-    local ____array_140 = __TS__SparseArrayNew(
+    local facts = ____temp_121
+    local ____Telemetry_Event_145 = Telemetry.Event
+    local ____array_144 = __TS__SparseArrayNew(
         {"ph", "ready"},
         {
             "name",
@@ -3614,12 +3674,12 @@ local function rigTick(bot)
         {"rep", st.rep},
         {"var", rr.name}
     )
-    local ____opt_118 = rr.tasks
+    local ____opt_122 = rr.tasks
     __TS__SparseArrayPush(
-        ____array_140,
+        ____array_144,
         {
             "task",
-            ____opt_118 and ____opt_118[keyOf(bot) or ""]
+            ____opt_122 and ____opt_122[keyOf(bot) or ""]
         },
         {"ok", fail == nil and 1 or 0},
         {"fail", fail},
@@ -3667,12 +3727,12 @@ local function rigTick(bot)
             GetHeightLevel(bot:GetLocation())
         }
     )
-    local ____opt_120 = rigCamps()
+    local ____opt_124 = rigCamps()
     __TS__SparseArrayPush(
-        ____array_140,
+        ____array_144,
         {
             "cn",
-            ____opt_120 and ____opt_120.Count(bot)
+            ____opt_124 and ____opt_124.Count(bot)
         },
         {"cd", facts and facts.cd},
         {"cr", facts and facts.cr},
@@ -3684,14 +3744,14 @@ local function rigTick(bot)
         {"rlv", facts and facts.rlv},
         {"riw", facts and facts.riw}
     )
-    ____Telemetry_Event_141(
+    ____Telemetry_Event_145(
         "drill",
-        {__TS__SparseArraySpread(____array_140)}
+        {__TS__SparseArraySpread(____array_144)}
     )
     if fail == nil then
-        local ____opt_142 = rigVerb()
-        if ____opt_142 ~= nil then
-            ____opt_142.Release(bot, st.rep, rr.name)
+        local ____opt_146 = rigVerb()
+        if ____opt_146 ~= nil then
+            ____opt_146.Release(bot, st.rep, rr.name)
         end
     end
     if r.grid ~= nil then
@@ -3776,8 +3836,8 @@ function ____exports.Tick(bot)
     if not removedLogged then
         removedLogged = true
         for ____, k in ipairs(REMOVED) do
-            local ____opt_144 = overrides()
-            local v = ____opt_144 and ____opt_144[k]
+            local ____opt_148 = overrides()
+            local v = ____opt_148 and ____opt_148[k]
             if v ~= nil and v ~= false and v ~= -1 then
                 Telemetry.Event("drill", {{"ph", "removed"}, {"name", k}})
             end
@@ -3791,8 +3851,8 @@ function ____exports.Tick(bot)
         end
     end
     if name == nil then
-        local ____opt_146 = overrides()
-        local asked = ____opt_146 and ____opt_146.Drill
+        local ____opt_150 = overrides()
+        local asked = ____opt_150 and ____opt_150.Drill
         if type(asked) == "string" and asked ~= "" and lastRole[-1] ~= asked then
             lastRole[-1] = asked
             Telemetry.Event("drill", {{"ph", "unknown"}, {"name", asked}})
@@ -3833,8 +3893,8 @@ function ____exports.Tick(bot)
     end
     lastRep[team] = rep
     local start = d.rep.from + (rep - 1) * d.rep.every
-    local ____Telemetry_Event_151 = Telemetry.Event
-    local ____array_150 = __TS__SparseArrayNew(
+    local ____Telemetry_Event_155 = Telemetry.Event
+    local ____array_154 = __TS__SparseArrayNew(
         {"ph", "rep"},
         {"name", name},
         {"team", team},
@@ -3846,11 +3906,11 @@ function ____exports.Tick(bot)
         {"start", start},
         {"forces", d.forces}
     )
-    local ____opt_148 = ____exports.RigRepOf(rep)
-    __TS__SparseArrayPush(____array_150, {"var", ____opt_148 and ____opt_148.name})
-    ____Telemetry_Event_151(
+    local ____opt_152 = ____exports.RigRepOf(rep)
+    __TS__SparseArrayPush(____array_154, {"var", ____opt_152 and ____opt_152.name})
+    ____Telemetry_Event_155(
         "drill",
-        {__TS__SparseArraySpread(____array_150)}
+        {__TS__SparseArraySpread(____array_154)}
     )
     rigTick(bot)
 end

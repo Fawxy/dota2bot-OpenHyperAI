@@ -50,7 +50,7 @@ end
 do -- an unseen enemy's reach grows with the seconds unseen and stops at the cap
 	local at0 = Leash.ReachOf(foe({ reach = 500, tss = 0, speed = 300 }))
 	local at2 = Leash.ReachOf(foe({ reach = 500, tss = 2, speed = 300 }))
-	local cap = Leash.SETTINGS.UnseenCap
+	local cap = require("bots/FunLib/humaniser/fog_memory").SETTINGS.RunFor
 	local atCap = Leash.ReachOf(foe({ reach = 500, tss = cap, speed = 300 }))
 	local past = Leash.ReachOf(foe({ reach = 500, tss = cap + 10, speed = 300 }))
 	check("unseen: no growth when seen", at0 == 500)

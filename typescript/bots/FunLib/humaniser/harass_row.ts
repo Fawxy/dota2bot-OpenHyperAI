@@ -11,7 +11,7 @@
  *    again (`Recheck`) and, rule 9, an action of the hero's under way is not ordered over.
  * 2. `hit`, hard from the prime (the commit point; `phase=order` on the job line): `Action_AttackUnit(enemy)`, re-given only when the hero
  *    is not attacking the enemy and at most every `Reorder`, the last order by `Free` after the prime, so every order falls inside the
- *    cooldown. It ends at `Free`, or early when the enemy is dead or unseen (`gone`) or beyond our reach plus `Flee` (`fled`).
+ *    cooldown. At a swing where the leash's step-back condition holds the row writes one shadow line an attempt (`kind=harass_exit`) and goes on. It ends at `Free`, or early when the enemy is dead or unseen (`gone`) or beyond our reach plus `Flee` (`fled`).
  * 3. `back`, soft: a walk to `Back` outside the enemy's reach on the line from it through the hero, for at most `BackFor`; then the
  *    next row down (stock's laning, the creep row).
  * The creep row sits above: a creep of ours coming due takes the hero at its own read (`Decider.Offer`), replacing this task.
@@ -66,6 +66,8 @@ interface Attempt {
     peak: number;
     hp0: number;
     orders: number;
+    /** The would-be exit line was written for this attempt. */
+    xshadow?: boolean;
     /** Diagnosis (smoke1: their creeps named the hero in 27 of 84 primed attempts): seconds from the prime to the first, its phase, the orders given by then. */
     drawAt?: number;
     drawPhase?: string;
@@ -124,9 +126,36 @@ function nearAt(bot: Unit): Telemetry.Fields<"job"> {
     ];
 }
 
+/**
+ * The would-be exit, shadow only: at a swing in the hit phase where the leash's step-back condition holds for the binding enemy, one line an
+ * attempt (`ev=choice kind=harass_exit go=0 why=off src=shadow`). Nothing is ended or ordered.
+ */
+function exitShadow(bot: Unit, a: Attempt): void {
+    if (a.xshadow || !LeashShadow.On()) return;
+    const brk = LeashShadow.Check(bot);
+    if (!brk.sbk) return;
+    a.xshadow = true;
+    Telemetry.Event("choice", [
+        ["pid", bot.GetPlayerID()],
+        ["kind", "harass_exit"],
+        ["aid", a.aid],
+        ["go", 0],
+        ["want", 1],
+        ["why", "off"],
+        ["src", "shadow"],
+        ["hep", a.plan.epid],
+        ["hcl", math.floor(brk.cl + 0.5)],
+        ["hecl", brk.ecl !== undefined ? math.floor(brk.ecl + 0.5) : undefined],
+        ["hbd", brk.bind?.pid],
+        ["hsw", a.attacks],
+        ...LeashShadow.Detail(bot, brk),
+    ]);
+}
+
 /** One step's reads in the hit and back phases: the attacks the hero began since the prime and the draw on it. */
 function watch(bot: Unit, a: Attempt): void {
-    LeashShadow.Track(bot, a.plan.enemy);
+    // Every frame, so `ecl` has two samples within a second at a swing.
+    LeashShadow.Sample(bot);
     const n = onMe(bot);
     if (n > a.peak) a.peak = n;
     if (n > 0 && a.drawAt === undefined && a.primeAt !== undefined) {
@@ -139,6 +168,7 @@ function watch(bot: Unit, a: Attempt): void {
         a.attacks++;
         a.lastAttack = la;
         HarassOffer.LeashLine(bot, a.plan.enemy, "swing", "act", a.aid);
+        if (a.phase === "hit") exitShadow(bot, a);
     }
 }
 
@@ -304,6 +334,7 @@ function rowWants(bot: Unit, _reads: Reads): Decider.Offer | undefined {
     if (p === undefined) return undefined;
     // The opening's window, by the shadow's rule (a stage-1 pass with none open), whether or not the attempt is begun.
     HarassOffer.OpenWindow(bot, p, "own");
+    HarassOffer.RefuseShadow(bot, p);
     pending[pid] = p;
     const loc = bot.GetLocation();
     // The spot, held for the walk, the hit phase and the back walk.
