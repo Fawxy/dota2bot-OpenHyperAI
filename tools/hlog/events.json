@@ -1011,6 +1011,9 @@
    "sw": "num",
    "hp0": "num",
    "hp1": "num",
+   "hofw": "str",
+   "hofl": "num",
+   "hofo": "num",
    "msg": "str",
    "ot": "num",
    "lt": "num",
@@ -2149,6 +2152,11 @@
    "d_secret_shop": "mixed",
    "d_side_shop": "mixed",
    "d_outpost": "mixed",
+   "hofc": "num",
+   "hofh": "num",
+   "hofp": "num",
+   "hofd": "num",
+   "hofs": "str",
    "hep": "num",
    "hft": "str",
    "hst": "num",
@@ -2595,6 +2603,15 @@
    "gs": "num",
    "why": "str"
   },
+  "sanity": {
+   "pid": "num",
+   "kind": "str",
+   "on": "num",
+   "why": "str",
+   "hp": "num",
+   "th": "num",
+   "ne": "num"
+  },
   "sustain_tp": {
    "pid": "num",
    "why": "str",
@@ -2621,6 +2638,7 @@
    "es": "num",
    "ed": "num",
    "lag": "num",
+   "trg": "num",
    "ks": "str"
   },
   "chase": {
@@ -3044,6 +3062,7 @@
    "tl": "text",
    "hw": "text",
    "hm": "text",
+   "hofw": "text",
    "msg": "text",
    "xph": "text",
    "xagp": "text"
@@ -3387,6 +3406,7 @@
    "gate": "text",
    "pick": "text",
    "cand": "text",
+   "hofs": "text",
    "hft": "text",
    "hdl": "text",
    "hrm": "text",
@@ -3518,6 +3538,10 @@
    "why": "text"
   },
   "ev_clamp": {
+   "why": "text"
+  },
+  "ev_sanity": {
+   "kind": "text",
    "why": "text"
   },
   "ev_sustain_tp": {

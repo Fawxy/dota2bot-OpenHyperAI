@@ -55,6 +55,8 @@ import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
 export { SafeGather };
 import * as RetreatClamp from "bots/FunLib/humaniser/retreat_clamp";
 export { RetreatClamp };
+import * as OhaSanity from "bots/FunLib/humaniser/oha_sanity";
+export { OhaSanity };
 import * as DangerRead from "bots/FunLib/humaniser/danger_read";
 import * as CastLog from "bots/FunLib/humaniser/cast_log";
 import * as FogMemory from "bots/FunLib/humaniser/fog_memory";
@@ -216,6 +218,8 @@ if (Telemetry.GuardsEnabled()) {
     Telemetry.GuardModule("SustainAct", SustainAct, { ItemThink: none, Holds: no, HoldsItem: no, HoldsBuy: no, OwnsCourier: no, Walking: no, Step: no, ResetCache: none });
     // An error gives OHA's own retreat desire back for that call.
     Telemetry.GuardModule("RetreatClamp", RetreatClamp, { Apply: (_bot: unknown, d: number) => d });
+    // An error gives OHA's own answer for that call: engaged, the creep attacked, the teleport not held.
+    Telemetry.GuardModule("OhaSanity", OhaSanity, { NoteGrab: none, Engaged: () => true, GrabCast: none, GrabCreep: () => true, HoldsCase2: no, HoldsChannel: no, ResetCache: none });
     Telemetry.GuardModule("Retreat", Retreat, { Desire: none, Think: none, Tick: none, Running: no, Owns: no, On: no, Fountain: none, TowerOnUs: none, ResetCache: none });
 }
 if (Telemetry.GuardsEnabled()) {

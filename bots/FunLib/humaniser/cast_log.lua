@@ -81,6 +81,7 @@ end
 local ____exports = {}
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local SpellReady = require(GetScriptDirectory().."/FunLib/humaniser/spell_ready")
+local OhaSanity = require(GetScriptDirectory().."/FunLib/humaniser/oha_sanity")
 --- A dead hero has no tick to drain its queue; casts past this many are dropped.
 local PENDING_MAX = 16
 local installed = {}
@@ -143,6 +144,10 @@ local function log(bot, p)
             {
                 "lag",
                 math.floor((DotaTime() - p.at) * 10) / 10
+            },
+            {
+                "trg",
+                OhaSanity.GrabCast(pid, p.at)
             },
             {
                 "ks",

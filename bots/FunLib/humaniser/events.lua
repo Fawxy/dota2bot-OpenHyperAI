@@ -2444,6 +2444,15 @@ ____exports.EVENTS = {
         gs = "num",
         why = "str"
     },
+    sanity = {
+        pid = "num",
+        kind = "str",
+        on = "num",
+        why = "str",
+        hp = "num",
+        th = "num",
+        ne = "num"
+    },
     sustain_tp = {pid = "num", why = "str", hp = "num"},
     burst_add = {
         pid = "num",
@@ -2466,6 +2475,7 @@ ____exports.EVENTS = {
         es = "num",
         ed = "num",
         lag = "num",
+        trg = "num",
         ks = "str"
     },
     chase = {

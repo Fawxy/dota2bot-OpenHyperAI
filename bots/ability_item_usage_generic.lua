@@ -5370,6 +5370,8 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 			and not bot:HasModifier( "modifier_item_spirit_vessel_heal" )
 			and not bot:HasModifier( "modifier_juggernaut_healing_ward_heal" )
 			and bot:DistanceFromFountain() > nMinTPDistance - 600
+			-- Ours.EscapeTp: a human ally fighting nearby, or case 1's Huskar and Slark exemption, holds it (oha_sanity.ts); asked last.
+			and not J.Humaniser.OhaSanity.HoldsCase2( bot )
 		then
 			tpLoc = J.GetTeamFountain()
 			sCastMotive = '撤退:2'
@@ -5834,8 +5836,22 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 
 end
 
+-- Ours.EscapeTp: no teleport starts while an enemy hero in reach has just hit the hero (oha_sanity.ts HoldsChannel).
+do
+	local ConsiderTp = X.ConsiderItemDesire["item_tpscroll"]
+	X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
+		local nDesire, hTarget, sCastType, sMotive = ConsiderTp( hItem )
+		if nDesire ~= nil and nDesire > 0 and J.Humaniser.OhaSanity.HoldsChannel( bot, sMotive )
+		then
+			return BOT_ACTION_DESIRE_NONE
+		end
+		return nDesire, hTarget, sCastType, sMotive
+	end
+end
+
 
 --骨灰
+
 X.ConsiderItemDesire["item_urn_of_shadows"] = function( hItem )
 
 	if hItem:GetCurrentCharges() == 0 then return BOT_ACTION_DESIRE_NONE end

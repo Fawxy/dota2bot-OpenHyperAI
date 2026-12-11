@@ -4240,6 +4240,23 @@ export const EVENTS = {
         gs: "num",
         why: "str",
     },
+    /** OHA sanity bundle 2 (oha_sanity.ts; `on` 0 is the off arm's shadow): one run of refusals (asks under 1 s apart), at its
+     *  first ask. `kind`: grab_cast (`J.IsGoingOnSomeone` asked during team roam's last-hit grab, `Ours.RoamGrab`), grab_creep
+     *  (team roam's Think about to attack a creep its latest desire call did not pick), tp_ally (case 2 of the escape teleport
+     *  with a human ally hero fighting within 1,500, `Ours.EscapeTp`), tp_exempt (case 2 for Huskar, or Slark from level 6),
+     *  tp_hit (a teleport OHA chose within 1 s of an enemy hero's hit with one within 1,200). */
+    sanity: {
+        pid: "num",
+        kind: "str",
+        on: "num",
+        /** grab, stale, human, the hero's name (tp_exempt), or the teleport's motive (tp_hit: escape1 to escape3, defend, help, ancient, heal, other). */
+        why: "str",
+        hp: "num",
+        /** grab_cast: 1 when the hero's `GetTarget` was a hero (what an engage branch reads). */
+        th: "num",
+        /** tp_hit: enemy heroes within 1,200. */
+        ne: "num",
+    },
     /** Sustain: OHA's retreat teleport home would have cast and sustain held it (SustainAct.HoldsTeleport), once per run of refusals; `why` is OHA's case (1: no enemy near, 3: level 9+ and at most one enemy), `hp` %. A refused case 1 may fall through to OHA's escape (case 2) in the same call, so a refusal followed by an `ev=cast ab=item_tpscroll` at the same `t` is an escape, not a held trip. */
     sustain_tp: {
         pid: "num",
@@ -4281,6 +4298,9 @@ export const EVENTS = {
         ed: "num",
         /** Seconds from the callback to this line. */
         lag: "num",
+        /** 1 when the cast came within 1 s of `J.IsGoingOnSomeone` answering during team roam's last-hit grab (oha_sanity.ts;
+         *  on the off arm, the casts `Ours.RoamGrab` would refuse, as an upper bound: another branch may have cast). */
+        trg: "num",
         /** The first cast per hero only: the callback table's keys as key:type, `|`-joined (its shape is unprobed). */
         ks: "str",
     },
