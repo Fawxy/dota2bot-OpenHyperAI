@@ -2285,7 +2285,12 @@
    "ctpayw": "num",
    "cthpgw": "num",
    "ctawayw": "num",
-   "ctmgw": "num"
+   "ctmgw": "num",
+   "hbr": "str",
+   "hbid": "num",
+   "htgt": "num",
+   "dtot": "num",
+   "dttk": "num"
   },
   "danger": {
    "pid": "num",
@@ -3463,7 +3468,8 @@
    "ctcset": "text",
    "ctbase": "text",
    "ctpull": "text",
-   "ctwhyw": "text"
+   "ctwhyw": "text",
+   "hbr": "text"
   },
   "ev_danger": {
    "cls": "text"

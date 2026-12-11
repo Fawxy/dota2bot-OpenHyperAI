@@ -67,6 +67,7 @@ local SustainGather = require(GetScriptDirectory().."/FunLib/humaniser/sustain_g
 local SustainAct = require(GetScriptDirectory().."/FunLib/humaniser/sustain_act")
 local SafeGather = require(GetScriptDirectory().."/FunLib/humaniser/safe_gather")
 local RetreatClamp = require(GetScriptDirectory().."/FunLib/humaniser/retreat_clamp")
+local HelpGate = require(GetScriptDirectory().."/FunLib/humaniser/help_gate")
 local OhaSanity = require(GetScriptDirectory().."/FunLib/humaniser/oha_sanity")
 local FightJoin = require(GetScriptDirectory().."/FunLib/humaniser/fight_join")
 local DangerRead = require(GetScriptDirectory().."/FunLib/humaniser/danger_read")
@@ -101,6 +102,7 @@ ____exports.SustainGather = SustainGather
 ____exports.SustainAct = SustainAct
 ____exports.SafeGather = SafeGather
 ____exports.RetreatClamp = RetreatClamp
+____exports.HelpGate = HelpGate
 ____exports.OhaSanity = OhaSanity
 ____exports.FightJoin = FightJoin
 ____exports.RetreatFall = RetreatFall
@@ -296,6 +298,14 @@ if Telemetry.GuardsEnabled() then
         "RetreatClamp",
         RetreatClamp,
         {Apply = function(_bot, d) return d end}
+    )
+    Telemetry.GuardModule(
+        "HelpGate",
+        HelpGate,
+        {
+            Allow = function() return true end,
+            ResetCache = none
+        }
     )
     Telemetry.GuardModule("OhaSanity", OhaSanity, {HoldsCase2 = no, ResetCache = none})
     Telemetry.GuardModule("FightJoin", FightJoin, {
