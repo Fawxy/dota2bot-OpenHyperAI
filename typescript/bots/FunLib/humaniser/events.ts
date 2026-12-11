@@ -3695,6 +3695,63 @@ export const EVENTS = {
         /** `lethal` (dmg at least HP), else `zone` (mg under 0), else `chip` (an enemy in reach), else `safe`. */
         cls: "str",
     },
+    /**
+     * The leash shadow (leash_shadow.ts; design 2026-12-11-leash-read.md s5): where the leash read would stand a hero beside where its row stands
+     * it. `use` the consumer: `creep` (the lane creep read, `ph=offer` at the opportunity's first snapshot and `ph=act` when the hero begins its
+     * attack on the creep), `harass` (the harass go decision, row or shadow cycle), `swing` (each attack of the harass window, the row's) or `stand`
+     * (once a second for a melee hero in Valve's laning with no task of ours). Written by the existing paths; nothing is ordered. Switch:
+     * `Humaniser.Telemetry.Leash`.
+     */
+    leash: {
+        use: "str",
+        pid: "num",
+        /** The attempt id of the line beside it (absent where none is begun), and the target: a creep's `cid` or `hero:<pid>`. */
+        aid: "num",
+        tgt: "str",
+        /** `offer` (at the go decision) or `act` (at the swing order, the hero's real place). */
+        ph: "str",
+        /** The hero's place. */
+        hx: "num",
+        hy: "num",
+        /** The spot our row uses now (StandSpot, PickSpot, or the hero's place at `act`), its clearance on the leash's reach, and the seconds to walk there. */
+        sx: "num",
+        sy: "num",
+        cl0: "num",
+        wk0: "num",
+        /** The leash's spot, its clearance and walk seconds. */
+        bx: "num",
+        by: "num",
+        cl1: "num",
+        wk1: "num",
+        /** The binding enemy's pid, its source (`attack` or the spell's name), its total reach, the band width (our reach less its, hero targets) and `MinBand` (its speed times our attack point; `bw` already holds the step). */
+        bind: "num",
+        bsrc: "str",
+        brch: "num",
+        bw: "num",
+        mb: "num",
+        /** The band against counted spells alone (our reach less the longest ready spell's reach and the step); absent when no enemy has a spell counted. */
+        bws: "num",
+        /** `swing` only: 1 when Use 1a would end the window now (`cl0` under 0). */
+        ebd: "num",
+        /** `swing` only: 1 when the hero stands inside a counted spell's reach (step included). */
+        ebs: "num",
+        /** `swing` only: units a second the binding enemy closes on the hero since the previous frame (positive: closing); absent without two frames. */
+        ecl: "num",
+        /** Clearance at the row's spot on attack reach alone (today's view; the leash's `cl0` also counts spells and the enemy's step). */
+        cla: "num",
+        /** Seen and unseen enemies counted; ready spells left out for reaching past `SpellCap`; ready disables with no damage, not counted. */
+        nen: "num",
+        nun: "num",
+        scap: "str",
+        sdis: "str",
+        /** `swing` only: a step-back would fire (`cl0` under 0 and the binding enemy inside its reach without the step, or closing: `ecl` over 0); it would delay the next attack (due within the walk of 150 units); the target would then be beyond our attack range plus 200. */
+        sbk: "num",
+        sdl: "num",
+        sgt: "num",
+        /** `stand` only: seconds to the next creep's death in the lane; 1 when any enemy reach covers the leash spot (`cl1` under 0). */
+        due: "num",
+        cov: "num",
+    },
     harass_window: {
         pid: "num",
         src: "str",

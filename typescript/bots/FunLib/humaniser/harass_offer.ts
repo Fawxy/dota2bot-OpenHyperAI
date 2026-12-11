@@ -23,7 +23,10 @@ import type * as Lib from "bots/FunLib/engine/tasks";
 import { BotMode, Unit, UnitType } from "bots/ts_libs/dota";
 import { AttackCycle } from "bots/FunLib/humaniser/creep_offer";
 import * as Drill from "bots/FunLib/humaniser/drill";
+import * as EnemyReach from "bots/FunLib/humaniser/enemy_reach";
 import * as HDebug from "bots/FunLib/humaniser/debug";
+import * as Leash from "bots/FunLib/humaniser/leash";
+import * as LeashShadow from "bots/FunLib/humaniser/leash_shadow";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import * as LaneHits from "bots/FunLib/humaniser/lane_hits";
 import * as LaneOffers from "bots/FunLib/humaniser/lane_offers";
@@ -53,8 +56,8 @@ export const SETTINGS = {
     /** The longest step to the spot (world units; judgement: one second's walk). */
     Step: 300,
     /** Rings of candidate spots, `Ring` apart, `Angles` around each (judgement). */
-    Ring: 100,
-    Angles: 16,
+    Ring: Leash.SETTINGS.Ring,
+    Angles: Leash.SETTINGS.Angles,
     /** The walk from the spot towards the enemy the free window may need (world units; judgement: one second's walk). */
     WalkIn: 300,
     /** The spot is this far outside the enemy hero's reach on us (judgement). */
@@ -248,7 +251,30 @@ function whole(x: number | undefined): number | undefined {
 }
 
 function reachOn(a: Unit, b: Unit): number {
-    return Tasks.Verbs()!.attackReach(a as unknown as Lib.TaskUnit, b as unknown as Lib.TaskCreep);
+    return EnemyReach.Attack(a, b);
+}
+
+/**
+ * The leash shadow's line for `bot` on `enemy` (`ev=leash`, leash_shadow.ts): the harass go decision, its prime or a swing. The leash's
+ * candidate checks are PickSpot's: their creeps' draw (`Clear`), enemy towers, walkable ground. Reads and logs; nothing is ordered.
+ */
+export function LeashLine(bot: Unit, enemy: Unit, use: "harass" | "swing", ph: "offer" | "act", aid: number | undefined, spot?: Vec): void {
+    if (!Telemetry.IsEnabled() || Telemetry.Get().Leash !== true || !seen(enemy)) return;
+    const at = enemy.GetLocation();
+    const creeps = theirCreeps(bot);
+    const towers = LeashShadow.TowerOk(bot);
+    LeashShadow.Line({
+        use,
+        ph,
+        bot,
+        tgt: `hero:${enemy.GetPlayerID()}`,
+        target: { x: at.x, y: at.y },
+        ourReach: reachOn(bot, enemy),
+        heroTarget: true,
+        spot,
+        aid,
+        ok: (p: Vec): boolean => Clear(p, creeps) && towers(p),
+    });
 }
 
 /** Whether the hero is attacking an enemy hero now (its own play's harass, or the cooldown already running). */
@@ -575,5 +601,6 @@ export function Shadow(bot: Unit): void {
     if (n !== undefined) {
         open[pid] = n;
         OpenWindow(bot, n, "shadow");
+        LeashLine(bot, n.enemy, "harass", "offer", undefined, n.spot);
     }
 }

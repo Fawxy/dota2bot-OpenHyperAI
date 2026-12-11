@@ -104,6 +104,7 @@ local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
 local HarassOffer = require(GetScriptDirectory().."/FunLib/humaniser/harass_offer")
 local HDebug = require(GetScriptDirectory().."/FunLib/humaniser/debug")
+local LeashShadow = require(GetScriptDirectory().."/FunLib/humaniser/leash_shadow")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Tasks = ____tasks.ForOurs
@@ -189,6 +190,7 @@ local function nearAt(bot)
 end
 --- One step's reads in the hit and back phases: the attacks the hero began since the prime and the draw on it.
 local function watch(bot, a)
+    LeashShadow.Track(bot, a.plan.enemy)
     local n = onMe(bot)
     if n > a.peak then
         a.peak = n
@@ -205,6 +207,13 @@ local function watch(bot, a)
     if la ~= nil and a.primeAt ~= nil and la >= a.primeAt and la ~= a.lastAttack then
         a.attacks = a.attacks + 1
         a.lastAttack = la
+        HarassOffer.LeashLine(
+            bot,
+            a.plan.enemy,
+            "swing",
+            "act",
+            a.aid
+        )
     end
 end
 --- The back walk's spot: `Back` outside the enemy's reach on us, on the line from it through the hero.
@@ -298,6 +307,13 @@ local cycle = __TS__Generator(function(ctx, bot, a)
     a.orders = 1
     a.ehp0 = p.enemy:GetHealth()
     a.ehp1 = a.ehp0
+    HarassOffer.LeashLine(
+        bot,
+        p.enemy,
+        "harass",
+        "act",
+        a.aid
+    )
     jobLine(
         bot,
         a,
@@ -518,6 +534,14 @@ local function rowBegin(bot)
     a.aid = Telemetry.NextAid(pid)
     running[pid] = a
     choiceLine(bot, a)
+    HarassOffer.LeashLine(
+        bot,
+        p.enemy,
+        "harass",
+        "offer",
+        a.aid,
+        p.spot
+    )
     jobLine(
         bot,
         a,

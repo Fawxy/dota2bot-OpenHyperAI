@@ -248,6 +248,7 @@ function pointCost(bot: Unit, p: Vector, t: number, towers: Unit[], creeps: Unit
     for (const c of creeps) if (dist(c.GetLocation(), p) <= c.GetAcquisitionRange() + c.GetBoundingRadius() + br) wave = true;
     let n = 0;
     for (const e of heroes) {
+        // Attack range plus both hulls, summed in this order so the answers match the bit; EnemyReach.Reach is the home of the quantity.
         const run = e.GetCurrentMovementSpeed() * t + e.GetAttackRange() + e.GetBoundingRadius() + br;
         if (dist(e.GetLocation(), p) <= run) n++;
     }

@@ -250,7 +250,8 @@ ____exports.DEFAULTS = {
     PerfDeep = false,
     PerfTop = 25,
     Cut = true,
-    Danger = true
+    Danger = true,
+    Leash = true
 }
 --- Tests capture lines here instead of printing them.
 function ____exports.SetSink(fn)

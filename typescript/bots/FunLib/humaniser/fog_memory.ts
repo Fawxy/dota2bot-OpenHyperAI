@@ -25,6 +25,9 @@ export interface Enemy {
     seen: boolean;
     /** Its movement speed now (in sight), else the last one this read saw (stored); undefined when never seen by this read. */
     speed?: number;
+    /** Its attack range and hull radius now (in sight), else the last ones this read saw; undefined when never seen by this read. */
+    range?: number;
+    hull?: number;
     /** The hero's handle, in sight only. */
     unit?: Unit;
 }
@@ -36,12 +39,14 @@ interface Frame {
 
 let frames: Record<number, Frame | undefined> = {};
 let speeds: Record<number, Record<number, number>> = {};
+let bodies: Record<number, Record<number, [number, number]>> = {};
 let scans = 0;
 
 /** Drops the frames and the stored speeds (tests; a new game). */
 export function ResetCache(): void {
     frames = {};
     speeds = {};
+    bodies = {};
     scans = 0;
 }
 
@@ -60,6 +65,8 @@ function frameOf(team: number, now: number): Frame {
     scans++;
     const store = speeds[team] ?? {};
     speeds[team] = store;
+    const body = bodies[team] ?? {};
+    bodies[team] = body;
     const inSight: Record<number, Unit> = {};
     for (const u of GetUnitList(UnitType.EnemyHeroes) ?? []) {
         if (!valid(u) || u.GetTeam() === team) continue;
@@ -72,12 +79,15 @@ function frameOf(team: number, now: number): Frame {
         if (u !== undefined && loc !== null && loc !== undefined) {
             const sp = u.GetCurrentMovementSpeed();
             if (sp !== undefined && sp > 0) store[p.pid] = sp;
-            list.push({ pid: p.pid, at: loc, tss: 0, alive: true, seen: true, speed: sp, unit: u });
+            const rg = u.GetAttackRange();
+            const hl = u.GetBoundingRadius();
+            if (rg !== undefined && hl !== undefined) body[p.pid] = [rg, hl];
+            list.push({ pid: p.pid, at: loc, tss: 0, alive: true, seen: true, speed: sp, range: rg, hull: hl, unit: u });
             continue;
         }
         const s = Threat.SightingOf(team, p.pid);
         if (s === undefined) continue;
-        list.push({ pid: p.pid, at: s.location, tss: s.time_since_seen, alive: p.alive, seen: false, speed: store[p.pid] });
+        list.push({ pid: p.pid, at: s.location, tss: s.time_since_seen, alive: p.alive, seen: false, speed: store[p.pid], range: body[p.pid]?.[0], hull: body[p.pid]?.[1] });
     }
     const f: Frame = { t: now, list };
     frames[team] = f;

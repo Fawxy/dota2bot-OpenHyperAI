@@ -446,6 +446,7 @@ export function Reader(bot: Unit, horizon: number, opts?: ReadOpts): (this: void
         visible[f.pid] = true;
         if (opts?.passive !== true && f.sp !== undefined && f.sp > 0) speeds[f.pid] = f.sp;
         if (f.at === null || f.at === undefined) continue;
+        // Attack range plus both hulls, summed in this order so the answers match the bit; EnemyReach.Reach is the home of the quantity.
         enemies.push({ u: e, pid: f.pid, at: f.at, run: f.sp * horizon + f.range + f.hull + hull });
     }
     const allies: Seen[] = [];

@@ -37,11 +37,13 @@ local UnitType = ____dota.UnitType
 local Threat = require(GetScriptDirectory().."/FunLib/humaniser/threat")
 local frames = {}
 local speeds = {}
+local bodies = {}
 local scans = 0
 --- Drops the frames and the stored speeds (tests; a new game).
 function ____exports.ResetCache()
     frames = {}
     speeds = {}
+    bodies = {}
     scans = 0
 end
 --- How many team frames were read since the last ResetCache.
@@ -59,6 +61,8 @@ local function frameOf(team, now)
     scans = scans + 1
     local store = speeds[team] or ({})
     speeds[team] = store
+    local body = bodies[team] or ({})
+    bodies[team] = body
     local inSight = {}
     for ____, u in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
@@ -88,6 +92,11 @@ local function frameOf(team, now)
                     if sp ~= nil and sp > 0 then
                         store[p.pid] = sp
                     end
+                    local rg = u:GetAttackRange()
+                    local hl = u:GetBoundingRadius()
+                    if rg ~= nil and hl ~= nil then
+                        body[p.pid] = {rg, hl}
+                    end
                     list[#list + 1] = {
                         pid = p.pid,
                         at = loc,
@@ -95,6 +104,8 @@ local function frameOf(team, now)
                         alive = true,
                         seen = true,
                         speed = sp,
+                        range = rg,
+                        hull = hl,
                         unit = u
                     }
                     __continue10 = true
@@ -105,13 +116,23 @@ local function frameOf(team, now)
                     __continue10 = true
                     break
                 end
+                local ____p_pid_4 = p.pid
+                local ____s_location_5 = s.location
+                local ____s_time_since_seen_6 = s.time_since_seen
+                local ____p_alive_7 = p.alive
+                local ____store_p_pid_8 = store[p.pid]
+                local ____opt_0 = body[p.pid]
+                local ____temp_9 = ____opt_0 and ____opt_0[1]
+                local ____opt_2 = body[p.pid]
                 list[#list + 1] = {
-                    pid = p.pid,
-                    at = s.location,
-                    tss = s.time_since_seen,
-                    alive = p.alive,
+                    pid = ____p_pid_4,
+                    at = ____s_location_5,
+                    tss = ____s_time_since_seen_6,
+                    alive = ____p_alive_7,
                     seen = false,
-                    speed = store[p.pid]
+                    speed = ____store_p_pid_8,
+                    range = ____temp_9,
+                    hull = ____opt_2 and ____opt_2[2]
                 }
                 __continue10 = true
             until true
@@ -143,19 +164,19 @@ function ____exports.UnseenNear(team, at, radius)
         DotaTime()
     ).list) do
         do
-            local __continue18
+            local __continue19
             repeat
                 if e.seen or not e.alive then
-                    __continue18 = true
+                    __continue19 = true
                     break
                 end
                 local d = math.sqrt((e.at.x - at.x) ^ 2 + (e.at.y - at.y) ^ 2)
                 if d <= radius then
                     out[#out + 1] = __TS__ObjectAssign({}, e, {dist = d})
                 end
-                __continue18 = true
+                __continue19 = true
             until true
-            if not __continue18 then
+            if not __continue19 then
                 break
             end
         end
@@ -174,19 +195,19 @@ function ____exports.NearestSeen(team, at, radius)
         DotaTime()
     ).list) do
         do
-            local __continue24
+            local __continue25
             repeat
                 if not e.seen then
-                    __continue24 = true
+                    __continue25 = true
                     break
                 end
                 local d = math.sqrt((e.at.x - at.x) ^ 2 + (e.at.y - at.y) ^ 2)
                 if d <= radius and (best == nil or d < best.dist) then
                     best = {pid = e.pid, dist = d}
                 end
-                __continue24 = true
+                __continue25 = true
             until true
-            if not __continue24 then
+            if not __continue25 then
                 break
             end
         end
