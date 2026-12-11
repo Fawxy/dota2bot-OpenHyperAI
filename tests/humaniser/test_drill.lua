@@ -373,7 +373,7 @@ do
 			for _, side in ipairs({ "r", "d" }) do for _, pos in ipairs(e.cast[side] or {}) do castKey[side .. pos] = true end end
 			for _, rr in ipairs(r.reps) do
 				for k, steps in pairs(rr.cue or {}) do
-					check(name .. "/" .. rr.name .. "/" .. k .. ": a cue is an actor's, on a team with a cast, listed in setup", rr.setup[k] ~= nil and not castKey[k] and castTeam[k:sub(1, 1)] and #steps > 0)
+					check(name .. "/" .. rr.name .. "/" .. k .. ": a cue is an actor's, on a team with a cast, listed in setup", rr.setup[k] ~= nil and #rr.setup[k] > 0 and not castKey[k] and castTeam[k:sub(1, 1)] and #steps > 0)
 				end
 				for k, steps in pairs(rr.setup) do
 					local last = steps[#steps]:match("^(%a+)")
@@ -1264,9 +1264,8 @@ do
 	local cs, as, fs = lastMoveTo(3), lastMoveTo(4), lastMoveTo(7)
 	foe.loc = Vector(fs.x, fs.y, 0)
 	ally.loc = Vector(as.x, as.y, 0)
-	tick(ally, foe)
-	tick(ally, foe)
-	check("cue: the actor placed at its spot does not start before the cast is released", #ActionsOf(4, "AttackUnit") == 0)
+	local pre = capture(function() tick(ally, foe) tick(ally, foe) end)
+	check("cue: the actor placed at its spot does not start before the cast is released", find(pre, "cue") == nil and #ActionsOf(4, "AttackUnit") == 0)
 	cast.loc = Vector(cs.x, cs.y, 0)
 	local ls = capture(function() tick(cast, ally) tick(cast, ally) end)
 	local r, c = find(ls, "ready"), find(ls, "cue")
@@ -1279,6 +1278,38 @@ do
 	tick(ally)
 	local home = lastMoveTo(4)
 	check("cue: once the attack's bar is met the actor walks to its next cue step (its fountain)", #ActionsOf(4, "AttackUnit") == 0 and home ~= nil and home.x < -6000, home and home.x)
+end
+
+-- With two casts on the actor's team the cue waits for both: one released and the other still walking holds it.
+do
+	local H = world(nil)
+	H.Drill.TABLE["cue-test2"] = {
+		note = "test", cast = { r = { 3, 4 } }, others = "bench", rep = { every = 60, from = 60 },
+		rig = {
+			half = "execution", switch = "none", window = 1200, timeout = 45, release = { modes = { "attack", "idle" } },
+			spots = { foe = { "d:bot1", 31, -1660 }, cast = { "d:bot1", 31, -2860 }, cast2 = { "d:bot1", 400, -2860 }, ally = { "d:bot1", 31, -2160 } },
+			reps = { { name = "open", setup = { r3 = { "stand cast2" }, r4 = { "stand cast" }, d3 = { "stand foe" }, r5 = { "stand ally" } },
+				cue = { r5 = { "attack d3 until hp 0.1", "leave" } }, ready = { hpAtLeast = 0.9 } } },
+		},
+	}
+	package.loaded["bots/FunLib/custom_loader"].Overrides = { Drill = "cue-test2" }
+	H.Drill.ResetCache()
+	local c3, c4, ally, foe = hero(2, RAD, 3, 3), hero(3, RAD, 4, 3), hero(4, RAD, 5, 3), hero(7, DIRE, 3, 3)
+	for _, u in ipairs({ c3, c4, ally, foe }) do u.maxhp, u.hp = 100, 100 end
+	ACTIONS = {}
+	local function tick(...) for _, u in ipairs({ ... }) do CURRENT_TEAM = u.team H.Drill.Tick(u) if H.Drill.Held(u) then H.Drill.Hold(u) end end CURRENT_TEAM = 2 end
+	local function lastMoveTo(pid) local mv = ActionsOf(pid, "MoveToLocation") return mv[#mv] and mv[#mv].args[1] end
+	local function count(ls, ph, pid) local n = 0 for _, l in ipairs(ls) do if field(l, "ph") == ph and (pid == nil or field(l, "pid") == pid) then n = n + 1 end end return n end
+	T = 61
+	tick(c3, c4, ally, foe)
+	local s4, sa, sf = lastMoveTo(3), lastMoveTo(4), lastMoveTo(7)
+	foe.loc, ally.loc, c4.loc = Vector(sf.x, sf.y, 0), Vector(sa.x, sa.y, 0), Vector(s4.x, s4.y, 0)
+	local ls = capture(function() tick(c3, c4, ally, foe) tick(c3, c4, ally, foe) end)
+	check("cue, two casts: one cast released, the other still walking: no cue yet", count(ls, "ready", "3") == 1 and count(ls, "ready", "2") == 0 and count(ls, "cue") == 0, #ls)
+	local s3 = lastMoveTo(2)
+	c3.loc = Vector(s3.x, s3.y, 0)
+	ls = capture(function() tick(c3, c4, ally) tick(c3, c4, ally) end)
+	check("cue, two casts: once both are released the cue starts", count(ls, "ready", "2") == 1 and count(ls, "cue", "4") == 1, #ls)
 end
 
 finish()
