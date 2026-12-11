@@ -1,11 +1,13 @@
 // One batch of paired games from a JSON spec: one-shot `dotactl run` per game, arms interleaved, then lineup_check, the log
 // bank and the tripwires. Run it as a background shell job (skill eval-run); it never holds the client between games.
 // Usage: node batch.js <spec.json> [--dry-run]
+//        node batch.js --stop <name> [--at-rep]     ask the running batch <name> to stop (below)
 // A spec's Ours values (set "Ours.K=v", ours) that the bot would read as off (a misspelt team, `on`) are a usage error before any game.
 //
 // Spec (paths relative to the master root unless absolute):
 //   { "name": "s1", "commit": "b2d2ba9",                          the bot commit every arm runs (dotactl --commit: its snapshot)
-//     "lineups": ["A", "B", "C", "A", "B"],                       one rep per entry
+//     "lineups": ["A", "B", "C", "A", "B"],                       one rep per entry; a spare seed is "s24" (also s22, s27, s12):
+//                                                                 seed 24, label <name>_s24_<arm>_<rep>, hero identity not checked
 //     "arms": { "on":  { "set": [], "states": true },             arm order rotates by one each rep; an arm may name
 //                                                                 its own "commit" (two builds compared) and "build"
 //               "off": { "set": ["Humaniser.Enable=false", "Humaniser.States.Enable=false"], "states": false } },
@@ -31,8 +33,15 @@
 // and every game passes `--commit <sha>`; name a sha, not a branch, so a resumed batch runs what it began with. The build
 // stamp lineup_check expects is the arm's own `build`, else the spec's, else the commit's first 8 characters (the snapshot's stamp).
 //
+// Stopping cleanly (local and remote alike): `node batch.js --stop <name>` writes ~/.dotactl/batches/<name>.stop and exits 0; the
+// running batch looks for it before queueing each game, never during one. `--stop <name> --at-rep` asks it to finish the current
+// rep first (the games left in the rep of the last game run, so every arm has the same games), then stop. A stop prints
+// `stopped: <reason>` with the games done and left, runs the normal end (lineup_check, bank, tripwires) on what finished, deletes the
+// stop file and exits 5 (1 or 4 instead when lineup_check or a tripwire failed; the `stopped:` line is printed either way).
+// A stop file found when a batch starts is stale: it is deleted with a note and the batch runs. Run the same spec again to resume.
+//
 // Resumable: a label already `status=ok` is skipped. A failed game is retried once, then the batch stops (exit 1). The curfew stops it (exit 3); a
-// usage error is exit 2. Labels are <name>_<lineup>_<arm>_<rep>.
+// usage error is exit 2; a requested stop is exit 5. Labels are <name>_<lineup>_<arm>_<rep>.
 //
 // Tripwires (checks.js TRIPWIRES): run on every finished game of the batch, whether lineup_check passed it or not; only
 // failures print. They keep no game out of the bank; a batch with one exits 4 (1 when lineup_check failed a game too).
@@ -44,7 +53,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { readManifest } = require('./manifest');
-const { checkGame, SEEDS } = require('./lineup_check');
+const { checkGame, SEEDS, seedOf, isSpare, spareDrift, SPARE_NOTE } = require('./lineup_check');
 const bank = require('./bank');
 const { decide } = require('./decide');
 const { tripReport } = require('./checks');
@@ -94,10 +103,46 @@ function plan(spec) {
         const rep = i + 1;
         const order = arms.map((_, k) => arms[(k + i) % arms.length]);
         for (const arm of order) {
-            games.push({ label: `${spec.name}_${lineup}_${arm}_${rep}`, rep, lineup, seed: SEEDS[lineup], arm, set: spec.arms[arm].set || [], commit: spec.arms[arm].commit || spec.commit });
+            games.push({ label: `${spec.name}_${lineup}_${arm}_${rep}`, rep, lineup, seed: seedOf(lineup), arm, set: spec.arms[arm].set || [], commit: spec.arms[arm].commit || spec.commit });
         }
     });
     return games;
+}
+
+const stopPath = name => path.join(BATCHES, `${name}.stop`);
+
+/** The stop request for a batch, { atRep }, or undefined when none is pending. */
+function readStop(name) {
+    let text;
+    try { text = fs.readFileSync(stopPath(name), 'utf8'); } catch (e) { return undefined; }
+    try { return { atRep: JSON.parse(text).atRep === true }; } catch (e) { return { atRep: false }; }
+}
+
+/**
+ * Why the batch stops before games[i], or undefined to run it. A plain request stops at once. An at-rep request lets the rep of
+ * the game before games[i] finish (the plan lists a rep's games together), so it stops only when games[i] opens a rep; a resumed
+ * batch starting mid-rep therefore finishes that rep. `done` is the count of ok games, for the message.
+ */
+function stopReason(req, games, i, done) {
+    if (!req) return undefined;
+    const left = games.length - done;
+    if (!req.atRep) return `stop requested; ${done} games done, ${left} left`;
+    if (i > 0 && games[i - 1].rep === games[i].rep) return undefined;
+    return `stop requested at the end of rep ${i > 0 ? games[i - 1].rep : 0}; ${done} games done, ${left} left`;
+}
+
+/** `--stop <name> [--at-rep]`: writes the stop file; exit code. */
+function requestStop(argv) {
+    const name = argv[argv.indexOf('--stop') + 1];
+    if (!name || name.startsWith('--') || !/^[\w.-]+$/.test(name)) {
+        console.error('usage: node batch.js --stop <name> [--at-rep]');
+        return 2;
+    }
+    const atRep = argv.includes('--at-rep');
+    fs.mkdirSync(BATCHES, { recursive: true });
+    fs.writeFileSync(stopPath(name), JSON.stringify({ atRep, at: new Date().toISOString() }));
+    console.log(`stop requested for ${name}${atRep ? ' at the end of the current rep' : ' before its next game'}: ${stopPath(name)}`);
+    return 0;
 }
 
 /** One line naming the arms and the game count, so a 5+5 spec is seen before it queues. */
@@ -254,6 +299,7 @@ function manifestLine(status, game, extra) {
 }
 
 async function main(argv) {
+    if (argv[0] === '--stop') process.exit(requestStop(argv));
     const specFile = argv[0];
     if (!specFile) {
         console.error('usage: node batch.js <spec.json> [--dry-run]');
@@ -269,6 +315,11 @@ async function main(argv) {
             console.error(`spec lacks ${k}`);
             process.exit(2);
         }
+    }
+    const unknown = [...new Set(spec.lineups)].filter(l => seedOf(l) === undefined);
+    if (unknown.length) {
+        console.error(`spec: unknown lineup ${unknown.join(', ')} (A, B, C or a spare: s24, s22, s27, s12)`);
+        process.exit(2);
     }
     const oursBad = oursProblems(spec);
     if (oursBad.length) {
@@ -306,8 +357,16 @@ async function main(argv) {
     fs.mkdirSync(BATCHES, { recursive: true });
     if (!fs.existsSync(manifest)) fs.writeFileSync(manifest, '');
     const done = () => new Set(readManifest(manifest).map(g => g.label));
-    for (const game of games) {
+    if (readStop(spec.name)) {
+        fs.unlinkSync(stopPath(spec.name));
+        console.log(`note: removed a stale stop file for ${spec.name} (left from an earlier run); running`);
+    }
+    let stopped;
+    for (const [i, game] of games.entries()) {
         if (done().has(game.label)) continue;
+        // Before every game, local or remote, beside the curfew: a game under way is never touched.
+        stopped = stopReason(readStop(spec.name), games, i, games.filter(g => done().has(g.label)).length);
+        if (stopped) break;
         // On resume and after every game; a look is only checked when the arms are level, so mid-pair it never stops.
         if (decided(spec, manifest, games)) break;
         for (let attempt = 1; ; attempt++) {
@@ -349,8 +408,13 @@ async function main(argv) {
     // Validity, then the bank: only games that pass lineup_check are banked.
     const ok = [];
     let bad = 0;
+    const sigs = {};
     for (const g of readManifest(manifest)) {
-        const p = checkGame(fs.readFileSync(g.log, 'utf8'), { lineup: g.lineup, arm: g.arm, build: spec.build, until: seconds(spec.until), arms: spec.arms });
+        const text = fs.readFileSync(g.log, 'utf8');
+        const p = checkGame(text, { lineup: g.lineup, arm: g.arm, build: spec.build, until: seconds(spec.until), arms: spec.arms });
+        const drift = spareDrift(sigs, g.lineup, text);
+        if (drift) p.push(drift);
+        if (isSpare(g.lineup) && !sigs.noted) { console.log(`note: ${g.lineup}: ${SPARE_NOTE}`); sigs.noted = true; }
         console.log(`check ${g.label.padEnd(14)} ${p.length ? p.join('; ') : 'ok'}`);
         if (p.length) bad++;
         else ok.push(g.label);
@@ -360,8 +424,11 @@ async function main(argv) {
     console.log(`banked ${entries.length}; ${bad} failed lineup_check`);
     const trips = spec.drill ? { failures: 0, lines: [] } : tripReport(readManifest(manifest));
     for (const line of trips.lines) console.log(line);
+    // Also a request made during the last game: the batch ended on its own, so the request is spent.
+    if (readStop(spec.name)) fs.unlinkSync(stopPath(spec.name));
+    if (stopped) console.log(`stopped: ${stopped}`);
     console.log('done');
-    process.exit(bad ? 1 : trips.failures ? 4 : 0);
+    process.exit(bad ? 1 : trips.failures ? 4 : stopped ? 5 : 0);
 }
 
 // `--help`: the comment block that opens this file.
@@ -376,4 +443,4 @@ function printHelp() {
 if (require.main === module && (process.argv.includes('--help') || process.argv.includes('-h'))) printHelp();
 else if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error(e); process.exit(1); });
 
-module.exports = { oursProblems, plan, planSummary, runArgs, pinCommits, pinRemote, seconds, remoteJob, runRemote, judge, decided };
+module.exports = { stopReason, readStop, oursProblems, plan, planSummary, runArgs, pinCommits, pinRemote, seconds, remoteJob, runRemote, judge, decided };
