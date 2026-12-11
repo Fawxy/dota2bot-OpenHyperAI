@@ -24,6 +24,7 @@ import * as Safe from "bots/FunLib/humaniser/safe";
 import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
 import * as Retreat from "bots/FunLib/humaniser/retreat";
 import * as Tasks from "bots/FunLib/humaniser/tasks";
+import * as Ours from "bots/FunLib/humaniser/ours";
 
 declare function GetTreeLocation(tree: number): Vector;
 declare function GetCourier(n: number): Unit | undefined;
@@ -542,15 +543,21 @@ export function Cut(bot: Unit, i: Sustain.Inputs, a: Sustain.Answer, acted: bool
     Telemetry.Event("cut", f);
 }
 
-/** Shadow: every hero in the laning stage, both teams, that sustain_act.ts does not carry out (index.ts asks); the answer is logged, never carried out. */
+/** Shadow: every hero in the laning stage, both teams, that sustain_act.ts does not carry out (index.ts asks); the answer is logged, never carried out. With the shadow off and Sustain on, only the items are read. */
 export function Tick(bot: Unit): void {
-    if (!Telemetry.IsEnabled() || Telemetry.Get().Cut !== true || !bot.IsAlive()) return;
+    const shadow = Telemetry.IsEnabled() && Telemetry.Get().Cut === true;
+    // `learned` fills from every hero's item reads: under Sustain a game with the shadow off still reads them, so it learns as a test game does.
+    if ((!shadow && !Ours.On("Sustain")) || !bot.IsAlive()) return;
     const now = DotaTime();
     if (now < 0 || now > SETTINGS.Until) return;
     const pid = bot.GetPlayerID();
     const st = (cutState[pid] ??= { at: -math.huge, decidedAt: -math.huge });
     if (now - st.decidedAt < SETTINGS.DecideEvery) return;
     st.decidedAt = now;
+    if (!shadow) {
+        Items(bot);
+        return;
+    }
     noteCourier(bot);
     const i = Gather(bot);
     Cut(bot, i, Sustain.Decide(i), false);

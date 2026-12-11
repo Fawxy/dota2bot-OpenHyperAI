@@ -344,6 +344,14 @@ function ____exports.LaneCreepSpeed(bot, team, fb)
     )
     return v or live.lane_creep_speed or fallback("lane_creep_speed", fb)
 end
+--- The behaviour tick's feed (index.ts, once a moment): `Latest` then reads the lane creep speed whether or not telemetry's probe ran.
+function ____exports.FeedLaneCreepSpeed(bot)
+    perMoment(
+        "lane_creep_speed",
+        tostring(bot:GetTeam()),
+        function() return speedOf(bot:GetNearbyLaneCreeps(1600, false)) end
+    )
+end
 --- Speed of a neutral creep near `bot`.
 function ____exports.NeutralSpeed(bot, fb)
     local v = perMoment(
@@ -374,10 +382,10 @@ function ____exports.FeedNeutral(____type, units, camp)
     local n = 0
     for ____, u in ipairs(units) do
         do
-            local __continue44
+            local __continue46
             repeat
                 if not valid(u) then
-                    __continue44 = true
+                    __continue46 = true
                     break
                 end
                 local s = u:GetBaseMovementSpeed()
@@ -385,9 +393,9 @@ function ____exports.FeedNeutral(____type, units, camp)
                     sum = sum + s
                     n = n + 1
                 end
-                __continue44 = true
+                __continue46 = true
             until true
-            if not __continue44 then
+            if not __continue46 then
                 break
             end
         end
@@ -420,7 +428,7 @@ function ____exports.NeutralSpeedFor(____type, fb, camp)
 end
 local noReadYet = {}
 --- The latest live value of a fact, for code with no unit in hand (pure timing and simulation functions). Fed by the readers above
--- (telemetry's world-facts tick reads each moment); before the first read, or with telemetry off, it returns `fb`, counted once.
+-- (`FeedLaneCreepSpeed` each moment, telemetry's probe too); before the first read it returns `fb`, counted once.
 function ____exports.Latest(fact, fb)
     local v = live[fact]
     if v ~= nil then

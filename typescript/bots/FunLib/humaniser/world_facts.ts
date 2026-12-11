@@ -159,6 +159,11 @@ export function LaneCreepSpeed(bot: Unit, team: number, fb: number): number {
     return v ?? live.lane_creep_speed ?? fallback("lane_creep_speed", fb);
 }
 
+/** The behaviour tick's feed (index.ts, once a moment): `Latest` then reads the lane creep speed whether or not telemetry's probe ran. */
+export function FeedLaneCreepSpeed(bot: Unit): void {
+    perMoment("lane_creep_speed", tostring(bot.GetTeam()), () => speedOf(bot.GetNearbyLaneCreeps(1600, false)));
+}
+
 /** Speed of a neutral creep near `bot`. */
 export function NeutralSpeed(bot: Unit, fb: number): number {
     const v = perMoment("neutral_speed", "n", () => speedOf(bot.GetNearbyNeutralCreeps(1600, true)));
@@ -217,7 +222,7 @@ export function NeutralSpeedFor(type: string, fb: number, camp?: number): number
 const noReadYet: Record<string, boolean> = {};
 /**
  * The latest live value of a fact, for code with no unit in hand (pure timing and simulation functions). Fed by the readers above
- * (telemetry's world-facts tick reads each moment); before the first read, or with telemetry off, it returns `fb`, counted once.
+ * (`FeedLaneCreepSpeed` each moment, telemetry's probe too); before the first read it returns `fb`, counted once.
  */
 export function Latest(fact: "lane_creep_speed", fb: number): number {
     const v = live[fact];

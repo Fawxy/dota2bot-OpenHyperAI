@@ -130,7 +130,6 @@ const FeedSpawnerRange = 600;
  * telemetry's tick, so it runs with telemetry off).
  */
 export function FeedNeutralSpeeds(_bot: Unit): void {
-    if (!WorldFacts.FeedDue()) return;
     // Every neutral the API lists (visible or not is the API's business): the puller's own camp is read whoever ticks first.
     const bySpawner: Record<number, { type: string; units: Unit[] }> = {};
     for (const n of GetUnitList(UnitType.NeutralCreeps) ?? []) {

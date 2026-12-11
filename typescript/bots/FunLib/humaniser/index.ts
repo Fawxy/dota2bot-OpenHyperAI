@@ -63,6 +63,7 @@ import * as DangerRead from "bots/FunLib/humaniser/danger_read";
 import * as CastLog from "bots/FunLib/humaniser/cast_log";
 import * as FogMemory from "bots/FunLib/humaniser/fog_memory";
 import * as RetreatFall from "bots/FunLib/humaniser/retreat_fall";
+import * as WorldFacts from "bots/FunLib/humaniser/world_facts";
 export { RetreatFall };
 
 export function IsEnabled(): boolean {
@@ -79,7 +80,11 @@ function telemetryContext(this: void, bot: Unit): Telemetry.BotContext {
 // The unguarded steps of tick, so the perf probe can time each (Telemetry.PerfStep; installed below, after the guards).
 // Copied here at load, before GuardModule runs: a step that gets a guard later must leave this table and be called by name.
 const steps = {
-    feed: Camps.FeedNeutralSpeeds,
+    feed: (bot: Unit) => {
+        if (!WorldFacts.FeedDue()) return;
+        Camps.FeedNeutralSpeeds(bot);
+        WorldFacts.FeedLaneCreepSpeed(bot);
+    },
     telemetry: Telemetry.Tick,
     regen: RegenObs.Tick,
     // A hero sustain carries logs its own cut from ItemThink: the shadow skips it.
@@ -209,7 +214,7 @@ const zero = (): number => 0;
 
 // Each fallback is what the hook returns with its feature off, so a humaniser error degrades to upstream behaviour.
 if (Telemetry.GuardsEnabled()) {
-    Telemetry.GuardModule("States", States, { MayOwn: no, WisdomOwned: no });
+    Telemetry.GuardModule("States", States, { WisdomOwned: no });
     // An error counts the hero as not stacking and ends nothing.
     Telemetry.GuardModule("StackJob", StackJob, { Step: no, End: none, Running: no, NoteIdleHeld: none });
     // A drill error plays the hero as in a normal game (no bench, no statue, not lane-only).
