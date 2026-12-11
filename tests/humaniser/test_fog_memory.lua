@@ -168,4 +168,10 @@ do
 	check("fall: telemetry off writes nothing", #lines(out, "retreat_fall") == 0, table.concat(out, "\n"))
 end
 
+do -- an unseen enemy's run: none at or below 0 s, its speed over the seconds, stopped at RunFor
+	local FM = require("bots/FunLib/humaniser/fog_memory")
+	local cap = FM.SETTINGS.RunFor
+	check("run: none when seen or at a negative age", FM.Run(300, 0) == 0 and FM.Run(300, -1) == 0)
+	check("run: speed times seconds, capped", FM.Run(300, 2) == 600 and FM.Run(300, cap + 10) == 300 * cap)
+end
 finish()

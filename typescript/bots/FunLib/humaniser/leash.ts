@@ -5,9 +5,10 @@
  *
  * The spot is the nearest good-enough one: the shortest walk among the candidates that no enemy's reach covers, else the least covered.
  * Clearance `cl` is the least over the enemies of the distance to them less their reach: negative means inside someone's reach. A
- * seen enemy has `tss` 0; an unseen one is where it was last seen and its reach grows by its speed times `min(tss, UnseenCap)`, so a
- * fog-memory read later fills the same list.
+ * seen enemy has `tss` 0; an unseen one is where it was last seen and its reach grows by its run since (`FogMemory.Run`, capped at
+ * `FogMemory.SETTINGS.RunFor`, the danger read's cap too).
  */
+import * as FogMemory from "bots/FunLib/humaniser/fog_memory";
 
 export const SETTINGS = {
     /** The spot keeps this far inside our reach on the target, so a target that starts to run can still be hit (judgement). */
@@ -16,8 +17,6 @@ export const SETTINGS = {
     Ring: 100,
     Angles: 16,
     Rings: 3,
-    /** An unseen enemy's reach grows for at most this many seconds unseen (judgement). */
-    UnseenCap: 3,
     /** Clearances within this of each other are a tie, broken by the shorter walk (world units); walks within `TieWalk` seconds tie too. */
     Tie: 1,
     TieWalk: 0.005,
@@ -87,7 +86,7 @@ function dist(a: Vec, b: Vec): number {
 
 /** An enemy's reach as the read counts it: the unseen grow by their speed over the seconds unseen, capped. */
 export function ReachOf(this: void, e: Foe): number {
-    return e.reach + (e.tss > 0 ? e.speed * math.min(e.tss, SETTINGS.UnseenCap) : 0);
+    return e.reach + FogMemory.Run(e.speed, e.tss);
 }
 
 /** The longest counted spell reach plus step among the enemies; undefined when none has a spell counted. */

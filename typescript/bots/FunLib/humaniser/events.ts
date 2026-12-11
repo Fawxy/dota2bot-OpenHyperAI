@@ -1291,6 +1291,9 @@ export const EVENTS = {
         rel: "str",
         i: "num",
         step: "str",
+        /** ph=cue: an actor `pid` starts its rep's cue (`step` its first) `secs` into the rep, its team's casts released; ph=step
+         *  carries `cue` 1 for a cue's steps. */
+        cue: "num",
         ok: "num",
         fail: "str",
         hp: "num",
@@ -3733,7 +3736,7 @@ export const EVENTS = {
         sus: "num",
         /** The damage the class reads: dmg + fdmg + cdmg + tdmg, or sus when that is more. */
         tot: "num",
-        /** Seconds until the nearest enemy within 1,600 is in reach, in sight or unseen within 3 s (absent if none; before oha-danger-gaps in sight only). */
+        /** Seconds until the nearest enemy within 1,600 is in reach, in sight or unseen within 3 s (absent if none; before oha-danger-gaps in sight only). Reach is EnemyReach.Of's from oha-danger-reach: both hulls, every damage spell and no-damage disable castable now at any range; before it, attack range or the longest cast range up to 1,200, no radius. */
         eta: "num",
         /** Seconds to walk inside the nearest allied tower's reach (0 inside; absent with no tower), to within 1,200 of our fountain, and the lesser of the two. */
         wt: "num",

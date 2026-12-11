@@ -1,4 +1,38 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
+-- Lua Library inline imports
+local function __TS__CountVarargs(...)
+    return select("#", ...)
+end
+
+local function __TS__SparseArrayNew(...)
+    local sparseArray = {...}
+    sparseArray.sparseLength = __TS__CountVarargs(...)
+    return sparseArray
+end
+
+local function __TS__SparseArrayPush(sparseArray, ...)
+    local args = {...}
+    local argsLen = __TS__CountVarargs(...)
+    local listLen = sparseArray.sparseLength
+    for i = 1, argsLen do
+        sparseArray[listLen + i] = args[i]
+    end
+    sparseArray.sparseLength = listLen + argsLen
+end
+
+local function __TS__SparseArraySpread(sparseArray)
+    local _unpack = unpack or table.unpack
+    return _unpack(sparseArray, 1, sparseArray.sparseLength)
+end
+
+local function __TS__ArrayMap(self, callbackfn, thisArg)
+    local result = {}
+    for i = 1, #self do
+        result[i] = callbackfn(thisArg, self[i], i - 1, self)
+    end
+    return result
+end
+-- End of Lua Library inline imports
 local ____exports = {}
 local SpellReady = require(GetScriptDirectory().."/FunLib/humaniser/spell_ready")
 ____exports.SETTINGS = {React = 0.3, SpellCap = 1000}
@@ -60,9 +94,22 @@ function ____exports.Of(e, on, opts)
         ____this_10 = on
         local ____opt_9 = ____this_10.GetBoundingRadius
         local hull = ____opt_9 and ____opt_9(____this_10) or 0
-        for ____, sp in ipairs(s.spells) do
+        local cap = opts.spellCap or ____exports.SETTINGS.SpellCap
+        local ____temp_12
+        if opts.disables == true then
+            local ____array_11 = __TS__SparseArrayNew(unpack(s.spells))
+            __TS__SparseArrayPush(
+                ____array_11,
+                unpack(s.disables)
+            )
+            ____temp_12 = {__TS__SparseArraySpread(____array_11)}
+        else
+            ____temp_12 = s.spells
+        end
+        local counted = ____temp_12
+        for ____, sp in ipairs(counted) do
             local r = ____exports.SpellReach(sp)
-            if r > ____exports.SETTINGS.SpellCap then
+            if r > cap then
                 if scap == nil then
                     scap = {}
                 end
@@ -73,7 +120,13 @@ function ____exports.Of(e, on, opts)
             end
         end
         if #s.disables > 0 then
-            sdis = table.concat(s.disables, ",")
+            sdis = table.concat(
+                __TS__ArrayMap(
+                    s.disables,
+                    function(____, d) return d.name end
+                ),
+                ","
+            )
         end
     end
     local step = (opts and opts.step) == true and math.max(

@@ -665,6 +665,7 @@ stack_job: "?" where a phase never ran. Drills (humaniser/drill.ts): `ph=role` p
 - `bu` num: In a `lone` rep, on ph=wait and ph=ready: the lone enemy hero's estimated damage over 3 s as a share of the cast's HP.
 - `dmg` num: lane-trade (rig `watch`, released cast `pid`): ph=atk per attack it fired at enemy hero `tpid` (`d` the distance), ph=chit per attack an enemy lane creep fired at it and ph=hhit per attack enemy hero `tpid` fired at it, each with `dmg` (the attacker's mean attack damage after the cast's armour). Its actors: ph=swing when a `lasthit` actor `pid` walks up to one of our creeps (`d` the distance), ph=answer when a `hitback` actor starts attacking hero `tpid` that hit it.
 - `ability` str: ph=forbid: the global spell's ability name.
+- `cue` num: ph=cue: an actor `pid` starts its rep's cue (`step` its first) `secs` into the rep, its team's casts released; ph=step carries `cue` 1 for a cue's steps.
 - `mp` num: ph=ready: the cast's mana share.
 - `task` str: ph=ready in a rig with per-hero tasks (the sustain rig): the task this hero's setup forced (`tango`, `ship`, ...).
 - `sight` str: Rig sight (slice rig-sight): on ph=wait and ph=ready, per enemy hero key of the rep with a `stand` step, `key:s` comma-separated, s 1 an enemy hero in the cast team's sight within 200 of its stand point, 0 the point fogged and none seen there, 2 the point in sight and nobody there. Ready checks `sees` and `unseen` fail `sees`, `unseen` or `sightkey` (an own-team key or one with no stand step).
@@ -1665,7 +1666,7 @@ The harass opening's window (harass_offer.ts, slice oha-harass; the batch's line
 - `tdmg` num: Enemy towers' damage on the hero over the window from when each would be on it (SafeGather.TowersOn: now if it targets the hero, else after our lane creeps in its reach die).
 - `sus` num: Damage already landing that repeats: the lesser of the landing sampler's two 1 s halves (SafeGather.Steady), over the window. One hit reads 0.
 - `tot` num: The damage the class reads: dmg + fdmg + cdmg + tdmg, or sus when that is more.
-- `eta` num: Seconds until the nearest enemy within 1,600 is in reach, in sight or unseen within 3 s (absent if none; before oha-danger-gaps in sight only).
+- `eta` num: Seconds until the nearest enemy within 1,600 is in reach, in sight or unseen within 3 s (absent if none; before oha-danger-gaps in sight only). Reach is EnemyReach.Of's from oha-danger-reach: both hulls, every damage spell and no-damage disable castable now at any range; before it, attack range or the longest cast range up to 1,200, no radius.
 - `wt` num: Seconds to walk inside the nearest allied tower's reach (0 inside; absent with no tower), to within 1,200 of our fountain, and the lesser of the two.
 - `mg` num: Margin: eta less the walk to cover, less the longest ready stun when negative before it. Positive reaches cover first, negative is caught (absent without eta).
 - `otw` num: Tier (1..4) of an allied tower whose reach holds the hero, else 0; 1 when an enemy tower's reach does. Raw: discounts nothing in `cls`.

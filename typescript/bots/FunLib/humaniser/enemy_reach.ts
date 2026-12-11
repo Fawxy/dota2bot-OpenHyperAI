@@ -2,8 +2,9 @@
  * One home for how far an enemy hero reaches us (ARCHITECTURE rule 1; design 2026-12-11-leash-read.md s3). `Attack` is attack range
  * plus both hulls, the engine's `attackReach` (engine/src/lasthit.ts) as a pure sum so it needs no loaded bundle, and `Reach` is the same
  * sum for a caller that has read the numbers already. `Of` adds, only when asked, the longest spell castable now and the enemy's step in
- * our reaction time. The attack reach is what harass, the creep read and the threat read have always used; spells and the step are
- * read by the leash shadow alone.
+ * our reaction time. The attack reach is what harass, the creep read and the threat read have always used; spells are read by the
+ * leash shadow (under `SpellCap`, with the step) and the danger read (any reach, its no-damage disables counted, no step: it times
+ * the enemy's walk itself).
  */
 import { Unit } from "bots/ts_libs/dota";
 import * as SpellReady from "bots/FunLib/humaniser/spell_ready";
@@ -11,7 +12,7 @@ import * as SpellReady from "bots/FunLib/humaniser/spell_ready";
 export const SETTINGS = {
     /** The enemy's step in our reaction time (s; judgement). */
     React: 0.3,
-    /** A spell reaching beyond this is left out and named in `scap` (judgement: a global skillshot does not define where to stand). */
+    /** A spell reaching beyond this is left out and named in `scap`, unless the caller passes its own `spellCap` (judgement: a global skillshot does not define where to stand). */
     SpellCap: 1000,
 };
 
@@ -32,18 +33,22 @@ export interface Opts {
     spells?: boolean;
     /** Add `e`'s speed times `React`. */
     step?: boolean;
+    /** With `spells`: a spell reaching past this is left out (default `SpellCap`; `math.huge` for none). */
+    spellCap?: number;
+    /** With `spells`: a ready hard disable with no damage counts toward `spell` like a damage spell (it is still named in `sdis`). */
+    disables?: boolean;
 }
 
 export interface Answer {
     attack: number;
-    /** The longest counted spell's reach on `on` (its hull added); 0 for none or when not asked. */
+    /** The longest counted spell's (or, when asked, disable's) reach on `on` (its hull added); 0 for none or when not asked. */
     spell: number;
     spellName?: string;
     step: number;
     total: number;
     /** The binding source: `attack`, or the spell's name when it reaches farther. */
     src: string;
-    /** Names of the ready spells left out for reaching past `SpellCap`, and of the ready disables with no damage, `,`-joined. */
+    /** Names of the ready spells left out for reaching past the cap (`spellCap`, else `SpellCap`), and of the ready disables with no damage, `,`-joined. */
     scap?: string;
     sdis?: string;
 }
@@ -51,7 +56,7 @@ export interface Answer {
 interface Scan {
     t: number;
     spells: SpellReady.ReadySpell[];
-    disables: string[];
+    disables: SpellReady.ReadySpell[];
 }
 const scans: Record<number, Scan | undefined> = {};
 
@@ -87,9 +92,11 @@ export function Of(this: void, e: Unit, on: Unit, opts?: Opts): Answer {
     if (opts?.spells === true) {
         const s = scanOf(e);
         const hull = (on as Hulled).GetBoundingRadius?.() ?? 0;
-        for (const sp of s.spells) {
+        const cap = opts.spellCap ?? SETTINGS.SpellCap;
+        const counted = opts.disables === true ? [...s.spells, ...s.disables] : s.spells;
+        for (const sp of counted) {
             const r = SpellReach(sp);
-            if (r > SETTINGS.SpellCap) {
+            if (r > cap) {
                 scap ??= [];
                 scap.push(sp.name);
             } else if (r + hull > spell) {
@@ -97,7 +104,7 @@ export function Of(this: void, e: Unit, on: Unit, opts?: Opts): Answer {
                 spellName = sp.name;
             }
         }
-        if (s.disables.length > 0) sdis = s.disables.join(",");
+        if (s.disables.length > 0) sdis = s.disables.map((d) => d.name).join(",");
     }
     const step = opts?.step === true ? math.max(0, e.GetCurrentMovementSpeed()) * SETTINGS.React : 0;
     const beats = spell > attack;

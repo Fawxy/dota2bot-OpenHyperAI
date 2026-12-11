@@ -85,11 +85,11 @@ function spellsOf(bot, hero, cache)
         local slot = 0
         while slot < SLOTS do
             do
-                local __continue57
+                local __continue58
                 repeat
                     local a = bot:GetAbilityInSlot(slot)
                     if a == nil or a == nil or a:IsNull() or a:GetLevel() <= 0 or a:IsHidden() or a:IsPassive() or a:IsUltimate() then
-                        __continue57 = true
+                        __continue58 = true
                         break
                     end
                     if AbilityClasses.Classify(
@@ -99,9 +99,9 @@ function spellsOf(bot, hero, cache)
                         keys[a:GetName()] = a:GetManaCost()
                     end
                     learned[#learned + 1] = a
-                    __continue57 = true
+                    __continue58 = true
                 until true
-                if not __continue57 then
+                if not __continue58 then
                     break
                 end
             end
@@ -112,7 +112,7 @@ function spellsOf(bot, hero, cache)
     local notCastable = {}
     for ____, a in ipairs(learned) do
         do
-            local __continue60
+            local __continue61
             repeat
                 local r = readyOf(
                     a,
@@ -121,7 +121,7 @@ function spellsOf(bot, hero, cache)
                     hero
                 )
                 if r == nil then
-                    __continue60 = true
+                    __continue61 = true
                     break
                 end
                 if hero and not a:IsFullyCastable() then
@@ -131,11 +131,11 @@ function spellsOf(bot, hero, cache)
                 end
                 local row = SPELL_DAMAGE[r.name] or SPELL_ADDED[r.name]
                 if row ~= nil and row[2] and not hero then
-                    __continue60 = true
+                    __continue61 = true
                     break
                 end
                 if has(r.behavior, B_CHANNELLED) or has(r.behavior, B_TOGGLE) or has(r.behavior, B_ATTACK) then
-                    __continue60 = true
+                    __continue61 = true
                     break
                 end
                 local geo = SPELL_SHAPE[r.name]
@@ -145,13 +145,13 @@ function spellsOf(bot, hero, cache)
                     local ____opt_8 = a.GetTargetType
                     local tt = ____opt_8 and ____opt_8(a)
                     if tt ~= nil and tt > 0 and not has(tt, hero and T_HERO or T_CREEP) then
-                        __continue60 = true
+                        __continue61 = true
                         break
                     end
                     local ____opt_10 = a.GetTargetTeam
                     local team = ____opt_10 and ____opt_10(a)
                     if team ~= nil and team > 0 and not has(team, T_ENEMY) then
-                        __continue60 = true
+                        __continue61 = true
                         break
                     end
                     shape = "u"
@@ -160,7 +160,7 @@ function spellsOf(bot, hero, cache)
                 elseif has(r.behavior, B_NO_TARGET) and (r.range > 0 or geoRadius > 0) then
                     shape = "n"
                 else
-                    __continue60 = true
+                    __continue61 = true
                     break
                 end
                 if shape ~= "u" and geo ~= nil then
@@ -210,7 +210,7 @@ function spellsOf(bot, hero, cache)
                         offset = ____temp_28,
                         first = ____temp_12
                     }
-                    __continue60 = true
+                    __continue61 = true
                     break
                 end
                 local width = firstKey(a, WIDTH_KEYS)
@@ -233,9 +233,9 @@ function spellsOf(bot, hero, cache)
                     delay = 0,
                     offset = 0
                 }
-                __continue60 = true
+                __continue61 = true
             until true
-            if not __continue60 then
+            if not __continue61 then
                 break
             end
         end
@@ -451,8 +451,8 @@ function ____exports.ReadySpells(bot)
     end
     return out
 end
---- `bot`'s damage spells it can cast now with their area (`ReadySpell.cast`, `.radius`), and the names of the hard disables it can
--- cast now that deal no damage (AbilityClasses' key class): one pass over the slots, for the enemy reach read.
+--- `bot`'s damage spells it can cast now with their area (`ReadySpell.cast`, `.radius`), and the hard disables it can cast now that
+-- deal no damage (AbilityClasses' key class; `dmg` 0, with their area too): one pass over the slots, for the enemy reach read.
 function ____exports.ReadyScan(bot)
     local spells = {}
     local disables = {}
@@ -476,11 +476,20 @@ function ____exports.ReadyScan(bot)
                     )
                     if r ~= nil then
                         spells[#spells + 1] = r
-                    elseif a:GetLevel() > 0 and not a:IsHidden() and a:IsFullyCastable() and AbilityClasses.Classify(
+                    elseif AbilityClasses.Classify(
                         a:GetName(),
                         false
                     ) == "key" then
-                        disables[#disables + 1] = a:GetName()
+                        local d = readyOf(
+                            a,
+                            false,
+                            true,
+                            false,
+                            true
+                        )
+                        if d ~= nil then
+                            disables[#disables + 1] = d
+                        end
                     end
                     __continue42 = true
                 until true
@@ -623,21 +632,21 @@ function ____exports.ReadyList(bot)
         local slot = 0
         while slot < SLOTS do
             do
-                local __continue92
+                local __continue93
                 repeat
                     local a = bot:GetAbilityInSlot(slot)
                     if a == nil or a == nil or a:IsNull() then
-                        __continue92 = true
+                        __continue93 = true
                         break
                     end
                     if a:GetLevel() <= 0 or a:IsHidden() or a:IsPassive() or not a:IsFullyCastable() then
-                        __continue92 = true
+                        __continue93 = true
                         break
                     end
                     out[#out + 1] = (a:GetName() .. ":") .. classOf(a)
-                    __continue92 = true
+                    __continue93 = true
                 until true
-                if not __continue92 then
+                if not __continue93 then
                     break
                 end
             end
