@@ -665,6 +665,7 @@ stack_job: "?" where a phase never ran. Drills (humaniser/drill.ts): `ph=role` p
 - `bu` num: In a `lone` rep, on ph=wait and ph=ready: the lone enemy hero's estimated damage over 3 s as a share of the cast's HP.
 - `dmg` num: lane-trade (rig `watch`, released cast `pid`): ph=atk per attack it fired at enemy hero `tpid` (`d` the distance), ph=chit per attack an enemy lane creep fired at it and ph=hhit per attack enemy hero `tpid` fired at it, each with `dmg` (the attacker's mean attack damage after the cast's armour). Its actors: ph=swing when a `lasthit` actor `pid` walks up to one of our creeps (`d` the distance), ph=answer when a `hitback` actor starts attacking hero `tpid` that hit it.
 - `ability` str: ph=forbid: the global spell's ability name.
+- `cue` num: ph=cue: an actor `pid` starts its rep's cue (`step` its first) `secs` into the rep, its team's casts released; ph=step carries `cue` 1 for a cue's steps.
 - `mp` num: ph=ready: the cast's mana share.
 - `task` str: ph=ready in a rig with per-hero tasks (the sustain rig): the task this hero's setup forced (`tango`, `ship`, ...).
 - `sight` str: Rig sight (slice rig-sight): on ph=wait and ph=ready, per enemy hero key of the rep with a `stand` step, `key:s` comma-separated, s 1 an enemy hero in the cast team's sight within 200 of its stand point, 0 the point fogged and none seen there, 2 the point in sight and nobody there. Ready checks `sees` and `unseen` fail `sees`, `unseen` or `sightkey` (an own-team key or one with no stand step).
