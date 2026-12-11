@@ -167,7 +167,8 @@ function sustainReps(): RigRep[] {
 
 /**
  * The drill table. Names match dotactl's recipes.json `drills`. A slice whose drill has no entry adds it here (and a
- * recipe when it needs reset steps or a later `--until`).
+ * recipe when it needs reset steps or a later `--until`). The build writes these keys to `drill_manifest.json`, which
+ * dotactl checks a run's `--drill` name against.
  */
 export const TABLE: Record<string, Entry> = {
     // The lone-hero stand (slice mid-stand, D11 against D1; the stand rule is `Safe.At` since oha-safe-behave; switch `Ours.Retreat`). half: execution. Facts the stand reads:
