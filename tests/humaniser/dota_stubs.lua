@@ -41,6 +41,7 @@ function Unit:GetPlayerID() return self.pid end
 function Unit:GetTeam() return self.team end
 function Unit:IsBot() return self.bot end
 function Unit:IsIllusion() return false end
+function Unit:GetNearbyLaneCreeps() return {} end
 function Unit:IsHero() return true end
 function Unit:GetNearbyNeutralCreeps() return self.neutrals or {} end
 if GetUnitList == nil then function GetUnitList() return {} end end

@@ -73,6 +73,7 @@ local DangerRead = require(GetScriptDirectory().."/FunLib/humaniser/danger_read"
 local CastLog = require(GetScriptDirectory().."/FunLib/humaniser/cast_log")
 local FogMemory = require(GetScriptDirectory().."/FunLib/humaniser/fog_memory")
 local RetreatFall = require(GetScriptDirectory().."/FunLib/humaniser/retreat_fall")
+local WorldFacts = require(GetScriptDirectory().."/FunLib/humaniser/world_facts")
 ____exports.Config = Config
 ____exports.HDebug = HDebug
 ____exports.Chat = Chat
@@ -124,7 +125,13 @@ local function telemetryContext(bot)
     }
 end
 local steps = {
-    feed = Camps.FeedNeutralSpeeds,
+    feed = function(bot)
+        if not WorldFacts.FeedDue() then
+            return
+        end
+        Camps.FeedNeutralSpeeds(bot)
+        WorldFacts.FeedLaneCreepSpeed(bot)
+    end,
     telemetry = Telemetry.Tick,
     regen = RegenObs.Tick,
     sustain = function(bot)
@@ -202,7 +209,7 @@ local function tick(bot)
         frameSteps(bot)
         return
     end
-    steps.feed(bot)
+    pcall(steps.feed, bot)
     Chat.EnsureInstalled(bot)
     Telemetry.SubscribeChat(bot:GetTeam())
     Chat.FlushDeferred(function(tag, line) return HDebug.Log(tag, line) end)
@@ -235,7 +242,7 @@ local function zero()
     return 0
 end
 if Telemetry.GuardsEnabled() then
-    Telemetry.GuardModule("States", States, {MayOwn = no, WisdomOwned = no})
+    Telemetry.GuardModule("States", States, {WisdomOwned = no})
     Telemetry.GuardModule("StackJob", StackJob, {Step = no, End = none, Running = no, NoteIdleHeld = none})
     Telemetry.GuardModule(
         "Drill",

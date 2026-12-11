@@ -4,23 +4,11 @@
  */
 import { Unit } from "bots/ts_libs/dota";
 import * as Config from "bots/FunLib/humaniser/config";
-import * as Drill from "bots/FunLib/humaniser/drill";
-import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
-import * as Ours from "bots/FunLib/humaniser/ours";
 import * as LaneTable from "bots/FunLib/humaniser/states/lane_table";
 import * as RuneJob from "bots/FunLib/humaniser/rune_job";
 
 export function IsEnabled(): boolean {
     return Config.IsEnabled();
-}
-
-/**
- * Whether this bot runs mode_laning_generic's Lua Think where OHA itself would leave Valve's laning: an ally of a human
- * in a drill game or with `Ours.Sustain` on (the lane-only hold and sustain's walk are rows of that Think). Decided once,
- * at the file's load. Off, and for a team with no human, the answer is OHA's own.
- */
-export function MayOwn(bot: Unit): boolean {
-    return IsEnabled() && LaneConfig.IsAllyOfHuman(bot) && (Ours.On("Sustain") || Drill.Active() !== undefined);
 }
 
 /** mode_rune_generic: OHA's own wisdom logic stands aside while the rune job holds the shrine for this bot. */

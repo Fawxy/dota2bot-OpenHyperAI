@@ -29,13 +29,11 @@ local isChangePosMessageDone     = false
 
 if Utils.BuggyHeroesDueToValveTooLazy[botName] then local_mode_laning_generic = dofile( GetScriptDirectory().."/FunLib/override_generic/mode_laning_generic" ) end
 
--- Who runs this file's Think: OHA's buggy-hero override, and a hero the humaniser asks it for (States.MayOwn: an ally of
--- a human under Ours.Sustain or in a drill). Decided once at load: a defined Think replaces Valve's laning for the whole game.
--- Upstream 5c6ca31c also gave it to a pos 1 whose pos 5 was human when this file loaded (a human who takes pos 5 later by
--- !pos was never seen: J.IsPosxHuman keeps its first read); removed, so that pos 1 keeps Valve's C++ laning as in every
--- bot-only game we measure.
-local bOhaThink = local_mode_laning_generic ~= nil
-local bOwnsThink = bOhaThink or J.Humaniser.States.MayOwn(bot)
+-- Who runs this file's Think: OHA's buggy-hero override alone. Decided once at load: a defined Think replaces Valve's
+-- laning for the whole game. Upstream 5c6ca31c also gave it to a pos 1 whose pos 5 was human when this file loaded (a
+-- human who takes pos 5 later by !pos was never seen: J.IsPosxHuman keeps its first read); removed, so that pos 1 keeps
+-- Valve's C++ laning as in every bot-only game we measure.
+local bOwnsThink = local_mode_laning_generic ~= nil
 
 function GetDesire()
 	PickOneAnnouncer()
@@ -115,7 +113,6 @@ function GetDesire()
 			if J.IsValid(hitCreep) then
 				if J.GetPosition(bot) <= 2 or not J.IsThereNonSelfCoreNearby(700) -- this is for e.g lone druid bear as pos1-2 with core LD nearby to do last hit.
 				then
-					if not bOhaThink then J.Humaniser.ChoiceShadow.MarkMix(bot) end
 					return 0.9
 				end
 			end

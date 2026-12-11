@@ -45,7 +45,7 @@ function LaningHero(o)
 	return h
 end
 
--- opts: pos, owned (the state layer may own the bot), humanTeam (a team with a human: AllyLastHit owns the laning), enemyCreeps, allyCreeps, allies (bot heroes nearby), dmg,
+-- opts: pos, owned (the file runs its own Think, as for a hero on OHA's buggy-hero list), humanTeam (a team with a human: AllyLastHit owns the laning), enemyCreeps, allyCreeps, allies (bot heroes nearby), dmg,
 -- modeFile (default bots/mode_laning_generic.lua).
 function LaningLoad(opts)
 	DotaTime = function() return opts.t or 120 end
@@ -98,7 +98,6 @@ function LaningLoad(opts)
 		-- Ours.ChoiceShadow's hook: bot.mixMarks counts the returns from our branch.
 		ChoiceShadow = { MarkMix = function() bot.mixMarks = (bot.mixMarks or 0) + 1 end },
 		States = {
-			MayOwn = function() return opts.owned == true end,
 			-- The real lane table (states/lane_table) over the stubs above.
 			LaneStep = function(b, cb)
 				return LaneTable.Walk(b, {
@@ -135,7 +134,7 @@ function LaningLoad(opts)
 		},
 		Humaniser = humaniser,
 	}, { __index = function() return function() return false end end })
-	package.loaded["bots/FunLib/utils"] = { BuggyHeroesDueToValveTooLazy = {} }
+	package.loaded["bots/FunLib/utils"] = { BuggyHeroesDueToValveTooLazy = opts.owned and { npc_dota_hero_x = true } or {} }
 	package.loaded["bots/FunLib/jmz_func"] = J
 	package.loaded["bots/FunLib/version"] = {}
 	package.loaded["bots/FunLib/localization"] = {}
@@ -146,7 +145,12 @@ function LaningLoad(opts)
 	Think = nil
 	-- team_roam also dofiles aba_special_units (by an extensionless path the bot VM resolves); its Think does not run here.
 	local realDofile = dofile
-	dofile = function(p) if p == "bots/FunLib/aba_special_units" then return { Think = function() end } end return realDofile(p) end
+	dofile = function(p)
+		if p == "bots/FunLib/aba_special_units" then return { Think = function() end } end
+		-- OHA's buggy-hero laning module: a lane and an empty Think, no desire of its own, so the file's own bids show.
+		if string.find(p, "override_generic/mode_laning_generic$") then return { GetBotTargetLane = function() return 1 end, Think = function() end } end
+		return realDofile(p)
+	end
 	local ok, err = pcall(realDofile, (BOTS_ROOT or (HARNESS_DIR .. "/../..")) .. "/" .. (opts.modeFile or "bots/mode_laning_generic.lua"))
 	dofile = realDofile
 	if not ok then error(err, 0) end

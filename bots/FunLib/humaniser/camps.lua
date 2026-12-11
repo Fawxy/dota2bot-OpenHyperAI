@@ -289,18 +289,18 @@ function matchReplay(s)
     local radius = camps().ReplayMatchRadius
     for ____, entry in ipairs(CAMP_DATA) do
         do
-            local __continue76
+            local __continue75
             repeat
                 if entry.near == nil or campTeamOf(entry) ~= s.team or entry.type ~= s.type then
-                    __continue76 = true
+                    __continue75 = true
                     break
                 end
                 if dist2D(entry.near, s.location) <= radius then
                     return entry
                 end
-                __continue76 = true
+                __continue75 = true
             until true
-            if not __continue76 then
+            if not __continue75 then
                 break
             end
         end
@@ -322,11 +322,11 @@ function ____exports.Resolve()
     local jobs = {[Team.Radiant] = {}, [Team.Dire] = {}}
     for ____, s in ipairs(spawners) do
         do
-            local __continue84
+            local __continue83
             repeat
                 local entry = matchReplay(s)
                 if entry == nil then
-                    __continue84 = true
+                    __continue83 = true
                     break
                 end
                 local lane = entry.laneKind ~= nil and ____exports.LaneOfKind(entry.team, entry.laneKind) or nil
@@ -345,25 +345,25 @@ function ____exports.Resolve()
                     job.pull = {aggroSec = entry.pullAggroSec, path = entry.pullPath, meetPoint = entry.meetPoint}
                 end
                 jobs[entry.team][s.idx] = job
-                __continue84 = true
+                __continue83 = true
             until true
-            if not __continue84 then
+            if not __continue83 then
                 break
             end
         end
     end
     for ____, entry in ipairs(CAMP_DATA) do
         do
-            local __continue88
+            local __continue87
             repeat
                 if entry.near ~= nil or entry.laneKind == nil or entry.pullAggroSec == nil then
-                    __continue88 = true
+                    __continue87 = true
                     break
                 end
                 local lane = ____exports.LaneOfKind(entry.team, entry.laneKind)
                 local tower = laneTower(entry.team, lane)
                 if tower == nil then
-                    __continue88 = true
+                    __continue87 = true
                     break
                 end
                 local maxTowerDist = entry.maxTowerDist or camps().PullCampMaxTowerDist
@@ -375,10 +375,10 @@ function ____exports.Resolve()
                 local nearD = math.huge
                 for ____, s in ipairs(spawners) do
                     do
-                        local __continue91
+                        local __continue90
                         repeat
                             if own[s.idx] ~= nil or s.team ~= campTeam or s.type ~= entry.type then
-                                __continue91 = true
+                                __continue90 = true
                                 break
                             end
                             local d = dist2D(s.location, tower)
@@ -391,9 +391,9 @@ function ____exports.Resolve()
                                     ____exports.DeriveMeetPoint(entry.team, lane, s.location)
                                 ))
                             end
-                            __continue91 = true
+                            __continue90 = true
                         until true
-                        if not __continue91 then
+                        if not __continue90 then
                             break
                         end
                     end
@@ -401,35 +401,35 @@ function ____exports.Resolve()
                 seedReads[#seedReads + 1] = read
                 for ____, s in ipairs(spawners) do
                     do
-                        local __continue95
+                        local __continue94
                         repeat
                             if own[s.idx] ~= nil or s.team ~= campTeam or s.type ~= entry.type then
-                                __continue95 = true
+                                __continue94 = true
                                 break
                             end
                             local d = dist2D(s.location, tower)
                             if d >= bestDist or d > maxTowerDist then
-                                __continue95 = true
+                                __continue94 = true
                                 break
                             end
                             if dist2D(
                                 s.location,
                                 ____exports.DeriveMeetPoint(entry.team, lane, s.location)
                             ) > camps().PullCampMaxLaneDist then
-                                __continue95 = true
+                                __continue94 = true
                                 break
                             end
                             bestDist = d
                             best = s
-                            __continue95 = true
+                            __continue94 = true
                         until true
-                        if not __continue95 then
+                        if not __continue94 then
                             break
                         end
                     end
                 end
                 if best == nil then
-                    __continue88 = true
+                    __continue87 = true
                     break
                 end
                 read.ok = true
@@ -451,9 +451,9 @@ function ____exports.Resolve()
                     derived = true,
                     unverified = entry.unverified
                 }
-                __continue88 = true
+                __continue87 = true
             until true
-            if not __continue88 then
+            if not __continue87 then
                 break
             end
         end
@@ -515,26 +515,23 @@ local FeedSpawnerRange = 600
 -- spawner and remembers each camp's speed, and its type's. One scan per second serves every bot of the team (not
 -- telemetry's tick, so it runs with telemetry off).
 function ____exports.FeedNeutralSpeeds(_bot)
-    if not WorldFacts.FeedDue() then
-        return
-    end
     local bySpawner = {}
     for ____, n in ipairs(GetUnitList(UnitType.NeutralCreeps) or ({})) do
         do
-            local __continue21
+            local __continue20
             repeat
                 if n == nil or n:IsNull() then
-                    __continue21 = true
+                    __continue20 = true
                     break
                 end
                 local loc = n:GetLocation()
                 if loc == nil or loc == nil then
-                    __continue21 = true
+                    __continue20 = true
                     break
                 end
                 local sp, d = ____exports.NearestSpawner(loc)
                 if sp == nil or d > FeedSpawnerRange then
-                    __continue21 = true
+                    __continue20 = true
                     break
                 end
                 local ____temp_0 = bySpawner[sp.idx] or ({type = sp.type, units = {}})
@@ -542,9 +539,9 @@ function ____exports.FeedNeutralSpeeds(_bot)
                 local e = ____temp_0
                 local ____e_units_1 = e.units
                 ____e_units_1[#____e_units_1 + 1] = n
-                __continue21 = true
+                __continue20 = true
             until true
-            if not __continue21 then
+            if not __continue20 then
                 break
             end
         end
@@ -565,15 +562,15 @@ function ____exports.InBox(idx, loc, margin)
     end
     for ____, s in ipairs(____exports.Spawners()) do
         do
-            local __continue29
+            local __continue28
             repeat
                 if s.idx ~= idx then
-                    __continue29 = true
+                    __continue28 = true
                     break
                 end
                 return loc.x >= s.min.x - margin and loc.x <= s.max.x + margin and loc.y >= s.min.y - margin and loc.y <= s.max.y + margin
             until true
-            if not __continue29 then
+            if not __continue28 then
                 break
             end
         end

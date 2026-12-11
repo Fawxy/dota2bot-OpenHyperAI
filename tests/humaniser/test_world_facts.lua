@@ -156,4 +156,18 @@ do
 	GetTeamMember = saved
 end
 
+-- A released game runs telemetry off: the humaniser's own tick still reads the lane creep speed, so the pull's and the
+-- push's timing (WorldFacts.Latest) see the game's value, not the constant.
+do
+	ResetWorld()
+	T = 200
+	local H = FreshHumaniser({ Enable = true, Telemetry = { Enable = false } })
+	local WFh = require("bots/FunLib/humaniser/world_facts")
+	WFh.Reset()
+	local bot = MakeUnit({ pid = 1, team = 2 })
+	bot.GetNearbyLaneCreeps = function(_, _, enemy) return enemy and {} or { unit({ speed = 300, team = 2 }) } end
+	H.Tick(bot)
+	check("telemetry off: Latest reads the creeps' speed after a tick", WFh.Latest("lane_creep_speed", 325) == 300, WFh.Latest("lane_creep_speed", 325))
+end
+
 finish()

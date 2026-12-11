@@ -390,10 +390,10 @@ do
 	local b = MakeUnit({ pid = 1, mode = BotMode.Laning })
 	b.GetPlayerID = function() error("handle went stale") end
 	b.GetTeam = b.GetPlayerID
-	local ok, d = pcall(H.States.MayOwn, b)
+	local ok, d = pcall(H.StackJob.Running, b)
 	check("a hook's error falls back to its off value", ok and d == false, tostring(ok) .. " " .. tostring(d))
 	local e = events("lua_error")
-	check("the hook's error is reported", e[1] and field(e[1], "where") == "States.MayOwn", e[1])
+	check("the hook's error is reported", e[1] and field(e[1], "where") == "StackJob.Running", e[1])
 	local ok2 = pcall(H.Tick, b)
 	check("Tick error swallowed", ok2)
 	local tickErr
@@ -401,7 +401,7 @@ do
 	check("Tick error reported", tickErr ~= nil, events("lua_error")[2])
 
 	local off = fresh({ Enable = true, LuaErrors = false })
-	check("LuaErrors = false leaves hooks unwrapped", not pcall(off.States.MayOwn, b))
+	check("LuaErrors = false leaves hooks unwrapped", not pcall(off.StackJob.Running, b))
 end
 
 -- Humaniser off (A/B game): telemetry still snapshots and logs mode switches; the humaniser itself stays inert.

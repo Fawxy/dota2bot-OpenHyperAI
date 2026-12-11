@@ -10,6 +10,7 @@ local Safe = require(GetScriptDirectory().."/FunLib/humaniser/safe")
 local SafeGather = require(GetScriptDirectory().."/FunLib/humaniser/safe_gather")
 local Retreat = require(GetScriptDirectory().."/FunLib/humaniser/retreat")
 local Tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
+local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 function ____exports.CourierOf(bot)
     do
         local n = 0
@@ -969,9 +970,10 @@ function ____exports.Cut(bot, i, a, acted)
     end
     Telemetry.Event("cut", f)
 end
---- Shadow: every hero in the laning stage, both teams, that sustain_act.ts does not carry out (index.ts asks); the answer is logged, never carried out.
+--- Shadow: every hero in the laning stage, both teams, that sustain_act.ts does not carry out (index.ts asks); the answer is logged, never carried out. With the shadow off and Sustain on, only the items are read.
 function ____exports.Tick(bot)
-    if not Telemetry.IsEnabled() or Telemetry.Get().Cut ~= true or not bot:IsAlive() then
+    local shadow = Telemetry.IsEnabled() and Telemetry.Get().Cut == true
+    if not shadow and not Ours.On("Sustain") or not bot:IsAlive() then
         return
     end
     local now = DotaTime()
@@ -988,6 +990,10 @@ function ____exports.Tick(bot)
         return
     end
     st.decidedAt = now
+    if not shadow then
+        ____exports.Items(bot)
+        return
+    end
     noteCourier(bot)
     local i = ____exports.Gather(bot)
     ____exports.Cut(
