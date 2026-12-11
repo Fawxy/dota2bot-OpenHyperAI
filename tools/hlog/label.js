@@ -8,9 +8,9 @@
  * -> arm `stock`, seat 2, mirror: a mirror game, Radiant standing for ours.
  */
 function parseLabel(label) {
-    const m = label.match(/^(.*?)_([A-Z])_(?:ours_)?([A-Za-z]*?)-?(rad|dire?)_(\d+)$/) ||label.match(/^(.*?)()_?()(rad|dire)_(\d+)$/);
+    const m = label.match(/^(.*?)_([A-Z]|s\d+)_(?:ours_)?([A-Za-z]*?)-?(rad|dire?)_(\d+)$/) ||label.match(/^(.*?)()_?()(rad|dire)_(\d+)$/);
     if (m) return { run: m[1], lineup: m[2], arm: m[3], seat: m[4] === 'rad' ? 2 : 3, n: Number(m[5]) };
-    const w = label.match(/^(.*?)_([A-Z])_([A-Za-z][\w-]*?)_(\d+)$/);
+    const w = label.match(/^(.*?)_([A-Z]|s\d+)_([A-Za-z][\w-]*?)_(\d+)$/);
     if (w) return { run: w[1], lineup: w[2], arm: w[3], seat: 2, n: Number(w[4]), mirror: true };
     return undefined;
 }
@@ -27,7 +27,7 @@ function runLabel(label) {
     const p = parseLabel(label);
     // A mirror game has no seat of ours: gold.js lets Radiant stand for it, the view says NULL.
     if (p) return { batch: p.run || null, lineup: p.lineup || null, arm: p.arm || null, seat: p.mirror ? null : p.seat === 2 ? 'rad' : 'dire', rep: p.n };
-    const m = label.match(/^(.*?)_([A-Z])_(?:ours_)?([\w-]*?)(?:_(\d+))?$/);
+    const m = label.match(/^(.*?)_([A-Z]|s\d+)_(?:ours_)?([\w-]*?)(?:_(\d+))?$/);
     if (!m) return none;
     const s = m[3].match(/^(.*?)-?(rad|dire?)$/);
     return {
