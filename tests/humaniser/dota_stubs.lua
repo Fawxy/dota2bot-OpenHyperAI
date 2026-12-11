@@ -148,4 +148,4 @@ function FreshHumaniser(customHumaniser)
 	Customize.Ours = {}
 	return index
 end
-SUITE_OFF = { HarassExit = true, MidWater = true, ChoiceShadow = true, SupportCreeps = true, FightFirst = true, BusyFirst = true }
+SUITE_OFF = { MidWater = true, ChoiceShadow = true, SupportCreeps = true, FightFirst = true, BusyFirst = true }

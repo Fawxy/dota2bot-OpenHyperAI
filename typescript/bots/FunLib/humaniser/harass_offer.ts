@@ -406,43 +406,34 @@ export function MayOffer(bot: Unit): boolean {
     return bot.IsBot() && TripTable.Does("harass", LaneConfig.PositionOf(bot));
 }
 
-/** Whether the step-back condition is read at all: the switch is on, or its shadow is logged. */
-export function ExitReadOn(): boolean {
-    return Ours.On("HarassExit") || Telemetry.IsEnabled();
-}
-
 /**
- * The re-entry guard (Ours.HarassExit): a start on any enemy is refused while the step-back condition holds at the hero's place, and the
- * refusal is the line `ev=choice kind=harass why=closing`. With the switch off the same condition is logged as a shadow (`src=shadow`) and
- * the start goes on. One line a second for a hero. Returns true when the start is refused.
+ * The would-be refusal, shadow only: a start (the row's, or the shadow cycle's) while the step-back condition holds at the hero's place is
+ * written as `ev=choice kind=harass go=0 why=closing src=shadow` (a line a second a hero at most) and goes on. Nothing is refused.
  */
-export function Refuse(bot: Unit, p: Plan, src: "own" | "shadow"): boolean {
-    if (!ExitReadOn()) return false;
+export function RefuseShadow(bot: Unit, p: Plan): void {
+    if (!Telemetry.IsEnabled()) return;
     const brk = LeashShadow.Check(bot);
-    if (!brk.sbk) return false;
-    const on = Ours.On("HarassExit");
+    if (!brk.sbk) return;
     const pid = bot.GetPlayerID();
     const now = DotaTime();
     const last = refusedAt[pid];
-    if (last === undefined || now - last >= 1) {
-        refusedAt[pid] = now;
-        Telemetry.Event("choice", [
-            ["pid", pid],
-            ["kind", "harass"],
-            ["go", 0],
-            ["want", 1],
-            ["why", "closing"],
-            ["src", on ? src : "shadow"],
-            ["lane", p.lane],
-            ["slot", r1(p.t0)],
-            ["hep", p.epid],
-            ["hcl", whole(brk.cl)],
-            ["hecl", whole(brk.ecl)],
-            ["hbd", brk.bind?.pid],
-            ...LeashShadow.Detail(bot, brk),
-        ]);
-    }
-    return on;
+    if (last !== undefined && now - last < 1) return;
+    refusedAt[pid] = now;
+    Telemetry.Event("choice", [
+        ["pid", pid],
+        ["kind", "harass"],
+        ["go", 0],
+        ["want", 1],
+        ["why", "closing"],
+        ["src", "shadow"],
+        ["lane", p.lane],
+        ["slot", r1(p.t0)],
+        ["hep", p.epid],
+        ["hcl", whole(brk.cl)],
+        ["hecl", whole(brk.ecl)],
+        ["hbd", brk.bind?.pid],
+        ...LeashShadow.Detail(bot, brk),
+    ]);
 }
 
 /** Stage 1: a fresh cycle when the hero's situation and a spot pass, else undefined. */
@@ -462,7 +453,7 @@ function start(bot: Unit, now: number): Cycle | undefined {
         }
     }
     if (enemy === undefined) return undefined;
-    if (ExitReadOn()) LeashShadow.Check(bot);
+    if (Telemetry.IsEnabled()) LeashShadow.Check(bot);
     const reach = reachOn(bot, enemy);
     const theirReach = reachOn(enemy, bot);
     if (ed > reach + SETTINGS.WalkIn + SETTINGS.Step) return undefined;
@@ -532,7 +523,7 @@ function start(bot: Unit, now: number): Cycle | undefined {
 
 /** Stages 2 and 3 for an open cycle, each frame the shadow runs; closes it with its fate. */
 function advance(bot: Unit, pid: number, c: Cycle, now: number): void {
-    if (ExitReadOn()) LeashShadow.Check(bot);
+    if (Telemetry.IsEnabled()) LeashShadow.Check(bot);
     if (onHero(bot)) c.realHit = true;
     if (!bot.IsAlive()) return close(bot, pid, "dead");
     if (bot.GetActiveMode() === BotMode.Retreat) return close(bot, pid, "retreat");
@@ -644,7 +635,7 @@ export function Shadow(bot: Unit): void {
     const n = start(bot, now);
     if (n !== undefined) {
         OpenWindow(bot, n, "shadow");
-        if (Refuse(bot, n, "shadow")) return;
+        RefuseShadow(bot, n);
         open[pid] = n;
         LeashLine(bot, n.enemy, "harass", "offer", undefined, n.spot);
     }

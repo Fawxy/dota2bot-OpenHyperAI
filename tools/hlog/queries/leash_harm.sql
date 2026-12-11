@@ -1,14 +1,12 @@
 -- HP-% lost to heroes in the 5 s after each leash line (creep act; harass own start; each harass swing), split by what the leash read there, and
--- after each harass exit: the job's `closing` end (Ours.HarassExit on) and the exit the off arm would have taken (`ev=choice kind=harass_exit
--- src=shadow`). Harmed: over 15 points to heroes, or a death, in the 5 s (offer_danger's measure).
+-- after each would-be harass exit (`ev=choice kind=harass_exit src=shadow`). Harmed: over 15 points to heroes, or a death, in the 5 s (offer_danger's measure).
 -- Cells: creep `inside` / `clear` (cl0), by melee or ranged (the hero's smallest attack range); harass start `spell_refused` (bws under mb) /
 -- `kept`; swing `sbk` (the step-back condition: the binding enemy inside its reach without the step, or closing) / `inside` (in reach by the
 -- enemy's step alone, not coming) / `clear` (cl0 not under 0), the row's swings only;
--- exit `closing` (the switch's own) / `would` (the off arm's shadow).
+-- exit `would` (the shadow's).
 -- Columns: arm (the run label's, else `-`), use, reach, cell, n, loss_pts (mean), harmed, harmed_pct, deaths.
 -- Params: lbl (LIKE pattern on games.label, e.g. %leash1%).
 -- ensure: ev_leash(use, ph, aid, cl0, bws, mb, sbk)
--- ensure: ev_job(job, phase, why)
 -- ensure: ev_choice(kind, go, src)
 WITH gm AS MATERIALIZED (SELECT +game_id AS game_id, coalesce(run_label_part(label, 'arm'), '-') AS arm FROM games WHERE bots > 0 AND label LIKE :lbl),
 ar AS (SELECT s.game_id, s.pid, min(s.ar) AS ar FROM ev_snap s JOIN gm USING (game_id) WHERE s.ar > 0 GROUP BY s.game_id, s.pid),
@@ -21,9 +19,6 @@ l AS (
     FROM ev_leash e JOIN gm USING (game_id) LEFT JOIN ar ON ar.game_id = e.game_id AND ar.pid = e.pid
     WHERE e.t < 600 AND e.cl0 IS NOT NULL
       AND ((e.use = 'creep' AND e.ph = 'act') OR (e.use = 'harass' AND e.ph = 'offer' AND e.aid IS NOT NULL) OR (e.use = 'swing' AND e.ph = 'act' AND e.aid IS NOT NULL))
-    UNION ALL
-    SELECT j.game_id, gm.arm, j.pid, j.t, 'exit', 'all', 'closing'
-    FROM ev_job j JOIN gm USING (game_id) WHERE j.job = 'harass' AND j.phase = 'end' AND j.why = 'closing' AND j.t < 600
     UNION ALL
     SELECT c.game_id, gm.arm, c.pid, c.t, 'exit', 'all', 'would'
     FROM ev_choice c JOIN gm USING (game_id) WHERE c.kind = 'harass_exit' AND c.go = 0 AND c.src = 'shadow' AND c.t < 600

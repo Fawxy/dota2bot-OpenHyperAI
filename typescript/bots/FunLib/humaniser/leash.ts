@@ -147,7 +147,7 @@ export interface Closing {
 }
 
 /**
- * The step-back condition at `p`: the one definition the shadow's `sbk` and the harass exit and its re-entry guard (Ours.HarassExit) share.
+ * The step-back condition at `p`: the one definition of the shadow's `sbk` and of the harass's would-be exit and would-be refusal lines.
  * Under someone's reach (`cl` under 0), and the binding enemy either inside its reach without the step (`ein`), or coming at us (`ecl` over 0)
  * for at least `CloseFor` seconds without a break and not coming for one of our creeps (`lure`). `closing` and `lure` answer per enemy pid.
  */

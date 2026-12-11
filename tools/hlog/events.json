@@ -1031,12 +1031,6 @@
    "xcf": "num",
    "xci": "num",
    "xat": "num",
-   "cdur": "num",
-   "lure": "num",
-   "ldue": "num",
-   "epos": "num",
-   "eat": "str",
-   "ein": "num",
    "xor": "num",
    "xdh": "num",
    "xag": "num",
@@ -3055,8 +3049,7 @@
    "hm": "text",
    "msg": "text",
    "xph": "text",
-   "xagp": "text",
-   "eat": "text"
+   "xagp": "text"
   },
   "ev_stack": {
    "res": "text",

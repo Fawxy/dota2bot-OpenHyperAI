@@ -127,7 +127,6 @@ local HarassOffer = require(GetScriptDirectory().."/FunLib/humaniser/harass_offe
 local HDebug = require(GetScriptDirectory().."/FunLib/humaniser/debug")
 local LeashShadow = require(GetScriptDirectory().."/FunLib/humaniser/leash_shadow")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
-local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Tasks = ____tasks.ForOurs
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
@@ -210,24 +209,17 @@ local function nearAt(bot)
         }
     }
 end
---- The exit (Ours.HarassExit): at a swing in the hit phase, true when the leash's step-back condition holds for the binding enemy, so the
--- window ends and the hero is handed back (no order of ours). With the switch off the same moment writes one shadow line per attempt.
-local function exitNow(bot, a)
-    local on = Ours.On("HarassExit")
-    if not on and (a.xshadow or not Telemetry.IsEnabled()) then
-        return false
+--- The would-be exit, shadow only: at a swing in the hit phase where the leash's step-back condition holds for the binding enemy, one line an
+-- attempt (`ev=choice kind=harass_exit go=0 why=off src=shadow`). Nothing is ended or ordered.
+local function exitShadow(bot, a)
+    if a.xshadow or not Telemetry.IsEnabled() then
+        return
     end
     local brk = LeashShadow.Check(bot)
     if not brk.sbk then
-        return false
+        return
     end
-    if not on then
-        a.xshadow = true
-    end
-    local detail = LeashShadow.Detail(bot, brk)
-    if on then
-        a.xdetail = detail
-    end
+    a.xshadow = true
     local ____Telemetry_Event_3 = Telemetry.Event
     local ____array_2 = __TS__SparseArrayNew(
         {
@@ -236,10 +228,10 @@ local function exitNow(bot, a)
         },
         {"kind", "harass_exit"},
         {"aid", a.aid},
-        {"go", on and 1 or 0},
+        {"go", 0},
         {"want", 1},
-        {"why", on and "closing" or "off"},
-        {"src", on and "own" or "shadow"},
+        {"why", "off"},
+        {"src", "shadow"},
         {"hep", a.plan.epid},
         {
             "hcl",
@@ -255,17 +247,16 @@ local function exitNow(bot, a)
         ____array_2,
         {"hbd", ____opt_0 and ____opt_0.pid},
         {"hsw", a.attacks},
-        unpack(detail)
+        unpack(LeashShadow.Detail(bot, brk))
     )
     ____Telemetry_Event_3(
         "choice",
         {__TS__SparseArraySpread(____array_2)}
     )
-    return on
 end
---- One step's reads in the hit and back phases: the attacks the hero began since the prime and the draw on it. True when the hit phase should end `closing`.
+--- One step's reads in the hit and back phases: the attacks the hero began since the prime and the draw on it.
 local function watch(bot, a)
-    if HarassOffer.ExitReadOn() then
+    if Telemetry.IsEnabled() then
         LeashShadow.Check(bot)
     end
     local n = onMe(bot)
@@ -291,9 +282,10 @@ local function watch(bot, a)
             "act",
             a.aid
         )
-        return a.phase == "hit" and exitNow(bot, a)
+        if a.phase == "hit" then
+            exitShadow(bot, a)
+        end
     end
-    return false
 end
 --- The back walk's spot: `Back` outside the enemy's reach on us, on the line from it through the hero.
 local function backSpot(bot, a)
@@ -341,10 +333,7 @@ local hit = __TS__Generator(function(ctx, bot, a)
             why = "gone"
             break
         end
-        if watch(bot, a) then
-            a.ehp1 = e:GetHealth()
-            return ctx.fail("cancelled", "closing")
-        end
+        watch(bot, a)
         a.ehp1 = e:GetHealth()
         if GetUnitToUnitDistance(bot, e) > a.plan.reach + ____exports.SETTINGS.Flee then
             why = "fled"
@@ -428,13 +417,12 @@ local function finish(bot, res)
         return
     end
     local replaced = res.reason == "cancelled" and res.message == "replaced"
-    local closed = res.reason == "cancelled" and res.message == "closing"
     local cut = replaced and "replaced" or (res.reason == "preempted" and (Decider.LetGo(bot) and "retreat" or HDebug.ModeName(bot:GetActiveMode())) or nil)
     jobLine(
         bot,
         a,
         "end",
-        res.success and "ok" or (closed and "closing" or res.reason),
+        res.success and "ok" or res.reason,
         {
             {"msg", res.message},
             {"cut", cut},
@@ -478,8 +466,7 @@ local function finish(bot, res)
             {
                 "xact",
                 bot:GetCurrentActionType()
-            },
-            unpack(closed and a.xdetail ~= nil and a.xdetail or ({}))
+            }
         }
     )
 end
@@ -574,9 +561,7 @@ local function rowWants(bot, _reads)
         return nil
     end
     HarassOffer.OpenWindow(bot, p, "own")
-    if HarassOffer.Refuse(bot, p, "own") then
-        return nil
-    end
+    HarassOffer.RefuseShadow(bot, p)
     pending[pid] = p
     local loc = bot:GetLocation()
     return {

@@ -1498,20 +1498,6 @@ export const EVENTS = {
         xcf: "num",
         xci: "num",
         xat: "num",
-        /**
-         * Ours.HarassExit's step-back detail (leash_shadow.ts `Detail`; on `ev=leash` swings, `kind=harass_exit` and `kind=harass why=closing` choice
-         * lines and the job's `closing` end): `cdur` seconds the binding enemy has come at us without a break (its own motion, not ours), `lure` 1 when
-         * one of our lane creeps under the lure HP stands within that enemy's reach of it plus the lure margin (lure.ts, the harass read's), `ldue` that
-         * creep's due when the lane read has it, `ein` 1 when the enemy is inside its own reach on us without its step, `epos` the enemy's lane position
-         * by OHA's `GetPosition` helper (an estimate for an enemy hero), `eat` its `GetAttackTarget()`: `me`, `creep`, `hero`, `other` or `none` (logged
-         * only: the API may not answer truthfully for an enemy hero).
-         */
-        cdur: "num",
-        lure: "num",
-        ldue: "num",
-        epos: "num",
-        eat: "str",
-        ein: "num",
         xor: "num",
         xdh: "num",
         xag: "num",
@@ -3521,21 +3507,18 @@ export const EVENTS = {
         hmv: "num",
         hlen: "num",
         /**
-         * Ours.HarassExit (harass_row.ts, harass_offer.ts `Refuse`; design 2026-12-11-leash-read.md s7 Q2): the step-back condition at the
-         * hero's place (`Leash.BreakAt`, the shadow's `sbk`). `kind=harass why=closing go=0` is a start refused for it (`src=own`, switch on, the row's hero), or
-         * `src=shadow`: one the off arm would have refused and went on with, or a shadow cycle's start (a hero the row does not serve) refused with
-         * the switch on, which only keeps that cycle from being logged; at most a line a second a hero. `kind=harass_exit` is the exit in
-         * the window, at a swing: `go=1 why=closing src=own` when it ended the job (the job's end line has `why=closing`), `go=0 why=off
-         * src=shadow` once an attempt where the off arm would have. `hcl` the clearance at the hero's place (under 0), `hecl` units a second
-         * the binding enemy moves towards the hero (absent without two frames in a second), `hbd` its pid; `hsw` on the exit line the swings so far.
+         * The harass's step-back shadow (leash_shadow.ts `Check`, `Leash.BreakAt`; design 2026-12-11-leash-read.md s7 Q2), writing and ordering nothing:
+         * `kind=harass_exit go=0 why=off src=shadow` at a swing of the hit phase where the step-back condition holds (the window would have ended),
+         * once an attempt; `kind=harass go=0 why=closing src=shadow` at a start, row or shadow cycle, where it holds at the hero's place (the start
+         * would have been refused), at most a line a second a hero. `hcl` the clearance at the hero's place (under 0), `hecl` units a second the
+         * binding enemy itself moves towards the hero (absent without two samples in a second), `hbd` its pid, `hsw` on the exit line the swings so far.
          */
         hcl: "num",
         hecl: "num",
         hbd: "num",
         hsw: "num",
         /**
-         * Ours.HarassExit's step-back detail (leash_shadow.ts `Detail`; on `ev=leash` swings, `kind=harass_exit` and `kind=harass why=closing` choice
-         * lines and the job's `closing` end): `cdur` seconds the binding enemy has come at us without a break (its own motion, not ours), `lure` 1 when
+         * The step-back detail (leash_shadow.ts `Detail`; on `ev=leash` swings and the `kind=harass_exit` and `kind=harass why=closing` choice lines): `cdur` seconds the binding enemy has come at us without a break (its own motion, not ours), `lure` 1 when
          * one of our lane creeps under the lure HP stands within that enemy's reach of it plus the lure margin (lure.ts, the harass read's), `ldue` that
          * creep's due when the lane read has it, `ein` 1 when the enemy is inside its own reach on us without its step, `epos` the enemy's lane position
          * by OHA's `GetPosition` helper (an estimate for an enemy hero), `eat` its `GetAttackTarget()`: `me`, `creep`, `hero`, `other` or `none` (logged
@@ -3789,8 +3772,7 @@ export const EVENTS = {
         sdl: "num",
         sgt: "num",
         /**
-         * Ours.HarassExit's step-back detail (leash_shadow.ts `Detail`; on `ev=leash` swings, `kind=harass_exit` and `kind=harass why=closing` choice
-         * lines and the job's `closing` end): `cdur` seconds the binding enemy has come at us without a break (its own motion, not ours), `lure` 1 when
+         * The step-back detail (leash_shadow.ts `Detail`; on `ev=leash` swings and the `kind=harass_exit` and `kind=harass why=closing` choice lines): `cdur` seconds the binding enemy has come at us without a break (its own motion, not ours), `lure` 1 when
          * one of our lane creeps under the lure HP stands within that enemy's reach of it plus the lure margin (lure.ts, the harass read's), `ldue` that
          * creep's due when the lane read has it, `ein` 1 when the enemy is inside its own reach on us without its step, `epos` the enemy's lane position
          * by OHA's `GetPosition` helper (an estimate for an enemy hero), `eat` its `GetAttackTarget()`: `me`, `creep`, `hero`, `other` or `none` (logged
