@@ -127,6 +127,11 @@ do -- controls: stock plays
 	local bot = world()
 	out = run(bot, 121)
 	check("control bot core: a bot core beside the creep is stock's lane: no line, no hold", #lines(out, "kind=handsoff") == 0 and not running(bot) and bot.sup.target == bot.creep)
+	-- sanity2_smoke2 11:08: in a bots-only game a unit answered IsBot() false; the player read (IsPlayerBot) is what names a human.
+	local odd = world()
+	odd.mate.IsBot = function() return false end
+	out = run(odd, 121)
+	check("a bot core whose unit answers IsBot() false is still a bot: no line, no hold", #lines(out, "kind=handsoff") == 0 and not running(odd))
 	local row = world({ mate = Vector(150, -3500) })
 	require("bots/FunLib/humaniser/claims").Take("creep:" .. require("bots/FunLib/humaniser/telemetry").CreepId(row.creep), { pid = 0, k = "lh", rank = 60 })
 	out = run(row, 121)

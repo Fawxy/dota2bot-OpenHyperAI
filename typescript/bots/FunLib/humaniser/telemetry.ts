@@ -22,6 +22,7 @@ import * as Utils from "bots/FunLib/utils";
 import type { BOT, EVENTS, EventName, UNIT } from "bots/FunLib/humaniser/events";
 import * as Runes from "bots/FunLib/humaniser/game_rules";
 import * as SpellReady from "bots/FunLib/humaniser/spell_ready";
+import { IsHumanPid } from "bots/FunLib/humaniser/human_on";
 
 export const SCHEMA = 2;
 
@@ -638,7 +639,7 @@ export function SubscribeChat(team: number): void {
 
 /** Chat hub subscriber for one team. Exported for tests. */
 export function HandleChat(team: number, msg: Chat.ChatMessage): void {
-    if (IsPlayerBot(msg.pid)) return;
+    if (!IsHumanPid(msg.pid)) return;
     // A tester's opt-in: this team's VM logs in full from here on (the other team's VM only if it heard the message).
     if (string.find(string.lower(msg.text), "^%s*!botlog%s*$")[0] !== undefined) {
         Get().Enable = true;
@@ -1741,7 +1742,7 @@ function trackCreepDeaths(this: void, bot: Unit, now: number): void {
             c.attackAt[pid] = at;
             c.attackOn[pid] = h.GetAttackTarget() ?? undefined;
             // Read now, not from the mode tracker: that samples less often than this runs.
-            c.attackMode[pid] = h.IsBot() ? h.GetActiveMode() : undefined;
+            c.attackMode[pid] = IsHumanPid(pid) ? undefined : h.GetActiveMode();
         }
     }
     for (const u of alive) see(c.creeps, u, laneKindOf);
@@ -1820,7 +1821,7 @@ function snapHumans(bot: Unit, now: number): void {
     if (!firstThisFrame("humans", team, now)) return;
     const players = GetTeamPlayers(team);
     for (let i = 1; i <= players.length; i++) {
-        if (IsPlayerBot(players[i - 1])) continue;
+        if (!IsHumanPid(players[i - 1])) continue;
         const member = GetTeamMember(i);
         if (member === null || member === undefined) continue;
         const hs = stateFor(member.GetPlayerID());

@@ -104,6 +104,7 @@ local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
 local ____human_on = require(GetScriptDirectory().."/FunLib/humaniser/human_on")
 local HumanOn = ____human_on.HumanOn
+local IsHuman = ____human_on.IsHuman
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local TripTable = require(GetScriptDirectory().."/FunLib/humaniser/states/trip_table")
 local Threat = require(GetScriptDirectory().."/FunLib/humaniser/threat")
@@ -176,7 +177,7 @@ local function mateOn(bot, creep)
                 local __continue14
                 repeat
                     local m = GetTeamMember(i)
-                    if m == nil or m == nil or m:IsBot() or m:GetPlayerID() == pid or not HumanOn(m, creep) then
+                    if m == nil or m == nil or not IsHuman(m) or m:GetPlayerID() == pid or not HumanOn(m, creep) then
                         __continue14 = true
                         break
                     end

@@ -229,8 +229,8 @@ local function AbilityLevelUpComplement()
 			if bot.kez_mode == 'sai' then
 				for i = 0, 6 do
 					local hAbility = bot:GetAbilityInSlot(i)
-					local sAbilityName = hAbility:GetName()
 					if hAbility ~= nil then
+						local sAbilityName = hAbility:GetName()
 						if sAbilityLevelUpList[1] == 'kez_echo_slash' and sAbilityName == 'kez_falcon_rush'
 						then
 							abilityToLevelup = hAbility
@@ -253,8 +253,8 @@ local function AbilityLevelUpComplement()
 			else
 				for i = 0, 6 do
 					local hAbility = bot:GetAbilityInSlot(i)
-					local sAbilityName = hAbility:GetName()
 					if hAbility ~= nil then
+						local sAbilityName = hAbility:GetName()
 						if sAbilityLevelUpList[1] == 'kez_falcon_rush' and sAbilityName == 'kez_echo_slash'
 						then
 							abilityToLevelup = hAbility
@@ -8224,8 +8224,8 @@ end
 X.ConsiderItemDesire["item_minotaur_horn"] = function( hItem )
 	if bot:IsMagicImmune()
 	or not J.CanBeAttacked(bot)
-	or not bot:HasModifier('modifier_item_lotus_orb_active')
-    or not bot:HasModifier('modifier_antimage_spell_shield')
+	or bot:HasModifier('modifier_item_lotus_orb_active')
+    or bot:HasModifier('modifier_antimage_spell_shield')
 	then
         return BOT_ACTION_DESIRE_NONE
     end

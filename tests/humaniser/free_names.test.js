@@ -10,7 +10,7 @@ const BOTS = path.join(__dirname, '../../bots');
 const KNOWN = {
     'mode_roam_generic.lua': ['botLevel'],
     'FunLib/aba_item.lua': ['tNeutralItemLevelList'],
-    'FunLib/jmz_func.lua': ['cache', 'loc'],
+    'FunLib/jmz_func.lua': ['cache'],
 };
 
 test('a read of an undeclared lowercase name is found; locals, upvalues, fields and in-file globals are not', () => {

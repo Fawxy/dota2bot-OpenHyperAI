@@ -55,6 +55,8 @@ local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local Walk = require(GetScriptDirectory().."/FunLib/humaniser/walk")
 local Runes = require(GetScriptDirectory().."/FunLib/humaniser/game_rules")
+local ____human_on = require(GetScriptDirectory().."/FunLib/humaniser/human_on")
+local IsHuman = ____human_on.IsHuman
 function logPlan(team, p)
     local ____Telemetry_Event_5 = Telemetry.Event
     local ____array_4 = __TS__SparseArrayNew({"team", team})
@@ -119,7 +121,7 @@ local function teamHero(pos)
         local i = 1
         while i <= 5 do
             local m = GetTeamMember(i)
-            if m ~= nil and m ~= nil and m:IsBot() and LaneConfig.PositionOf(m) == pos then
+            if m ~= nil and m ~= nil and not IsHuman(m) and LaneConfig.PositionOf(m) == pos then
                 return m
             end
             i = i + 1

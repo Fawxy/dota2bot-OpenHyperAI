@@ -20,6 +20,7 @@ import * as Drill from "bots/FunLib/humaniser/drill";
 import * as HeroHit from "bots/FunLib/humaniser/hero_hit";
 import * as Ours from "bots/FunLib/humaniser/ours";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
+import { IsHuman, IsHumanPid } from "bots/FunLib/humaniser/human_on";
 
 export const SETTINGS = {
     /** Valve's widened attack reach for a target a teammate bot attacks (VALVE-MODES-ENGINE s3, read from the binary). */
@@ -173,7 +174,7 @@ function allyOf(x: Exchange, epid: number, pid: number): { pid: number; via: str
     const list = x.obs[epid] ?? [];
     for (const o of list) {
         if (o.pid === pid) continue;
-        if (!IsPlayerBot(o.pid) && (human === undefined || o.t > human.t)) human = o;
+        if (IsHumanPid(o.pid) && (human === undefined || o.t > human.t)) human = o;
         if (best === undefined || o.t > best.t) best = o;
     }
     const who = (human ?? best)?.pid;
@@ -251,7 +252,7 @@ function situations(bot: Unit, now: number): Seen[] {
 function humanOnTeam(): boolean {
     for (let i = 1; i <= 5; i++) {
         const m = GetTeamMember(i);
-        if (m !== null && m !== undefined && !m.IsNull() && !m.IsBot()) return true;
+        if (m !== null && m !== undefined && !m.IsNull() && IsHuman(m)) return true;
     }
     return false;
 }
@@ -271,7 +272,7 @@ function line(bot: Unit, s: Seen, why: Why, on: boolean, slot: Slot, aid?: numbe
         ["lane", bot.GetAssignedLane()],
         ["jt", s.e.GetPlayerID()],
         ["ja", s.ally],
-        ["jh", IsPlayerBot(s.ally) ? 0 : 1],
+        ["jh", IsHumanPid(s.ally) ? 1 : 0],
         ["jd", math.floor(s.d)],
         ["jar", r1(s.arr)],
         ["jex", r1(s.ex)],

@@ -203,6 +203,9 @@ local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
 local HeroHit = require(GetScriptDirectory().."/FunLib/humaniser/hero_hit")
 local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
+local ____human_on = require(GetScriptDirectory().."/FunLib/humaniser/human_on")
+local IsHuman = ____human_on.IsHuman
+local IsHumanPid = ____human_on.IsHumanPid
 ____exports.SETTINGS = {
     Reach = 2000,
     Pair = 1600,
@@ -383,7 +386,7 @@ local function allyOf(x, epid, pid)
                     __continue36 = true
                     break
                 end
-                if not IsPlayerBot(o.pid) and (human == nil or o.t > human.t) then
+                if IsHumanPid(o.pid) and (human == nil or o.t > human.t) then
                     human = o
                 end
                 if best == nil or o.t > best.t then
@@ -544,7 +547,7 @@ local function humanOnTeam()
         local i = 1
         while i <= 5 do
             local m = GetTeamMember(i)
-            if m ~= nil and m ~= nil and not m:IsNull() and not m:IsBot() then
+            if m ~= nil and m ~= nil and not m:IsNull() and IsHuman(m) then
                 return true
             end
             i = i + 1
@@ -598,7 +601,7 @@ local function line(bot, s, why, on, slot, aid, ping)
         {"ja", s.ally},
         {
             "jh",
-            IsPlayerBot(s.ally) and 0 or 1
+            IsHumanPid(s.ally) and 1 or 0
         },
         {
             "jd",

@@ -14,6 +14,7 @@ import * as Ours from "bots/FunLib/humaniser/ours";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as Walk from "bots/FunLib/humaniser/walk";
 import * as Runes from "bots/FunLib/humaniser/game_rules";
+import { IsHuman } from "bots/FunLib/humaniser/human_on";
 
 declare function GetRuneSpawnLocation(this: void, rune: number): Vector;
 declare function GetRuneStatus(this: void, rune: number): number;
@@ -85,7 +86,7 @@ export function Other(rune: number): number {
 function teamHero(pos: number): Unit | undefined {
     for (let i = 1; i <= 5; i++) {
         const m = GetTeamMember(i);
-        if (m !== undefined && m !== null && m.IsBot() && LaneConfig.PositionOf(m) === pos) return m;
+        if (m !== undefined && m !== null && !IsHuman(m) && LaneConfig.PositionOf(m) === pos) return m;
     }
     return undefined;
 }

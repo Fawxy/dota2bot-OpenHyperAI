@@ -50,7 +50,7 @@ import { BotMode, DamageType, Unit } from "bots/ts_libs/dota";
 import * as CreepClaim from "bots/FunLib/humaniser/creep_claim";
 import { CreepGold } from "bots/FunLib/humaniser/creep_gold";
 import * as Claims from "bots/FunLib/humaniser/claims";
-import { HumanOn } from "bots/FunLib/humaniser/human_on";
+import { HumanOn, IsHuman } from "bots/FunLib/humaniser/human_on";
 import * as CreepOffer from "bots/FunLib/humaniser/creep_offer";
 import * as Decider from "bots/FunLib/humaniser/decider";
 import * as Offer from "bots/FunLib/humaniser/offer";
@@ -675,7 +675,7 @@ export function FreeFor(this: void, bot: Unit, cid: number, now: number, creep?:
         if (m === null || m === undefined || m.GetPlayerID() === pid) continue;
         const cell = TripTable.RankOf("creep", LaneConfig.PositionOf(m));
         if (cell === undefined || cell >= mine) continue;
-        if (!m.IsBot()) {
+        if (IsHuman(m)) {
             if (HumanOn(m, creep)) return "human";
             continue;
         }

@@ -7,6 +7,7 @@ import { Unit } from "bots/ts_libs/dota";
 import * as GameRules from "bots/FunLib/humaniser/game_rules";
 import * as Config from "bots/FunLib/humaniser/config";
 import * as WorldFacts from "bots/FunLib/humaniser/world_facts";
+import { IsHumanPid } from "bots/FunLib/humaniser/human_on";
 
 export type CurveName =
     | "JitterSigma"
@@ -392,7 +393,7 @@ export function IsLaneCreepName(name: string): boolean {
 /** True when the bot's team has at least one human player. */
 export function IsAllyOfHuman(bot: Unit): boolean {
     for (const pid of GetTeamPlayers(bot.GetTeam())) {
-        if (!IsPlayerBot(pid)) return true;
+        if (IsHumanPid(pid)) return true;
     }
     return false;
 }

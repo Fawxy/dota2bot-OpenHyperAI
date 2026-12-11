@@ -24,7 +24,7 @@ import type * as Lib from "bots/FunLib/engine/tasks";
 import { BotMode, Unit, Vector as Vec } from "bots/ts_libs/dota";
 import * as Decider from "bots/FunLib/humaniser/decider";
 import * as Drill from "bots/FunLib/humaniser/drill";
-import { HumanOn } from "bots/FunLib/humaniser/human_on";
+import { HumanOn, IsHuman } from "bots/FunLib/humaniser/human_on";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import type { Reads } from "bots/FunLib/humaniser/reads";
 import * as TripTable from "bots/FunLib/humaniser/states/trip_table";
@@ -121,7 +121,7 @@ function mateOn(bot: Unit, creep: Unit): Mate | undefined {
     let best: Mate | undefined;
     for (let i = 1; i <= 5; i++) {
         const m = GetTeamMember(i);
-        if (m === null || m === undefined || m.IsBot() || m.GetPlayerID() === pid || !HumanOn(m, creep)) continue;
+        if (m === null || m === undefined || !IsHuman(m) || m.GetPlayerID() === pid || !HumanOn(m, creep)) continue;
         const rank = rankOf(m);
         if (rank === undefined || rank >= mine) continue;
         const d = GetUnitToUnitDistance(m, creep);

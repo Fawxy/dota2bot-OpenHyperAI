@@ -92,6 +92,8 @@ local LaneRead = require(GetScriptDirectory().."/FunLib/humaniser/lane_read")
 local Utils = require(GetScriptDirectory().."/FunLib/utils")
 local Runes = require(GetScriptDirectory().."/FunLib/humaniser/game_rules")
 local SpellReady = require(GetScriptDirectory().."/FunLib/humaniser/spell_ready")
+local ____human_on = require(GetScriptDirectory().."/FunLib/humaniser/human_on")
+local IsHumanPid = ____human_on.IsHumanPid
 function merge(defaults, overrides)
     if overrides == nil or overrides == nil or type(overrides) ~= "table" then
         return defaults
@@ -181,7 +183,7 @@ function currentPID()
 end
 --- Chat hub subscriber for one team. Exported for tests.
 function ____exports.HandleChat(team, msg)
-    if IsPlayerBot(msg.pid) then
+    if not IsHumanPid(msg.pid) then
         return
     end
     if (string.find(
@@ -2771,7 +2773,14 @@ local function trackCreepDeaths(bot, now)
         if c.attackAt[pid] == nil or at > c.attackAt[pid] then
             c.attackAt[pid] = at
             c.attackOn[pid] = h:GetAttackTarget() or nil
-            c.attackMode[pid] = h:IsBot() and h:GetActiveMode() or nil
+            local ____c_attackMode_27 = c.attackMode
+            local ____IsHumanPid_result_26
+            if IsHumanPid(pid) then
+                ____IsHumanPid_result_26 = nil
+            else
+                ____IsHumanPid_result_26 = h:GetActiveMode()
+            end
+            ____c_attackMode_27[pid] = ____IsHumanPid_result_26
         end
     end
     for ____, u in ipairs(alive) do
@@ -2918,7 +2927,7 @@ local function snapHumans(bot, now)
             do
                 local __continue406
                 repeat
-                    if IsPlayerBot(players[i]) then
+                    if not IsHumanPid(players[i]) then
                         __continue406 = true
                         break
                     end
