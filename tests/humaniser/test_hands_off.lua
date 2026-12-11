@@ -90,8 +90,18 @@ do -- the latch: our own step clears the attack target; the hold stays until the
 	kill(w.creep)
 	local out = run(w, 122)
 	local ends = lines(out, "phase=end")
-	check("end: the creep's death ends it ok, `died`", #ends == 1 and field(ends[1], "why") == "ok" and field(ends[1], "hofw") == "died", table.concat(ends, " | "))
+	check("end: the creep's death ends it ok, `died`, by another's hit (hofo=0)", #ends == 1 and field(ends[1], "why") == "ok" and field(ends[1], "hofw") == "died"
+		and field(ends[1], "hofo") == "0", table.concat(ends, " | "))
 	check("end: back to Valve's laning", not running(w) and w.sup.mode == LANING)
+end
+
+do -- the support's own shot, already out at the begin, takes the creep: the end says so
+	local w = world({ human = true })
+	run(w, 120.5)
+	w.sup.lh = 1
+	kill(w.creep)
+	local ends = lines(run(w, 121), "phase=end")
+	check("end: the support's last-hit count rose during the hold: hofo=1", #ends == 1 and field(ends[1], "hofw") == "died" and field(ends[1], "hofo") == "1", table.concat(ends, " | "))
 end
 
 do -- the backstop, and a creep held once is not offered again
@@ -143,6 +153,13 @@ do -- the side: away from the nearest enemy hero; never into an enemy tower's re
 	TOWERS_W[3] = { tw }
 	run(t, 120.5)
 	check("tower: the -y side inside an enemy tower's reach plus 200: the step goes to +y", t.goal ~= nil and t.goal.y > -5000, t.goal and t.goal.y)
+	-- The same enemy hero on +y, no tower, but the -y side is not passable: the step goes to +y.
+	local np = world({ human = true })
+	MakeUnit({ pid = 8, team = 3, bot = true, loc = Vector(100, -4600), hp = 600, maxhp = 600 })
+	IMPASSABLE = function(v) return v.y < -5100 end
+	run(np, 120.5)
+	IMPASSABLE = nil
+	check("passable: the -y side not passable: the step goes to +y", np.goal ~= nil and np.goal.y > -5000, np.goal and np.goal.y)
 end
 
 finish()

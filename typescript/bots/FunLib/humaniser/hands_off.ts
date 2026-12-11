@@ -1,9 +1,9 @@
 /**
- * Hands off (slice oha-hands-off, Track B; doctrine D17's support part), a decider row below the harass row, switch Ours.HandsOff.
+ * Hands off (slice oha-hands-off, Track B; doctrine D12's "theirs": the support leaves the core's creep alone), a decider row below the harass row, switch Ours.HandsOff.
  *
  * Valve's last-hitter skips only a creep a teammate's own Valve laning has claimed. Neither a human nor a core held by our creep row
- * writes that claim, so a support in Valve's laning right-clicks their creeps: it takes the core's last hit, or pushes the wave the
- * core is holding. This row: a hero in Valve's laning attacking an enemy lane creep that a human teammate of a lower `creep` cell
+ * writes that claim, so a support in Valve's laning right-clicks their creeps: it takes the human's last hit, or pushes the wave the
+ * human is holding. This row: a hero in Valve's laning attacking an enemy lane creep that a human teammate of a lower `creep` cell
  * (trip table) is on keeps off that creep ("on": `HumanOn`, human_on.ts). Bot cores are left to stock (`mateOn`).
  *
  * Order (doctrine order, index.ts): the creep row's deny and the harass row stand above, so a deny or a harass they offer takes the
@@ -12,8 +12,10 @@
  * One phase, `step`, soft (Valve's attack, item, evasive, defend-ally and retreat take the hero; the runner then ends the task
  * `preempted`): the hero holds a spot `Step` to one side of the lane, level with where it stood (the engine's holdAt re-gives the move
  * every frame, so the engine's idle acquire never picks the creep up again). The creep is fixed at the begin: our own step clears
- * the hero's attack target, so that target is not read again. The hold ends when the creep dies, the teammate dies, retreats or is
- * no longer on it, or after `Backstop` s (logged). A creep held once is not offered again.
+ * the hero's attack target, so that target is not read again. The hold ends when the creep dies (`hofo` 1 when this hero's own last
+ * hit took it), the human is no longer on it, or after `Backstop` s (logged). A creep held once is not offered again; with the switch
+ * off the shadow may write a creep's line again after another creep's (`Decider.Closed` keeps the last key), so a count of the
+ * shadow's opportunities takes distinct (pid, `hofc`).
  *
  * Lines: `ev=choice kind=handsoff` one per creep (the decider's, from the offer's line; a shadow with the switch off), `ev=job
  * job=handsoff` start and end (`hofw` why it ended, `hofl` the seconds held).
@@ -26,6 +28,7 @@ import { HumanOn } from "bots/FunLib/humaniser/human_on";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import type { Reads } from "bots/FunLib/humaniser/reads";
 import * as TripTable from "bots/FunLib/humaniser/states/trip_table";
+import * as Threat from "bots/FunLib/humaniser/threat";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as WorldFacts from "bots/FunLib/humaniser/world_facts";
@@ -72,6 +75,7 @@ interface Hold {
     plan: Plan;
     t0: number;
     hp0: number;
+    lh0: number;
     end?: string;
 }
 
@@ -129,14 +133,15 @@ function mateOn(bot: Unit, creep: Unit): Mate | undefined {
 /** True when the spot is inside a live enemy tower's reach plus the margin. */
 function underTheirTower(bot: Unit, p: { x: number; y: number }): boolean {
     for (const t of bot.GetNearbyTowers(SETTINGS.Look, true) ?? []) {
-        if (t.IsAlive() && dist(t.GetLocation(), p) <= WorldFacts.TowerReach(t, 868) + SETTINGS.TowerMargin) return true;
+        if (t.IsAlive() && dist(t.GetLocation(), p) <= WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + SETTINGS.TowerMargin) return true;
     }
     return false;
 }
 
 /**
  * The spot: `Step` across the lane's direction at the hero, on the side farther from the nearest enemy hero it sees; a side inside an
- * enemy tower's reach is refused; with both refused, `Step` towards our nearest tower. No lane read: no spot (the hero stands).
+ * enemy tower's reach, or not passable, is refused; with both refused, `Step` towards our nearest tower. No lane read: no spot (the
+ * hero stands).
  */
 function spotOf(bot: Unit): { spot?: Vec; side: Side } {
     const me = bot.GetLocation();
@@ -164,7 +169,7 @@ function spotOf(bot: Unit): { spot?: Vec; side: Side } {
         }
     }
     const order: [Vec, Side][] = enemy !== undefined && dist(r, enemy) > dist(l, enemy) ? [[r, "r"], [l, "l"]] : [[l, "l"], [r, "r"]];
-    for (const [p, side] of order) if (!underTheirTower(bot, p)) return { spot: p, side };
+    for (const [p, side] of order) if (IsLocationPassable(p) && !underTheirTower(bot, p)) return { spot: p, side };
     const own = (bot.GetNearbyTowers(SETTINGS.Look * 2, false) ?? [])[0];
     if (own === undefined) return { spot: order[0][0], side: order[0][1] };
     const t = own.GetLocation();
@@ -236,6 +241,7 @@ function finish(bot: Unit, res: Lib.Result): void {
         ["cut", cut],
         ["hofw", h.end],
         ["hofl", r2(DotaTime() - h.t0)],
+        ["hofo", h.end === "died" ? (bot.GetLastHits() > h.lh0 ? 1 : 0) : undefined],
         ["hp0", h.hp0],
         ["hp1", math.floor(bot.GetHealth())],
     ]);
@@ -281,7 +287,7 @@ function rowBegin(bot: Unit, offer: Decider.Offer): boolean {
     const pid = bot.GetPlayerID();
     const p = offer.data as Plan | undefined;
     if (p === undefined) return false;
-    const h: Hold = { aid: 0, plan: p, t0: DotaTime(), hp0: math.floor(bot.GetHealth()) };
+    const h: Hold = { aid: 0, plan: p, t0: DotaTime(), hp0: math.floor(bot.GetHealth()), lh0: bot.GetLastHits() };
     const ok = Tasks.Start(
         bot,
         { name: NAME, host: HOST, preemptAfter: 0.5, stallAfter: SETTINGS.Backstop + 2, onEnd: (res: Lib.Result) => finish(bot, res) },

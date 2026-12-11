@@ -1,7 +1,7 @@
 /**
  * Whether a human teammate is on a creep: it is attacking it, or it is alive within `REACH` of it. A human writes neither our claims
- * nor Valve's laning claim, so this is the only way a bot reads that the creep is the human's. Read by the creep row (`FreeFor`,
- * `mateGoing`) and the hands-off row; `REACH` is also the hands-off row's reach for a bot teammate.
+ * nor Valve's laning claim, so this is the only way a bot reads that the creep is the human's. Read by the creep row (`FreeFor`) and
+ * the hands-off row.
  */
 import { Unit } from "bots/ts_libs/dota";
 

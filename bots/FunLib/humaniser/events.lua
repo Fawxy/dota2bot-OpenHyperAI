@@ -902,6 +902,7 @@ ____exports.EVENTS = {
         hp1 = "num",
         hofw = "str",
         hofl = "num",
+        hofo = "num",
         msg = "str",
         ot = "num",
         lt = "num",

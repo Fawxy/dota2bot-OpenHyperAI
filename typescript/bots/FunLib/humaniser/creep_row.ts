@@ -216,7 +216,7 @@ const STILL_GOING: Record<string, boolean> = { acting: true, row: true, refused:
  * For the cast: a hero with a lower `creep` cell has the creep on offer and its latest fresh answer says it is still going for it
  * (`STILL_GOING`). `FreeFor` reads any fresh refusal as free, which fits the support's attack (its audit) but not a cast that spends mana.
  */
-function mateGoing(bot: Unit, cid: number, now: number, creep: Unit): boolean {
+function mateGoing(bot: Unit, cid: number, now: number): boolean {
     const pid = bot.GetPlayerID();
     const mine = TripTable.RankOf("creep", LaneConfig.PositionOf(bot));
     if (mine === undefined) return false;
@@ -225,11 +225,6 @@ function mateGoing(bot: Unit, cid: number, now: number, creep: Unit): boolean {
         if (m === null || m === undefined || m.GetPlayerID() === pid) continue;
         const cell = TripTable.RankOf("creep", LaneConfig.PositionOf(m));
         if (cell === undefined || cell >= mine) continue;
-        // A human publishes no answers: it is going for the creep when it is on it.
-        if (!m.IsBot()) {
-            if (HumanOn(m, creep)) return true;
-            continue;
-        }
         const a = CreepClaim.AnswerOf(m.GetPlayerID(), cid);
         if (a !== undefined && a.why !== undefined && STILL_GOING[a.why] && now - a.at <= CreepClaim.ANSWER_FRESH) return true;
     }
@@ -1046,7 +1041,7 @@ function castPass(bot: Unit, cands: CreepOffer.Candidate[], whys: Record<number,
         if (!cannot && !weigh) continue;
         let no: string | undefined = gate ?? (lastCid[pid] === c.cid ? "tried" : undefined);
         if (no === undefined) {
-            if (FreeFor(bot, c.cid, now, c.creep) !== undefined || mateGoing(bot, c.cid, now, c.creep) || Claims.ClaimsOn(Claims.CreepTarget(c.cid)).length > 0) no = "claimed";
+            if (FreeFor(bot, c.cid, now, c.creep) !== undefined || mateGoing(bot, c.cid, now) || Claims.ClaimsOn(Claims.CreepTarget(c.cid)).length > 0) no = "claimed";
             else if (c.facts().kb === "mate") no = "mate";
         }
         let p: SpellSecure.Answer | undefined;

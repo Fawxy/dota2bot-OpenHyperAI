@@ -91,7 +91,7 @@ export const DEFAULTS = {
      *  slots as a shadow (`ev=choice kind=farm_loop src=shadow`) and stock plays. On: it beat the off arm on its line (the team's neutral last
      *  hits, 10:00 to 20:00) in its own batch. */
     FarmLoop: true,
-    /** Hands off (hands_off.ts `ROW`, slice oha-hands-off, Track B; doctrine D17): a hero in Valve's laning attacking an enemy lane
+    /** Hands off (hands_off.ts `ROW`, slice oha-hands-off, Track B; doctrine D12): a hero in Valve's laning attacking an enemy lane
      *  creep a human teammate of a lower `creep` cell is on (attacking it or within 800 of it; bot cores are left to stock) keeps
      *  off that creep under a soft hold, stepping sideways, until the creep dies or the human leaves.
      *  A deny or harass the rows above offer comes first. Off: the decider logs the row's slots as a shadow and stock plays.

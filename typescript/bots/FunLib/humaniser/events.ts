@@ -1462,9 +1462,11 @@ export const EVENTS = {
         /** `job=creep` end: the hero's HP (absolute) at the start and at the end. */
         hp0: "num",
         hp1: "num",
-        /** `job=handsoff` end: why the hold ended (`died` the creep, `mate` the teammate left, retreated or died, `backstop` the 3 s timer) and the seconds it held. */
+        /** `job=handsoff` end: why the hold ended (`died` the creep, `mate` the human no longer on it, `backstop` the 3 s timer) and the seconds it held. */
         hofw: "str",
         hofl: "num",
+        /** `job=handsoff` end with `hofw=died`: 1 when this hero's own last-hit count rose during the hold (its shot already out at the begin, or a spell), else 0. */
+        hofo: "num",
         /** `job=creep` end: the verb's result message (engine docs/API.md "Message": what the swing was based on, or what held it); the runner's on a cut. `job=aggro` (deleted row, older logs) end: `nodraw` (`why=missed`: no drawn creep ever had the hero as its target), `replaced` (`why=cancelled`: the creep row began over the draw), or what cancelled the order after the walk-in (`why=cancelled`: `noclash`, `unseen`, `acting` or a check of `ev=choice kind=aggro` `arf`). */
         msg: "str",
         /** `job=aggro` (the draw, a deleted row: logs before oha-aggro-delete): on `order` and `end`, seconds from the start to the attack order on the enemy hero (the commit point, the hold hard from the next round); -1 on an end with no order. */

@@ -106,6 +106,7 @@ local ____human_on = require(GetScriptDirectory().."/FunLib/humaniser/human_on")
 local HumanOn = ____human_on.HumanOn
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local TripTable = require(GetScriptDirectory().."/FunLib/humaniser/states/trip_table")
+local Threat = require(GetScriptDirectory().."/FunLib/humaniser/threat")
 local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
 local Tasks = ____tasks.ForOurs
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
@@ -209,14 +210,15 @@ local function underTheirTower(bot, p)
         if t:IsAlive() and dist(
             t:GetLocation(),
             p
-        ) <= WorldFacts.TowerReach(t, 868) + ____exports.SETTINGS.TowerMargin then
+        ) <= WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + ____exports.SETTINGS.TowerMargin then
             return true
         end
     end
     return false
 end
 --- The spot: `Step` across the lane's direction at the hero, on the side farther from the nearest enemy hero it sees; a side inside an
--- enemy tower's reach is refused; with both refused, `Step` towards our nearest tower. No lane read: no spot (the hero stands).
+-- enemy tower's reach, or not passable, is refused; with both refused, `Step` towards our nearest tower. No lane read: no spot (the
+-- hero stands).
 local function spotOf(bot)
     local me = bot:GetLocation()
     local lane = bot:GetAssignedLane()
@@ -271,7 +273,7 @@ local function spotOf(bot)
     for ____, ____value in ipairs(order) do
         local p = ____value[1]
         local side = ____value[2]
-        if not underTheirTower(bot, p) then
+        if IsLocationPassable(p) and not underTheirTower(bot, p) then
             return {spot = p, side = side}
         end
     end
@@ -403,6 +405,10 @@ local function finish(bot, res)
                 "hofl",
                 r2(DotaTime() - h.t0)
             },
+            {
+                "hofo",
+                h["end"] == "died" and (bot:GetLastHits() > h.lh0 and 1 or 0) or nil
+            },
             {"hp0", h.hp0},
             {
                 "hp1",
@@ -493,7 +499,8 @@ local function rowBegin(bot, offer)
         aid = 0,
         plan = p,
         t0 = DotaTime(),
-        hp0 = math.floor(bot:GetHealth())
+        hp0 = math.floor(bot:GetHealth()),
+        lh0 = bot:GetLastHits()
     }
     local ok = Tasks.Start(
         bot,
