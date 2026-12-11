@@ -2483,6 +2483,13 @@ ____exports.EVENTS = {
         gs = "num",
         why = "str"
     },
+    sanity = {
+        pid = "num",
+        kind = "str",
+        why = "str",
+        hp = "num",
+        ap = "num"
+    },
     sustain_tp = {pid = "num", why = "str", hp = "num"},
     burst_add = {
         pid = "num",

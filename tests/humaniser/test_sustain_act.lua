@@ -391,7 +391,7 @@ do
 			nEnemyCount = s.enemies, nAllyCount = 1, itemFlask = nil, nMinTPDistance = 5500, sCastType = "ground",
 			BOT_MODE_DESIRE_MODERATE = 0.5, BOT_ACTION_DESIRE_HIGH = 0.75,
 			X = { CanJuke = function() return juke end },
-			J = { Humaniser = { IsEnabled = function() return true end, SustainAct = A }, GetTeamFountain = function() return "fountain" end,
+			J = { Humaniser = { IsEnabled = function() return true end, SustainAct = A, OhaSanity = { HoldsCase2 = function() return false end } }, GetTeamFountain = function() return "fountain" end,
 				GetNearbyHeroes = function() return {} end },
 		}, { __index = _G })
 		local chunk = assert(load(src:sub(from, to) .. "\nreturn nil", "tp_block", "t", env))

@@ -5370,6 +5370,8 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 			and not bot:HasModifier( "modifier_item_spirit_vessel_heal" )
 			and not bot:HasModifier( "modifier_juggernaut_healing_ward_heal" )
 			and bot:DistanceFromFountain() > nMinTPDistance - 600
+			-- A human ally fighting nearby (OHA counts only allies in attack mode), or case 1's Huskar and Slark exemption, holds it (oha_sanity.ts); asked last.
+			and not J.Humaniser.OhaSanity.HoldsCase2( bot )
 		then
 			tpLoc = J.GetTeamFountain()
 			sCastMotive = '撤退:2'

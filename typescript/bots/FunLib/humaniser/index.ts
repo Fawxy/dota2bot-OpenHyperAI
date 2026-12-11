@@ -55,6 +55,8 @@ import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
 export { SafeGather };
 import * as RetreatClamp from "bots/FunLib/humaniser/retreat_clamp";
 export { RetreatClamp };
+import * as OhaSanity from "bots/FunLib/humaniser/oha_sanity";
+export { OhaSanity };
 import * as FightJoin from "bots/FunLib/humaniser/fight_join";
 export { FightJoin };
 import * as DangerRead from "bots/FunLib/humaniser/danger_read";
@@ -221,6 +223,8 @@ if (Telemetry.GuardsEnabled()) {
     Telemetry.GuardModule("SustainAct", SustainAct, { ItemThink: none, Holds: no, HoldsItem: no, HoldsBuy: no, OwnsCourier: no, Walking: no, Step: no, ResetCache: none });
     // An error gives OHA's own retreat desire back for that call.
     Telemetry.GuardModule("RetreatClamp", RetreatClamp, { Apply: (_bot: unknown, d: number) => d });
+    // An error gives OHA's own answer for that call: the teleport not held.
+    Telemetry.GuardModule("OhaSanity", OhaSanity, { HoldsCase2: no, ResetCache: none });
     // An error hands the hero to Valve's attack for that call (no join) and a Think that orders nothing.
     Telemetry.GuardModule("FightJoin", FightJoin, { Enabled: no, Desire: none, Joining: no, Think: none, Release: none });
     Telemetry.GuardModule("Retreat", Retreat, { Desire: none, Think: none, Tick: none, Running: no, Owns: no, On: no, Fountain: none, TowerOnUs: none, ResetCache: none });

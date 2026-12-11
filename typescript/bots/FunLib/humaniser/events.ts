@@ -4318,6 +4318,18 @@ export const EVENTS = {
         gs: "num",
         why: "str",
     },
+    /** OHA sanity bundle 2 (oha_sanity.ts): case 2 of the escape teleport held, one line per run of holds (asks under 1 s apart),
+     *  at its first ask. `kind`: tp_ally (a human ally hero fighting within 1,500), tp_exempt (Huskar, or Slark from level 6, as
+     *  case 1). */
+    sanity: {
+        pid: "num",
+        kind: "str",
+        /** human (tp_ally) or the hero's name (tp_exempt). */
+        why: "str",
+        hp: "num",
+        /** tp_ally: the human ally's pid. */
+        ap: "num",
+    },
     /** Sustain: OHA's retreat teleport home would have cast and sustain held it (SustainAct.HoldsTeleport), once per run of refusals; `why` is OHA's case (1: no enemy near, 3: level 9+ and at most one enemy), `hp` %. A refused case 1 may fall through to OHA's escape (case 2) in the same call, so a refusal followed by an `ev=cast ab=item_tpscroll` at the same `t` is an escape, not a held trip. */
     sustain_tp: {
         pid: "num",

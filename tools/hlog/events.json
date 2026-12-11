@@ -2642,6 +2642,13 @@
    "gs": "num",
    "why": "str"
   },
+  "sanity": {
+   "pid": "num",
+   "kind": "str",
+   "why": "str",
+   "hp": "num",
+   "ap": "num"
+  },
   "sustain_tp": {
    "pid": "num",
    "why": "str",
@@ -3573,6 +3580,10 @@
    "why": "text"
   },
   "ev_clamp": {
+   "why": "text"
+  },
+  "ev_sanity": {
+   "kind": "text",
    "why": "text"
   },
   "ev_sustain_tp": {
