@@ -2,7 +2,8 @@
 -- after each harass exit: the job's `closing` end (Ours.HarassExit on) and the exit the off arm would have taken (`ev=choice kind=harass_exit
 -- src=shadow`). Harmed: over 15 points to heroes, or a death, in the 5 s (offer_danger's measure).
 -- Cells: creep `inside` / `clear` (cl0), by melee or ranged (the hero's smallest attack range); harass start `spell_refused` (bws under mb) /
--- `kept`; swing `sbk` (the step-back condition: the binding enemy inside its reach without the step, or closing) / `clear`, the row's swings only;
+-- `kept`; swing `sbk` (the step-back condition: the binding enemy inside its reach without the step, or closing) / `inside` (in reach by the
+-- enemy's step alone, not coming) / `clear` (cl0 not under 0), the row's swings only;
 -- exit `closing` (the switch's own) / `would` (the off arm's shadow).
 -- Columns: arm (the run label's, else `-`), use, reach, cell, n, loss_pts (mean), harmed, harmed_pct, deaths.
 -- Params: lbl (LIKE pattern on games.label, e.g. %leash1%).
@@ -15,7 +16,7 @@ l AS (
     SELECT e.game_id, gm.arm, e.pid, e.t, e.use,
         CASE WHEN ar.ar <= 300 THEN 'melee' ELSE 'ranged' END AS reach,
         CASE WHEN e.use = 'creep' THEN (CASE WHEN e.cl0 < 0 THEN 'inside' ELSE 'clear' END)
-             WHEN e.use = 'swing' THEN (CASE WHEN e.sbk = 1 THEN 'sbk' ELSE 'clear' END)
+             WHEN e.use = 'swing' THEN (CASE WHEN e.sbk = 1 THEN 'sbk' WHEN e.cl0 < 0 THEN 'inside' ELSE 'clear' END)
              ELSE (CASE WHEN e.bws IS NOT NULL AND e.bws < e.mb THEN 'spell_refused' ELSE 'kept' END) END AS cell
     FROM ev_leash e JOIN gm USING (game_id) LEFT JOIN ar ON ar.game_id = e.game_id AND ar.pid = e.pid
     WHERE e.t < 600 AND e.cl0 IS NOT NULL

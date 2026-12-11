@@ -105,7 +105,7 @@ const hp = (loss) => {
     }
     return out;
 };
-const swing = (t, sbk) => leash(t, 'swing', `pid=1 aid=1 tgt=hero:6 ph=act hx=0 hy=0 sx=0 sy=0 cl0=${sbk ? -30 : 20} wk0=0 ${base} bw=13 mb=135 ebd=${sbk} sbk=${sbk}`);
+const swing = (t, sbk, cl0 = sbk ? -30 : 20) => leash(t, 'swing', `pid=1 aid=1 tgt=hero:6 ph=act hx=0 hy=0 sx=0 sy=0 cl0=${cl0} wk0=0 ${base} bw=13 mb=135 ebd=${sbk} sbk=${sbk}`);
 const jobHarass = (t, phase, why) => line(t, `job pid=1 job=harass aid=1 phase=${phase} why=${why} host=17 tgt=hero:6`);
 const choice = (t, f) => line(t, `choice pid=1 kind=${f}`);
 
@@ -114,7 +114,7 @@ test('leash_harm: swings split by sbk, and the HP lost in the 5 s after a harass
         lh1_A_on_1: [
             line(0, 'bot pid=1 hero=ranged team=2 pos=2'), line(0, 'bot pid=6 hero=foe team=3 pos=1'),
             ...hp({ 11: 20, 22: 5 }),
-            swing(10, 1), swing(12, 0),
+            swing(10, 1), swing(12, 0), swing(14, 0, -10),
             jobHarass(20, 'end', 'closing'),
         ],
         lh1_A_off_1: [
@@ -131,6 +131,7 @@ test('leash_harm: swings split by sbk, and the HP lost in the 5 s after a harass
         ['off', 'exit', 'would', 1, 1, 20],
         ['on', 'exit', 'closing', 1, 0, 5],
         ['on', 'swing', 'clear', 1, 0, 0],
+        ['on', 'swing', 'inside', 1, 0, 0],
         ['on', 'swing', 'sbk', 1, 1, 20],
     ]);
 });
