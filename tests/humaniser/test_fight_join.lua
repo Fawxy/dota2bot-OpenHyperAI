@@ -113,6 +113,20 @@ do -- the join is lost to another mode: one result line, not a new go every roun
 	check("lost: one result line, lost; one go line", #fin == 1 and field(fin[1], "why") == "lost" and #only(lines, "go=1") == 1)
 end
 
+do -- a join held past the 3 s gap, then lost: the gap runs from the loss, so it is not started again at once
+	local w = world({ human = true })
+	fight(w, function() return FJ.Desire(w.b) end)
+	w.b.mode = ATTACK
+	local held = true
+	for _ = 1, 14 do tick(0.3) trade(w) held = held and FJ.Desire(w.b) ~= nil end
+	check("held 4 s: the join holds throughout", held)
+	w.b.mode = LANING
+	tick(0.3) trade(w)
+	check("held 4 s, lost: handed back", FJ.Desire(w.b) == nil)
+	tick(0.3) trade(w)
+	check("held 4 s, lost: not started again 0.3 s later", FJ.Desire(w.b) == nil and #only(lines, "go=1") == 1, #only(lines, "go=1"))
+end
+
 do -- the checks at the fight's place and on B
 	local cases = {
 		{ "tower: the spot beside E is under their tower", function() danger = function(_, p) return { cls = "safe", etw = p.x > -800 and 1 or 0 } end end, "tower" },

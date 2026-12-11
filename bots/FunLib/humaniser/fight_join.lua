@@ -194,18 +194,15 @@ local function __TS__SparseArraySpread(sparseArray)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local modeName, MODE_NAMES
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local UnitType = ____dota.UnitType
 local DangerRead = require(GetScriptDirectory().."/FunLib/humaniser/danger_read")
+local HDebug = require(GetScriptDirectory().."/FunLib/humaniser/debug")
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
 local HeroHit = require(GetScriptDirectory().."/FunLib/humaniser/hero_hit")
 local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
-function modeName(m)
-    return MODE_NAMES[m] or tostring(m)
-end
 ____exports.SETTINGS = {
     Reach = 2000,
     Pair = 1600,
@@ -618,11 +615,11 @@ local function line(bot, s, why, on, slot, aid, ping)
         {"jvia", s.via},
         {
             "hpp",
-            math.floor(100 * bot:GetHealth() / bot:GetMaxHealth())
+            math.floor(100 * bot:GetHealth() / bot:GetMaxHealth()) / 100
         },
         {
             "mode",
-            modeName(bot:GetActiveMode())
+            HDebug.ModeName(bot:GetActiveMode())
         },
         {"png", ping == true and 1 or nil}
     )
@@ -631,7 +628,6 @@ local function line(bot, s, why, on, slot, aid, ping)
         {__TS__SparseArraySpread(____array_6)}
     )
 end
-MODE_NAMES = {[BotMode.Laning] = "laning", [BotMode.Attack] = "attack", [BotMode.Retreat] = "retreat"}
 --- Opens or refreshes (B, E)'s slot and writes its line when it opens, or when its answer first turns to go.
 local function note(bot, s, why, on, now, aid, ping)
     local pid = bot:GetPlayerID()
@@ -725,6 +721,11 @@ function ____exports.Desire(bot)
     local pid = bot:GetPlayerID()
     local h = holds[pid]
     if h ~= nil then
+        local ____opt_9 = slots[pid]
+        local held = ____opt_9 and ____opt_9[h.epid]
+        if held ~= nil then
+            held.last = now
+        end
         if not h.hit and bot:GetAttackTarget() == h.e and bot:GetLastAttackTime() > h.lat then
             h.hit = true
         end
@@ -743,8 +744,8 @@ function ____exports.Desire(bot)
         do
             local __continue94
             repeat
-                local ____opt_9 = slots[pid]
-                local open = ____opt_9 and ____opt_9[s.e:GetPlayerID()]
+                local ____opt_11 = slots[pid]
+                local open = ____opt_11 and ____opt_11[s.e:GetPlayerID()]
                 if open ~= nil and open.went and now - open.last <= ____exports.SETTINGS.Gap then
                     open.last = now
                     __continue94 = true

@@ -15,6 +15,7 @@
  */
 import { BotMode, Unit, UnitType, Vector } from "bots/ts_libs/dota";
 import * as DangerRead from "bots/FunLib/humaniser/danger_read";
+import * as HDebug from "bots/FunLib/humaniser/debug";
 import * as Drill from "bots/FunLib/humaniser/drill";
 import * as HeroHit from "bots/FunLib/humaniser/hero_hit";
 import * as Ours from "bots/FunLib/humaniser/ours";
@@ -275,19 +276,10 @@ function line(bot: Unit, s: Seen, why: Why, on: boolean, slot: Slot, aid?: numbe
         ["jar", r1(s.arr)],
         ["jex", r1(s.ex)],
         ["jvia", s.via],
-        ["hpp", math.floor((100 * bot.GetHealth()) / bot.GetMaxHealth())],
-        ["mode", modeName(bot.GetActiveMode())],
+        ["hpp", math.floor((100 * bot.GetHealth()) / bot.GetMaxHealth()) / 100],
+        ["mode", HDebug.ModeName(bot.GetActiveMode())],
         ["png", ping === true ? 1 : undefined],
     ]);
-}
-
-const MODE_NAMES: Record<number, string> = {
-    [BotMode.Laning]: "laning",
-    [BotMode.Attack]: "attack",
-    [BotMode.Retreat]: "retreat",
-};
-function modeName(m: number): string {
-    return MODE_NAMES[m] ?? tostring(m);
 }
 
 /** Opens or refreshes (B, E)'s slot and writes its line when it opens, or when its answer first turns to go. */
@@ -344,6 +336,10 @@ export function Desire(bot: Unit): number | undefined {
     const pid = bot.GetPlayerID();
     const h = holds[pid];
     if (h !== undefined) {
+        // The slot stays fresh while the join holds, so its `Gap` runs from the join's end, not its start (review: a join held
+        // over 3 s and then lost opened a new slot and went again at once).
+        const held = slots[pid]?.[h.epid];
+        if (held !== undefined) held.last = now;
         // An attack fired at E since the join began. Not E's damage flags: on an enemy handle they read false (rig2: seven attacks
         // on the Dire pos1 logged hit=0).
         if (!h.hit && bot.GetAttackTarget() === h.e && bot.GetLastAttackTime() > h.lat) h.hit = true;
