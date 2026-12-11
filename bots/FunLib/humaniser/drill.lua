@@ -2080,7 +2080,8 @@ local function sustainReps()
     return reps
 end
 --- The drill table. Names match dotactl's recipes.json `drills`. A slice whose drill has no entry adds it here (and a
--- recipe when it needs reset steps or a later `--until`).
+-- recipe when it needs reset steps or a later `--until`). The build writes these keys to `drill_manifest.json`, which
+-- dotactl checks a run's `--drill` name against.
 ____exports.TABLE = {
     ["lane-stand"] = {
         note = "rig: Radiant pos2 behind the mid river, the Dire pos2 a statue across it (one hero in reach, not hitting, burst between 0.35 and 1 of the cast's HP at level 6, HP at half or more); then laning, retreat; HP set to 70% before each rep; 30 s reps from 1:00; seed 30",
