@@ -1,7 +1,7 @@
 # Contract: `lastHit` and `deny` (atomic actions)
 
 ```
-name / version / owner:  lastHit, deny / 10 (v10, slice oha-frame-step, 01/12/2026: the belief counts one shot once on the frame it fires, flight time counts height, and the swing message says how a tower on the creep was counted; v9, slice oha-creep-swing: opts.onPhase reports the verb's phase (`walk`, `wait`, `swing`) on each change, no change to its orders or timing; v8, slice oha-creep-reach: ok also when the creep is gone before this verb's swing and the bot's last-hit count rose above its value at the start (a swing ordered earlier by the host took it), message `hit=other ...`; v7, slice oha-creep-reach: the range test is attackReach (attack range and both hulls, centre to centre), not the bare attack range, so a hero between the two swings without a move order; v6, slice engine-neutrals, 24/11/2026: neutral creeps join the attacker index, so
+name / version / owner:  lastHit, deny / 11 (v11, slice oha-creep-stand, 11/12/2026: opts.standAt, an optional spot to walk to and stand on, and `st sd sk` on the message when it was offered; absent, the orders and timing are v10's; v10, slice oha-frame-step, 01/12/2026: the belief counts one shot once on the frame it fires, flight time counts height, and the swing message says how a tower on the creep was counted; v9, slice oha-creep-swing: opts.onPhase reports the verb's phase (`walk`, `wait`, `swing`) on each change, no change to its orders or timing; v8, slice oha-creep-reach: ok also when the creep is gone before this verb's swing and the bot's last-hit count rose above its value at the start (a swing ordered earlier by the host took it), message `hit=other ...`; v7, slice oha-creep-reach: the range test is attackReach (attack range and both hulls, centre to centre), not the bare attack range, so a hero between the two swings without a move order; v6, slice engine-neutrals, 24/11/2026: neutral creeps join the attacker index, so
                 a camp's neutrals on the creep count as incoming damage; v5, slice oha-engine-windup, 24/11/2026: the incoming wind-ups the belief counts
                 are timed as attack point / attack speed from the first read, measured in game; v4 slice lh-unphased, 20/11/2026: the creep-attacker watch fields `cf cwf ca cc cpt
                 cs` on every message; v3 slice pre-hit, 05/11/2026: an attacker with a wind-up seen or a projectile in flight is phased: its repeats
@@ -20,7 +20,12 @@ applicability:  A bot handle with GetAttackDamage and GetAttackPoint (deny: also
 inputs:         target (creep handle); opts.maxWait (s, default 1.5, taste: laneFarm passes eta + 1.5); opts.deadline;
                 opts.searchRadius (default attack range + 300, taste); opts.hold (tag for the adapter's hold while
                 waiting); opts.interruptIf; opts.onPhase (called on each change of phase with the phase and its time: `walk` outside
-                attack reach, `wait` in reach before the swing is ordered, `swing` right after the attack is ordered).
+                attack reach, `wait` in reach before the swing is ordered, `swing` right after the attack is ordered);
+                opts.standAt (a function re-read each frame, returning a point or nothing: a point within attackReach of the creep is the walk's
+                destination in place of the creep, and in `wait` the bot is ordered to it when more than 30 away, with no wind-up of its own under way
+                (attackClock needed) and the walk, at its speed, ending before the creep could be due (the eta's `due` less one frame margin); a point
+                beyond reach, or none, leaves the walk to the creep; an order is renewed when the point moves over 50 or after 0.5 s; never after the swing is
+                ordered. The message then carries `st` orders given to the point, `sd` its distance on the last frame offered, `sk` frames in `wait` it was not walked to).
                 Kill belief (game facts, each frame): own hit time = attack point / attack speed + cooldown left (with the
                 adapter's attackClock) + projectile flight for a ranged bot (dist - 39, over projectile speed); incoming
                 damage = attack projectiles in flight at the creep plus every visible attacker of either team winding up

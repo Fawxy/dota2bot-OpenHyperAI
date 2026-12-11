@@ -1,5 +1,5 @@
 /** @noSelfInFile */
-import { TaskAttacker, TaskBody, TaskCreep, TaskUnit } from "./types";
+import { TaskAttacker, TaskBody, TaskCreep, TaskUnit, Vec } from "./types";
 /**
  * Damage (after armour) the creep takes from others within `horizon` seconds (cut to FORECAST_MAX): attack projectiles in
  * flight, every attacker of either team winding up an attack on it, and (since slice pre-hit, 05/11/2026) the repeats of a
@@ -147,6 +147,14 @@ export interface LastHitOpts {
     /** Hold tag passed to the adapter's `hold` while standing in attack reach (`attackReach`) waiting. */
     hold?: string;
     interruptIf?: (this: void) => boolean;
+    /**
+     * Where to stand to hit the creep, re-read each frame (as `holdAt`'s point). A spot within `attackReach` of the creep replaces the
+     * creep as the walk's destination, and in `wait` the bot steps to it when it is more than STAND_TOLERANCE away, no wind-up of its own is
+     * under way and the walk ends before the creep could be due; a spot beyond reach, or none, leaves today's walk to the creep. Never
+     * ordered once the swing is. The message carries `st` (move orders to the spot), `sd` (distance to it on the last frame it was
+     * offered within reach) and `sk` (frames in `wait` it was not walked to because the walk would not fit).
+     */
+    standAt?: (this: void) => Vec | undefined;
     /**
      * Called once on each change of the verb's phase, with the time it was entered: `walk` (outside attack reach, moving in),
      * `wait` (in reach, no swing ordered yet), `swing` (the attack is ordered, not yet confirmed). Called on the frame of the change,

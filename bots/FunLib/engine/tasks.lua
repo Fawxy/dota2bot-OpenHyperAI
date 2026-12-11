@@ -2036,6 +2036,10 @@ local OBSERVE_MIN = 0.3
 local SEEN_AHEAD = 0.45
 --- An attack order may be given this long before the cooldown ends: Dota queues it and the swing starts on time.
 local COOLDOWN_QUEUE = 0.25
+--- A stand spot this near is stood on; a new move order to a spot goes only when it has moved this far from the last one, or after STAND_REFRESH.
+local STAND_TOLERANCE = 30
+local STAND_MOVED = 50
+local STAND_REFRESH = 0.5
 --- Seconds after the predicted hit time before an unresolved swing counts as `missed`.
 local CONFIRM_SLACK = 0.5
 --- A gap between the frames the verb is stepped at longer than this is a pause (the host stopped stepping the body, e.g.
@@ -2985,6 +2989,45 @@ local strike = __TS__Generator(function(bot, mode, opts)
         end
     end
     local win = {at = -1, by = "none", frames = 0, gap = 0}
+    local standOrders = 0
+    local standDist = -1
+    local standSkips = 0
+    local lastStand
+    local lastStandAt = 0
+    local function standText()
+        return (standOrders > 0 or standDist >= 0 or standSkips > 0) and string.format(
+            " st=%d sd=%d sk=%d",
+            standOrders,
+            math.floor(standDist),
+            standSkips
+        ) or ""
+    end
+    local function standSpot()
+        if opts.standAt == nil then
+            return nil
+        end
+        local s = opts.standAt()
+        if s == nil or dist(
+            s,
+            creep:GetLocation()
+        ) > ____exports.attackReach(bot, creep) then
+            return nil
+        end
+        standDist = dist(
+            bot:GetLocation(),
+            s
+        )
+        return s
+    end
+    local function moveToStand(s, t)
+        if lastStand ~= nil and dist(lastStand, s) <= STAND_MOVED and t - lastStandAt < STAND_REFRESH then
+            return
+        end
+        bot:Action_MoveToLocation(s)
+        lastStand = s
+        lastStandAt = t
+        standOrders = standOrders + 1
+    end
     local function openNow()
         return due(believe(
             bot,
@@ -3001,11 +3044,11 @@ local strike = __TS__Generator(function(bot, mode, opts)
         win.frames = win.frames + 1
     end
     local function early(r)
-        r.message = ((string.format(
+        r.message = (((string.format(
             "w=%.2f why=%s",
             now() - start,
             held
-        ) .. windowText(win)) .. heroWatchText(heroes)) .. creepWatchText(creeps)
+        ) .. standText()) .. windowText(win)) .. heroWatchText(heroes)) .. creepWatchText(creeps)
         return r
     end
     local lastFrame
@@ -3083,9 +3126,51 @@ local strike = __TS__Generator(function(bot, mode, opts)
             if openNow() then
                 opened(t, gap, "range")
             end
-            bot:Action_MoveToLocation(creep:GetLocation())
+            local s = standSpot()
+            if s ~= nil then
+                moveToStand(s, t)
+            else
+                lastStand = nil
+                bot:Action_MoveToLocation(creep:GetLocation())
+            end
         else
             enter("wait")
+            local s = standSpot()
+            if s ~= nil and standDist > STAND_TOLERANCE then
+                local n = nearby(bot)
+                local ____etaOf_141 = etaOf
+                local ____bot_139 = bot
+                local ____creep_140 = creep
+                local ____math_max_138 = math.max
+                local ____this_137
+                ____this_137 = bot
+                local ____opt_136 = ____this_137.GetCurrentMovementSpeed
+                local e = ____etaOf_141(
+                    ____bot_139,
+                    ____creep_140,
+                    ____math_max_138(
+                        100,
+                        ____opt_136 and ____opt_136(____this_137) or 300
+                    ),
+                    n
+                )
+                local ____standDist_145 = standDist
+                local ____math_max_144 = math.max
+                local ____this_143
+                ____this_143 = bot
+                local ____opt_142 = ____this_143.GetCurrentMovementSpeed
+                local walk = ____standDist_145 / ____math_max_144(
+                    100,
+                    ____opt_142 and ____opt_142(____this_143) or 300
+                )
+                local a = get()
+                local winding = a.attackClock == nil or bot.GetLastAttackTime == nil or a.attackClock() - bot:GetLastAttackTime() < ownWindup(bot, n)
+                if not winding and e ~= nil and e[1] > walk + margin then
+                    moveToStand(s, t)
+                else
+                    standSkips = standSkips + 1
+                end
+            end
             local cd = ____exports.cooldownLeft(bot)
             held = mode == "deny" and not deniable(creep) and "hp50" or string.format("cd c=%.2f", cd)
             if (mode == "lasthit" or deniable(creep)) and ____exports.cooldownLeft(bot) <= math.max(margin, COOLDOWN_QUEUE) then
@@ -3154,10 +3239,10 @@ local strike = __TS__Generator(function(bot, mode, opts)
     local function landBy()
         return now() - swingAt >= tHit
     end
-    local ____this_137
-    ____this_137 = bot
-    local ____opt_136 = ____this_137.GetLastAttackTime
-    local atk0 = ____opt_136 and ____opt_136(____this_137)
+    local ____this_147
+    ____this_147 = bot
+    local ____opt_146 = ____this_147.GetLastAttackTime
+    local atk0 = ____opt_146 and ____opt_146(____this_147)
     local fireAt
     local landHp
     local shotAt
@@ -3167,21 +3252,21 @@ local strike = __TS__Generator(function(bot, mode, opts)
     local towerHitAt
     local towerGone = false
     local hpBefore = gone(creep) and 0 or creep:GetHealth()
-    local ____temp_142
+    local ____temp_152
     if tower ~= nil then
-        local ____physical_141 = physical
-        local ____creep_140 = creep
-        local ____this_139
-        ____this_139 = tower
-        local ____opt_138 = ____this_139.GetAttackDamage
-        ____temp_142 = ____physical_141(
-            ____creep_140,
-            ____opt_138 and ____opt_138(____this_139) or 0
+        local ____physical_151 = physical
+        local ____creep_150 = creep
+        local ____this_149
+        ____this_149 = tower
+        local ____opt_148 = ____this_149.GetAttackDamage
+        ____temp_152 = ____physical_151(
+            ____creep_150,
+            ____opt_148 and ____opt_148(____this_149) or 0
         )
     else
-        ____temp_142 = 0
+        ____temp_152 = 0
     end
-    local towerHit = ____temp_142
+    local towerHit = ____temp_152
     local function out(r)
         local hp = gone(creep) and 0 or math.floor(creep:GetHealth())
         local shot = tower ~= nil and string.format(
@@ -3192,7 +3277,7 @@ local strike = __TS__Generator(function(bot, mode, opts)
             shotHeight,
             towerHitAt or -1
         ) or ""
-        r.message = ((string.format(
+        r.message = (((string.format(
             "%s%s end=%d dt=%.2f fa=%.2f lhp=%d fg=%.3f",
             diag,
             shot,
@@ -3201,7 +3286,7 @@ local strike = __TS__Generator(function(bot, mode, opts)
             fireAt or -1,
             landHp or -1,
             gapN > 0 and gapSum / gapN or 0
-        ) .. windowText(win)) .. heroWatchText(heroes)) .. creepWatchText(creeps)
+        ) .. standText()) .. windowText(win)) .. heroWatchText(heroes)) .. creepWatchText(creeps)
         return r
     end
     while true do
@@ -3232,19 +3317,19 @@ local strike = __TS__Generator(function(bot, mode, opts)
             if lands ~= nil then
                 shotAt = t - swingAt
                 shotLands = lands
-                local ____this_144
-                ____this_144 = creep
-                local ____opt_143 = ____this_144.GetIncomingTrackingProjectiles
-                for ____, p in ipairs(____opt_143 and ____opt_143(____this_144) or ({})) do
+                local ____this_154
+                ____this_154 = creep
+                local ____opt_153 = ____this_154.GetIncomingTrackingProjectiles
+                for ____, p in ipairs(____opt_153 and ____opt_153(____this_154) or ({})) do
                     if p.caster == tower then
                         shotHeight = math.floor((p.location.z or 0) - (creep:GetLocation().z or 0))
                     end
                 end
             else
-                local ____this_146
-                ____this_146 = tower
-                local ____opt_145 = ____this_146.GetAttackTarget
-                towerOnIt = (____opt_145 and ____opt_145(____this_146)) == creep and 1 or 0
+                local ____this_156
+                ____this_156 = tower
+                local ____opt_155 = ____this_156.GetAttackTarget
+                towerOnIt = (____opt_155 and ____opt_155(____this_156)) == creep and 1 or 0
             end
         end
         if counter() > baseline then

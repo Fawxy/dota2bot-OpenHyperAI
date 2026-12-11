@@ -898,6 +898,8 @@ ____exports.EVENTS = {
         wt = "num",
         tin = "num",
         sw = "num",
+        st = "num",
+        sd = "num",
         hp0 = "num",
         hp1 = "num",
         hofw = "str",
@@ -2186,6 +2188,7 @@ ____exports.EVENTS = {
         epos = "num",
         eat = "str",
         ein = "num",
+        std = "num",
         due = "num",
         cov = "num"
     },

@@ -37,6 +37,10 @@ const OBSERVE_MIN = 0.3;
 const SEEN_AHEAD = 0.45;
 /** An attack order may be given this long before the cooldown ends: Dota queues it and the swing starts on time. */
 const COOLDOWN_QUEUE = 0.25;
+/** A stand spot this near is stood on; a new move order to a spot goes only when it has moved this far from the last one, or after STAND_REFRESH. */
+const STAND_TOLERANCE = 30;
+const STAND_MOVED = 50;
+const STAND_REFRESH = 0.5;
 /** Seconds after the predicted hit time before an unresolved swing counts as `missed`. */
 const CONFIRM_SLACK = 0.5;
 /**
@@ -1107,6 +1111,14 @@ export interface LastHitOpts {
     hold?: string;
     interruptIf?: (this: void) => boolean;
     /**
+     * Where to stand to hit the creep, re-read each frame (as `holdAt`'s point). A spot within `attackReach` of the creep replaces the
+     * creep as the walk's destination, and in `wait` the bot steps to it when it is more than STAND_TOLERANCE away, no wind-up of its own is
+     * under way and the walk ends before the creep could be due; a spot beyond reach, or none, leaves today's walk to the creep. Never
+     * ordered once the swing is. The message carries `st` (move orders to the spot), `sd` (distance to it on the last frame it was
+     * offered within reach) and `sk` (frames in `wait` it was not walked to because the walk would not fit).
+     */
+    standAt?: (this: void) => Vec | undefined;
+    /**
      * Called once on each change of the verb's phase, with the time it was entered: `walk` (outside attack reach, moving in),
      * `wait` (in reach, no swing ordered yet), `swing` (the attack is ordered, not yet confirmed). Called on the frame of the change,
      * after the order of a `swing`. A verb that never reaches a phase never reports it.
@@ -1165,6 +1177,28 @@ function* strike(bot: TaskUnit, mode: Mode, opts: LastHitOpts): TaskBody {
         if (opts.onPhase !== undefined) opts.onPhase(p, now());
     };
     const win: Window = { at: -1, by: "none", frames: 0, gap: 0 };
+    let standOrders = 0;
+    let standDist = -1;
+    let standSkips = 0;
+    let lastStand: Vec | undefined;
+    let lastStandAt = 0;
+    const standText = (): string => (standOrders > 0 || standDist >= 0 || standSkips > 0 ? string.format(" st=%d sd=%d sk=%d", standOrders, math.floor(standDist), standSkips) : "");
+    // The stand spot for this frame: only one within the bot's attack reach of the creep counts.
+    const standSpot = (): Vec | undefined => {
+        if (opts.standAt === undefined) return undefined;
+        const s = opts.standAt();
+        if (s === undefined || dist(s, creep!.GetLocation()) > attackReach(bot, creep!)) return undefined;
+        standDist = dist(bot.GetLocation(), s);
+        return s;
+    };
+    // A move order to the spot only when it is new, has moved, or the last is old: an order the host replaced in between is renewed.
+    const moveToStand = (s: Vec, t: number): void => {
+        if (lastStand !== undefined && dist(lastStand, s) <= STAND_MOVED && t - lastStandAt < STAND_REFRESH) return;
+        bot.Action_MoveToLocation(s);
+        lastStand = s;
+        lastStandAt = t;
+        standOrders++;
+    };
     // On a frame that does not judge the swing (walking, cooldown, deny above half HP), whether it would be due: the belief
     // with the bot's error once rolled, exact before (rolling here would draw a random number the decision would not have).
     const openNow = (): boolean => due(believe(bot, creep!, hasRoll(bot, creep!), observedDps));
@@ -1176,7 +1210,7 @@ function* strike(bot: TaskUnit, mode: Mode, opts: LastHitOpts): TaskBody {
         win.frames++;
     };
     const early = (r: Result): Result => {
-        r.message = string.format("w=%.2f why=%s", now() - start, held) + windowText(win) + heroWatchText(heroes) + creepWatchText(creeps);
+        r.message = string.format("w=%.2f why=%s", now() - start, held) + standText() + windowText(win) + heroWatchText(heroes) + creepWatchText(creeps);
         return r;
     };
     let lastFrame: number | undefined;
@@ -1237,9 +1271,24 @@ function* strike(bot: TaskUnit, mode: Mode, opts: LastHitOpts): TaskBody {
             enter("walk");
             held = string.format("range d=%d", math.floor(away));
             if (openNow()) opened(t, gap, "range");
-            bot.Action_MoveToLocation(creep.GetLocation());
+            const s = standSpot();
+            if (s !== undefined) moveToStand(s, t);
+            else {
+                lastStand = undefined;
+                bot.Action_MoveToLocation(creep.GetLocation());
+            }
         } else {
             enter("wait");
+            const s = standSpot();
+            if (s !== undefined && standDist > STAND_TOLERANCE) {
+                const n = nearby(bot);
+                const e = etaOf(bot, creep, math.max(100, bot.GetCurrentMovementSpeed?.() ?? 300), n);
+                const walk = standDist / math.max(100, bot.GetCurrentMovementSpeed?.() ?? 300);
+                const a = get()!;
+                const winding = a.attackClock === undefined || bot.GetLastAttackTime === undefined || a.attackClock() - bot.GetLastAttackTime() < ownWindup(bot, n);
+                if (!winding && e !== undefined && e[0] > walk + margin) moveToStand(s, t);
+                else standSkips++;
+            }
             const cd = cooldownLeft(bot);
             held = mode === "deny" && !deniable(creep) ? "hp50" : string.format("cd c=%.2f", cd);
             // An order given during the attack cooldown starts the swing later than the prediction's horizon
@@ -1297,7 +1346,7 @@ function* strike(bot: TaskUnit, mode: Mode, opts: LastHitOpts): TaskBody {
     const out = (r: Result): Result => {
         const hp = gone(creep) ? 0 : math.floor(creep.GetHealth());
         const shot = tower !== undefined ? string.format(" tk=%.2f tz=%.2f tg=%d ty=%d th=%.2f", shotAt ?? -1, shotLands, towerOnIt, shotHeight, towerHitAt ?? -1) : "";
-        r.message = string.format("%s%s end=%d dt=%.2f fa=%.2f lhp=%d fg=%.3f", diag, shot, hp, now() - swingAt, fireAt ?? -1, landHp ?? -1, gapN > 0 ? gapSum / gapN : 0) + windowText(win) + heroWatchText(heroes) + creepWatchText(creeps);
+        r.message = string.format("%s%s end=%d dt=%.2f fa=%.2f lhp=%d fg=%.3f", diag, shot, hp, now() - swingAt, fireAt ?? -1, landHp ?? -1, gapN > 0 ? gapSum / gapN : 0) + standText() + windowText(win) + heroWatchText(heroes) + creepWatchText(creeps);
         return r;
     };
     while (true) {

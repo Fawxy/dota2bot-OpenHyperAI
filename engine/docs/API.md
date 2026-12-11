@@ -95,6 +95,13 @@ of the verb's phase from the closed set `walk` (outside attack reach, moving in)
 is ordered, not yet confirmed), with the time of the change; `swing` is reported right after the order, on the same frame. A phase the verb never
 reaches is never reported, and a bot pushed back out of reach reports `walk` again.
 
+`standAt(): Vec | undefined` (a callback re-read each frame, as `holdAt`'s point) names where to stand. A point within `attackReach` of the creep
+replaces the creep as the walk's destination; in `wait` the bot is ordered to it when it is over 30 from it, no wind-up of its own is under way
+(needs the adapter's `attackClock`) and the walk at its speed ends before the creep could be due. A point beyond reach, or none, leaves
+today's walk to the creep, and nothing is ordered to the point once the swing is. A new order goes when the point has moved over 50 or after
+0.5 s. The message carries `st` (orders to the point), `sd` (distance to it on the last frame it was offered) and `sk` (frames in `wait` it
+was not walked to). Without the option the orders are unchanged. Contract: `docs/contracts/lastHit.md`.
+
 **Attack reach (`Verbs.attackReach(attacker, target, range?)`, a fact).** The centre-to-centre distance within which the
 attacker begins an attack on the target without moving: its `GetAttackRange()` (or the `range` the caller already read) plus
 both hull radii (`GetBoundingRadius`, 0 for a handle without one). One home for the quantity: `lastHit`/`deny` test the

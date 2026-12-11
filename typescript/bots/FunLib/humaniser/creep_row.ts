@@ -58,6 +58,7 @@ import type { Reads } from "bots/FunLib/humaniser/reads";
 import * as Drill from "bots/FunLib/humaniser/drill";
 import * as HDebug from "bots/FunLib/humaniser/debug";
 import * as LaneHits from "bots/FunLib/humaniser/lane_hits";
+import * as LeashShadow from "bots/FunLib/humaniser/leash_shadow";
 import * as Ours from "bots/FunLib/humaniser/ours";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
@@ -755,7 +756,7 @@ function startLine(bot: Unit, cid: number, aid: number, t: { walk: number; due: 
 
 /**
  * The end line: `pw`, `pq`, `ps` the seconds in each phase of the verb (walk, wait, swing), `so` the seconds from the go to the swing order (-1 none), `tk` how many times another
- * mode had the hero (a gap between steps over `Round`) and `tks` the seconds it did, `wt` the seconds from the go to the row's first step (-1 never), `tin` the seconds to first in the verb's range (-1 never), `sw` 1 when the verb ordered its swing (its message
+ * mode had the hero (a gap between steps over `Round`) and `tks` the seconds it did, `wt` the seconds from the go to the row's first step (-1 never), `tin` the seconds to first in the verb's range (-1 never), `st`/`sd` the stand spot's orders and distance (the verb's message, `Ours.CreepStand`), `sw` 1 when the verb ordered its swing (its message
  * is the post-swing one, which carries `end=`; absent on a cut, whose message is the runner's; 0 with `why=ok` when the hero's count
  * rose from a swing ordered before the verb's, message `hit=other`), `cl` 1 when the hero's claim on the creep was held and is released, `yd` 1 when the end was a yield (`why=interrupted`), `ph` the pre-hits ordered (an attempt the leftover rule covers; absent otherwise), `hp0`/`hp1` the hero's HP at the
  * start and end, `msg` the verb's message (what the swing was based on, or what held it).
@@ -765,6 +766,7 @@ function endLine(bot: Unit, a: Attempt | undefined, r: Lib.Result, cut: string |
     let sw: number | undefined;
     if (r.success) sw = msg !== undefined && string.find(msg, "hit=other", 1, true)[0] === 1 ? 0 : 1;
     else if (r.reason !== "preempted" && msg !== undefined) sw = string.find(msg, " end=", 1, true)[0] !== undefined ? 1 : 0;
+    const [, , st, sd] = msg === undefined ? [] : string.find(msg, " st=(%d+) sd=(%d+)");
     Telemetry.Event("job", [
         ["pid", bot.GetPlayerID()],
         ["aid", a?.aid],
@@ -790,6 +792,8 @@ function endLine(bot: Unit, a: Attempt | undefined, r: Lib.Result, cut: string |
         ["wt", a === undefined ? undefined : a.wt !== undefined ? r2(a.wt) : -1],
         ["tin", a === undefined ? undefined : a.tin !== undefined ? r2(a.tin) : -1],
         ["sw", sw],
+        ["st", st === undefined ? undefined : tonumber(st)],
+        ["sd", sd === undefined ? undefined : tonumber(sd)],
         ["aq", a?.turn === undefined ? undefined : a.turn.aq !== undefined ? r2(a.turn.aq) : -1],
         ["ae", a?.turn?.ae === undefined ? undefined : r2(a.turn.ae)],
         ["hp0", a?.hp0],
@@ -1220,6 +1224,18 @@ function* castOn(ctx: Lib.Ctx, bot: Unit, ability: Lib.TaskAbility, cast: SpellS
     return yield* ctx.cast(ability, { timeout });
 }
 
+/**
+ * `Ours.CreepStand`: the verb's `standAt` for a plain last hit (not a deny, a cast or a tower creep): the leash's spot for the creep, asked each
+ * frame with the seconds left to its due (`due` at `t0`). Absent with the switch off, so the verb's walk is today's.
+ */
+function standOf(bot: Unit, k: "lh" | "dn" | "sp", tr: TowerRead | undefined, creep: Unit, cid: number, due: number, t0: number): (() => Lib.Vec | undefined) | undefined {
+    if (k !== "lh" || tr !== undefined || !Ours.On("CreepStand")) return undefined;
+    return () => {
+        const s = LeashShadow.StandFor(bot, creep, cid, due - (DotaTime() - t0));
+        return s === undefined ? undefined : (Vector(s.x, s.y, bot.GetLocation().z) as unknown as Lib.Vec);
+    };
+}
+
 /** The row's `begin`: starts the attempt on the creep Consider chose, at the read's moment. */
 function rowBegin(bot: Unit): boolean {
     const pid = bot.GetPlayerID();
@@ -1240,7 +1256,8 @@ function rowBegin(bot: Unit): boolean {
     const turn: Turn | undefined = k === "sp" && SpellSecure.Turns(cast!.spell) ? {} : undefined;
     const ok = Tasks.Start(bot, { name: "creep", host: HOST, preemptAfter: 1, stallAfter: 4, onEnd: (r) => finish(bot, r) }, (ctx: Lib.Ctx) => {
         if (k === "sp") return castOn(ctx, bot, ability as unknown as Lib.TaskAbility, cast!, creep as unknown as Unit, turn ?? {});
-        const opts = { target: creep, maxWait: math.max(0, t.eta - age) + SETTINGS.WaitSlack, interruptIf: () => mateTakes(bot, creep) || yieldNow(pid, best.cid) || towerLost(bot, pid), onPhase: (p: Lib.Verbs.LastHitPhase, at: number) => onPhase(pid, p, at) };
+        const standAt = standOf(bot, k, tr, creep as unknown as Unit, best.cid, t.due - age, DotaTime());
+        const opts = { target: creep, maxWait: math.max(0, t.eta - age) + SETTINGS.WaitSlack, standAt, interruptIf: () => mateTakes(bot, creep) || yieldNow(pid, best.cid) || towerLost(bot, pid), onPhase: (p: Lib.Verbs.LastHitPhase, at: number) => onPhase(pid, p, at) };
         if (k === "dn") return ctx.deny(opts);
         if (tr === undefined) return ctx.lastHit(opts);
         return towerAttempt(ctx, bot, pid, creep as unknown as Unit, opts);

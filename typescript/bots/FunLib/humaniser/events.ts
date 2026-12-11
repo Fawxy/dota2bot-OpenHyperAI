@@ -1459,6 +1459,9 @@ export const EVENTS = {
         tin: "num",
         /** `job=creep` end: 1 when the engine's lastHit ordered its swing, 0 when it ended before one (`why=ok` with 0: the hero's last-hit count rose from a swing ordered before the verb's, message `hit=other`); absent on a cut (`why=preempted`). */
         sw: "num",
+        /** `job=creep` end, with `Ours.CreepStand` on for a last hit: `st` the move orders the verb gave to the leash's stand spot (0: it was offered and never walked to) and `sd` its distance (units) on the last frame the verb took it as a spot within reach; absent when the verb was given none or never took it (the message's `st sd sk`). */
+        st: "num",
+        sd: "num",
         /** `job=creep` end: the hero's HP (absolute) at the start and at the end. */
         hp0: "num",
         hp1: "num",
@@ -3803,6 +3806,8 @@ export const EVENTS = {
         epos: "num",
         eat: "str",
         ein: "num",
+        /** `use=creep`, `ph=offer`: 1 when the creep row gives the verb the leash's spot (`Ours.CreepStand` on, a last hit); 0 when the spot is only logged as a shadow. */
+        std: "num",
         /** `stand` only: seconds to the next creep's death in the lane; 1 when any enemy reach covers the leash spot (`cl1` under 0). */
         due: "num",
         cov: "num",

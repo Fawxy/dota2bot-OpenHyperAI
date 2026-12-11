@@ -34,6 +34,7 @@ local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
 local EnemyReach = require(GetScriptDirectory().."/FunLib/humaniser/enemy_reach")
 local HDebug = require(GetScriptDirectory().."/FunLib/humaniser/debug")
 local LeashShadow = require(GetScriptDirectory().."/FunLib/humaniser/leash_shadow")
+local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local LaneHits = require(GetScriptDirectory().."/FunLib/humaniser/lane_hits")
 local LaneOffers = require(GetScriptDirectory().."/FunLib/humaniser/lane_offers")
@@ -1157,7 +1158,8 @@ function ____exports.Shadow(bot)
                         cid,
                         "offer",
                         nil,
-                        o.snap.due
+                        o.snap.due,
+                        t.kind == "lasthit" and Ours.On("CreepStand")
                     )
                 elseif o.okFrom == nil and (a.ok or a.slack > o.snap.slk + ____exports.SETTINGS.SlackStep) then
                     o.snap = P.snapshot(

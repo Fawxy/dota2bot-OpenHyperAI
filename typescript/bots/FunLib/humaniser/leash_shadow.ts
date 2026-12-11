@@ -173,8 +173,29 @@ export interface Req {
     spot?: Vec;
     aid?: number;
     ok?: (this: void, p: Vec) => boolean;
+    /** `creep`, `offer`: the row gives the verb the leash's spot (logged as `std`). */
+    std?: boolean;
     /** `creep`: the seconds until the creep is due, which bounds the leash candidates by the walk; `stand`: seconds to the next creep's death, logged only. */
     due?: number;
+}
+
+/** The leash's answer for a request: one per hero, target, use and due time per frame (`Leash.Ask`). */
+function askOf(r: Req, f: Foes): Leash.Out {
+    const bot = r.bot;
+    const me = bot.GetLocation();
+    const dueFor = r.use === "creep" ? r.due : undefined;
+    return Leash.Ask(bot.GetPlayerID(), r.tgt, r.use, dueFor, () => ({
+        hero: { x: me.x, y: me.y },
+        target: r.target,
+        ourReach: r.ourReach,
+        speed: math.max(bot.GetCurrentMovementSpeed(), Leash.SETTINGS.MinSpeed),
+        ap: (bot as Timed).GetAttackPoint?.() ?? 0,
+        heroTarget: r.heroTarget,
+        enemies: f.foes,
+        ok: r.ok,
+        due: dueFor,
+        home: homeOf(bot),
+    }));
 }
 
 type Timed = Unit & { GetLastAttackTime?(): number; GetSecondsPerAttack?(): number; GetAttackPoint?(): number };
@@ -186,19 +207,7 @@ function write(r: Req): void {
     const hero = { x: me.x, y: me.y };
     const speed = math.max(bot.GetCurrentMovementSpeed(), Leash.SETTINGS.MinSpeed);
     const f = foesOf(bot);
-    const dueFor = r.use === "creep" ? r.due : undefined;
-    const out = Leash.Ask(pid, r.tgt, r.use, dueFor, () => ({
-        hero,
-        target: r.target,
-        ourReach: r.ourReach,
-        speed,
-        ap: (bot as Timed).GetAttackPoint?.() ?? 0,
-        heroTarget: r.heroTarget,
-        enemies: f.foes,
-        ok: r.ok,
-        due: dueFor,
-        home: homeOf(bot),
-    }));
+    const out = askOf(r, f);
     const spot = r.spot ?? hero;
     const cl0 = Leash.ClearanceAt(spot, f.foes).cl;
     const cla = Leash.ClearanceAt(spot, f.attack).cl;
@@ -244,6 +253,7 @@ function write(r: Req): void {
         if (next !== undefined) fields.push(["sdl", next <= step ? 1 : 0]);
         fields.push(["sgt", dist(hero, r.target) + SETTINGS.StepBack > bot.GetAttackRange() + SETTINGS.GateSlack ? 1 : 0]);
     }
+    if (r.std !== undefined) fields.push(["std", r.std ? 1 : 0]);
     if (r.use === "stand") {
         fields.push(["due", r.due !== undefined ? r2(r.due) : undefined]);
         fields.push(["cov", out.cl < 0 ? 1 : 0]);
@@ -361,7 +371,7 @@ export function Line(r: Req): void {
 }
 
 /** The creep read's line for `creep` at `ph`: the row's spot is the engine's stand spot at our reach. */
-export function Creep(bot: Unit, creep: Unit, cid: number, ph: "offer" | "act", aid: number | undefined, due?: number): void {
+export function Creep(bot: Unit, creep: Unit, cid: number, ph: "offer" | "act", aid: number | undefined, due?: number, std?: boolean): void {
     if (!On()) return;
     const [ok, err] = pcall(() => {
         const at = creep.GetLocation();
@@ -380,9 +390,26 @@ export function Creep(bot: Unit, creep: Unit, cid: number, ph: "offer" | "act", 
             aid,
             ok: TowerOk(bot),
             due: ph === "offer" ? due : undefined,
+            std: ph === "offer" ? std === true : undefined,
         });
     });
     if (!ok) Telemetry.Failed("LeashShadow.Creep", err);
+}
+
+/**
+ * The spot `Ours.CreepStand` gives the engine's last hit on `creep` (`standAt`): the leash's nearest clear spot the hero can walk to before the
+ * creep is due (`due`, seconds from now), else the least covered one; the hero's own place when none is reachable in time, which the verb takes
+ * as no spot. Works with telemetry off. Asked each frame, the read is cached for the frame (`Leash.Ask`).
+ */
+export function StandFor(bot: Unit, creep: Unit, cid: number, due: number): Vec | undefined {
+    const at = creep.GetLocation();
+    if (at === null || at === undefined || !creep.IsAlive()) return undefined;
+    const f = foesOf(bot);
+    const out = askOf(
+        { use: "creep", ph: "act", bot, tgt: `${cid}`, target: { x: at.x, y: at.y }, ourReach: EnemyReach.Attack(bot, creep), heroTarget: false, ok: TowerOk(bot), due: math.max(0, due) },
+        f
+    );
+    return out.spot;
 }
 
 /** Once a second for a melee hero in Valve's laning with no task of ours: the leash spot beside the hero's place, for the next creep to die. Both teams. */
