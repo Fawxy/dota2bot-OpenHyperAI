@@ -15,6 +15,19 @@ const LINEUPS = {
 };
 // Seeds that give each lineup in `--mode bots` (lineups.md).
 const SEEDS = { A: 30, B: 8, C: 25 };
+// Spare seeds (lineups.md "Spares"), named in a spec as "s24": usable by the selection rule, but their heroes were never recorded,
+// so checkGame cannot name them (it checks the ten bots, a full 1-5 position set per team and the rest as for A/B/C).
+const SPARE_SEEDS = { s24: 24, s22: 22, s27: 27, s12: 12 };
+const seedOf = lineup => SEEDS[lineup] ?? SPARE_SEEDS[lineup];
+const isSpare = lineup => Object.prototype.hasOwnProperty.call(SPARE_SEEDS, lineup);
+const SPARE_NOTE = 'spare lineup (no recorded heroes): hero identity not checked, only that each team holds positions 1-5; games of one spare must show the same ten heroes';
+
+/** The ten heroes of a log as "team:pos=hero" (last ev=bot line per pid), sorted: a spare's identity across its games. */
+function heroSignature(text) {
+    const pos = {};
+    for (const m of text.matchAll(/ev=bot pid=(\d+) hero=(\w+) team=(\d) .*?pos=(\d)/g)) pos[m[1]] = `${m[3]}:${m[4]}=${m[2]}`;
+    return Object.values(pos).sort().join(' ');
+}
 // Per arm: every --set the arm passes, whether ev=state lines (the state layer) must appear, and optionally `ours`: Ours
 // switch values every bot's ev=bot `ours` field must show ({ "CoreLastHit": false }); a remote arm, which takes no --set, is
 // told apart only by them. A value naming a team ({ "FarmLoop": "radiant" }) expects :1 on that team's five and :0 on the
@@ -42,7 +55,13 @@ function checkGame(text, { lineup, arm, build, until = 1200, lineups = LINEUPS, 
     const want = lineups[lineup];
     // An arm may carry its own build stamp (a remote arm is its own commit, batch.js "remote").
     const wantBuild = (arms[arm] && arms[arm].build) || build;
-    if (!want) p.push(`unknown lineup ${lineup}`);
+    if (!want && !isSpare(lineup)) p.push(`unknown lineup ${lineup}`);
+    if (isSpare(lineup)) {
+        for (const team of [2, 3]) {
+            const got = bots.filter(b => b.team === team).map(b => b.pos).sort().join('');
+            if (bots.length === 10 && got !== '12345') p.push(`team ${team} positions ${got}, not 1-5 once each`);
+        }
+    }
     for (const b of bots) {
         if (want && want[b.team][b.pos - 1] !== b.hero) p.push(`${b.hero} team ${b.team} pos ${b.pos}`);
         if (!b.build.startsWith(wantBuild)) p.push(`build ${b.build}`);
@@ -76,6 +95,14 @@ function checkGame(text, { lineup, arm, build, until = 1200, lineups = LINEUPS, 
     return [...new Set(p)];
 }
 
+/** A problem when a spare lineup's ten heroes differ from the first game of that lineup seen (`sigs` carries them between calls). */
+function spareDrift(sigs, lineup, text) {
+    if (!isSpare(lineup)) return undefined;
+    const sig = heroSignature(text);
+    if (sigs[lineup] === undefined) { sigs[lineup] = sig; return undefined; }
+    return sigs[lineup] === sig ? undefined : `heroes differ from the first ${lineup} game of this batch`;
+}
+
 function main(argv) {
     const opt = k => (argv.includes(`--${k}`) ? argv[argv.indexOf(`--${k}`) + 1] : undefined);
     const [manifest, build] = argv;
@@ -87,8 +114,13 @@ function main(argv) {
     const arms = opt('arms') ? JSON.parse(fs.readFileSync(opt('arms'), 'utf8')) : ARMS;
     const until = Number(opt('until') || 1200);
     let bad = 0;
+    const sigs = {};
     for (const g of readManifest(manifest)) {
-        const p = checkGame(fs.readFileSync(g.log, 'utf8'), { lineup: g.lineup, arm: g.arm, build, until, lineups, arms });
+        const text = fs.readFileSync(g.log, 'utf8');
+        const p = checkGame(text, { lineup: g.lineup, arm: g.arm, build, until, lineups, arms });
+        const drift = spareDrift(sigs, g.lineup, text);
+        if (drift) p.push(drift);
+        if (isSpare(g.lineup) && !sigs.noted) { console.log(`note: ${g.lineup}: ${SPARE_NOTE}`); sigs.noted = true; }
         console.log(`${g.label.padEnd(14)} ${p.length ? p.join('; ') : 'ok'}`);
         if (p.length) bad++;
     }
@@ -97,4 +129,4 @@ function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { checkGame, LINEUPS, SEEDS, ARMS };
+module.exports = { checkGame, LINEUPS, SEEDS, SPARE_SEEDS, SPARE_NOTE, seedOf, isSpare, spareDrift, ARMS };

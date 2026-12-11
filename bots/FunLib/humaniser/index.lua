@@ -293,7 +293,6 @@ if Telemetry.GuardsEnabled() then
             NoteGrab = none,
             Engaged = function() return true end,
             GrabCast = none,
-            GrabCreep = function() return true end,
             HoldsCase2 = no,
             HoldsChannel = no,
             ResetCache = none

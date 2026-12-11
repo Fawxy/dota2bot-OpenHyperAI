@@ -142,12 +142,12 @@ export const DEFAULTS = {
      *  (batch rc1 + rc1r, lobby user_lobby_rc_1). Off: OHA's answer; both arms log each run of negative answers (ev=clamp, on=0 the shadow). */
     RetreatClamp: true,
     /** Track B, BACKLOG [D11] (oha_sanity.ts): during team roam's last-hit grab `J.IsGoingOnSomeone` is false (the grab sets no
-     *  target, so engage branches cast at a stale hero), and team roam's Think attacks only the creep its latest desire call
-     *  picked. Off: OHA's answers; both arms log ev=sanity kind=grab_cast and grab_creep (on=0 the shadow). */
+     *  target, so engage branches cast at a stale hero). Off: OHA's answer; both arms log ev=sanity kind=grab_cast (on=0 the shadow). */
     RoamGrab: false,
     /** Track B, BACKLOG [D3] (oha_sanity.ts): the escape teleport's case 2 is held by a human ally hero fighting within 1,500
-     *  and exempts Huskar, and Slark from level 6; no teleport starts within 2 s of an enemy hero's hit with one within 1,200.
-     *  Off: OHA's answers; both arms log ev=sanity kind=tp_ally, tp_exempt and tp_hit (on=0 the shadow). */
+     *  and exempts Huskar, and Slark from level 6; no teleport starts within 2 s of an enemy hero's hit while an enemy hero can
+     *  reach the hero with a ready interrupt. Off: OHA's answers; both arms log ev=sanity kind=tp_ally, tp_exempt and tp_hit
+     *  (on=0 the shadow), and tp_free for a hit with no interrupt in reach. */
     EscapeTp: false,
 };
 

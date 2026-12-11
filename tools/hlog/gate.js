@@ -73,7 +73,7 @@ function measures(store, g, { at, until }) {
 }
 
 function cellOf(label) {
-    const m = label.match(/_([A-Z])_(rad|dire)_\d+$/);
+    const m = label.match(/_([A-Z]|s\d+)_(rad|dire)_\d+$/);
     return m ? `${m[1]}_${m[2]}` : label;
 }
 

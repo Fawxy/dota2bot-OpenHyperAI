@@ -60,19 +60,6 @@ check("grab off: OHA's answer stands", M.Engaged(bot) == true)
 l = sanity("grab_cast")
 check("grab off: a new run writes the shadow", #l == 2 and has(l[2], "on=0"), l[2])
 
--- The creep: Think attacks the creep only when the latest desire call picked it.
-reset()
-local creep = { IsNull = function() return false end }
-M.NoteGrab(bot, true)
-check("creep: the creep this call picked is attacked", M.GrabCreep(bot, creep) == true)
-M.NoteGrab(bot, false)
-check("creep on: a creep from an earlier call is refused", M.GrabCreep(bot, creep) == false)
-M.GrabCreep(bot, creep)
-l = sanity("grab_creep")
-check("creep: one line for that creep", #l == 1 and has(l[1], "why=stale", "on=1"), l[1])
-Ours.RoamGrab = false
-check("creep off: OHA attacks it", M.GrabCreep(bot, { IsNull = function() return false end }) == true)
-
 -- Case 2: a human ally fighting nearby holds it; an idle human or a fighting bot ally (OHA's own attack-mode count) does not.
 reset()
 allies = { bot, human }

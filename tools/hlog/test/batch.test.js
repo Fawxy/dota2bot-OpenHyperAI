@@ -171,7 +171,12 @@ fs.appendFileSync(path.join(dir, 'calls.jsonl'), JSON.stringify(args) + '\\n');
 const what = JSON.parse(process.env.FAKE_PLAN)[n] || 'ok';
 if (what === 'curfew') { console.log('testing is closed by the user'); process.exit(1); }
 if (what === 'fail') { console.log('console down'); process.exit(1); }
-const lineup = Object.keys(SEEDS).find(k => String(SEEDS[k]) === opt('--seed'));
+const lineup = Object.keys(SEEDS).find(k => String(SEEDS[k]) === opt('--seed')) || 'A';
+if (what === 'stop' || what === 'stoprep') {
+    const home = process.env.HOME;
+    fs.mkdirSync(path.join(home, '.dotactl', 'batches'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.dotactl', 'batches', 'bt.stop'), JSON.stringify({ atRep: what === 'stoprep' }));
+}
 const sets = args.filter((a, i) => args[i - 1] === '--set');
 const bots = [];
 for (const team of [2, 3]) LINEUPS[lineup][team].forEach((h, i) => bots.push({ pid: bots.length, hero: what === 'badlineup' && !bots.length ? 'axe' : h, team, pos: i + 1 }));
@@ -184,9 +189,10 @@ fs.writeFileSync(log, [\`10/29 10:00:00 [DOTACTL] ev=start worktree=w mode=bots 
 console.log('log: ' + log);
 `;
 
-function runBatch(spec, fakePlan, dir) {
+function runBatch(spec, fakePlan, dir, { pre } = {}) {
     const home = path.join(dir, 'home');
     fs.mkdirSync(home, { recursive: true });
+    if (pre) pre(home);
     fs.writeFileSync(path.join(dir, 'fake.js'), FAKE);
     const file = path.join(dir, 'spec.json');
     fs.writeFileSync(file, JSON.stringify({ ...spec, dotactl: path.join(dir, 'fake.js') }));
@@ -379,4 +385,102 @@ test('batch decided: judged only with er and both arms; an error while judging g
     assert.strictEqual(calls, 0);
     assert.strictEqual(decided({ er: 'e.json' }, man, [], stop), true);
     assert.strictEqual(decided({ er: 'e.json' }, man, [], () => { throw new Error('bad log'); }), false);
+});
+
+const labelsOf = r => r.calls.map(a => a[a.indexOf('--label') + 1]);
+const stopFile = dir => path.join(dir, 'home', '.dotactl', 'batches', 'bt.stop');
+
+test('batch stop: a plain stop asked during a game stops before the next one, banks what finished, exits 5 and clears the file', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'batch-'));
+    const r = runBatch(BSPEC, ['ok', 'stop'], dir);
+    assert.strictEqual(r.status, 5, r.out);
+    assert.deepStrictEqual(labelsOf(r), ['bt_A_on_1', 'bt_A_off_1']);
+    assert.match(r.out, /stopped: stop requested; 2 games done, 2 left/);
+    assert.deepStrictEqual(r.bank.map(e => e.label).sort(), ['bt_A_off_1', 'bt_A_on_1']);
+    assert.ok(!fs.existsSync(stopFile(dir)));
+    // The resume runs only what is left, skipping the ok labels, and finishes with exit 0.
+    fs.unlinkSync(path.join(dir, 'calls.jsonl'));
+    fs.unlinkSync(path.join(dir, 'n'));
+    const again = runBatch(BSPEC, [], dir);
+    assert.strictEqual(again.status, 0, again.out);
+    assert.deepStrictEqual(labelsOf(again), ['bt_B_off_2', 'bt_B_on_2']);
+});
+
+test('batch stop: --at-rep asked mid-rep finishes the rep (every arm has the same games) and stops at the next rep', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'batch-'));
+    const r = runBatch(BSPEC, ['stoprep'], dir);
+    assert.strictEqual(r.status, 5, r.out);
+    assert.deepStrictEqual(labelsOf(r), ['bt_A_on_1', 'bt_A_off_1']);
+    assert.match(r.out, /stopped: stop requested at the end of rep 1; 2 games done, 2 left/);
+    // A resumed batch whose first game opens rep 2: an at-rep stop asked in that game still lets rep 2 finish.
+    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'batch-'));
+    const spec3 = { ...BSPEC, lineups: ['A', 'B', 'C'] };
+    const first = runBatch(spec3, ['ok', 'ok', 'fail', 'fail'], dir2);
+    assert.strictEqual(first.status, 1, first.out);
+    fs.unlinkSync(path.join(dir2, 'calls.jsonl'));
+    fs.unlinkSync(path.join(dir2, 'n'));
+    const resumed = runBatch(spec3, ['stoprep'], dir2);
+    assert.strictEqual(resumed.status, 5, resumed.out);
+    assert.deepStrictEqual(labelsOf(resumed), ['bt_B_off_2', 'bt_B_on_2']);
+    assert.match(resumed.out, /stopped: stop requested at the end of rep 2/);
+});
+
+test('batch stop: a stop file left from an earlier run is removed at the start and the batch runs to the end', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'batch-'));
+    const r = runBatch(BSPEC, [], dir, { pre: home => {
+        fs.mkdirSync(path.join(home, '.dotactl', 'batches'), { recursive: true });
+        fs.writeFileSync(path.join(home, '.dotactl', 'batches', 'bt.stop'), '{}');
+    } });
+    assert.strictEqual(r.status, 0, r.out);
+    assert.match(r.out, /removed a stale stop file/);
+    assert.strictEqual(r.calls.length, 4);
+});
+
+test('batch stop: --stop writes the request file (plain or at-rep) and exits 0; a missing name is a usage error', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'batch-'));
+    const env = { ...process.env, HOME: dir, USERPROFILE: dir };
+    const run = (...a) => spawnSync(process.execPath, [path.resolve(__dirname, '../batch.js'), ...a], { encoding: 'utf8', env });
+    const file = path.join(dir, '.dotactl', 'batches', 'x1.stop');
+    assert.strictEqual(run('--stop', 'x1').status, 0);
+    assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).atRep, false);
+    assert.strictEqual(run('--stop', 'x1', '--at-rep').status, 0);
+    assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).atRep, true);
+    assert.strictEqual(run('--stop').status, 2);
+});
+
+test('batch stopReason: at-rep stops only where a rep opens, whatever the arm order', () => {
+    const { stopReason } = require('../batch');
+    const games = plan({ ...SPEC, lineups: ['A', 'B'], arms: { a: {}, b: {}, c: {} } });
+    const at = games.map((_, i) => stopReason({ atRep: true }, games, i, i));
+    assert.deepStrictEqual(at.map(Boolean), [true, false, false, true, false, false]);
+    assert.ok(games.every((_, i) => stopReason({ atRep: false }, games, i, i)));
+    assert.strictEqual(stopReason(undefined, games, 0, 0), undefined);
+});
+
+test('batch spare lineup: s24 runs seed 24, labels <name>_s24_<arm>_<rep>, goes in the remote job body, and is read by the label parsers', () => {
+    const { remoteJob } = require('../batch');
+    const spec = { ...SPEC, lineups: ['s24', 'A'], arms: { on: { set: [] }, off: { set: OFF } } };
+    const games = plan(spec);
+    assert.deepStrictEqual(games.map(g => [g.label, g.seed]), [['s1_s24_on_1', 24], ['s1_s24_off_1', 24], ['s1_A_off_2', 30], ['s1_A_on_2', 30]]);
+    assert.strictEqual(runArgs(spec, games[0])[runArgs(spec, games[0]).indexOf('--seed') + 1], '24');
+    const rspec = { name: 'r', remote: true, until: '10:00', lineups: ['s24'], arms: { on: { branch: 'remote/x/on', sha: 'a'.repeat(40) } } };
+    assert.strictEqual(remoteJob(rspec, plan(rspec)[0]).seed, 24);
+    const { runLabel, parseLabel } = require('../label');
+    assert.deepStrictEqual(runLabel('s1_s24_on_1'), { batch: 's1', lineup: 's24', arm: 'on', seat: null, rep: 1 });
+    assert.deepStrictEqual([parseLabel('p_s22_onrad_3').lineup, parseLabel('p_s22_onrad_3').seat], ['s22', 2]);
+});
+
+test('batch spare lineup: an unknown lineup is a usage error; a spare batch runs, notes the unchecked heroes and fails drifting heroes', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'batch-'));
+    const bad = runBatch({ ...BSPEC, lineups: ['A', 's99'] }, [], dir);
+    assert.strictEqual(bad.status, 2);
+    assert.match(bad.out, /unknown lineup s99/);
+    const ok = runBatch({ ...BSPEC, lineups: ['s24'] }, [], fs.mkdtempSync(path.join(os.tmpdir(), 'batch-')));
+    assert.strictEqual(ok.status, 0, ok.out);
+    assert.match(ok.out, /note: s24: spare lineup/);
+    assert.ok(ok.calls.every(a => a[a.indexOf('--seed') + 1] === '24'));
+    assert.deepStrictEqual(ok.bank.map(e => e.label).sort(), ['bt_s24_off_1', 'bt_s24_on_1']);
+    const drift = runBatch({ ...BSPEC, lineups: ['s24'] }, ['ok', 'badlineup'], fs.mkdtempSync(path.join(os.tmpdir(), 'batch-')));
+    assert.strictEqual(drift.status, 1, drift.out);
+    assert.match(drift.out, /heroes differ from the first s24 game/);
 });

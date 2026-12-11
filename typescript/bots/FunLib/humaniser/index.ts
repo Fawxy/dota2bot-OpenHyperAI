@@ -219,7 +219,7 @@ if (Telemetry.GuardsEnabled()) {
     // An error gives OHA's own retreat desire back for that call.
     Telemetry.GuardModule("RetreatClamp", RetreatClamp, { Apply: (_bot: unknown, d: number) => d });
     // An error gives OHA's own answer for that call: engaged, the creep attacked, the teleport not held.
-    Telemetry.GuardModule("OhaSanity", OhaSanity, { NoteGrab: none, Engaged: () => true, GrabCast: none, GrabCreep: () => true, HoldsCase2: no, HoldsChannel: no, ResetCache: none });
+    Telemetry.GuardModule("OhaSanity", OhaSanity, { NoteGrab: none, Engaged: () => true, GrabCast: none, HoldsCase2: no, HoldsChannel: no, ResetCache: none });
     Telemetry.GuardModule("Retreat", Retreat, { Desire: none, Think: none, Tick: none, Running: no, Owns: no, On: no, Fountain: none, TowerOnUs: none, ResetCache: none });
 }
 if (Telemetry.GuardsEnabled()) {

@@ -5,8 +5,7 @@
  *
  * `Ours.RoamGrab` (mode_team_roam_generic.lua, jmz_func.lua `J.IsGoingOnSomeone`): team roam's last-hit grab sets no target,
  * so `GetTarget` keeps a hero an earlier mode set, and `IsGoingOnSomeone` counting team roam sends every hero's engage
- * branch at that hero. During the grab it is false (`kind=grab_cast`); team roam's Think attacks only the creep its latest
- * desire call picked (`kind=grab_creep`: a creep from an earlier call survives the early returns).
+ * branch at that hero. During the grab it is false (`kind=grab_cast`).
  *
  * `Ours.EscapeTp` (ability_item_usage_generic.lua `item_tpscroll`): case 2 of the escape teleport is held by a human ally
  * hero fighting nearby (`kind=tp_ally`; OHA counts only allies in attack mode, which a human never is) and exempts Huskar,
@@ -117,12 +116,10 @@ interface Grab {
 
 const grabs: Record<number, Grab | undefined> = {};
 const runs: Record<string, number | undefined> = {};
-const refusedCreep: Record<number, Unit | undefined> = {};
 
 export function ResetCache(): void {
     for (const k in grabs) delete grabs[k as unknown as number];
     for (const k in runs) delete runs[k];
-    for (const k in refusedCreep) delete refusedCreep[k as unknown as number];
 }
 
 function hpPct(bot: Unit): number {
@@ -177,18 +174,6 @@ export function GrabCast(pid: number, at: number): number | undefined {
     const g = grabs[pid];
     if (g === undefined) return undefined;
     return at - g.asked >= 0 && at - g.asked <= SETTINGS.CastWindow ? 1 : undefined;
-}
-
-/** Team roam's Think, before it attacks `creep`: false for a creep the latest desire call did not pick, switch on. */
-export function GrabCreep(bot: Unit, creep: Unit): boolean {
-    const pid = bot.GetPlayerID();
-    if (grabs[pid]?.on === true) return true;
-    const on = Ours.On("RoamGrab");
-    if (refusedCreep[pid] !== creep) {
-        refusedCreep[pid] = creep;
-        line(bot, "grab_creep", on, "stale");
-    }
-    return !on;
 }
 
 /** The pid of a human ally hero fighting nearby, if any. A human is a player `IsPlayerBot` says is not a bot, as

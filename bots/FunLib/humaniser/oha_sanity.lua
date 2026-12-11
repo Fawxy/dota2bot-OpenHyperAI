@@ -322,16 +322,12 @@ local function interruptRead(bot)
 end
 local grabs = {}
 local runs = {}
-local refusedCreep = {}
 function ____exports.ResetCache()
     for k in pairs(grabs) do
         __TS__Delete(grabs, k)
     end
     for k in pairs(runs) do
         __TS__Delete(runs, k)
-    end
-    for k in pairs(refusedCreep) do
-        __TS__Delete(refusedCreep, k)
     end
 end
 local function hpPct(bot)
@@ -407,44 +403,30 @@ function ____exports.GrabCast(pid, at)
     end
     return at - g.asked >= 0 and at - g.asked <= ____exports.SETTINGS.CastWindow and 1 or nil
 end
---- Team roam's Think, before it attacks `creep`: false for a creep the latest desire call did not pick, switch on.
-function ____exports.GrabCreep(bot, creep)
-    local pid = bot:GetPlayerID()
-    local ____opt_5 = grabs[pid]
-    if (____opt_5 and ____opt_5.on) == true then
-        return true
-    end
-    local on = Ours.On("RoamGrab")
-    if refusedCreep[pid] ~= creep then
-        refusedCreep[pid] = creep
-        line(bot, "grab_creep", on, "stale")
-    end
-    return not on
-end
 --- The pid of a human ally hero fighting nearby, if any. A human is a player `IsPlayerBot` says is not a bot, as
 -- `LaneConfig.IsAllyOfHuman` reads it: in a bots-only smoke game (sanity2_smoke2, 11:08) a unit near Sniper answered
 -- `IsBot()` false.
 local function humanFighting(bot)
     for ____, a in ipairs(bot:GetNearbyHeroes(____exports.SETTINGS.AllyRange, false, BotMode.None) or ({})) do
         do
-            local __continue37
+            local __continue32
             repeat
                 if a:IsNull() or not a:IsAlive() or a:IsIllusion() then
-                    __continue37 = true
+                    __continue32 = true
                     break
                 end
                 local pid = a:GetPlayerID()
                 if pid == bot:GetPlayerID() or pid < 0 or IsPlayerBot(pid) then
-                    __continue37 = true
+                    __continue32 = true
                     break
                 end
                 local t = a:GetAttackTarget()
                 if t ~= nil and t ~= nil and not t:IsNull() and t:IsHero() and t:GetTeam() ~= bot:GetTeam() or HeroHit.Recent(a, ____exports.SETTINGS.AllyHit) then
                     return pid
                 end
-                __continue37 = true
+                __continue32 = true
             until true
-            if not __continue37 then
+            if not __continue32 then
                 break
             end
         end
@@ -455,13 +437,13 @@ end
 function ____exports.HoldsCase2(bot)
     local name = bot:GetUnitName()
     local exempt = name == "npc_dota_hero_huskar" or name == "npc_dota_hero_slark" and bot:GetLevel() >= ____exports.SETTINGS.SlarkLevel
-    local ____exempt_7
+    local ____exempt_5
     if exempt then
-        ____exempt_7 = nil
+        ____exempt_5 = nil
     else
-        ____exempt_7 = humanFighting(bot)
+        ____exempt_5 = humanFighting(bot)
     end
-    local human = ____exempt_7
+    local human = ____exempt_5
     if not exempt and human == nil then
         return false
     end

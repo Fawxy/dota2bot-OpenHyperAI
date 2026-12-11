@@ -4293,7 +4293,7 @@ export const EVENTS = {
     },
     /** OHA sanity bundle 2 (oha_sanity.ts; `on` 0 is the off arm's shadow): one run of refusals (asks under 1 s apart), at its
      *  first ask. `kind`: grab_cast (`J.IsGoingOnSomeone` asked during team roam's last-hit grab, `Ours.RoamGrab`), grab_creep
-     *  (team roam's Think about to attack a creep its latest desire call did not pick), tp_ally (case 2 of the escape teleport
+     *  (until oha-sanity-fixes merged the fix: team roam's Think about to attack a creep its latest desire call did not pick), tp_ally (case 2 of the escape teleport
      *  with a human ally hero fighting within 1,500, `Ours.EscapeTp`), tp_exempt (case 2 for Huskar, or Slark from level 6),
      *  tp_hit (a teleport OHA chose within 2 s of an enemy hero's hit with an enemy hero able to reach it with a ready
      *  interrupt), tp_free (the same hit with no such enemy: let through on both arms), tp_go (a teleport OHA's Lua let
