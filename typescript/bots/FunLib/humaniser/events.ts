@@ -1291,6 +1291,9 @@ export const EVENTS = {
         rel: "str",
         i: "num",
         step: "str",
+        /** ph=cue: an actor `pid` starts its rep's cue (`step` its first) `secs` into the rep, its team's casts released; ph=step
+         *  carries `cue` 1 for a cue's steps. */
+        cue: "num",
         ok: "num",
         fail: "str",
         hp: "num",
