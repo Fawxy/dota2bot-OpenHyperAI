@@ -1660,7 +1660,7 @@ The harass opening's window (harass_offer.ts, slice oha-harass; the batch's line
 - `ne` num: Enemy heroes in sight in reach within the window.
 - `vis` num: Enemy heroes in sight within 1,600.
 - `fog` num: Unseen enemy positions within 1,600 plus their run since the sighting (350 a second, capped 1,200).
-- `fne` num: Unseen enemy heroes last seen within 3 s that reach the hero within the window (from their last place, reach grown by their run since), and their damage: each one's last estimate on this hero made within 6 s, over the window in proportion (0 without one).
+- `fne` num: Unseen enemy heroes last seen within 3 s that reach the hero within the window (from their last place, reach grown by their run since), and their damage: each one's last estimate on this hero made within 6 s, as it was made (0 without one). Their stun counts in stn/stm and their arrival in eta and mg.
 - `ncr` num: Enemy creeps (lane and neutral) attacking the hero now, and their damage on it over the window (armour read).
 - `tdmg` num: Enemy towers' damage on the hero over the window from when each would be on it (SafeGather.TowersOn: now if it targets the hero, else after our lane creeps in its reach die).
 - `sus` num: Damage already landing that repeats: the lesser of the landing sampler's two 1 s halves (SafeGather.Steady), over the window. One hit reads 0.

@@ -193,6 +193,31 @@ do -- a chaser that steps into the fog keeps its reach and its last estimate on 
 	check("unseen before any estimate on this hero: in reach with no damage, chip", field(l, "fne") == 1 and field(l, "fdmg") == 0 and field(l, "cls") == "chip", l)
 end
 
+do -- a kept estimate is used as it was made: one made over a short window (a nuke inside it) is not scaled up when the foe comes closer in the fog
+	world({ hp = 1000 })
+	local e = foe(10, 1000, { range = 150, dps = 100 })
+	local l = read()
+	local d = field(l, "dmg")
+	check("in sight at 2.5 s: an estimate over the half second left", d == 50, l)
+	e.CanBeSeen = function() return false end
+	LAST_SEEN[10] = { location = Vector(300, 0), time_since_seen = 1 }
+	l = read()
+	check("unseen and in reach at once: the kept 50, not 300", field(l, "fne") == 1 and field(l, "fdmg") == d, l)
+end
+
+do -- a seen foe, an unseen one and a mate together: the trade reads the seen foe only
+	world()
+	H.GetEstimatedDamageToTarget = function(_, _, _, w) return 100 * w end
+	foe(10, 600, { range = 700, hp = 300 })
+	local g = foe(11, 200, { range = 150, hp = 50 })
+	g.CanBeSeen = function() return false end
+	LAST_SEEN[11] = { location = Vector(200, 0), time_since_seen = 1 }
+	ally(2, 500, 200, { bot = false })
+	local l = read()
+	check("one seen, one unseen in reach; the mate helps against the seen one: ottk from its 300 HP, not the unseen one's 50",
+		field(l, "ne") == 1 and field(l, "fne") == 1 and field(l, "na") == 1 and field(l, "ottk") == 1, l)
+end
+
 do -- enemy creeps and an enemy tower on the hero, with no enemy hero near (the Lich, Warlock and Tiny cases)
 	world({ hp = 100 })
 	local c = MakeCreep({ team = 3, x = 100, y = 0, target = H })

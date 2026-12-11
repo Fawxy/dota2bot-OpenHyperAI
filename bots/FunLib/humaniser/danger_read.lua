@@ -21,7 +21,6 @@ end
 -- End of Lua Library inline imports
 local ____exports = {}
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
-local DamageType = ____dota.DamageType
 local Shop = ____dota.Shop
 local Team = ____dota.Team
 local Tower = ____dota.Tower
@@ -291,7 +290,7 @@ local frames = {}
 local scans = 0
 local lastAt = {}
 local kept = {}
---- By our hero's pid and the enemy's: its last damage estimate on that hero, the window it was over and when.
+--- By our hero's pid and the enemy's: its last damage estimate on that hero and when.
 local estimates = {}
 --- Clears the frames, cadence and what was kept of enemies in sight. Called by tests; hooked nowhere in the bot, as AssistOffer's and HarassOffer's are not (a frame is keyed by `DotaTime()` and goes stale on its own).
 function ____exports.ResetCache()
@@ -549,14 +548,14 @@ local function damageOf(f, from, to, w)
     f.damage[key] = d
     return d
 end
---- The last estimate of `foe` on `me`, over `w` seconds in proportion, when made within `EstimateKept`; else 0.
-local function keptDamage(me, foe, w, now)
+--- The last estimate of `foe` on `me` as it was made, when made within `EstimateKept`; else 0. Not scaled to another window: DamageOn includes ready nukes, so it is no rate.
+local function keptDamage(me, foe, now)
     local ____opt_10 = estimates[me]
     local e = ____opt_10 and ____opt_10[foe]
-    if e == nil or now - e.t > ____exports.SETTINGS.EstimateKept or e.w <= 0 then
+    if e == nil or now - e.t > ____exports.SETTINGS.EstimateKept then
         return 0
     end
-    return e.d * w / e.w
+    return e.d
 end
 local function inputOf(f, bot, at)
     local me = {
@@ -581,7 +580,7 @@ local function inputOf(f, bot, at)
                     __continue75 = true
                     break
                 end
-                phys = phys or bot:GetActualIncomingDamage(1000, DamageType.Physical) / 1000
+                phys = phys or SafeGather.PhysFactor(bot, f.t)
                 ncr = ncr + 1
                 creepDmg = creepDmg + c.dmg * phys / math.max(c.spa, 0.1) * ____exports.SETTINGS.Window
                 __continue75 = true
@@ -609,7 +608,7 @@ local function inputOf(f, bot, at)
             unseen = false,
             dmgOnMe = function(w)
                 local d = damageOf(f, e, me, w)
-                mine[e.pid] = {w = w, d = d, t = f.t}
+                mine[e.pid] = {d = d, t = f.t}
                 return d
             end
         } end
@@ -625,7 +624,7 @@ local function inputOf(f, bot, at)
             stun = g.stun,
             slow = g.slow,
             unseen = true,
-            dmgOnMe = function(w) return keptDamage(me.pid, g.pid, w, f.t) end
+            dmgOnMe = function() return keptDamage(me.pid, g.pid, f.t) end
         }
     end
     return {

@@ -7,7 +7,8 @@
  * It extends the safe-here pieces rather than repeating them: the hero damage is `SpellReady.DamageOn`, our towers' reach
  * `WorldFacts.TowerReach`, an enemy tower's damage `SafeGather.TowersOn`, the damage already landing `SafeGather.Steady`, and
  * where each enemy hero stands `FogMemory.Enemies`. An enemy hero out of sight for at most `FogWithin` is read where it was last
- * seen, its reach grown by its run since, with the damage last estimated on this hero while it was in sight (none if there was none).
+ * seen, its reach grown by its run since, with the damage last estimated on this hero while it was in sight, as it was made (none if
+ * there was none). Its stun counts in `stn`/`stm` and its arrival in `eta` and `mg`, so one near a hero away from cover reads `zone`.
  *
  * The damage the class reads (`tot`) is the enemy heroes' in reach, seen and unseen, plus the creeps attacking the hero and the
  * enemy towers holding it; or the damage already landing in both halves of the landing window, when that is more (a floor, so
@@ -19,7 +20,7 @@
  *
  * `otw` is a raw field: an allied tower holding the hero discounts nothing in `cls`.
  */
-import { DamageType, Shop, Team, Tower, Unit, UnitType, Vector } from "bots/ts_libs/dota";
+import { Shop, Team, Tower, Unit, UnitType, Vector } from "bots/ts_libs/dota";
 import * as FogMemory from "bots/FunLib/humaniser/fog_memory";
 import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
 import * as SpellReady from "bots/FunLib/humaniser/spell_ready";
@@ -366,8 +367,8 @@ let frames: Record<number, Frame | undefined> = {};
 let scans = 0;
 const lastAt: Record<number, number | undefined> = {};
 let kept: Record<number, Record<number, Kept>> = {};
-/** By our hero's pid and the enemy's: its last damage estimate on that hero, the window it was over and when. */
-let estimates: Record<number, Record<number, { w: number; d: number; t: number }>> = {};
+/** By our hero's pid and the enemy's: its last damage estimate on that hero and when. */
+let estimates: Record<number, Record<number, { d: number; t: number }>> = {};
 
 /** Clears the frames, cadence and what was kept of enemies in sight. Called by tests; hooked nowhere in the bot, as AssistOffer's and HarassOffer's are not (a frame is keyed by `DotaTime()` and goes stale on its own). */
 export function ResetCache(): void {
@@ -513,11 +514,11 @@ function damageOf(f: Frame, from: Body, to: Body, w: number): number {
     return d;
 }
 
-/** The last estimate of `foe` on `me`, over `w` seconds in proportion, when made within `EstimateKept`; else 0. */
-function keptDamage(me: number, foe: number, w: number, now: number): number {
+/** The last estimate of `foe` on `me` as it was made, when made within `EstimateKept`; else 0. Not scaled to another window: DamageOn includes ready nukes, so it is no rate. */
+function keptDamage(me: number, foe: number, now: number): number {
     const e = estimates[me]?.[foe];
-    if (e === undefined || now - e.t > SETTINGS.EstimateKept || e.w <= 0) return 0;
-    return (e.d * w) / e.w;
+    if (e === undefined || now - e.t > SETTINGS.EstimateKept) return 0;
+    return e.d;
 }
 
 function inputOf(f: Frame, bot: Unit, at: Vector): AssessIn {
@@ -529,7 +530,7 @@ function inputOf(f: Frame, bot: Unit, at: Vector): AssessIn {
     let creepDmg = 0;
     for (const c of f.creeps) {
         if (c.target !== bot) continue;
-        phys = phys ?? bot.GetActualIncomingDamage(1000, DamageType.Physical) / 1000;
+        phys = phys ?? SafeGather.PhysFactor(bot, f.t);
         ncr++;
         creepDmg += ((c.dmg * phys) / math.max(c.spa, 0.1)) * SETTINGS.Window;
     }
@@ -547,12 +548,12 @@ function inputOf(f: Frame, bot: Unit, at: Vector): AssessIn {
         unseen: false,
         dmgOnMe: (w: number) => {
             const d = damageOf(f, e, me, w);
-            mine[e.pid] = { w, d, t: f.t };
+            mine[e.pid] = { d, t: f.t };
             return d;
         },
     }));
     for (const g of f.ghosts)
-        seen.push({ x: g.x, y: g.y, hull: g.hull, reach: g.reach, speed: g.speed, hp: g.hp, stun: g.stun, slow: g.slow, unseen: true, dmgOnMe: (w: number) => keptDamage(me.pid, g.pid, w, f.t) });
+        seen.push({ x: g.x, y: g.y, hull: g.hull, reach: g.reach, speed: g.speed, hp: g.hp, stun: g.stun, slow: g.slow, unseen: true, dmgOnMe: () => keptDamage(me.pid, g.pid, f.t) });
     return {
         x: at.x,
         y: at.y,

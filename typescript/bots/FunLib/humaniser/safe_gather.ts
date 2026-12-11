@@ -301,7 +301,7 @@ function creepHitsOf(tw: TowerFact): number {
 const physSeen: Record<number, { t: number; f: number } | undefined> = {};
 
 /** The share of physical damage `bot` takes, read once a frame per hero (the lane spot asks about 50 places a frame). */
-function physFactor(bot: Unit, now: number): number {
+export function PhysFactor(bot: Unit, now: number): number {
     const pid = bot.GetPlayerID();
     const seen = physSeen[pid];
     if (seen !== undefined && seen.t === now) return seen.f;
@@ -322,7 +322,7 @@ export function TowersOn(bot: Unit, now: number, place: Vector, window: number):
     let physF: number | undefined;
     for (const tw of enemyTowers(bot, now)) {
         if (dist(tw.at, place) > tw.reach + br) continue;
-        physF = physF ?? physFactor(bot, now);
+        physF = physF ?? PhysFactor(bot, now);
         const onUs = tw.target === bot;
         const dmg = TowerDrawn(tw.dmg * physF, tw.spa, onUs, onUs ? 0 : creepHitsOf(tw), window);
         if (dmg > 0) out.push({ src: "tower", dmg });

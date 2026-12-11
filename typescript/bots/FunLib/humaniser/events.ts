@@ -3718,7 +3718,7 @@ export const EVENTS = {
         vis: "num",
         /** Unseen enemy positions within 1,600 plus their run since the sighting (350 a second, capped 1,200). */
         fog: "num",
-        /** Unseen enemy heroes last seen within 3 s that reach the hero within the window (from their last place, reach grown by their run since), and their damage: each one's last estimate on this hero made within 6 s, over the window in proportion (0 without one). */
+        /** Unseen enemy heroes last seen within 3 s that reach the hero within the window (from their last place, reach grown by their run since), and their damage: each one's last estimate on this hero made within 6 s, as it was made (0 without one). Their stun counts in stn/stm and their arrival in eta and mg. */
         fne: "num",
         fdmg: "num",
         /** Enemy creeps (lane and neutral) attacking the hero now, and their damage on it over the window (armour read). */

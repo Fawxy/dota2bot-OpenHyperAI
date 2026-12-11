@@ -203,7 +203,7 @@ local function __TS__ObjectKeys(obj)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local distToSegment, lanerRows, towerOnMe, enemyTowers, creepHitsOf, physFactor, drawnAt, pressed, exitFrame, pressedBy, exitDamage, drawnField, cutOn, log, frameReader, ask, r1, r2, n0, b01, dist, samplers, laners, towerSeen, towerFacts, TOWER_IDS, physSeen, pressSeen, exitSeen, cutState, frames
+local distToSegment, lanerRows, towerOnMe, enemyTowers, creepHitsOf, drawnAt, pressed, exitFrame, pressedBy, exitDamage, drawnField, cutOn, log, frameReader, ask, r1, r2, n0, b01, dist, samplers, laners, towerSeen, towerFacts, TOWER_IDS, physSeen, pressSeen, exitSeen, cutState, frames
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local DamageType = ____dota.DamageType
 local Team = ____dota.Team
@@ -435,7 +435,8 @@ function creepHitsOf(tw)
     tw.creepHits = hits
     return hits
 end
-function physFactor(bot, now)
+--- The share of physical damage `bot` takes, read once a frame per hero (the lane spot asks about 50 places a frame).
+function ____exports.PhysFactor(bot, now)
     local pid = bot:GetPlayerID()
     local seen = physSeen[pid]
     if seen ~= nil and seen.t == now then
@@ -461,7 +462,7 @@ function ____exports.TowersOn(bot, now, place, window)
                     __continue66 = true
                     break
                 end
-                physF = physF or physFactor(bot, now)
+                physF = physF or ____exports.PhysFactor(bot, now)
                 local onUs = tw.target == bot
                 local dmg = ____exports.TowerDrawn(
                     tw.dmg * physF,
