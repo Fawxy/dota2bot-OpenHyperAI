@@ -24,3 +24,30 @@ if GetDesire ~= nil then
 	do local C = require(GetScriptDirectory()..'/FunLib/humaniser/index').Chooser; GetDesire = C.Gate(GetBot(), 'attack', GetDesire) end
 	do local E = require(GetScriptDirectory()..'/FunLib/humaniser/telemetry').Entry; GetDesire, Think = E('mode_attack.GetDesire', GetDesire), E('mode_attack.Think', Think) end
 end
+-- Ours.FightJoin (Track B ticket 4a, humaniser fight_join.ts): on a join window GetDesire and Think are both Lua; otherwise GetDesire
+-- answers as above (none: -1, Valve's C++ body) and Think is handed back. Think is switched only here, at the mode choice, never
+-- inside a Think: Valve's attack Think on the frames between would copy the target its own GetDesire last cached
+-- (master docs/team/VALVE-MODES-ENGINE.md s3, "Mixing Lua and C++ in attack mode").
+do
+	local FJ = require(GetScriptDirectory()..'/FunLib/humaniser/index').FightJoin
+	if FJ.Enabled() then
+		local innerDesire, innerThink = GetDesire, Think
+		local function joinThink() FJ.Think(bot) end
+		local joining = false
+		GetDesire = function()
+			local d = FJ.Desire(bot)
+			if d ~= nil then
+				Think = joinThink
+				joining = true
+				return d
+			end
+			Think = innerThink
+			if joining then
+				joining = false
+				FJ.Release(bot)
+			end
+			if innerDesire ~= nil then return innerDesire() end
+			return -1
+		end
+	end
+end

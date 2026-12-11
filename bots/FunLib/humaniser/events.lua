@@ -1812,6 +1812,13 @@ ____exports.EVENTS = {
         pid = "num",
         aid = "num",
         kind = "str",
+        jt = "num",
+        ja = "num",
+        jh = "num",
+        jd = "num",
+        jar = "num",
+        jex = "num",
+        png = "num",
         held = "str",
         hs = "str",
         let = "str",
@@ -2432,6 +2439,14 @@ ____exports.EVENTS = {
         mp = "num"
     },
     sustain_courier = {pid = "num", st = "num", dead = "num", d = "num"},
+    join = {
+        pid = "num",
+        aid = "num",
+        tgt = "num",
+        secs = "num",
+        hit = "num",
+        why = "str"
+    },
     clamp = {
         pid = "num",
         on = "num",

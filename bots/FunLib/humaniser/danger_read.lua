@@ -572,6 +572,18 @@ local function inputOf(f, bot, at)
         fountain = f.fountain
     }
 end
+--- The read for this hero standing at `place` instead of where it is (the fight join's spot beside its target), from the same team
+-- frame as the logged line. Runs with telemetry off; nothing is logged.
+function ____exports.At(bot, place)
+    return ____exports.Assess(inputOf(
+        frameOf(
+            bot:GetTeam(),
+            DotaTime()
+        ),
+        bot,
+        place
+    ))
+end
 local function r1(x)
     return math.floor(x * 10 + 0.5) / 10
 end

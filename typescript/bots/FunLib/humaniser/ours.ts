@@ -141,6 +141,10 @@ export const DEFAULTS = {
      *  negative does not hand retreat to Valve's C++ desire; under 40% OHA's answer stands. Merged on
      *  (batch rc1 + rc1r, lobby user_lobby_rc_1). Off: OHA's answer; both arms log each run of negative answers (ev=clamp, on=0 the shadow). */
     RetreatClamp: true,
+    /** Track B ticket 4a (fight_join.ts, D10): a bot walks in to an ally's sustained fight that Valve's attack cannot see (beyond its
+     *  attack range, the ally a human or a bot not in attack mode), through a Lua attack GetDesire and Think on the join window only.
+     *  Off: Valve's attack mode untouched; the same lines logged as a shadow (ev=choice kind=join src=shadow). */
+    FightJoin: false,
 };
 
 export type Feature = keyof typeof DEFAULTS;
