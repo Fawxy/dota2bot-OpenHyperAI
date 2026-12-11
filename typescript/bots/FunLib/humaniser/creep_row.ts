@@ -50,6 +50,7 @@ import { BotMode, DamageType, Unit } from "bots/ts_libs/dota";
 import * as CreepClaim from "bots/FunLib/humaniser/creep_claim";
 import { CreepGold } from "bots/FunLib/humaniser/creep_gold";
 import * as Claims from "bots/FunLib/humaniser/claims";
+import { HumanOn } from "bots/FunLib/humaniser/human_on";
 import * as CreepOffer from "bots/FunLib/humaniser/creep_offer";
 import * as Decider from "bots/FunLib/humaniser/decider";
 import * as Offer from "bots/FunLib/humaniser/offer";
@@ -221,7 +222,7 @@ function mateGoing(bot: Unit, cid: number, now: number): boolean {
     if (mine === undefined) return false;
     for (let i = 1; i <= 5; i++) {
         const m = GetTeamMember(i);
-        if (m === null || m === undefined || m.GetPlayerID() === pid || !m.IsBot()) continue;
+        if (m === null || m === undefined || m.GetPlayerID() === pid) continue;
         const cell = TripTable.RankOf("creep", LaneConfig.PositionOf(m));
         if (cell === undefined || cell >= mine) continue;
         const a = CreepClaim.AnswerOf(m.GetPlayerID(), cid);
@@ -657,18 +658,17 @@ export type Free = "claimed" | "wait" | "human";
 /**
  * Whether the creep is free for this hero, as far as the heroes with a lower `creep` cell go; undefined when it is, else why not. A hero
  * with the lowest cell is always free, with no scan. In order: `claimed` (a lower-cell hero holds a claim on it, `Claims.ClaimsOn`),
- * then over the teammates with a lower cell: `human` (not a bot, in this hero's assigned lane: a human publishes no answers, so its
- * creep is never free) and `wait` (it has the creep on offer and has not refused it yet: its answer, `CreepClaim.AnswerOf`, has no
+ * then over the teammates with a lower cell: `human` (not a bot, on the creep by `HumanOn`: a human publishes no answers, so a creep it
+ * is on is never free) and `wait` (it has the creep on offer and has not refused it yet: its answer, `CreepClaim.AnswerOf`, has no
  * `why`). A fresh answer with a `why` is a refusal (`Consider` sets `why` on every refusal, and the next read after an attempt's end
  * gives `tried`, so a stale `why` from before a go is overtaken by the claim, then by `tried`); no answer, or a stale one, is not on offer.
  */
-export function FreeFor(this: void, bot: Unit, cid: number, now: number): Free | undefined {
+export function FreeFor(this: void, bot: Unit, cid: number, now: number, creep?: Unit): Free | undefined {
     const pid = bot.GetPlayerID();
     const pos = LaneConfig.PositionOf(bot);
     const mine = TripTable.RankOf("creep", pos);
     if (mine === undefined || !TripTable.Outranked("creep", pos)) return undefined;
     for (const c of Claims.ClaimsOn(Claims.CreepTarget(cid))) if (c.pid !== pid && c.k === "lh" && c.rank !== undefined && c.rank < mine) return "claimed";
-    const lane = bot.GetAssignedLane();
     let wait = false;
     for (let i = 1; i <= 5; i++) {
         const m = GetTeamMember(i);
@@ -676,7 +676,7 @@ export function FreeFor(this: void, bot: Unit, cid: number, now: number): Free |
         const cell = TripTable.RankOf("creep", LaneConfig.PositionOf(m));
         if (cell === undefined || cell >= mine) continue;
         if (!m.IsBot()) {
-            if (m.GetAssignedLane() === lane) return "human";
+            if (HumanOn(m, creep)) return "human";
             continue;
         }
         const a = CreepClaim.AnswerOf(m.GetPlayerID(), cid);
@@ -920,7 +920,7 @@ export function Consider(this: void, bot: Unit, cands: CreepOffer.Candidate[]): 
         else if (held) why = "held";
         else if (lastCid[pid] === c.cid) why = "tried";
         else {
-            why = k === "lh" ? FreeFor(bot, c.cid, now) : undefined;
+            why = k === "lh" ? FreeFor(bot, c.cid, now, c.creep) : undefined;
             if (why === undefined) why = Claim(factsOf(bot, c));
         }
         if (why !== undefined && why !== "kind" && why !== "early") {
@@ -1041,7 +1041,7 @@ function castPass(bot: Unit, cands: CreepOffer.Candidate[], whys: Record<number,
         if (!cannot && !weigh) continue;
         let no: string | undefined = gate ?? (lastCid[pid] === c.cid ? "tried" : undefined);
         if (no === undefined) {
-            if (FreeFor(bot, c.cid, now) !== undefined || mateGoing(bot, c.cid, now) || Claims.ClaimsOn(Claims.CreepTarget(c.cid)).length > 0) no = "claimed";
+            if (FreeFor(bot, c.cid, now, c.creep) !== undefined || mateGoing(bot, c.cid, now) || Claims.ClaimsOn(Claims.CreepTarget(c.cid)).length > 0) no = "claimed";
             else if (c.facts().kb === "mate") no = "mate";
         }
         let p: SpellSecure.Answer | undefined;

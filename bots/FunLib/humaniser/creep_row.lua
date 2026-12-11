@@ -157,6 +157,8 @@ local CreepClaim = require(GetScriptDirectory().."/FunLib/humaniser/creep_claim"
 local ____creep_gold = require(GetScriptDirectory().."/FunLib/humaniser/creep_gold")
 local CreepGold = ____creep_gold.CreepGold
 local Claims = require(GetScriptDirectory().."/FunLib/humaniser/claims")
+local ____human_on = require(GetScriptDirectory().."/FunLib/humaniser/human_on")
+local HumanOn = ____human_on.HumanOn
 local CreepOffer = require(GetScriptDirectory().."/FunLib/humaniser/creep_offer")
 local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
 local Offer = require(GetScriptDirectory().."/FunLib/humaniser/offer")
@@ -249,7 +251,7 @@ function mateGoing(bot, cid, now)
                 local __continue18
                 repeat
                     local m = GetTeamMember(i)
-                    if m == nil or m == nil or m:GetPlayerID() == pid or not m:IsBot() then
+                    if m == nil or m == nil or m:GetPlayerID() == pid then
                         __continue18 = true
                         break
                     end
@@ -402,11 +404,11 @@ function casts()
 end
 --- Whether the creep is free for this hero, as far as the heroes with a lower `creep` cell go; undefined when it is, else why not. A hero
 -- with the lowest cell is always free, with no scan. In order: `claimed` (a lower-cell hero holds a claim on it, `Claims.ClaimsOn`),
--- then over the teammates with a lower cell: `human` (not a bot, in this hero's assigned lane: a human publishes no answers, so its
--- creep is never free) and `wait` (it has the creep on offer and has not refused it yet: its answer, `CreepClaim.AnswerOf`, has no
+-- then over the teammates with a lower cell: `human` (not a bot, on the creep by `HumanOn`: a human publishes no answers, so a creep it
+-- is on is never free) and `wait` (it has the creep on offer and has not refused it yet: its answer, `CreepClaim.AnswerOf`, has no
 -- `why`). A fresh answer with a `why` is a refusal (`Consider` sets `why` on every refusal, and the next read after an attempt's end
 -- gives `tried`, so a stale `why` from before a go is overtaken by the claim, then by `tried`); no answer, or a stale one, is not on offer.
-function ____exports.FreeFor(bot, cid, now)
+function ____exports.FreeFor(bot, cid, now, creep)
     local pid = bot:GetPlayerID()
     local pos = LaneConfig.PositionOf(bot)
     local mine = TripTable.RankOf("creep", pos)
@@ -418,7 +420,6 @@ function ____exports.FreeFor(bot, cid, now)
             return "claimed"
         end
     end
-    local lane = bot:GetAssignedLane()
     local wait = false
     do
         local i = 1
@@ -440,7 +441,7 @@ function ____exports.FreeFor(bot, cid, now)
                         break
                     end
                     if not m:IsBot() then
-                        if m:GetAssignedLane() == lane then
+                        if HumanOn(m, creep) then
                             return "human"
                         end
                         __continue105 = true
@@ -569,7 +570,7 @@ function castPass(bot, cands, whys, recs, now, gate, shadow)
                 end
                 local no = gate or (lastCid[pid] == c.cid and "tried" or nil)
                 if no == nil then
-                    if ____exports.FreeFor(bot, c.cid, now) ~= nil or mateGoing(bot, c.cid, now) or #Claims.ClaimsOn(Claims.CreepTarget(c.cid)) > 0 then
+                    if ____exports.FreeFor(bot, c.cid, now, c.creep) ~= nil or mateGoing(bot, c.cid, now) or #Claims.ClaimsOn(Claims.CreepTarget(c.cid)) > 0 then
                         no = "claimed"
                     elseif c.facts().kb == "mate" then
                         no = "mate"
@@ -1497,7 +1498,7 @@ function ____exports.Consider(bot, cands)
             else
                 local ____temp_89
                 if k == "lh" then
-                    ____temp_89 = ____exports.FreeFor(bot, c.cid, now)
+                    ____temp_89 = ____exports.FreeFor(bot, c.cid, now, c.creep)
                 else
                     ____temp_89 = nil
                 end

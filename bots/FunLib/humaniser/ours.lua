@@ -104,6 +104,7 @@ ____exports.DEFAULTS = {
     FightFirst = true,
     BusyFirst = true,
     FarmLoop = true,
+    HandsOff = true,
     Threat = false,
     Retreat = false,
     MidWater = false,
