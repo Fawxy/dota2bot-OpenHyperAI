@@ -56,9 +56,18 @@ export const BOT = {
     /** What the bot could do this second, up to 12:00, both arms (slice lane-activity): reachable last hits and denies offered. */
     ol: "num",
     od: "num",
-    /** Attack range, nearest visible enemy hero within 1,200 (absent if none). */
+    /** The bot's own attack range (`GetAttackRange`), up to 12:00; always present then. */
     ar: "num",
+    /** Distance to the nearest living enemy hero within 1,200 that the bot can see, up to 12:00 (absent if none). */
     ed: "num",
+    /** Distance to the nearest living enemy hero in the team's sight within 3,000, all game (fog_memory.ts; absent if none). Bots only. */
+    vd: "num",
+    /**
+     * The living enemy heroes out of the team's sight last seen within 3,000 of the hero, all game, nearest first (fog_memory.ts
+     * `UnseenNear`): `pid:dist:tss`, the distance to the last-seen place and the seconds since (one decimal), joined by `;`.
+     * Absent if none. With `vd`, a second reads as an enemy in sight, one just lost to fog, or none near. Bots only.
+     */
+    fog: "str",
     /**
      * Damage sources, all game (view `hp_loss`): raw HP; damaged in the last second by a hero, a creep, a tower (the API's
      * flags); enemy heroes, enemy lane creeps, neutrals and enemy towers within 1,600 whose attack target is this bot.
@@ -384,7 +393,7 @@ export const EVENTS = {
         /** The creep's id for this log (Telemetry CreepId; joins an ev=idle_swing). */
         cid: "num",
     },
-    /** The human player's state, printed every frame (noisy). Bots log `snap` instead. */
+    /** A human player's hero and team, once, on the first frame it is seen; its state is in `snap` (`human`) like a bot's. */
     player: {
         pid: "num",
         hero: "str",
@@ -467,6 +476,34 @@ export const EVENTS = {
         held: "num",
         /** Distance from the hero to where OHA sends it (its assigned lane's own front, `GetLaneFrontLocation` amount 0), as it fires. */
         d: "num",
+    },
+    /**
+     * OHA retreat's hand-off to Valve (retreat_fall.ts, all game, both teams): a negative `GetDesire` from
+     * `mode_retreat_generic.lua` runs Valve's C++ retreat desire instead, so each stretch of negative returns is one episode.
+     * Noted after `Ours.RetreatClamp`: with it on, only the negatives it leaves (under 40% HP) are hand-offs; OHA's own
+     * negative runs, clamped or not, are `ev=clamp`'s.
+     * `ph` start (the first negative return) or end (the first return of zero or more). `d` the return on that call; `drop` 1
+     * when the laning-stage -0.75 was applied on it and `push` 1 when that drop alone took it below zero (start); `un` OHA's
+     * own count of enemy heroes last seen within 3,200 in the last 5 s and `ne` its enemy heroes in sight within 1,600 (absent
+     * when the formula returned first); `hp` the hero's HP share (percent); `am`, `ad` the active mode and its desire (the
+     * engine's: Valve's C++ retreat while retreat leads). End: `secs` the episode's length, `dmin` its lowest return, `calls`
+     * its negative returns and `npush` those the drop alone took below zero.
+     */
+    retreat_fall: {
+        pid: "num",
+        ph: "str",
+        d: "num",
+        drop: "num",
+        push: "num",
+        un: "num",
+        ne: "num",
+        hp: "num",
+        am: "str",
+        ad: "num",
+        secs: "num",
+        dmin: "num",
+        calls: "num",
+        npush: "num",
     },
     /** Overrides.VisionMap (probe games only, `vision_map.ts`): the map's height grid and trees for a sight model. `kind`
      *  start (the box and `step`, `src` api | fallback), h (a row: `y`, `x0`, `n` cells, `hex` one digit a cell, the
@@ -3094,6 +3131,8 @@ export const EVENTS = {
         lane: "num",
         /** The planned hit second. */
         slot: "num",
+        /** `kind=push_lane` (logs of oha-push-fix's smokes and batch pf1, before the code's deletion; branch oha-push-fix at 5e65d0b8; one line per change of a hero's lane pick, `lane` 0 for none, `why` best, stick or none, or off on the shadow): each lane's read as `<lane>:<wave>/<hero>/<foes>/<ours>`, its wave's distance to its attackable enemy tower, the hero's to that wave (`-` with no tower to hit), and the visible enemy heroes and ours (itself included) within 1,600 of the wave. */
+        pls: "str",
         /** `kind=rune_detour` (logs before the row's deletion, oha-rune-detour-delete; so are `ex` and `dr`): the own jungle bounty's rune id. */
         rune: "num",
         /** `kind=rune_detour`: the smallest detour the pass read (s): the walk by the rune to the lane front, less the walk there. */
@@ -3636,6 +3675,100 @@ export const EVENTS = {
      * at the end (0 dead; the last seen while out of sight), `ehm` its max HP last seen, `edead` 1 when it died in it, `eunseen` 1 when out of sight at the end, `wlen` the
      * window's seconds (shorter when it died).
      */
+    /** The danger read (danger_read.ts), shadow: one line a second per living bot hero up to 20:00. What the enemy heroes that can reach the hero within 3 s would do, and its walk to cover. Decides nothing. Absent fields are absent. */
+    danger: {
+        pid: "num",
+        /** The hero's HP and HP percent (integer). */
+        hp: "num",
+        hpp: "num",
+        /** Estimated damage on the hero over the window from the enemies in reach (SpellReady.DamageOn, each over the time left after it arrives). */
+        dmg: "num",
+        /** Their ready stun seconds summed and the longest; their ready slow seconds summed. */
+        stn: "num",
+        stm: "num",
+        slw: "num",
+        /** Enemy heroes in reach within the window. */
+        ne: "num",
+        /** Visible enemy heroes within 1,600. */
+        vis: "num",
+        /** Unseen enemy positions within 1,600 plus their run since the sighting (350 a second, capped 1,200). */
+        fog: "num",
+        /** Seconds until the nearest visible enemy within 1,600 is in reach (absent if none). */
+        eta: "num",
+        /** Seconds to walk inside the nearest allied tower's reach (0 inside; absent with no tower), to within 1,200 of our fountain, and the lesser of the two. */
+        wt: "num",
+        wf: "num",
+        wc: "num",
+        /** Margin: eta less the walk to cover, less the longest ready stun when negative before it. Positive reaches cover first, negative is caught (absent without eta). */
+        mg: "num",
+        /** Tier (1..4) of an allied tower whose reach holds the hero, else 0; 1 when an enemy tower's reach does. Raw: discounts nothing in `cls`. */
+        otw: "num",
+        etw: "num",
+        /** Our other heroes (humans too) that reach some enemy in reach within the window. */
+        na: "num",
+        /** Seconds for our heroes in reach to kill the enemy that dies soonest, and for the enemies to kill this hero; capped 30 (tttk absent with no damage). */
+        ottk: "num",
+        tttk: "num",
+        /** `lethal` (dmg at least HP), else `zone` (mg under 0), else `chip` (an enemy in reach), else `safe`. */
+        cls: "str",
+    },
+    /**
+     * The leash shadow (leash_shadow.ts; design 2026-12-11-leash-read.md s5): where the leash read would stand a hero beside where its row stands
+     * it. `use` the consumer: `creep` (the lane creep read, `ph=offer` at the opportunity's first snapshot and `ph=act` when the hero begins its
+     * attack on the creep), `harass` (the harass go decision, row or shadow cycle), `swing` (each attack of the harass window, the row's) or `stand`
+     * (once a second for a melee hero in Valve's laning with no task of ours). Written by the existing paths; nothing is ordered. Switch:
+     * `Humaniser.Telemetry.Leash`.
+     */
+    leash: {
+        use: "str",
+        pid: "num",
+        /** The attempt id of the line beside it (absent where none is begun), and the target: a creep's `cid` or `hero:<pid>`. */
+        aid: "num",
+        tgt: "str",
+        /** `offer` (at the go decision) or `act` (at the swing order, the hero's real place). */
+        ph: "str",
+        /** The hero's place. */
+        hx: "num",
+        hy: "num",
+        /** The spot our row uses now (StandSpot, PickSpot, or the hero's place at `act`), its clearance on the leash's reach, and the seconds to walk there. */
+        sx: "num",
+        sy: "num",
+        cl0: "num",
+        wk0: "num",
+        /** The leash's spot, its clearance and walk seconds. */
+        bx: "num",
+        by: "num",
+        cl1: "num",
+        wk1: "num",
+        /** The binding enemy's pid, its source (`attack` or the spell's name), its total reach, the band width (our reach less its, hero targets) and `MinBand` (its speed times our attack point; `bw` already holds the step). */
+        bind: "num",
+        bsrc: "str",
+        brch: "num",
+        bw: "num",
+        mb: "num",
+        /** The band against counted spells alone (our reach less the longest ready spell's reach and the step); absent when no enemy has a spell counted. */
+        bws: "num",
+        /** `swing` only: 1 when Use 1a would end the window now (`cl0` under 0). */
+        ebd: "num",
+        /** `swing` only: 1 when the hero stands inside a counted spell's reach (step included). */
+        ebs: "num",
+        /** `swing` only: units a second the binding enemy closes on the hero since the previous frame (positive: closing); absent without two frames. */
+        ecl: "num",
+        /** Clearance at the row's spot on attack reach alone (today's view; the leash's `cl0` also counts spells and the enemy's step). */
+        cla: "num",
+        /** Seen and unseen enemies counted; ready spells left out for reaching past `SpellCap`; ready disables with no damage, not counted. */
+        nen: "num",
+        nun: "num",
+        scap: "str",
+        sdis: "str",
+        /** `swing` only: a step-back would fire (`cl0` under 0 and the binding enemy inside its reach without the step, or closing: `ecl` over 0); it would delay the next attack (due within the walk of 150 units); the target would then be beyond our attack range plus 200. */
+        sbk: "num",
+        sdl: "num",
+        sgt: "num",
+        /** `stand` only: seconds to the next creep's death in the lane; 1 when any enemy reach covers the leash spot (`cl1` under 0). */
+        due: "num",
+        cov: "num",
+    },
     harass_window: {
         pid: "num",
         src: "str",
@@ -4086,6 +4219,24 @@ export const EVENTS = {
         st: "num",
         dead: "num",
         d: "num",
+    },
+    /** Retreat clamp (Ours.RetreatClamp, retreat_clamp.ts; `on` 0 is the off arm's shadow): one run of negative answers from
+     *  OHA's retreat formula, at its end, before the clamp (the hand-offs Valve got after it are `ev=retreat_fall`'s). `secs` the run lasted, `min` its lowest raw desire, `hp` % at its start and `hpl` its
+     *  lowest, `ret` 1 if retreat was the hero's active mode at some ask after the run's first: Valve's C++ retreat had the hero (off, or
+     *  under the guard), or Valve still kept a retreat OHA's own positive desire chose before the run (up to about 1.4 s, both arms), `gn` asks in the run with HP under the guard (`SETTINGS.MinHp`, 40% raw: the clamp withheld on, would be
+     *  withheld off) and `gs` the seconds after them; `why` rose (OHA answered 0 or more, from the formula or an earlier branch)
+     *  or gap (not asked for 2 s: died, or `Ours.Retreat` answered instead). */
+    clamp: {
+        pid: "num",
+        on: "num",
+        secs: "num",
+        min: "num",
+        hp: "num",
+        hpl: "num",
+        ret: "num",
+        gn: "num",
+        gs: "num",
+        why: "str",
     },
     /** Sustain: OHA's retreat teleport home would have cast and sustain held it (SustainAct.HoldsTeleport), once per run of refusals; `why` is OHA's case (1: no enemy near, 3: level 9+ and at most one enemy), `hp` %. A refused case 1 may fall through to OHA's escape (case 2) in the same call, so a refusal followed by an `ev=cast ab=item_tpscroll` at the same `t` is an escape, not a held trip. */
     sustain_tp: {

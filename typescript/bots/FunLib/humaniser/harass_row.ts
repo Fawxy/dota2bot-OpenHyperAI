@@ -28,6 +28,7 @@ import type { Reads } from "bots/FunLib/humaniser/reads";
 import * as Drill from "bots/FunLib/humaniser/drill";
 import * as HarassOffer from "bots/FunLib/humaniser/harass_offer";
 import * as HDebug from "bots/FunLib/humaniser/debug";
+import * as LeashShadow from "bots/FunLib/humaniser/leash_shadow";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import { ForOurs as Tasks } from "bots/FunLib/humaniser/tasks";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
@@ -125,6 +126,7 @@ function nearAt(bot: Unit): Telemetry.Fields<"job"> {
 
 /** One step's reads in the hit and back phases: the attacks the hero began since the prime and the draw on it. */
 function watch(bot: Unit, a: Attempt): void {
+    LeashShadow.Track(bot, a.plan.enemy);
     const n = onMe(bot);
     if (n > a.peak) a.peak = n;
     if (n > 0 && a.drawAt === undefined && a.primeAt !== undefined) {
@@ -136,6 +138,7 @@ function watch(bot: Unit, a: Attempt): void {
     if (la !== undefined && a.primeAt !== undefined && la >= a.primeAt && la !== a.lastAttack) {
         a.attacks++;
         a.lastAttack = la;
+        HarassOffer.LeashLine(bot, a.plan.enemy, "swing", "act", a.aid);
     }
 }
 
@@ -213,6 +216,7 @@ function* cycle(ctx: Lib.Ctx, bot: Unit, a: Attempt): Lib.TaskBody {
     a.orders = 1;
     a.ehp0 = p.enemy.GetHealth();
     a.ehp1 = a.ehp0;
+    HarassOffer.LeashLine(bot, p.enemy, "harass", "act", a.aid);
     jobLine(bot, a, "order", "go", [
         ["ot", r1(a.primeAt - a.t0)],
         ["td", math.floor(GetUnitToUnitDistance(bot, p.enemy))],
@@ -319,6 +323,7 @@ function rowBegin(bot: Unit): boolean {
     a.aid = Telemetry.NextAid(pid);
     running[pid] = a;
     choiceLine(bot, a);
+    HarassOffer.LeashLine(bot, p.enemy, "harass", "offer", a.aid, p.spot);
     jobLine(bot, a, "start", "go", [["gw", r1(p.walk)]]);
     return true;
 }

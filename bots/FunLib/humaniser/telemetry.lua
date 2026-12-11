@@ -249,7 +249,9 @@ ____exports.DEFAULTS = {
     PerfInterval = 10,
     PerfDeep = false,
     PerfTop = 25,
-    Cut = true
+    Cut = true,
+    Danger = true,
+    Leash = true
 }
 --- Tests capture lines here instead of printing them.
 function ____exports.SetSink(fn)
@@ -1486,6 +1488,8 @@ local function botFields(bot, ctx, since)
     if ctx ~= nil then
         fields[#fields + 1] = {"by", ctx.by}
         fields[#fields + 1] = {"order", ctx.order}
+        fields[#fields + 1] = {"vd", ctx.vd}
+        fields[#fields + 1] = {"fog", ctx.fog}
     end
     return fields
 end
@@ -2924,7 +2928,7 @@ local function snapHumans(bot, now)
                         break
                     end
                     local hs = stateFor(member:GetPlayerID())
-                    if hs.snapAt < 0 then
+                    if hs.snapAt == -math.huge then
                         hs.snapAt = now
                         ____exports.Event(
                             "player",

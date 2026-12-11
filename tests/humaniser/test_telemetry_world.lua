@@ -323,6 +323,18 @@ do
 	check("one human snap per frame without the lowest-PID bot", n == 1, n)
 end
 
+-- Before the horn (negative game time) ev=player is still logged once, and the human's snapshots run at SnapshotInterval.
+do
+	local H = fresh()
+	local b = MakeUnit({ pid = 3 })
+	MakeUnit({ pid = 2, bot = false })
+	for t = -80, -76, 0.5 do tick(H, { b }, t) end
+	local p, n = events("player"), 0
+	for _, l in ipairs(events("snap")) do if field(l, "pid") == "2" then n = n + 1 end end
+	check("pre-horn: one player line", #p == 1, #p)
+	check("pre-horn: human snaps at the snapshot interval", n >= 3 and n <= 5, n)
+end
+
 -- A tracker error is reported as Telemetry.* lua_error and does not stop snapshots.
 do
 	local H = fresh()

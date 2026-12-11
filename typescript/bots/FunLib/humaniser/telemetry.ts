@@ -55,6 +55,10 @@ export const DEFAULTS = {
     PerfTop: 25,
     // ev=cut: a decision's API inputs beside it, so banked moments replay as fixtures (cut.ts; rework step 8).
     Cut: true,
+    // The shadow danger read (danger_read.ts, ev=danger): off skips the step.
+    Danger: true,
+    // The leash shadow's ev=leash lines (leash_shadow.ts): off skips them.
+    Leash: true,
 };
 
 export type TelemetryConfig = typeof DEFAULTS;
@@ -64,6 +68,9 @@ export interface BotContext {
     by?: string;
     order?: string;
     competing?: string;
+    /** The snapshot's `vd` and `fog` (fog_memory.ts, through index.ts: telemetry cannot import the read, which imports threat). */
+    vd?: number;
+    fog?: string;
 }
 export type ContextProvider = (this: void, bot: Unit) => BotContext;
 
@@ -927,6 +934,8 @@ function botFields(bot: Unit, ctx: BotContext | undefined, since: number): BotPa
     if (ctx !== undefined) {
         fields.push(["by", ctx.by]);
         fields.push(["order", ctx.order]);
+        fields.push(["vd", ctx.vd]);
+        fields.push(["fog", ctx.fog]);
     }
     return fields;
 }
@@ -1815,7 +1824,8 @@ function snapHumans(bot: Unit, now: number): void {
         const member = GetTeamMember(i);
         if (member === null || member === undefined) continue;
         const hs = stateFor(member.GetPlayerID());
-        if (hs.snapAt < 0) {
+        // -math.huge: never seen (game time itself is negative before the horn).
+        if (hs.snapAt === -math.huge) {
             hs.snapAt = now;
             Event("player", [
                 ["pid", member.GetPlayerID()],

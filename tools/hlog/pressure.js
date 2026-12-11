@@ -1,7 +1,7 @@
 // The pressure a row took (master docs/proposals/2026-12-02-what-a-row-takes.md s3 item 1): the per-game rows of query
 // pressure_games, paired on against off by lineup, seat and rep, as on minus off a team-game with a 95% t interval.
 // Usage: node pressure.js <run>[,<run>...] [--arm A] [--ref off] [--min-refs N] [--from 0 --to 600] [--group run=run,...]
-//        [--rep run=+N,...] [--bar 0.87] [--within] [--no-gold] [--json] [--no-ingest] [--db <store>]
+//        [--rep run=+N,...] [--bar 0.87] [--within] [--no-gold] [--towers] [--json] [--no-ingest] [--db <store>]
 //   A pair is a game of --arm (default: every arm but the reference) and the --ref game (default off) with the same group,
 //   lineup, seat and rep. --ref takes a comma list (`--ref base,gdeny,nospell`): the reference value of a measure is then the
 //   mean over those arms' games in the cell, and the cell counts only when at least --min-refs of them have a game there
@@ -19,7 +19,9 @@
 //   lead (the team's less the other team's; the test cell only, so the other side reads -), the net worth, last hits and
 //   deaths of each position (pos 1..5, one hero a side), and the gold from lane creeps (gold.js's ledger, line lane_creep:
 //   its per-hero income from creeps the hero last-hit). A game gold.js skips drops out of that row only. --no-gold leaves the
-//   lane-creep row out (about 1 s a game). The tripwire reads the pressure rows only.
+//   lane-creep row out (about 1 s a game). --towers adds query tower_damage's rows over [--from, --to) to the gain block: the
+//   other team's tower HP the team took, the part with a hero of the team near, and its towers fallen (a push's line). The
+//   tripwire reads the pressure rows only.
 //   --within reads no reference arm: each measure is the test side less the other side of the same game (the other side
 //   being stock in a one-team arm), averaged over a unit (a lineup and rep's Radiant-seat and Dire-seat games, so the seat
 //   cancels) with the t interval over units, beside each side's mean and test over stock. For a batch with no off arm, or a
@@ -36,6 +38,7 @@ const { t975 } = require('./nf');
 const gold = require('./gold');
 
 const SQL = fs.readFileSync(path.join(__dirname, 'queries', 'pressure_games.sql'), 'utf8');
+const TOWER_SQL = fs.readFileSync(path.join(__dirname, 'queries', 'tower_damage.sql'), 'utf8');
 // The share of stock's support pressure an arm must keep: 1 - 3 sd of the all-off arms' own spread (judgement, 02/12/2026:
 // the pooled test side of ckpt3, ckpt4, ckpt5 and pullrow1 off read 67, 69, 73, 74 s, sd 0.044 of their mean).
 const BAR = 0.87;
@@ -71,7 +74,14 @@ const GAIN = [
     ...[1, 2, 3, 4, 5].flatMap(p => [[`lh_p${p}`, `  last hits, pos ${p}`, num(`lh_p${p}`)]]),
     ...[1, 2, 3, 4, 5].flatMap(p => [[`deaths_p${p}`, `  deaths, pos ${p}`, num(`deaths_p${p}`)]]),
     ['lane_gold', 'gold from lane creeps', num('lane_gold')],
+    // With --towers (query tower_damage): what the team did to the other team's towers over [--from, --to), not a total.
+    ['tw_lost', 'enemy tower HP lost', num('tw_lost')],
+    ['tw_near', '  with a hero of the team near', num('tw_near')],
+    ['tw_fallen', 'enemy towers fallen', num('tw_fallen')],
 ];
+const OPTIONAL = { lane_gold: 'lane_gold', tw_lost: 'tw_lost', tw_near: 'tw_lost', tw_fallen: 'tw_lost' };
+/** GAIN less the measures no test row carries (lane_gold under --no-gold, the tower rows without --towers). */
+const gainFor = tests => GAIN.filter(m => !Array.isArray(m) || !OPTIONAL[m[0]] || tests.some(r => r && r[OPTIONAL[m[0]]] !== undefined));
 
 /** `a=b,c=d` into { a: 'b', c: 'd' }. */
 function mapOpt(s) {
@@ -163,7 +173,7 @@ function summarise(pairs, bar = BAR, ref = 'off') {
             return out;
         };
         const rows = MEASURES.map(read);
-        const gain = GAIN.filter(m => m[0] !== 'lane_gold' || ps.some(p => p.onRows.test && p.onRows.test.lane_gold !== undefined)).map(read);
+        const gain = gainFor(ps.map(p => p.onRows.test)).map(read);
         const sup = rows.find(r => r.key === 'sup_atk').test;
         const share = sup.ref > 0 ? (sup.ref + sup.mean) / sup.ref : NaN;
         const tripwire = ref === 'off' ? { share, bar, tripped: share < bar, thin: ps.length < THIN } : null;
@@ -240,7 +250,7 @@ function summariseWithin(units) {
             const s = mean(stock.filter((_, i) => both[i]));
             return { key, name, ...paired(test.map((x, i) => (both[i] ? x - stock[i] : NaN))), test: t, stock: s, ratio: s > 0 ? t / s : NaN };
         };
-        const measures = [...MEASURES, ...GAIN.filter(m => Array.isArray(m) && (m[0] !== 'lane_gold' || us.some(u => u.games.some(g => g.test && g.test.lane_gold !== undefined))))];
+        const measures = [...MEASURES, ...gainFor(us.flatMap(u => u.games.map(g => g.test))).filter(Array.isArray)];
         return { arm, units: us.length, rows: measures.map(read) };
     });
 }
@@ -270,12 +280,24 @@ function addLaneGold(store, rows, at) {
 }
 
 /** Reads the runs from the store, one run at a time: `like` names the run's files, so hero_sec is filled for them first. */
+/** Sets tw_lost, tw_near and tw_fallen on each team row from query tower_damage (its team is the attacker, as here). */
+function addTowers(store, rows, run, o) {
+    const by = new Map(store.query(TOWER_SQL, { like: `%-${run}_%`, batch: run, from: o.from, until: o.to }).map(t => [`${t.file}|${t.team}`, t]));
+    for (const r of rows) {
+        const t = by.get(`${r.file}|${r.team}`);
+        r.tw_lost = t ? t.hp_lost : null;
+        r.tw_near = t ? t.hp_near : null;
+        r.tw_fallen = t ? t.fallen : null;
+    }
+}
+
 function read(store, runs, o) {
     const rows = [];
     for (const run of runs) {
         const got = store.query(SQL, { like: `%-${run}_%`, batch: run, from: o.from, to: o.to });
         if (!got.length) throw new Error(`no games of ${run} (an exact run name: base1 is not h2hbase1)`);
         if (o.gold !== false) addLaneGold(store, got, o.to);
+        if (o.towers) addTowers(store, got, run, o);
         rows.push(...got);
     }
     return rows;
@@ -295,6 +317,7 @@ if (require.main === module) {
     const o = {
         runs, arm: opt('arm', null), ref, minRefs: Number(opt('min-refs', Math.max(1, nRefs - 1))), from: Number(opt('from', 0)), to: Number(opt('to', 600)),
         group: mapOpt(opt('group')), rep: mapOpt(opt('rep')), bar: Number(opt('bar', BAR)), gold: !argv.includes('--no-gold'),
+        towers: argv.includes('--towers'),
     };
     const store = new Store(opt('db', DB));
     if (!argv.includes('--no-ingest')) for (const f of store.ingestAll([LOGS, JOBS].filter(d => fs.existsSync(d))).failed) console.error(`not ingested: ${f.file}: ${f.error}`);

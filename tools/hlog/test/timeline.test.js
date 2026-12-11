@@ -431,7 +431,7 @@ test('@decisions: outcomes and reasons by arm and side, each a share of its side
 });
 
 /**
- * Ten heroes, h0-h4 Radiant (pos 1-5) and h5-h9 Dire, each alone at its own spot 1,500 from the next; seven die, one per cause:
+ * Ten heroes, h0-h4 Radiant (pos 1-5) and h5-h9 Dire, each alone at its own spot 1,500 from the next; ten die:
  *   h0  100  two enemy heroes on it alone, and a tower on it at 97: tower (first match, over outnumbered_alone)
  *   h1  150  two enemy heroes on it alone: outnumbered_alone
  *   h2  200  three enemy heroes, h3 beside it while it is hit: outnumbered (3 > 1 + 1)
@@ -439,19 +439,23 @@ test('@decisions: outcomes and reasons by arm and side, each a share of its side
  *   h4  300  one enemy hero, h0 (back from its fountain) beside it while it is hit: even_numbers
  *   h5  350  creeps on it, no hero: creeps
  *   h6  400  nothing seen: unexplained
+ *   h7  430  creeps on it, an enemy player's damage (`hite`) with no enemy hero within 1,000 (a spell from range): unexplained
+ *   h8  440  creeps on it, `hit` from its own damage with `hite` 0 (Pudge's Rot): creeps
+ *   h9  445  as h7 in a log before `hite` (`hit` alone): unexplained
  * A dead hero logs nothing for 20 s, then stands at its fountain.
  */
 function causeLines() {
     const DEATHS = {
         0: { T: 100, ah: 2, hit: true, towerAt: 97 }, 1: { T: 150, ah: 2, hit: true }, 2: { T: 200, ah: 3, hit: true },
-        3: { T: 250, ah: 1, hit: true }, 4: { T: 300, ah: 1, hit: true }, 5: { T: 350, ac: 1 }, 6: { T: 400 },
+        3: { T: 250, ah: 1, hit: true }, 4: { T: 300, ah: 1, hit: true }, 5: { T: 350, ac: 1 }, 6: { T: 400 }, 7: { T: 430, ah: 0, hit: true, hite: 1, ac: 1 }, 8: { T: 440, ah: 0, hit: true, hite: 0, ac: 1 },
+        9: { T: 445, ah: 0, hit: true, ac: 1 },
     };
     const BESIDE = { 3: [2, 190, 200], 0: [4, 290, 300] };
     const home = pid => [-6000 + 1500 * pid, 0];
     const fountain = pid => (pid < 5 ? [-6850, -6461] : DIRE_FOUNTAIN);
     const out = [];
     for (let pid = 0; pid < 10; pid++) out.push(line(-90, `bot pid=${pid} hero=h${pid} team=${pid < 5 ? 2 : 3} pos=${pid % 5 + 1}`));
-    for (let t = 0; t <= 450; t++) {
+    for (let t = 0; t <= 470; t++) {
         for (let pid = 0; pid < 10; pid++) {
             const d = DEATHS[pid];
             if (d && t > d.T && t < d.T + 20) continue;
@@ -460,7 +464,7 @@ function causeLines() {
             const win = d && t >= d.T - 10 && t <= d.T;
             const hit = win && d.hit && t >= d.T - 8 ? 1 : 0;
             out.push(line(t, `snap pid=${pid} x=${p[0]} y=${p[1]} alive=1 hp=${win ? 40 : 100} deaths=${d && t > d.T ? 1 : 0} mode=laning`
-                + ` hit=${hit} ah=${hit ? d.ah : 0} at=${d && d.towerAt === t ? 1 : 0} ac=${win ? d.ac ?? 0 : 0} an=0 hc=0`));
+                + ` hit=${hit}${d && d.hite !== undefined ? ` hite=${hit ? d.hite : 0}` : ''} ah=${hit ? d.ah : 0} at=${d && d.towerAt === t ? 1 : 0} ac=${win ? d.ac ?? 0 : 0} an=0 hc=0`));
         }
     }
     return out;
@@ -471,7 +475,8 @@ test('timeline deaths: each death\'s cause is the loss ledger\'s, first match fi
     const rows = only(timelineRows(store, file, { kind: 'death' }), 'death');
     assert.deepStrictEqual(rows.map(r => [r.hero, r.t, r.why]), [
         ['h0', 100, 'tower'], ['h1', 150, 'outnumbered_alone'], ['h2', 200, 'outnumbered'], ['h3', 250, 'duel'],
-        ['h4', 300, 'even_numbers'], ['h5', 350, 'creeps'], ['h6', 400, 'unexplained'],
+        ['h4', 300, 'even_numbers'], ['h5', 350, 'creeps'], ['h6', 400, 'unexplained'], ['h7', 430, 'unexplained'],
+        ['h8', 440, 'creeps'], ['h9', 445, 'unexplained'],
     ]);
     assert.strictEqual(rows[0].detail, 'died in laning: tower');
     const ledger = store.query(fs.readFileSync(path.join(__dirname, '../queries/ledger_deaths.sql'), 'utf8'),

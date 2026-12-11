@@ -117,6 +117,8 @@
    "od": "num",
    "ar": "num",
    "ed": "num",
+   "vd": "num",
+   "fog": "str",
    "hv": "num",
    "hit": "bool",
    "hite": "num",
@@ -275,6 +277,8 @@
    "od": "num",
    "ar": "num",
    "ed": "num",
+   "vd": "num",
+   "fog": "str",
    "hv": "num",
    "hit": "bool",
    "hite": "num",
@@ -351,6 +355,22 @@
    "mode": "num",
    "held": "num",
    "d": "num"
+  },
+  "retreat_fall": {
+   "pid": "num",
+   "ph": "str",
+   "d": "num",
+   "drop": "num",
+   "push": "num",
+   "un": "num",
+   "ne": "num",
+   "hp": "num",
+   "am": "str",
+   "ad": "num",
+   "secs": "num",
+   "dmin": "num",
+   "calls": "num",
+   "npush": "num"
   },
   "vmap": {
    "kind": "str",
@@ -1975,6 +1995,7 @@
    "src": "str",
    "lane": "num",
    "slot": "num",
+   "pls": "str",
    "rune": "num",
    "ex": "num",
    "dr": "num",
@@ -2240,6 +2261,65 @@
    "ctawayw": "num",
    "ctmgw": "num"
   },
+  "danger": {
+   "pid": "num",
+   "hp": "num",
+   "hpp": "num",
+   "dmg": "num",
+   "stn": "num",
+   "stm": "num",
+   "slw": "num",
+   "ne": "num",
+   "vis": "num",
+   "fog": "num",
+   "eta": "num",
+   "wt": "num",
+   "wf": "num",
+   "wc": "num",
+   "mg": "num",
+   "otw": "num",
+   "etw": "num",
+   "na": "num",
+   "ottk": "num",
+   "tttk": "num",
+   "cls": "str"
+  },
+  "leash": {
+   "use": "str",
+   "pid": "num",
+   "aid": "num",
+   "tgt": "str",
+   "ph": "str",
+   "hx": "num",
+   "hy": "num",
+   "sx": "num",
+   "sy": "num",
+   "cl0": "num",
+   "wk0": "num",
+   "bx": "num",
+   "by": "num",
+   "cl1": "num",
+   "wk1": "num",
+   "bind": "num",
+   "bsrc": "str",
+   "brch": "num",
+   "bw": "num",
+   "mb": "num",
+   "bws": "num",
+   "ebd": "num",
+   "ebs": "num",
+   "ecl": "num",
+   "cla": "num",
+   "nen": "num",
+   "nun": "num",
+   "scap": "str",
+   "sdis": "str",
+   "sbk": "num",
+   "sdl": "num",
+   "sgt": "num",
+   "due": "num",
+   "cov": "num"
+  },
   "harass_window": {
    "pid": "num",
    "src": "str",
@@ -2503,6 +2583,18 @@
    "dead": "num",
    "d": "num"
   },
+  "clamp": {
+   "pid": "num",
+   "on": "num",
+   "secs": "num",
+   "min": "num",
+   "hp": "num",
+   "hpl": "num",
+   "ret": "num",
+   "gn": "num",
+   "gs": "num",
+   "why": "str"
+  },
   "sustain_tp": {
    "pid": "num",
    "why": "str",
@@ -2686,6 +2778,7 @@
    "ln": "text",
    "mode": "text",
    "lf": "text",
+   "fog": "text",
    "step": "text",
    "pb": "text",
    "by": "text",
@@ -2722,6 +2815,7 @@
    "ln": "text",
    "mode": "text",
    "lf": "text",
+   "fog": "text",
    "step": "text",
    "pb": "text",
    "by": "text",
@@ -2751,6 +2845,10 @@
    "vm": "text",
    "kind": "text",
    "where": "text"
+  },
+  "ev_retreat_fall": {
+   "ph": "text",
+   "am": "text"
   },
   "ev_vmap": {
    "kind": "text",
@@ -3257,6 +3355,7 @@
    "why": "text",
    "lw": "text",
    "src": "text",
+   "pls": "text",
    "ck": "text",
    "who": "text",
    "ak": "text",
@@ -3307,6 +3406,17 @@
    "ctbase": "text",
    "ctpull": "text",
    "ctwhyw": "text"
+  },
+  "ev_danger": {
+   "cls": "text"
+  },
+  "ev_leash": {
+   "use": "text",
+   "tgt": "text",
+   "ph": "text",
+   "bsrc": "text",
+   "scap": "text",
+   "sdis": "text"
   },
   "ev_harass_window": {
    "src": "text"
@@ -3405,6 +3515,9 @@
   },
   "ev_sustain_buy": {
    "item": "text",
+   "why": "text"
+  },
+  "ev_clamp": {
    "why": "text"
   },
   "ev_sustain_tp": {

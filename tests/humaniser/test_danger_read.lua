@@ -1,0 +1,172 @@
+dofile(HARNESS_DIR .. "/lane_world.lua")
+-- The danger read (danger_read.ts): per hero at its own place, what the enemies who reach it within 3 s would do and how far it is from cover.
+local dota = require("bots/ts_libs/dota/index")
+
+local function field(line, k) local v = line and line:match(" " .. k .. "=(%S+)") return v and tonumber(v) or v end
+
+local D, lines, H
+-- A hero at the origin (550 attack range, 300 speed, 100 HP, 24 hull), no allied tower, our fountain about 9,500 away.
+local function world(o)
+	o = o or {}
+	LaneFresh({ Enable = true }, { skill = 1, telemetry = { Enable = true } })
+	CURRENT_TEAM, T = 2, 100
+	D = require("bots/FunLib/humaniser/danger_read")
+	D.ResetCache()
+	D.SetPositions(nil)
+	lines = {}
+	require("bots/FunLib/humaniser/telemetry").SetSink(function(l) table.insert(lines, l) end)
+	TOWERS_W[2], TOWERS_W[3] = {}, {}
+	H = MakeUnit({ pid = 1, team = 2, loc = Vector(0, 0), hp = o.hp or 100, maxhp = 100 })
+end
+-- An enemy hero `d` east of the origin; `dps` is what its estimate reads per second of window.
+local function foe(pid, d, o)
+	o = o or {}
+	local e = MakeUnit({ pid = pid, team = 3, loc = Vector(d, 0), hp = o.hp or 300, maxhp = 300 })
+	e.range, e.speed = o.range or 150, o.speed or 300
+	e.GetStunDuration = function() return o.stun or 0 end
+	e.GetSlowDuration = function() return o.slow or 0 end
+	e.GetEstimatedDamageToTarget = function(_, _, _, w) return (o.dps or 10) * w end
+	return e
+end
+local function ally(pid, x, dps, o)
+	o = o or {}
+	local a = MakeUnit({ pid = pid, team = 2, loc = Vector(x, 0), hp = 100, maxhp = 100, bot = o.bot })
+	a.range = 550
+	a.GetEstimatedDamageToTarget = function(_, _, _, w) return dps * w end
+	return a
+end
+local function tower(x)
+	local t = MakeLaneTowers()[2][dota.Tower.Top1]
+	t.loc = Vector(x, 0)
+	TOWERS_W[2][dota.Tower.Top1] = t
+end
+local function read(bot)
+	lines = {}
+	T = T + 1
+	CURRENT_TEAM = 2
+	D.Tick(bot or H)
+	return lines[1]
+end
+
+do -- the margin's two branches; a stun counts only when the hero is caught
+	world()
+	foe(10, 1000, { stun = 2 })
+	local l = read()
+	local eta = (1000 - 150 - 48) / 300
+	check("caught: eta", math.abs(field(l, "eta") - eta) < 0.06, l)
+	check("caught: margin is eta less the walk, less the stun", math.abs(field(l, "mg") - (field(l, "eta") - field(l, "wc") - 2)) < 0.11, l)
+	check("caught: the walk is to the fountain", field(l, "wt") == nil and field(l, "wc") == field(l, "wf"), l)
+
+	world()
+	foe(10, 1000, { stun = 2 })
+	tower(-300)
+	l = read()
+	check("covered: inside our tower", field(l, "wt") == 0 and field(l, "wc") == 0 and field(l, "otw") == 1, l)
+	check("covered: margin is eta, the stun does not count", field(l, "mg") == field(l, "eta"), l)
+	check("covered but hit in reach is chip", field(l, "ne") == 1 and field(l, "cls") == "chip", l)
+	check("stun is still reported", field(l, "stn") == 2 and field(l, "stm") == 2, l)
+end
+
+do -- precedence: lethal over zone over chip over safe
+	world()
+	foe(10, 1000, { dps = 1000 })
+	check("lethal while also caught", field(read(), "cls") == "lethal")
+	world()
+	foe(10, 1000, { dps = 10 })
+	local l = read()
+	check("caught, not lethal: zone", field(l, "cls") == "zone" and field(l, "mg") < 0, l)
+	world()
+	foe(10, 1500)
+	l = read()
+	check("nobody in reach but cover is farther than the enemy: still zone", field(l, "ne") == 0 and field(l, "cls") == "zone", l)
+	world()
+	foe(10, 1500)
+	tower(-300)
+	l = read()
+	check("nobody in reach and covered: safe", field(l, "ne") == 0 and field(l, "vis") == 1 and field(l, "cls") == "safe" and field(l, "dmg") == 0, l)
+end
+
+do -- a melee enemy out of reach against a ranged one in reach; the window shrinks with the arrival
+	world()
+	foe(10, 1300, { range = 150, dps = 1000 })
+	foe(11, 1300, { range = 700, dps = 100 })
+	local l = read()
+	check("only the ranged enemy is in reach", field(l, "ne") == 1 and field(l, "vis") == 2, l)
+	-- 1.84 s to arrive leaves 1.16 s of the window, rounded up to 1.5 s
+	check("its damage is over the rounded remaining window", field(l, "dmg") == 150, l)
+end
+
+do -- a human ally (not a bot) is in the balance
+	world()
+	local e = foe(10, 600, { range = 700 })
+	H.GetEstimatedDamageToTarget = function(_, _, _, w) return 100 * w end
+	ally(2, 500, 200, { bot = false })
+	local l = read()
+	check("human counted in na", field(l, "na") == 1, l)
+	-- (100 + 200) a second against 300 HP over a 3 s window: one second
+	check("human's damage shortens the enemy's time to die", field(l, "ottk") == 1, l)
+	check("only the hero is logged, not the human", #lines == 1)
+	world()
+	foe(10, 600, { range = 700 })
+	H.GetEstimatedDamageToTarget = function(_, _, _, w) return 100 * w end
+	ally(2, 3000, 200, { bot = false })
+	l = read()
+	check("a human out of reach is not counted", field(l, "na") == 0 and field(l, "ottk") == 3, l)
+end
+
+do -- the cadence: one line per hero per second, nothing after Until
+	world()
+	local H2 = MakeUnit({ pid = 2, team = 2, loc = Vector(100, 0), hp = 100, maxhp = 100 })
+	foe(10, 1000)
+	lines = {}
+	for _ = 1, 100 do T = T + 0.1 CURRENT_TEAM = 2 D.Tick(H) D.Tick(H2) end
+	local n = { [1] = 0, [2] = 0 }
+	for _, l in ipairs(lines) do n[field(l, "pid")] = n[field(l, "pid")] + 1 end
+	check("ten seconds, ten lines each", n[1] == 10 and n[2] == 10, n[1] .. "/" .. n[2])
+	lines = {}
+	T = 1200.5
+	for _ = 1, 30 do T = T + 0.1 D.Tick(H) end
+	check("none after Until", #lines == 0, #lines)
+	world()
+	H.alive = false
+	check("a dead hero logs nothing", read() == nil)
+end
+
+do -- the team frame is scanned once for the team's heroes in a frame
+	world()
+	local H2 = MakeUnit({ pid = 2, team = 2, loc = Vector(100, 0), hp = 100, maxhp = 100 })
+	foe(10, 1000)
+	T = T + 1
+	CURRENT_TEAM = 2
+	GETUNITLIST_CALLS = {}
+	D.Tick(H)
+	D.Tick(H2)
+	check("one scan for two heroes", D.Scans() == 1 and GETUNITLIST_CALLS[dota.UnitType.EnemyHeroes] == 1, tostring(D.Scans()))
+	T = T + 1
+	D.Tick(H)
+	check("a new frame scans again", D.Scans() == 2)
+end
+
+do -- a fogged enemy tower is never asked its attack range (the cache is shared with Threat, retreat and sustain) and still counts at the fallback reach
+	world()
+	local t = MakeLaneTowers()[3][dota.Tower.Top1]
+	t.loc = Vector(700, 0)
+	t.CanBeSeen = function() return false end
+	local asked = 0
+	t.GetAttackRange = function() asked = asked + 1 return 200 end
+	TOWERS_W[3][dota.Tower.Top1] = t
+	local l = read()
+	check("fogged tower: its range was not read", asked == 0, asked)
+	check("fogged tower: etw 1 within the fallback reach", field(l, "etw") == 1, l)
+end
+
+do -- an unseen enemy feeds fog only
+	world()
+	local e = foe(10, 1000)
+	e.CanBeSeen = function() return false end
+	LAST_SEEN[10] = { location = Vector(1000, 0), time_since_seen = 2 }
+	local l = read()
+	check("unseen: fog counted, nothing in reach", field(l, "fog") == 1 and field(l, "vis") == 0 and field(l, "ne") == 0 and field(l, "eta") == nil, l)
+end
+
+finish()

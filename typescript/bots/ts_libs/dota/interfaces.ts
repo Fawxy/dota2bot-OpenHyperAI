@@ -162,6 +162,12 @@ export interface Unit {
     WasRecentlyDamagedByPlayer(playerId: number, delta: number): boolean;
     WasRecentlyDamagedByTower(delta: number): boolean;
     WasRecentlyDamagedByCreep(delta: number): boolean;
+    /** Seconds since the unit last took damage of that kind (a large value when never). */
+    TimeSinceDamagedByAnyHero(): number;
+    TimeSinceDamagedByHero(hero: Unit): number;
+    TimeSinceDamagedByPlayer(playerId: number): number;
+    TimeSinceDamagedByTower(): number;
+    TimeSinceDamagedByCreep(): number;
     GetMaxHealth(): number;
     GetHealth(): number;
     GetHealthRegen(): number;
@@ -171,6 +177,14 @@ export interface Unit {
 
     GetLevel(): number;
     GetEstimatedDamageToTarget(bCurrentlyAvailable: boolean, hTarget: Unit, fDuration: number, nDamageTypes: number): number;
+    /** Seconds of stun (slow) the unit's abilities and items can apply; `bCurrentlyAvailable` counts only those ready now. */
+    GetStunDuration(bCurrentlyAvailable: boolean): number;
+    GetSlowDuration(bCurrentlyAvailable: boolean): number;
+    HasMinistunOnAttack(): boolean;
+    /** Whether the unit has an ability or item of that class (Valve's own classification); `bCurrentlyAvailable` as above. */
+    HasBlink(bCurrentlyAvailable: boolean): boolean;
+    HasSilence(bCurrentlyAvailable: boolean): boolean;
+    HasInvisibility(bCurrentlyAvailable: boolean): boolean;
     IsAncientCreep(): boolean;
     HasModifier(modifierName: string): boolean;
     GetActiveMode(): number;

@@ -136,6 +136,10 @@ export const DEFAULTS = {
      *  active mode: each OHA mode's own desire as the one real call returned it, OHA's argmax, the mode Valve picked and the module of
      *  ours that made the difference. Logging only: the gate's return values and OHA's calls are unchanged. Off: no line. */
     ChoiceShadow: false,
+    /** Track B, BACKLOG [D2] (retreat_clamp.ts): OHA's retreat desire is at least 0 while the hero has 40% HP or more, so a
+     *  negative does not hand retreat to Valve's C++ desire; under 40% OHA's answer stands. Merged on
+     *  (batch rc1 + rc1r, lobby user_lobby_rc_1). Off: OHA's answer; both arms log each run of negative answers (ev=clamp, on=0 the shadow). */
+    RetreatClamp: true,
 };
 
 export type Feature = keyof typeof DEFAULTS;
@@ -152,10 +156,21 @@ export function Describe(): string {
  * Customize.Ours.Team (head-to-head scope): "radiant" or "dire" (any case) or 2 or 3 turns every Ours switch off on the other
  * team, whose contexts then run OHA's path. It scopes the Ours switches only: the older humaniser features under
  * Customize.Humaniser still run on both teams, so the other side is OHA as hosted with those on (eval-run, "Stage-close
- * head-to-head"). Unset or any other value: both teams. The two teams run in separate VMs, each knowing its own GetTeam().
+ * head-to-head"). Unset or false: both teams; any other value raises (BadValue). The two teams run in separate VMs,
+ * each knowing its own GetTeam().
  */
 export function ScopedTeam(): number | undefined {
-    return TeamOf((Customize.Ours as unknown as { Team?: unknown } | undefined)?.Team);
+    const value = (Customize.Ours as unknown as { Team?: unknown } | undefined)?.Team;
+    if (value === undefined || value === null || value === false) return undefined;
+    const team = TeamOf(value);
+    if (team === undefined) BadValue("Team", value);
+    return team;
+}
+
+/** A value that reads as "off on both teams" because of a typo (`radient`, `True`, `1`) would waste a whole batch: raise it instead,
+ *  so every guarded caller reports ev=lua_error and the ev=bot line (Describe) fails from the first frame. */
+function BadValue(key: string, value: unknown): never {
+    return error(`Customize.Ours.${key}: ${tostring(value)} is not true, false, "radiant" or "dire"`, 0);
 }
 
 /** "radiant" or "dire" (any case), 2 or 3, as the team's number; anything else undefined. */
@@ -182,5 +197,6 @@ export function On(feature: Feature): boolean {
     if (value === undefined || value === null) return DEFAULTS[feature];
     const team = TeamOf(value);
     if (team !== undefined) return GetTeam() === team;
-    return value === true;
+    if (typeof value !== "boolean") BadValue(feature, value);
+    return value;
 }

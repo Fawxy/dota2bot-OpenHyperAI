@@ -178,6 +178,19 @@ test('within: two games on one cell and seat is an error; --arm keeps one arm; a
     assert.deepStrictEqual([got[0].rows.find(r => r.key === 'hp').n, got[0].rows.find(r => r.key === 'ka').mean], [0, 1]);
 });
 
+test('within --towers: a per-switch unit (arms rad and dire, no arm word) reads the tower rows; a read without them shows none', () => {
+    // With the switch on, Radiant's side takes 2,000 more tower HP than Dire's in its game; Dire's side 1,000 more in its own.
+    const rows = [
+        ...game('pf', 'A', '', 2, 1, { tw_lost: 5000, tw_near: 4000, tw_fallen: 2 }, { tw_lost: 3000, tw_near: 1000, tw_fallen: 1 }),
+        ...game('pf', 'A', '', 3, 1, { tw_lost: 3500, tw_near: 3000, tw_fallen: 2 }, { tw_lost: 2500, tw_near: 2000, tw_fallen: 2 }),
+    ];
+    const [a] = summariseWithin(withinUnits(rows, { arm: null, group: {}, rep: {} }).units);
+    const tw = k => a.rows.find(r => r.key === k);
+    assert.deepStrictEqual([a.units, tw('tw_lost').mean, tw('tw_near').mean, tw('tw_fallen').mean], [1, 1500, 2000, 0.5]);
+    const [plain] = summariseWithin(withinUnits([...game('pf', 'A', '', 2, 1), ...game('pf', 'A', '', 3, 1)], { arm: null, group: {}, rep: {} }).units);
+    assert.strictEqual(plain.rows.some(r => r.key.startsWith('tw_')), false);
+});
+
 test('text: the header names the reference arms and the cells dropped', () => {
     const { pairs, dropped } = pairUp(pooled(), POOL);
     const out = text(summarise(pairs, undefined, 'r1,r2,r3'), { runs: ['b'], from: 0, to: 600, ref: 'r1,r2,r3', minRefs: 2, dropped: dropped.length });

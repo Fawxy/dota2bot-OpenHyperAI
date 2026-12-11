@@ -3,24 +3,26 @@
 -- first `dc_in(game_id, pid, team, pos, t, x, y)`, the deaths to judge (x, y where the hero was at t), and
 -- `dc_lineup(game_id, team, pos, pid)`, view lineup's rows for at least their games (read whole, view lineup is every game of
 -- the store: a cost that grows with it). CTE
--- `death_cause(game_id, pid, team, pos, t, x, y, tower5, creeps, hc, attackers, allies, hp10, cause)`. First match wins:
+-- `death_cause(game_id, pid, team, pos, t, x, y, tower5, creeps, hc, herohit, attackers, allies, hp10, cause)`. First match wins:
 --   tower              an enemy tower targeted the hero in its last 5 s (it stood in their tower's range)
 --   outnumbered_alone  two or more enemy heroes attacked it, no ally in the fight (below)
 --   outnumbered        more enemy heroes attacked it than we had in the fight (itself included)
 --   duel               one enemy hero attacked it, no ally in the fight
 --   even_numbers       enemy heroes attacked it and we had as many heroes in the fight or more (fighting back or not)
---   creeps             no enemy hero attack seen, lane creeps or neutrals targeted it
---   unexplained        none of these (spells cast from outside the window, fog)
+--   creeps             no enemy hero attack seen and no hero damage in the window, lane creeps or neutrals targeted it
+--   unexplained        none of these (a hero's damage from beyond 1,000 with no attack seen, such as a long-range spell; fog)
 -- attackers: the largest of three counts over the window: distinct enemy heroes whose snapshot `tid` named this hero, the
 -- hero's own largest `ah` (enemy heroes targeting it within 1,600), and the enemy heroes alive within 1,000 of it at a second it
 -- was hit by a hero (`hit`): the first two see attacks only, the third the casters too. Needs builds with the damage fields
 -- (`ah`, from slice hit-back's era); older logs read their deaths `unexplained` or `even_numbers`. hp10: HP percent at the
--- snapshot nearest 10 s before. A death with no snapshot in its last 10 s has no row. Ends with a comma.
--- ensure: ev_snap(pid, t, tid, ah, ac, an, at, hit, hc, hp, alive, x, y)
+-- snapshot nearest 10 s before. herohit: a second of the window an enemy player's units damaged it (`hite`; `hit`, the any-hero flag,
+-- in logs before `hite`). A death with no snapshot in its last 10 s has no row. Ends with a comma.
+-- ensure: ev_snap(pid, t, tid, ah, ac, an, at, hit, hite, hc, hp, alive, x, y)
 dc_vs AS MATERIALIZED (
     SELECT dd.game_id, dd.pid, dd.t, max(coalesce(s.ah, 0)) AS ah,
         max(CASE WHEN s.t >= dd.t - 5 THEN coalesce(s.at, 0) ELSE 0 END) AS tower5,
-        max(coalesce(s.ac, 0) + coalesce(s.an, 0)) AS creeps, max(coalesce(s.hc, 0)) AS hc
+        max(coalesce(s.ac, 0) + coalesce(s.an, 0)) AS creeps, max(coalesce(s.hc, 0)) AS hc,
+        max(CASE WHEN s.hite IS NOT NULL THEN s.hite > 0 ELSE coalesce(s.hit, 0) > 0 END) AS herohit
     FROM dc_in dd JOIN ev_snap s ON s.game_id = dd.game_id AND s.pid = dd.pid AND s.t BETWEEN dd.t - 10 AND dd.t
     GROUP BY dd.game_id, dd.pid, dd.t
 ),
@@ -73,7 +75,7 @@ dc_hp10 AS MATERIALIZED (
     ) WHERE rk = 1
 ),
 dc_f AS (
-    SELECT dd.*, vs.tower5, vs.creeps, vs.hc, max(vs.ah, coalesce(ta.n, 0), coalesce(pr.n, 0)) AS attackers, coalesce(al.n, 0) AS allies, hp10.hp AS hp10
+    SELECT dd.*, vs.tower5, vs.creeps, vs.hc, vs.herohit, max(vs.ah, coalesce(ta.n, 0), coalesce(pr.n, 0)) AS attackers, coalesce(al.n, 0) AS allies, hp10.hp AS hp10
     FROM dc_in dd JOIN dc_vs vs ON vs.game_id = dd.game_id AND vs.pid = dd.pid AND vs.t = dd.t
     LEFT JOIN dc_ta ta ON ta.game_id = dd.game_id AND ta.pid = dd.pid AND ta.t = dd.t
     LEFT JOIN dc_pr pr ON pr.game_id = dd.game_id AND pr.pid = dd.pid AND pr.t = dd.t
@@ -87,7 +89,7 @@ death_cause AS (
              WHEN f.attackers > f.allies + 1 THEN 'outnumbered'
              WHEN f.attackers >= 1 AND f.allies = 0 THEN 'duel'
              WHEN f.attackers >= 1 THEN 'even_numbers'
-             WHEN f.creeps >= 1 OR f.hc THEN 'creeps'
+             WHEN (f.creeps >= 1 OR f.hc) AND NOT f.herohit THEN 'creeps'
              ELSE 'unexplained' END AS cause
     FROM dc_f f
 ),

@@ -15,6 +15,10 @@ local fRetreatFromRoshanTime   = 0
 local fCurrentRunTime = 0
 local fShouldRunTime  = 0
 
+-- Telemetry (ev=retreat_fall, humaniser retreat_fall.ts): set by GetDesireHelper, read after it; nothing decides on them.
+local bFallDrop = false
+local nFallUnseen = nil
+
 local hTeamAncient, hEnemyAncient
 
 -- === NEW: lightweight world context built once per GetDesireHelper() ===
@@ -126,7 +130,13 @@ function GetDesire()
     -- local cacheKey = 'GetRetreatDesire'..tostring(bot:GetPlayerID())
     -- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.35 * (1 + Customize.ThinkLess))
     -- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
-    local res = GetDesireHelper()
+    bFallDrop, nFallUnseen = false, nil
+    -- Ours.RetreatClamp: at least 0 at 40% HP or more, so the formula's negative does not hand retreat to Valve's C++
+    -- desire; under 40% HP, or off, OHA's answer. Asked with every answer, so a run of negatives ends when an earlier branch answers.
+    local res = J.Humaniser.RetreatClamp.Apply(bot, GetDesireHelper())
+    -- A negative return runs Valve's C++ retreat desire instead (master docs/team/VALVE-MODES-ENGINE.md s2): logged, not changed.
+    -- Noted after the clamp, so an episode is a real hand-off; OHA's own negatives the clamp met are ev=clamp's.
+    J.Humaniser.RetreatFall.Note(bot, res, bFallDrop, nFallUnseen, nFallUnseen ~= nil and #nEnemyHeroes or nil)
     -- J.Utils.SetCachedVars(cacheKey, res)
     return res
 end
@@ -327,6 +337,7 @@ function GetDesireHelper()
             end
         end
     end
+    nFallUnseen = unseenCount
     if unseenCount > #nEnemyHeroes then nEnemyNearbyCount = unseenCount end
 
     -- apply single-pass extras (golem/tombstone/sun/tower danger; ally sun)
@@ -399,6 +410,7 @@ function GetDesireHelper()
             and (#J.GetHeroesTargetingUnit(nEnemyHeroes, bot) == 0)
         then
             nDesire = nDesire - 0.75
+            bFallDrop = true
         end
     end
 
