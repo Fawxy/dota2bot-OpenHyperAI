@@ -4,10 +4,13 @@
  * while team roam holds the hero (`not J.IsGoingOnSomeone`), so a bid wins one round and drops to 0, and the mode it took the
  * hero from takes it back: a retreating hero turns, stalls and turns again. On, a bid stands down while the danger read where
  * the hero stands says it would die (`cls` lethal: enemy damage over the read's window at least its HP), and team roam goes on
- * to its next branch as stock does when the bid is false. Off, OHA's answer stands.
+ * to its next branch as stock does when the bid is false. A lethal read stands for one period of the danger line
+ * (`DangerRead.SETTINGS.Every`): near the line the read flickers between lethal and zone or chip within a second (smoke on
+ * 2e12eeb0: 4 retreat turns let through, each 0.3 to 0.8 s after a lethal line, damage within 1 to 15% of the hero's HP).
+ * Off, OHA's answer stands.
  *
  * Both arms write one `ev=choice kind=help_gate` line when a run of one branch's bids opens (no bid of it for `Gap` seconds) and
- * again when its answer changes (lethal or not): `src` own with the switch on, else shadow; `want` 1 at lethal; `go` 1 when the
+ * again when its answer changes (wanted or not): `src` own with the switch on, else shadow; `want` 1 at lethal; `go` 1 when the
  * gate made the bid stand down; `why` the danger class when not wanted, `off` on a wanted shadow line.
  */
 import { Unit } from "bots/ts_libs/dota";
@@ -32,10 +35,13 @@ interface Run {
 
 const runs: Record<string, Run | undefined> = {};
 const reads: Record<number, { t: number; d: DangerRead.Danger } | undefined> = {};
+/** By pid: when the gate last read the hero lethal. */
+const lethalAt: Record<number, number | undefined> = {};
 
 export function ResetCache(): void {
     for (const k in runs) delete runs[k];
     for (const k in reads) delete reads[k as unknown as number];
+    for (const k in lethalAt) delete lethalAt[k as unknown as number];
 }
 
 function readOf(bot: Unit, now: number): DangerRead.Danger {
@@ -44,6 +50,7 @@ function readOf(bot: Unit, now: number): DangerRead.Danger {
     if (r !== undefined && now - r.t >= 0 && now - r.t < SETTINGS.Fresh) return r.d;
     const d = DangerRead.At(bot, bot.GetLocation());
     reads[pid] = { t: now, d };
+    if (d.cls === "lethal") lethalAt[pid] = now;
     return d;
 }
 
@@ -58,6 +65,7 @@ function line(bot: Unit, br: Branch, bid: number, target: Unit | undefined, d: D
         ["want", want ? 1 : 0],
         ["go", on && want ? 1 : 0],
         ["why", want ? (on ? undefined : "off") : d.cls],
+        ["dcls", d.cls],
         ["slot", r1(now)],
         ["lane", bot.GetAssignedLane()],
         ["mode", HDebug.ModeName(bot.GetActiveMode())],
@@ -77,7 +85,8 @@ function line(bot: Unit, br: Branch, bid: number, target: Unit | undefined, d: D
 export function Allow(bot: Unit, br: Branch, bid: number, target?: Unit): boolean {
     const now = DotaTime();
     const d = readOf(bot, now);
-    const want = d.cls === "lethal";
+    const last = lethalAt[bot.GetPlayerID()];
+    const want = d.cls === "lethal" || (last !== undefined && now - last >= 0 && now - last <= DangerRead.SETTINGS.Every);
     const on = Ours.On("HelpGate");
     const key = `${bot.GetPlayerID()}:${br}`;
     const run = runs[key];

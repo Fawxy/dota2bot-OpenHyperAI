@@ -189,12 +189,17 @@ local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 ____exports.SETTINGS = {Gap = 1, Fresh = 0.25}
 local runs = {}
 local reads = {}
+--- By pid: when the gate last read the hero lethal.
+local lethalAt = {}
 function ____exports.ResetCache()
     for k in pairs(runs) do
         __TS__Delete(runs, k)
     end
     for k in pairs(reads) do
         __TS__Delete(reads, k)
+    end
+    for k in pairs(lethalAt) do
+        __TS__Delete(lethalAt, k)
     end
 end
 local function readOf(bot, now)
@@ -208,6 +213,9 @@ local function readOf(bot, now)
         bot:GetLocation()
     )
     reads[pid] = {t = now, d = d}
+    if d.cls == "lethal" then
+        lethalAt[pid] = now
+    end
     return d
 end
 local function r1(v)
@@ -241,6 +249,7 @@ local function line(bot, br, bid, target, d, want, on, now)
     __TS__SparseArrayPush(
         ____array_3,
         {"why", ____want_1},
+        {"dcls", d.cls},
         {
             "slot",
             r1(now)
@@ -285,7 +294,8 @@ end
 function ____exports.Allow(bot, br, bid, target)
     local now = DotaTime()
     local d = readOf(bot, now)
-    local want = d.cls == "lethal"
+    local last = lethalAt[bot:GetPlayerID()]
+    local want = d.cls == "lethal" or last ~= nil and now - last >= 0 and now - last <= DangerRead.SETTINGS.Every
     local on = Ours.On("HelpGate")
     local key = (tostring(bot:GetPlayerID()) .. ":") .. br
     local run = runs[key]

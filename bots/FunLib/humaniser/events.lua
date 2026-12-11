@@ -2133,6 +2133,7 @@ ____exports.EVENTS = {
         ctawayw = "num",
         ctmgw = "num",
         hbr = "str",
+        dcls = "str",
         hbid = "num",
         htgt = "num",
         dtot = "num",

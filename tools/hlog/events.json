@@ -2287,6 +2287,7 @@
    "ctawayw": "num",
    "ctmgw": "num",
    "hbr": "str",
+   "dcls": "str",
    "hbid": "num",
    "htgt": "num",
    "dtot": "num",
@@ -3469,7 +3470,8 @@
    "ctbase": "text",
    "ctpull": "text",
    "ctwhyw": "text",
-   "hbr": "text"
+   "hbr": "text",
+   "dcls": "text"
   },
   "ev_danger": {
    "cls": "text"
