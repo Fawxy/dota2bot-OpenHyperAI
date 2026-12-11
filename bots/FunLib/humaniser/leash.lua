@@ -72,7 +72,7 @@ function ____exports.ClearanceAt(p, enemies)
     return {cl = cl, bind = bind}
 end
 --- The step-back condition at `p`: the one definition the shadow's `sbk` and the harass exit and re-entry guard (Ours.HarassExit) share.
--- `closing` answers how fast an enemy closes on `p` (leash_shadow's per-frame samples). The step is left out of the inside test so an enemy
+-- `closing` answers how fast an enemy itself moves towards `p` (leash_shadow's per-frame samples). The step is left out of the inside test so an enemy
 -- reaching us only by its step does not count unless it is coming.
 function ____exports.BreakAt(p, enemies, closing)
     local c = ____exports.ClearanceAt(p, enemies)

@@ -116,7 +116,7 @@ function foesOf(bot)
     foesBy[pid] = f
     return f
 end
-function sample(pid, hero, foes, now)
+function sample(pid, foes, now)
     for ____, f in ipairs(foes) do
         do
             local __continue45
@@ -131,13 +131,7 @@ function sample(pid, hero, foes, now)
                     __continue45 = true
                     break
                 end
-                gaps[key] = {
-                    g[2],
-                    {
-                        t = now,
-                        d = dist(hero, f)
-                    }
-                }
+                gaps[key] = {g[2], {t = now, x = f.x, y = f.y}}
                 __continue45 = true
             until true
             if not __continue45 then
@@ -146,13 +140,21 @@ function sample(pid, hero, foes, now)
         end
     end
 end
-function closing(pid, epid)
+function closing(pid, epid, hero)
     local g = gaps[(tostring(pid) .. "|") .. tostring(epid)]
     if g == nil or g[1] == nil or g[2] == nil then
         return nil
     end
     local dt = g[2].t - g[1].t
-    return dt > 0 and dt <= 1 and (g[1].d - g[2].d) / dt or nil
+    if dt <= 0 or dt > 1 then
+        return nil
+    end
+    local d = dist(hero, g[2])
+    if d == 0 then
+        return nil
+    end
+    local along = ((g[2].x - g[1].x) * (hero.x - g[2].x) + (g[2].y - g[1].y) * (hero.y - g[2].y)) / d
+    return along / dt
 end
 --- The step-back condition at the hero's place (`Leash.BreakAt`), the one read the shadow's `sbk`, the harass exit and its re-entry guard share.
 -- One answer per hero per frame (`DotaTime()`, rule 18). Asking it also takes the frame's distance samples, so `ecl` needs the hero asked in
@@ -167,11 +169,11 @@ function ____exports.Check(bot)
     local me = bot:GetLocation()
     local hero = {x = me.x, y = me.y}
     local foes = foesOf(bot).foes
-    sample(pid, hero, foes, now)
+    sample(pid, foes, now)
     local v = Leash.BreakAt(
         hero,
         foes,
-        function(e) return closing(pid, e) end
+        function(e) return closing(pid, e, hero) end
     )
     breaks[pid] = {t = now, v = v}
     return v
@@ -529,18 +531,18 @@ function ____exports.Stand(bot)
         local best
         for ____, t in ipairs(verbs.laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = ____exports.SETTINGS.StandWithin})) do
             do
-                local __continue69
+                local __continue71
                 repeat
                     if t.kind ~= "lasthit" then
-                        __continue69 = true
+                        __continue71 = true
                         break
                     end
                     if best == nil or t.due < best.due then
                         best = {creep = t.creep, due = t.due}
                     end
-                    __continue69 = true
+                    __continue71 = true
                 until true
-                if not __continue69 then
+                if not __continue71 then
                     break
                 end
             end

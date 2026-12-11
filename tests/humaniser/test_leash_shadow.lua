@@ -90,14 +90,14 @@ do -- not for a ranged hero, a hero with a task or one not in Valve's laning
 	check("stand: a melee hero in laning does", #leashLines(out) == 1)
 end
 
-do -- sbk: the step-back fires for an enemy inside its reach without the step, or one closing, not for the step's padding alone
+do -- sbk: the step-back fires for an enemy inside its reach without the step, or one itself coming at us, not for the step's padding alone, and never for our own walk
 	local w = world()
 	local h = hero(1, 600)
 	local foe = MakeUnit({ pid = 6, team = 3, bot = true, loc = Vector(560, -5000) })
 	foe.range, foe.speed = 450, 300
 	local function swing()
 		local out = capture(function()
-			w.LS.Line({ use = "swing", ph = "act", bot = h, tgt = "hero:6", target = { x = 560, y = -5000 }, ourReach = 648, heroTarget = true })
+			w.LS.Line({ use = "swing", ph = "act", bot = h, tgt = "hero:6", target = { x = foe.loc.x, y = -5000 }, ourReach = 648, heroTarget = true })
 		end)
 		return leashLines(out)[1]
 	end
@@ -105,10 +105,19 @@ do -- sbk: the step-back fires for an enemy inside its reach without the step, o
 	T = 200.1 w.LS.Check(h)
 	local l = swing()
 	check("sbk: inside the reach only by the step and standing still, no step-back", num(l, "cl0") < 0 and num(l, "ecl") == 0 and num(l, "sbk") == 0 and num(l, "ebd") == 1, l)
-	foe.loc = Vector(480, -5000) -- 80 closer in a tenth of a second, now inside the attack reach (498) without the step
+	h.loc = Vector(40, -5000) -- the hero walks 40 at a standing enemy: distance shrinks, nothing closes
 	T = 200.2 w.LS.Check(h)
 	l = swing()
-	check("sbk: closing and inside the reach, a step-back", num(l, "ecl") > 0 and num(l, "sbk") == 1, l)
+	check("sbk: our own walk at a standing enemy is not closing", num(l, "ecl") == 0 and num(l, "sbk") == 0 and num(l, "cl0") < 0, l)
+	h.loc = Vector(30, -5000)
+	foe.loc = Vector(570, -5000) -- both walking apart: still inside the step's reach, not coming
+	T = 200.3 w.LS.Check(h)
+	l = swing()
+	check("sbk: both walking apart is not closing", num(l, "ecl") <= 0 and num(l, "sbk") == 0 and num(l, "cl0") < 0, l)
+	foe.loc = Vector(480, -5000) -- the enemy walks 90 at the hero in a tenth of a second, now inside the attack reach (498)
+	T = 200.4 w.LS.Check(h)
+	l = swing()
+	check("sbk: an enemy walking at a standing hero is closing, a step-back", num(l, "ecl") > 0 and num(l, "sbk") == 1, l)
 end
 
 do -- the switch

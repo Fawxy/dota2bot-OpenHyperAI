@@ -129,13 +129,13 @@ export interface Break {
     sbk: boolean;
     cl: number;
     bind?: Foe;
-    /** Units a second the binding enemy closes on `p` (positive: closing); undefined with no reading. */
+    /** Units a second the binding enemy itself moves towards `p` (positive: coming at us; our own movement is excluded); undefined with no reading. */
     ecl?: number;
 }
 
 /**
  * The step-back condition at `p`: the one definition the shadow's `sbk` and the harass exit and re-entry guard (Ours.HarassExit) share.
- * `closing` answers how fast an enemy closes on `p` (leash_shadow's per-frame samples). The step is left out of the inside test so an enemy
+ * `closing` answers how fast an enemy itself moves towards `p` (leash_shadow's per-frame samples). The step is left out of the inside test so an enemy
  * reaching us only by its step does not count unless it is coming.
  */
 export function BreakAt(this: void, p: Vec, enemies: Foe[], closing: (this: void, pid: number) => number | undefined): Break {

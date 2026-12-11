@@ -3513,7 +3513,7 @@ export const EVENTS = {
          * the switch on, which only keeps that cycle from being logged; at most a line a second a hero. `kind=harass_exit` is the exit in
          * the window, at a swing: `go=1 why=closing src=own` when it ended the job (the job's end line has `why=closing`), `go=0 why=off
          * src=shadow` once an attempt where the off arm would have. `hcl` the clearance at the hero's place (under 0), `hecl` units a second
-         * the binding enemy closes (absent without two frames in a second), `hbd` its pid; `hsw` on the exit line the swings so far.
+         * the binding enemy moves towards the hero (absent without two frames in a second), `hbd` its pid; `hsw` on the exit line the swings so far.
          */
         hcl: "num",
         hecl: "num",
@@ -3748,7 +3748,7 @@ export const EVENTS = {
         ebd: "num",
         /** `swing` only: 1 when the hero stands inside a counted spell's reach (step included). */
         ebs: "num",
-        /** `swing` only: units a second the binding enemy closes on the hero since the previous frame (positive: closing); absent without two frames. */
+        /** `swing` only: units a second the binding enemy itself moves towards the hero since its previous sample, along the enemy-to-hero line (positive: coming at us; the hero's own movement is not in it); absent without two samples within a second or for an unseen enemy. */
         ecl: "num",
         /** Clearance at the row's spot on attack reach alone (today's view; the leash's `cl0` also counts spells and the enemy's step). */
         cla: "num",

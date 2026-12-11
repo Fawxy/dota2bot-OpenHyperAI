@@ -242,28 +242,36 @@ function write(r: Req): void {
 
 interface Seen {
     t: number;
-    d: number;
+    x: number;
+    y: number;
 }
 const gaps: Record<string, [Seen | undefined, Seen | undefined] | undefined> = {};
 const breaks: Record<number, { t: number; v: Leash.Break } | undefined> = {};
 
-/** Records each seen enemy's distance to the hero once a frame; the last two samples within a second give `ecl`. */
-function sample(pid: number, hero: Vec, foes: Leash.Foe[], now: number): void {
+/** Records each seen enemy's place once a frame (per hero asking); the last two samples within a second give its own motion. */
+function sample(pid: number, foes: Leash.Foe[], now: number): void {
     for (const f of foes) {
         if (f.tss > 0) continue;
         const key = `${pid}|${f.pid}`;
         const g = gaps[key] ?? [undefined, undefined];
         if (g[1] !== undefined && g[1].t === now) continue;
-        gaps[key] = [g[1], { t: now, d: dist(hero, f) }];
+        gaps[key] = [g[1], { t: now, x: f.x, y: f.y }];
     }
 }
 
-/** Units a second the enemy closes on the hero between its last two samples (positive: closing); undefined with fewer than two within a second. */
-function closing(pid: number, epid: number): number | undefined {
+/**
+ * Units a second the enemy itself moves towards the hero: its displacement between its last two samples along the enemy-to-hero direction
+ * (positive: coming at us). The hero's own movement is not in it. Undefined with fewer than two samples within a second, or an unseen enemy.
+ */
+function closing(pid: number, epid: number, hero: Vec): number | undefined {
     const g = gaps[`${pid}|${epid}`];
     if (g === undefined || g[0] === undefined || g[1] === undefined) return undefined;
     const dt = g[1].t - g[0].t;
-    return dt > 0 && dt <= 1 ? (g[0].d - g[1].d) / dt : undefined;
+    if (dt <= 0 || dt > 1) return undefined;
+    const d = dist(hero, g[1]);
+    if (d === 0) return undefined;
+    const along = ((g[1].x - g[0].x) * (hero.x - g[1].x) + (g[1].y - g[0].y) * (hero.y - g[1].y)) / d;
+    return along / dt;
 }
 
 /**
@@ -279,8 +287,8 @@ export function Check(bot: Unit): Leash.Break {
     const me = bot.GetLocation();
     const hero = { x: me.x, y: me.y };
     const foes = foesOf(bot).foes;
-    sample(pid, hero, foes, now);
-    const v = Leash.BreakAt(hero, foes, (e) => closing(pid, e));
+    sample(pid, foes, now);
+    const v = Leash.BreakAt(hero, foes, (e) => closing(pid, e, hero));
     breaks[pid] = { t: now, v };
     return v;
 }
