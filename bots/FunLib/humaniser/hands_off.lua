@@ -100,12 +100,10 @@ end
 local ____exports = {}
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
-local Claims = require(GetScriptDirectory().."/FunLib/humaniser/claims")
 local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
 local Drill = require(GetScriptDirectory().."/FunLib/humaniser/drill")
 local ____human_on = require(GetScriptDirectory().."/FunLib/humaniser/human_on")
 local HumanOn = ____human_on.HumanOn
-local REACH = ____human_on.REACH
 local LaneConfig = require(GetScriptDirectory().."/FunLib/humaniser/lane_config")
 local TripTable = require(GetScriptDirectory().."/FunLib/humaniser/states/trip_table")
 local ____tasks = require(GetScriptDirectory().."/FunLib/humaniser/tasks")
@@ -161,18 +159,12 @@ local function creepTarget(bot)
     end
     return LaneConfig.IsLaneCreepName(t:GetUnitName()) and t or nil
 end
---- The teammate of a lower `creep` cell on the creep: our creep row's last-hit claim on it first (a core it holds), else the nearest
--- alive and on it: a human by `HumanOn`, a bot not in stock's retreat and within `REACH`.
-local function mateOn(bot, creep, cid, reads)
+--- The human teammate of a lower `creep` cell on the creep (`HumanOn`), the nearest if two. Bot cores are not read: there the row is
+-- an efficiency question (Track A) that batch hof1 did not show beating stock, and a bot game keeps stock's laning.
+local function mateOn(bot, creep)
     local mine = rankOf(bot)
     if mine == nil then
         return nil
-    end
-    local claimed = {}
-    for ____, c in ipairs(reads.claims.ClaimsOn(reads.claims.CreepTarget(cid))) do
-        if c.k == "lh" and c.rank ~= nil and c.rank < mine then
-            claimed[c.pid] = true
-        end
     end
     local pid = bot:GetPlayerID()
     local best
@@ -180,44 +172,29 @@ local function mateOn(bot, creep, cid, reads)
         local i = 1
         while i <= 5 do
             do
-                local __continue17
+                local __continue14
                 repeat
                     local m = GetTeamMember(i)
-                    if m == nil or m == nil or m:GetPlayerID() == pid or not m:IsAlive() then
-                        __continue17 = true
+                    if m == nil or m == nil or m:IsBot() or m:GetPlayerID() == pid or not HumanOn(m, creep) then
+                        __continue14 = true
                         break
                     end
                     local rank = rankOf(m)
                     if rank == nil or rank >= mine then
-                        __continue17 = true
+                        __continue14 = true
                         break
                     end
-                    local mpid = m:GetPlayerID()
                     local d = GetUnitToUnitDistance(m, creep)
-                    if claimed[mpid] == true then
-                        return {unit = m, pid = mpid, kind = "row", d = d}
-                    end
-                    local ____temp_0
-                    if not m:IsBot() then
-                        ____temp_0 = not HumanOn(m, creep)
-                    else
-                        ____temp_0 = m:GetActiveMode() == BotMode.Retreat or d > REACH
-                    end
-                    if ____temp_0 then
-                        __continue17 = true
-                        break
-                    end
                     if best == nil or d < best.d then
                         best = {
                             unit = m,
-                            pid = mpid,
-                            kind = m:IsBot() and "bot" or "human",
+                            pid = m:GetPlayerID(),
                             d = d
                         }
                     end
-                    __continue17 = true
+                    __continue14 = true
                 until true
-                if not __continue17 then
+                if not __continue14 then
                     break
                 end
             end
@@ -269,10 +246,10 @@ local function spotOf(bot)
     local ed = math.huge
     for ____, e in ipairs(bot:GetNearbyHeroes(____exports.SETTINGS.Look, true, BotMode.None) or ({})) do
         do
-            local __continue30
+            local __continue25
             repeat
                 if e == nil or e == nil or not e:IsAlive() then
-                    __continue30 = true
+                    __continue25 = true
                     break
                 end
                 local d = dist(
@@ -283,9 +260,9 @@ local function spotOf(bot)
                     ed = d
                     enemy = e:GetLocation()
                 end
-                __continue30 = true
+                __continue25 = true
             until true
-            if not __continue30 then
+            if not __continue25 then
                 break
             end
         end
@@ -329,7 +306,6 @@ local function lineOf(p)
                 ))
             },
             {"hofp", p.mate.pid},
-            {"hofk", p.mate.kind},
             {
                 "hofd",
                 math.floor(p.mate.d + 0.5)
@@ -344,30 +320,13 @@ local function endWhy(h)
     if not p.creep:IsAlive() then
         return "died"
     end
-    local m = p.mate.unit
-    if not m:IsAlive() then
-        return "mate"
+    local ____HumanOn_result_0
+    if HumanOn(p.mate.unit, p.creep) then
+        ____HumanOn_result_0 = nil
+    else
+        ____HumanOn_result_0 = "mate"
     end
-    if p.mate.kind == "row" then
-        for ____, c in ipairs(Claims.ClaimsOn(Claims.CreepTarget(p.cid))) do
-            if c.pid == p.mate.pid and c.k == "lh" then
-                return nil
-            end
-        end
-    end
-    if not m:IsBot() then
-        local ____HumanOn_result_1
-        if HumanOn(m, p.creep) then
-            ____HumanOn_result_1 = nil
-        else
-            ____HumanOn_result_1 = "mate"
-        end
-        return ____HumanOn_result_1
-    end
-    if m:GetActiveMode() == BotMode.Retreat or GetUnitToUnitDistance(m, p.creep) > REACH then
-        return "mate"
-    end
-    return nil
+    return ____HumanOn_result_0
 end
 local function jobLine(bot, h, phase, why, extra)
     if extra == nil then
@@ -419,19 +378,19 @@ local function finish(bot, res)
     if h == nil then
         return
     end
-    local ____temp_3
+    local ____temp_2
     if res.reason == "preempted" then
-        ____temp_3 = Decider.LetGo(bot) and "retreat" or nil
+        ____temp_2 = Decider.LetGo(bot) and "retreat" or nil
     else
-        local ____temp_2
+        local ____temp_1
         if res.reason == "cancelled" then
-            ____temp_2 = res.message
+            ____temp_1 = res.message
         else
-            ____temp_2 = nil
+            ____temp_1 = nil
         end
-        ____temp_3 = ____temp_2
+        ____temp_2 = ____temp_1
     end
-    local cut = ____temp_3
+    local cut = ____temp_2
     jobLine(
         bot,
         h,
@@ -465,8 +424,8 @@ local function slotOf(pid, cid, now)
     return s[cid]
 end
 --- The row's `wants`: the target while a hold runs; else, for a hero in Valve's laning attacking an enemy lane creep a lower-cell
--- teammate is on and not yet held, a start (as a shadow, the line alone). A memo of the slot's first second is its only state.
-local function rowWants(bot, reads, shadow)
+-- human teammate is on and not yet held, a start (as a shadow, the line alone). A memo of the slot's first second is its only state.
+local function rowWants(bot, _reads, shadow)
     local pid = bot:GetPlayerID()
     local h = running[pid]
     if h ~= nil then
@@ -480,21 +439,21 @@ local function rowWants(bot, reads, shadow)
         return nil
     end
     local cid = Telemetry.CreepId(creep)
-    local ____opt_4 = done[pid]
-    if (____opt_4 and ____opt_4[cid]) == true or Decider.Closed(
+    local ____opt_3 = done[pid]
+    if (____opt_3 and ____opt_3[cid]) == true or Decider.Closed(
         bot,
         NAME,
         tostring(cid)
     ) then
         return nil
     end
-    local mate = mateOn(bot, creep, cid, reads)
+    local mate = mateOn(bot, creep)
     if mate == nil then
         return nil
     end
-    local ____spotOf_result_6 = spotOf(bot)
-    local spot = ____spotOf_result_6.spot
-    local side = ____spotOf_result_6.side
+    local ____spotOf_result_5 = spotOf(bot)
+    local spot = ____spotOf_result_5.spot
+    local side = ____spotOf_result_5.side
     local p = {
         cid = cid,
         creep = creep,

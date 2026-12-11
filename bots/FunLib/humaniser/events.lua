@@ -1981,7 +1981,6 @@ ____exports.EVENTS = {
         hofc = "num",
         hofh = "num",
         hofp = "num",
-        hofk = "str",
         hofd = "num",
         hofs = "str",
         hep = "num",

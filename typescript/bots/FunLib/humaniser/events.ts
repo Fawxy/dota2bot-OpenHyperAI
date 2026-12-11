@@ -3449,15 +3449,14 @@ export const EVENTS = {
          */
         /**
          * kind=handsoff (hands_off.ts, slice oha-hands-off): one line per enemy lane creep a hero in Valve's laning was attacking while a
-         * teammate of a lower `creep` cell was on it, `slot` the second the row first saw it (key: the creep), `src=shadow go=0 why=off` where
-         * Ours.HandsOff is off. `hofc` the creep's id (as `creep_death` `cid`), `hofh` its HP share; `hofp` the teammate's pid, `hofk` how it
-         * was on the creep (`row` our creep row's last-hit claim, `human` a human within reach, `bot` a bot within reach), `hofd` its distance
-         * to the creep; `hofs` the step the row would take (`l`, `r` sideways of the lane, `back` towards our tower, `none` no lane read).
+         * human teammate of a lower `creep` cell was on it (human_on.ts `HumanOn`), `slot` the second the row first saw it (key: the creep),
+         * `src=shadow go=0 why=off` where Ours.HandsOff is off. `hofc` the creep's id (as `creep_death` `cid`), `hofh` its HP share; `hofp` the
+         * human's pid, `hofd` its distance to the creep; `hofs` the step the row would take (`l`, `r` sideways of the lane, `back` towards our
+         * tower, `none` no lane read).
          */
         hofc: "num",
         hofh: "num",
         hofp: "num",
-        hofk: "str",
         hofd: "num",
         hofs: "str",
         hep: "num",

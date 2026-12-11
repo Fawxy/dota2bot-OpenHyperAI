@@ -1,8 +1,9 @@
 dofile(HARNESS_DIR .. "/lane_world.lua")
--- Hands off (hands_off.ts, slice oha-hands-off): a support in Valve's laning attacking an enemy lane creep a lower-cell teammate is on keeps
--- off it under a soft hold, stepping sideways, until the creep dies or the teammate leaves. The row under the decider in a lane world.
+-- Hands off (hands_off.ts, slice oha-hands-off): a support in Valve's laning attacking an enemy lane creep a lower-cell human teammate is
+-- on keeps off it under a soft hold, stepping sideways, until the creep dies or the human leaves; bot cores are left to stock. The row
+-- under the decider in a lane world.
 local dota = require("bots/ts_libs/dota/index")
-local Lane, FARM, LANING, RETREAT = dota.Lane, dota.BotMode.Farm, dota.BotMode.Laning, dota.BotMode.Retreat
+local Lane, FARM, LANING = dota.Lane, dota.BotMode.Farm, dota.BotMode.Laning
 
 local function capture(fn)
 	local printed, old = {}, print
@@ -16,7 +17,7 @@ local function lines(all, pat) local r = {} for _, l in ipairs(all) do if l:find
 local function field(line, k) return line and line:match(" " .. k .. "=(%S+)") end
 
 -- The bot lane runs along y = -5000 (x grows towards Dire). A Radiant pos 5 at (0, -5000) attacks a Dire melee creep 150 in front; the
--- teammate, a pos 1, stands 100 beside the creep. `o.human`: the pos 1 is a human. `o.on`: the switch. `o.mate`: where the pos 1 stands.
+-- teammate, a pos 1, stands 100 beside the creep. `o.human`: the pos 1 is a human (else a bot). `o.on`: the switch. `o.mate`: where it stands.
 local function world(o)
 	o = o or {}
 	package.loaded["bots/FunLib/engine/tasks"] = nil
@@ -34,7 +35,7 @@ local function world(o)
 	local sup = MakeUnit({ pid = 4, team = 2, bot = true, loc = Vector(0, -5000), hp = 500, maxhp = 500 })
 	sup.pos, sup.lane, sup.mode, sup.target = 5, Lane.Bot, LANING, creep
 	local mate = MakeUnit({ pid = 0, team = 2, bot = not o.human, loc = o.mate or Vector(150, -4900), hp = 700, maxhp = 700 })
-	mate.pos, mate.lane, mate.mode = 1, Lane.Bot, o.mateMode or LANING
+	mate.pos, mate.lane, mate.mode = 1, Lane.Bot, LANING
 	return { H = H, C = C, sup = sup, mate = mate, creep = creep }
 end
 
@@ -72,7 +73,7 @@ do -- a human core beside the creep: the support is held off it and steps sidewa
 	local w = world({ human = true })
 	local out = run(w, 120.5)
 	local ch = lines(out, "kind=handsoff")
-	check("begin: one line for the creep, go=1, the teammate a human 100 from it", #ch == 1 and field(ch[1], "go") == "1" and field(ch[1], "hofk") == "human"
+	check("begin: one line for the creep, go=1, the human 100 from it", #ch == 1 and field(ch[1], "go") == "1"
 		and field(ch[1], "hofp") == "0" and field(ch[1], "hofd") == "100", table.concat(ch, " | "))
 	check("begin: held under the farm host on the soft hold", running(w) and w.sup.mode == FARM and w.H.Decider.Soft(w.sup) and w.desire < w.H.Decider.HARD, w.desire)
 	-- holdAt stands the hero where it is once within its 50 tolerance of the spot, so the last order is 150 to 200 across.
@@ -109,23 +110,17 @@ do -- the teammate leaving ends it
 	check("mate: a teammate 1,000 from the creep is no longer on it", #ends == 1 and field(ends[1], "hofw") == "mate", table.concat(ends, " | "))
 end
 
-do -- our creep row's claim makes a core on the creep at any distance
-	local w = world({ mate = Vector(150, -3500) })
-	require("bots/FunLib/humaniser/claims").Take("creep:" .. require("bots/FunLib/humaniser/telemetry").CreepId(w.creep), { pid = 0, k = "lh", rank = 60 })
-	local ch = lines(run(w, 120.5), "kind=handsoff")
-	check("row: a core 1,500 away holding the creep row's claim", #ch == 1 and field(ch[1], "hofk") == "row" and field(ch[1], "go") == "1", table.concat(ch, " | "))
-end
-
 do -- controls: stock plays
-	local alone = world({ mate = Vector(150, -3500) })
+	local alone = world({ human = true, mate = Vector(150, -3500) })
 	local out = run(alone, 121)
-	check("control alone: no teammate within 800 and no claim: no line, no hold", #lines(out, "kind=handsoff") == 0 and not running(alone) and alone.sup.target == alone.creep)
-	local fleeing = world({ mateMode = RETREAT })
-	out = run(fleeing, 121)
-	check("control retreat: a bot core in stock's retreat is not on the creep", #lines(out, "kind=handsoff") == 0 and not running(fleeing))
+	check("control alone: the human 1,500 from the creep and not attacking it: no line, no hold", #lines(out, "kind=handsoff") == 0 and not running(alone) and alone.sup.target == alone.creep)
 	local bot = world()
-	out = run(bot, 120.5)
-	check("bot core: a bot core within 800 counts too (the wave it holds)", field(lines(out, "kind=handsoff")[1], "hofk") == "bot")
+	out = run(bot, 121)
+	check("control bot core: a bot core beside the creep is stock's lane: no line, no hold", #lines(out, "kind=handsoff") == 0 and not running(bot) and bot.sup.target == bot.creep)
+	local row = world({ mate = Vector(150, -3500) })
+	require("bots/FunLib/humaniser/claims").Take("creep:" .. require("bots/FunLib/humaniser/telemetry").CreepId(row.creep), { pid = 0, k = "lh", rank = 60 })
+	out = run(row, 121)
+	check("control row claim: a bot core holding our creep row's claim is not read either", #lines(out, "kind=handsoff") == 0 and not running(row))
 	local off = world({ human = true, on = false })
 	out = run(off, 121)
 	local ch = lines(out, "kind=handsoff")

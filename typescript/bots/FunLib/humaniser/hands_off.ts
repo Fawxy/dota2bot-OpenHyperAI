@@ -3,9 +3,8 @@
  *
  * Valve's last-hitter skips only a creep a teammate's own Valve laning has claimed. Neither a human nor a core held by our creep row
  * writes that claim, so a support in Valve's laning right-clicks their creeps: it takes the core's last hit, or pushes the wave the
- * core is holding. This row: a hero in Valve's laning attacking an enemy lane creep that a teammate of a lower `creep` cell (trip
- * table) is on keeps off that creep. "On" is our creep row's last-hit claim on it, or the teammate alive, not in stock's retreat and
- * within `REACH` of it (human_on.ts).
+ * core is holding. This row: a hero in Valve's laning attacking an enemy lane creep that a human teammate of a lower `creep` cell
+ * (trip table) is on keeps off that creep ("on": `HumanOn`, human_on.ts). Bot cores are left to stock (`mateOn`).
  *
  * Order (doctrine order, index.ts): the creep row's deny and the harass row stand above, so a deny or a harass they offer takes the
  * hero first; this row only answers when neither does.
@@ -21,10 +20,9 @@
  */
 import type * as Lib from "bots/FunLib/engine/tasks";
 import { BotMode, Unit, Vector as Vec } from "bots/ts_libs/dota";
-import * as Claims from "bots/FunLib/humaniser/claims";
 import * as Decider from "bots/FunLib/humaniser/decider";
 import * as Drill from "bots/FunLib/humaniser/drill";
-import { HumanOn, REACH } from "bots/FunLib/humaniser/human_on";
+import { HumanOn } from "bots/FunLib/humaniser/human_on";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import type { Reads } from "bots/FunLib/humaniser/reads";
 import * as TripTable from "bots/FunLib/humaniser/states/trip_table";
@@ -51,13 +49,11 @@ const NAME = "handsoff";
 /** The task's host: the decider's (farm). */
 const HOST = BotMode.Farm;
 
-type Kind = "row" | "human" | "bot";
 type Side = "l" | "r" | "back" | "none";
 
 interface Mate {
     unit: Unit;
     pid: number;
-    kind: Kind;
     d: number;
 }
 
@@ -111,26 +107,21 @@ function creepTarget(bot: Unit): Unit | undefined {
 }
 
 /**
- * The teammate of a lower `creep` cell on the creep: our creep row's last-hit claim on it first (a core it holds), else the nearest
- * alive and on it: a human by `HumanOn`, a bot not in stock's retreat and within `REACH`.
+ * The human teammate of a lower `creep` cell on the creep (`HumanOn`), the nearest if two. Bot cores are not read: there the row is
+ * an efficiency question (Track A) that batch hof1 did not show beating stock, and a bot game keeps stock's laning.
  */
-function mateOn(bot: Unit, creep: Unit, cid: number, reads: Reads): Mate | undefined {
+function mateOn(bot: Unit, creep: Unit): Mate | undefined {
     const mine = rankOf(bot);
     if (mine === undefined) return undefined;
-    const claimed: Record<number, boolean> = {};
-    for (const c of reads.claims.ClaimsOn(reads.claims.CreepTarget(cid))) if (c.k === "lh" && c.rank !== undefined && c.rank < mine) claimed[c.pid] = true;
     const pid = bot.GetPlayerID();
     let best: Mate | undefined;
     for (let i = 1; i <= 5; i++) {
         const m = GetTeamMember(i);
-        if (m === null || m === undefined || m.GetPlayerID() === pid || !m.IsAlive()) continue;
+        if (m === null || m === undefined || m.IsBot() || m.GetPlayerID() === pid || !HumanOn(m, creep)) continue;
         const rank = rankOf(m);
         if (rank === undefined || rank >= mine) continue;
-        const mpid = m.GetPlayerID();
         const d = GetUnitToUnitDistance(m, creep);
-        if (claimed[mpid] === true) return { unit: m, pid: mpid, kind: "row", d };
-        if (!m.IsBot() ? !HumanOn(m, creep) : m.GetActiveMode() === BotMode.Retreat || d > REACH) continue;
-        if (best === undefined || d < best.d) best = { unit: m, pid: mpid, kind: m.IsBot() ? "bot" : "human", d };
+        if (best === undefined || d < best.d) best = { unit: m, pid: m.GetPlayerID(), d };
     }
     return best;
 }
@@ -193,7 +184,6 @@ function lineOf(p: Plan): Decider.Line {
             ["hofc", p.cid],
             ["hofh", r2(p.creep.GetHealth() / math.max(1, p.creep.GetMaxHealth()))],
             ["hofp", p.mate.pid],
-            ["hofk", p.mate.kind],
             ["hofd", math.floor(p.mate.d + 0.5)],
             ["hofs", p.side],
         ],
@@ -204,14 +194,7 @@ function lineOf(p: Plan): Decider.Line {
 function endWhy(h: Hold): string | undefined {
     const p = h.plan;
     if (!p.creep.IsAlive()) return "died";
-    const m = p.mate.unit;
-    if (!m.IsAlive()) return "mate";
-    if (p.mate.kind === "row") {
-        for (const c of Claims.ClaimsOn(Claims.CreepTarget(p.cid))) if (c.pid === p.mate.pid && c.k === "lh") return undefined;
-    }
-    if (!m.IsBot()) return HumanOn(m, p.creep) ? undefined : "mate";
-    if (m.GetActiveMode() === BotMode.Retreat || GetUnitToUnitDistance(m, p.creep) > REACH) return "mate";
-    return undefined;
+    return HumanOn(p.mate.unit, p.creep) ? undefined : "mate";
 }
 
 function jobLine(bot: Unit, h: Hold, phase: string, why: string, extra: Telemetry.Fields<"job"> = []): void {
@@ -271,9 +254,9 @@ function slotOf(pid: number, cid: number, now: number): number {
 
 /**
  * The row's `wants`: the target while a hold runs; else, for a hero in Valve's laning attacking an enemy lane creep a lower-cell
- * teammate is on and not yet held, a start (as a shadow, the line alone). A memo of the slot's first second is its only state.
+ * human teammate is on and not yet held, a start (as a shadow, the line alone). A memo of the slot's first second is its only state.
  */
-function rowWants(bot: Unit, reads: Reads, shadow?: boolean): Decider.Offer | undefined {
+function rowWants(bot: Unit, _reads: Reads, shadow?: boolean): Decider.Offer | undefined {
     const pid = bot.GetPlayerID();
     const h = running[pid];
     if (h !== undefined) return { tgt: `handsoff:${h.plan.cid}` };
@@ -282,7 +265,7 @@ function rowWants(bot: Unit, reads: Reads, shadow?: boolean): Decider.Offer | un
     if (creep === undefined) return undefined;
     const cid = Telemetry.CreepId(creep);
     if (done[pid]?.[cid] === true || Decider.Closed(bot, NAME, `${cid}`)) return undefined;
-    const mate = mateOn(bot, creep, cid, reads);
+    const mate = mateOn(bot, creep);
     if (mate === undefined) return undefined;
     const { spot, side } = spotOf(bot);
     const p: Plan = { cid, creep, mate, spot, side, slot: slotOf(pid, cid, DotaTime()), lane: bot.GetAssignedLane() };

@@ -201,8 +201,8 @@ Customize.Humaniser = {
 -- side that is expected alive, clears it and is stock's again, under a soft hold (farm_loop.ts). Off: stock, and the row's slots logged as a
 -- shadow (ev=choice kind=farm_loop src=shadow). On by default: it beat the off arm on its line in its own batch.
 -- HandsOff (decider row, slice oha-hands-off, Track B): a hero in Valve's laning attacking an enemy lane creep that a teammate of a
--- lower creep cell is on (our creep row's claim, or within 800 of it: a human core or a bot core) keeps off it under a soft hold,
--- stepping sideways, until the creep dies or the teammate leaves (hands_off.ts). Off: stock, and the row's slots logged as a shadow.
+-- lower creep cell is on (a human attacking it or within 800 of it; bot cores are left to stock) keeps off it under a soft hold,
+-- stepping sideways, until the creep dies or the human leaves (hands_off.ts). Off: stock, and the row's slots logged as a shadow.
 -- LaneCreeps (decider row, doctrine D11; no-creep-unpaid proposal s5): a core (pos 1 to 3) last-hits their ranged creep in the
 -- claimed cells (in range or a walk up to 1 s, not out-damaged; a longer walk no enemy hero covers) once it is about to come due,
 -- whether or not stock is attacking it (creep_row). On: it beat the reference arm on its line (batches ceh1, ceh2). Off: the creep offer read logs a shadow (ev=choice kind=creep src=shadow) and stock plays.
