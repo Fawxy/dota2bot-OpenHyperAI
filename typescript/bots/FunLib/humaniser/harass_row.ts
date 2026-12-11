@@ -155,7 +155,7 @@ function exitShadow(bot: Unit, a: Attempt): void {
 /** One step's reads in the hit and back phases: the attacks the hero began since the prime and the draw on it. */
 function watch(bot: Unit, a: Attempt): void {
     // Every frame, so `ecl` has two samples within a second at a swing.
-    if (Telemetry.IsEnabled()) LeashShadow.Check(bot);
+    if (Telemetry.IsEnabled()) LeashShadow.Sample(bot);
     const n = onMe(bot);
     if (n > a.peak) a.peak = n;
     if (n > 0 && a.drawAt === undefined && a.primeAt !== undefined) {

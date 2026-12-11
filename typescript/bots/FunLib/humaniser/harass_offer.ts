@@ -453,7 +453,7 @@ function start(bot: Unit, now: number): Cycle | undefined {
         }
     }
     if (enemy === undefined) return undefined;
-    if (Telemetry.IsEnabled()) LeashShadow.Check(bot);
+    if (Telemetry.IsEnabled()) LeashShadow.Sample(bot);
     const reach = reachOn(bot, enemy);
     const theirReach = reachOn(enemy, bot);
     if (ed > reach + SETTINGS.WalkIn + SETTINGS.Step) return undefined;
@@ -523,7 +523,7 @@ function start(bot: Unit, now: number): Cycle | undefined {
 
 /** Stages 2 and 3 for an open cycle, each frame the shadow runs; closes it with its fate. */
 function advance(bot: Unit, pid: number, c: Cycle, now: number): void {
-    if (Telemetry.IsEnabled()) LeashShadow.Check(bot);
+    if (Telemetry.IsEnabled()) LeashShadow.Sample(bot);
     if (onHero(bot)) c.realHit = true;
     if (!bot.IsAlive()) return close(bot, pid, "dead");
     if (bot.GetActiveMode() === BotMode.Retreat) return close(bot, pid, "retreat");

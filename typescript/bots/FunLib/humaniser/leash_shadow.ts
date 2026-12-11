@@ -34,6 +34,8 @@ export const SETTINGS = {
     /** Seconds the stand lines look ahead for a creep's death. */
     StandWithin: 12,
     TowerRadius: 2500,
+    /** Seen enemies farther than this from the hero get no closing sample. */
+    SampleRadius: 1600,
 };
 
 interface Vec {
@@ -60,6 +62,7 @@ export function ResetCache(): void {
     for (const [k] of pairs(standAt)) standAt[k as number] = undefined;
     for (const [k] of pairs(gaps)) gaps[k as string] = undefined;
     for (const [k] of pairs(breaks)) breaks[k as number] = undefined;
+    for (const [k] of pairs(sampledAt)) sampledAt[k as number] = undefined;
     Leash.ResetCache();
 }
 
@@ -256,11 +259,11 @@ interface Seen {
 }
 const gaps: Record<string, Seen | undefined> = {};
 const breaks: Record<number, { t: number; v: Leash.Break } | undefined> = {};
+const sampledAt: Record<number, number | undefined> = {};
 
 /** Records each seen enemy's place once a frame per hero asking, and from the last two samples its own motion towards the hero and how long that has run unbroken. */
-function sample(pid: number, hero: Vec, foes: Leash.Foe[], now: number): void {
+function sample(pid: number, hero: Vec, foes: { pid: number; x: number; y: number }[], now: number): void {
     for (const f of foes) {
-        if (f.tss > 0) continue;
         const key = `${pid}|${f.pid}`;
         const prev = gaps[key];
         if (prev !== undefined && prev.t === now) continue;
@@ -283,8 +286,22 @@ function closing(pid: number, epid: number, now: number): Leash.Closing | undefi
 }
 
 /**
+ * The cheap per-frame part of `Check`: each seen enemy within `SampleRadius` of the hero gets its place sampled, once a frame per hero, so the
+ * closing of `Check` has two samples within a second at the moment a line is written. No reach, spell or lure read happens here.
+ */
+export function Sample(bot: Unit): void {
+    const pid = bot.GetPlayerID();
+    const now = DotaTime();
+    if (sampledAt[pid] === now) return;
+    sampledAt[pid] = now;
+    const me = bot.GetLocation();
+    const hero = { x: me.x, y: me.y };
+    sample(pid, hero, FogMemory.SeenPlaces(bot.GetTeam(), me, SETTINGS.SampleRadius), now);
+}
+
+/**
  * The step-back condition at the hero's place (`Leash.BreakAt`), the one read the shadow's `sbk`, the harass exit and its re-entry guard share.
- * One answer per hero per frame (`DotaTime()`, rule 18). Asking it also takes the frame's distance samples, so `ecl` needs the hero asked in
+ * One answer per hero per frame (`DotaTime()`, rule 18). The full read (reach, spells, lure) runs only here; `Sample` is the per-frame part, and `ecl` needs the hero sampled in
  * at least two frames within a second; telemetry need not be on.
  */
 export function Check(bot: Unit): Leash.Break {
@@ -294,8 +311,8 @@ export function Check(bot: Unit): Leash.Break {
     if (known !== undefined && known.t === now) return known.v;
     const me = bot.GetLocation();
     const hero = { x: me.x, y: me.y };
+    Sample(bot);
     const f = foesOf(bot);
-    sample(pid, hero, f.foes, now);
     const v = Leash.BreakAt(
         hero,
         f.foes,

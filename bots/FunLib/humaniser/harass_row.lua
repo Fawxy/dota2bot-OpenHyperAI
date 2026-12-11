@@ -257,7 +257,7 @@ end
 --- One step's reads in the hit and back phases: the attacks the hero began since the prime and the draw on it.
 local function watch(bot, a)
     if Telemetry.IsEnabled() then
-        LeashShadow.Check(bot)
+        LeashShadow.Sample(bot)
     end
     local n = onMe(bot)
     if n > a.peak then

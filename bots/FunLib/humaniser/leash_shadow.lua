@@ -1,6 +1,6 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 local ____exports = {}
-local dist, r2, addName, foesOf, sample, closing, foesBy, gaps, breaks
+local dist, r2, addName, foesOf, sample, closing, foesBy, gaps, breaks, sampledAt
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local FogMemory = require(GetScriptDirectory().."/FunLib/humaniser/fog_memory")
@@ -51,10 +51,10 @@ function foesOf(bot)
     local nun = 0
     for ____, e in ipairs(FogMemory.Enemies(bot:GetTeam())) do
         do
-            local __continue18
+            local __continue19
             repeat
                 if not e.alive then
-                    __continue18 = true
+                    __continue19 = true
                     break
                 end
                 if e.seen and e.unit ~= nil then
@@ -103,9 +103,9 @@ function foesOf(bot)
                     }
                     nun = nun + 1
                 end
-                __continue18 = true
+                __continue19 = true
             until true
-            if not __continue18 then
+            if not __continue19 then
                 break
             end
         end
@@ -126,16 +126,12 @@ end
 function sample(pid, hero, foes, now)
     for ____, f in ipairs(foes) do
         do
-            local __continue47
+            local __continue48
             repeat
-                if f.tss > 0 then
-                    __continue47 = true
-                    break
-                end
                 local key = (tostring(pid) .. "|") .. tostring(f.pid)
                 local prev = gaps[key]
                 if prev ~= nil and prev.t == now then
-                    __continue47 = true
+                    __continue48 = true
                     break
                 end
                 local cur = {t = now, x = f.x, y = f.y}
@@ -148,9 +144,9 @@ function sample(pid, hero, foes, now)
                     end
                 end
                 gaps[key] = cur
-                __continue47 = true
+                __continue48 = true
             until true
-            if not __continue47 then
+            if not __continue48 then
                 break
             end
         end
@@ -163,8 +159,30 @@ function closing(pid, epid, now)
     end
     return {ecl = g.ecl, cdur = g.since ~= nil and now - g.since or 0}
 end
+--- The cheap per-frame part of `Check`: each seen enemy within `SampleRadius` of the hero gets its place sampled, once a frame per hero, so the
+-- closing of `Check` has two samples within a second at the moment a line is written. No reach, spell or lure read happens here.
+function ____exports.Sample(bot)
+    local pid = bot:GetPlayerID()
+    local now = DotaTime()
+    if sampledAt[pid] == now then
+        return
+    end
+    sampledAt[pid] = now
+    local me = bot:GetLocation()
+    local hero = {x = me.x, y = me.y}
+    sample(
+        pid,
+        hero,
+        FogMemory.SeenPlaces(
+            bot:GetTeam(),
+            me,
+            ____exports.SETTINGS.SampleRadius
+        ),
+        now
+    )
+end
 --- The step-back condition at the hero's place (`Leash.BreakAt`), the one read the shadow's `sbk`, the harass exit and its re-entry guard share.
--- One answer per hero per frame (`DotaTime()`, rule 18). Asking it also takes the frame's distance samples, so `ecl` needs the hero asked in
+-- One answer per hero per frame (`DotaTime()`, rule 18). The full read (reach, spells, lure) runs only here; `Sample` is the per-frame part, and `ecl` needs the hero sampled in
 -- at least two frames within a second; telemetry need not be on.
 function ____exports.Check(bot)
     local pid = bot:GetPlayerID()
@@ -175,8 +193,8 @@ function ____exports.Check(bot)
     end
     local me = bot:GetLocation()
     local hero = {x = me.x, y = me.y}
+    ____exports.Sample(bot)
     local f = foesOf(bot)
-    sample(pid, hero, f.foes, now)
     local v = Leash.BreakAt(
         hero,
         f.foes,
@@ -239,7 +257,8 @@ ____exports.SETTINGS = {
     StepBack = 150,
     GateSlack = 200,
     StandWithin = 12,
-    TowerRadius = 2500
+    TowerRadius = 2500,
+    SampleRadius = 1600
 }
 foesBy = {}
 local standAt = {}
@@ -255,6 +274,9 @@ function ____exports.ResetCache()
     end
     for k in pairs(breaks) do
         breaks[k] = nil
+    end
+    for k in pairs(sampledAt) do
+        sampledAt[k] = nil
     end
     Leash.ResetCache()
 end
@@ -276,11 +298,11 @@ function ____exports.TowerOk(bot)
     local towers = {}
     for ____, t in ipairs(bot:GetNearbyTowers(____exports.SETTINGS.TowerRadius, true) or ({})) do
         do
-            local __continue26
+            local __continue27
             repeat
                 local at = t:GetLocation()
                 if at == nil or at == nil then
-                    __continue26 = true
+                    __continue27 = true
                     break
                 end
                 towers[#towers + 1] = {
@@ -288,9 +310,9 @@ function ____exports.TowerOk(bot)
                     y = at.y,
                     reach = WorldFacts.TowerReach(t, Threat.SETTINGS.TowerReach) + hull
                 }
-                __continue26 = true
+                __continue27 = true
             until true
-            if not __continue26 then
+            if not __continue27 then
                 break
             end
         end
@@ -312,11 +334,11 @@ local function homeOf(bot)
     local bd = math.huge
     for ____, t in ipairs(bot:GetNearbyTowers(____exports.SETTINGS.TowerRadius, false) or ({})) do
         do
-            local __continue34
+            local __continue35
             repeat
                 local at = t:GetLocation()
                 if at == nil or at == nil then
-                    __continue34 = true
+                    __continue35 = true
                     break
                 end
                 local d = dist(me, at)
@@ -324,9 +346,9 @@ local function homeOf(bot)
                     bd = d
                     best = {x = at.x, y = at.y}
                 end
-                __continue34 = true
+                __continue35 = true
             until true
-            if not __continue34 then
+            if not __continue35 then
                 break
             end
         end
@@ -504,6 +526,7 @@ local function write(r)
 end
 gaps = {}
 breaks = {}
+sampledAt = {}
 --- One line; an error is reported and swallowed.
 function ____exports.Line(r)
     if not on() then
@@ -584,18 +607,18 @@ function ____exports.Stand(bot)
         local best
         for ____, t in ipairs(verbs.laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = ____exports.SETTINGS.StandWithin})) do
             do
-                local __continue81
+                local __continue83
                 repeat
                     if t.kind ~= "lasthit" then
-                        __continue81 = true
+                        __continue83 = true
                         break
                     end
                     if best == nil or t.due < best.due then
                         best = {creep = t.creep, due = t.due}
                     end
-                    __continue81 = true
+                    __continue83 = true
                 until true
-                if not __continue81 then
+                if not __continue83 then
                     break
                 end
             end

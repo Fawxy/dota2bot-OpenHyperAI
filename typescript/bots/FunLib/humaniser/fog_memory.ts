@@ -114,6 +114,18 @@ export function UnseenNear(team: number, at: Vector, radius: number): (Enemy & {
     return out;
 }
 
+/** The alive enemy heroes in sight within `radius` of `at`: pid and place only, no copy of the entry. */
+export function SeenPlaces(team: number, at: Vector, radius: number): { pid: number; x: number; y: number }[] {
+    const out: { pid: number; x: number; y: number }[] = [];
+    for (const e of frameOf(team, DotaTime()).list) {
+        if (!e.seen) continue;
+        const dx = e.at.x - at.x;
+        const dy = e.at.y - at.y;
+        if (dx * dx + dy * dy <= radius * radius) out.push({ pid: e.pid, x: e.at.x, y: e.at.y });
+    }
+    return out;
+}
+
 /** The nearest alive enemy hero in sight within `radius` of `at` and its distance, or undefined. */
 export function NearestSeen(team: number, at: Vector, radius: number): { pid: number; dist: number } | undefined {
     let best: { pid: number; dist: number } | undefined;

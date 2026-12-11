@@ -187,9 +187,9 @@ function ____exports.UnseenNear(team, at, radius)
     )
     return out
 end
---- The nearest alive enemy hero in sight within `radius` of `at` and its distance, or undefined.
-function ____exports.NearestSeen(team, at, radius)
-    local best
+--- The alive enemy heroes in sight within `radius` of `at`: pid and place only, no copy of the entry.
+function ____exports.SeenPlaces(team, at, radius)
+    local out = {}
     for ____, e in ipairs(frameOf(
         team,
         DotaTime()
@@ -201,13 +201,41 @@ function ____exports.NearestSeen(team, at, radius)
                     __continue25 = true
                     break
                 end
-                local d = math.sqrt((e.at.x - at.x) ^ 2 + (e.at.y - at.y) ^ 2)
-                if d <= radius and (best == nil or d < best.dist) then
-                    best = {pid = e.pid, dist = d}
+                local dx = e.at.x - at.x
+                local dy = e.at.y - at.y
+                if dx * dx + dy * dy <= radius * radius then
+                    out[#out + 1] = {pid = e.pid, x = e.at.x, y = e.at.y}
                 end
                 __continue25 = true
             until true
             if not __continue25 then
+                break
+            end
+        end
+    end
+    return out
+end
+--- The nearest alive enemy hero in sight within `radius` of `at` and its distance, or undefined.
+function ____exports.NearestSeen(team, at, radius)
+    local best
+    for ____, e in ipairs(frameOf(
+        team,
+        DotaTime()
+    ).list) do
+        do
+            local __continue30
+            repeat
+                if not e.seen then
+                    __continue30 = true
+                    break
+                end
+                local d = math.sqrt((e.at.x - at.x) ^ 2 + (e.at.y - at.y) ^ 2)
+                if d <= radius and (best == nil or d < best.dist) then
+                    best = {pid = e.pid, dist = d}
+                end
+                __continue30 = true
+            until true
+            if not __continue30 then
                 break
             end
         end

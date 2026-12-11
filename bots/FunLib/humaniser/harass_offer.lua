@@ -222,7 +222,7 @@ function start(bot, now)
         return nil
     end
     if Telemetry.IsEnabled() then
-        LeashShadow.Check(bot)
+        LeashShadow.Sample(bot)
     end
     local reach = reachOn(bot, enemy)
     local theirReach = reachOn(enemy, bot)
@@ -704,7 +704,7 @@ end
 --- Stages 2 and 3 for an open cycle, each frame the shadow runs; closes it with its fate.
 local function advance(bot, pid, c, now)
     if Telemetry.IsEnabled() then
-        LeashShadow.Check(bot)
+        LeashShadow.Sample(bot)
     end
     if onHero(bot) then
         c.realHit = true
