@@ -146,7 +146,7 @@ export const DEFAULTS = {
      *  picked. Off: OHA's answers; both arms log ev=sanity kind=grab_cast and grab_creep (on=0 the shadow). */
     RoamGrab: false,
     /** Track B, BACKLOG [D3] (oha_sanity.ts): the escape teleport's case 2 is held by a human ally hero fighting within 1,500
-     *  and exempts Huskar, and Slark from level 6; no teleport starts within 1 s of an enemy hero's hit with one within 1,200.
+     *  and exempts Huskar, and Slark from level 6; no teleport starts within 2 s of an enemy hero's hit with one within 1,200.
      *  Off: OHA's answers; both arms log ev=sanity kind=tp_ally, tp_exempt and tp_hit (on=0 the shadow). */
     EscapeTp: false,
 };

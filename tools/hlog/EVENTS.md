@@ -1857,13 +1857,14 @@ Retreat clamp (Ours.RetreatClamp, retreat_clamp.ts; `on` 0 is the off arm's shad
 
 ## sanity
 
-OHA sanity bundle 2 (oha_sanity.ts; `on` 0 is the off arm's shadow): one run of refusals (asks under 1 s apart), at its first ask. `kind`: grab_cast (`J.IsGoingOnSomeone` asked during team roam's last-hit grab, `Ours.RoamGrab`), grab_creep (team roam's Think about to attack a creep its latest desire call did not pick), tp_ally (case 2 of the escape teleport with a human ally hero fighting within 1,500, `Ours.EscapeTp`), tp_exempt (case 2 for Huskar, or Slark from level 6), tp_hit (a teleport OHA chose within 1 s of an enemy hero's hit with one within 1,200), tp_go (a teleport OHA's Lua let through, either arm: an `ev=tp` with none before it was Valve's C++).
+OHA sanity bundle 2 (oha_sanity.ts; `on` 0 is the off arm's shadow): one run of refusals (asks under 1 s apart), at its first ask. `kind`: grab_cast (`J.IsGoingOnSomeone` asked during team roam's last-hit grab, `Ours.RoamGrab`), grab_creep (team roam's Think about to attack a creep its latest desire call did not pick), tp_ally (case 2 of the escape teleport with a human ally hero fighting within 1,500, `Ours.EscapeTp`), tp_exempt (case 2 for Huskar, or Slark from level 6), tp_hit (a teleport OHA chose within 2 s of an enemy hero's hit with one within 1,200), tp_go (a teleport OHA's Lua let through, either arm: an `ev=tp` with none before it was Valve's C++).
 
 `pid` num, `kind` str, `on` num, `hp` num
 
 - `why` str: grab, stale, human, the hero's name (tp_exempt), or the teleport's motive (tp_hit: escape1 to escape3, defend, help, ancient, heal, other).
-- `th` num: grab_cast: 1 when the hero's `GetTarget` was a hero (what an engage branch reads); tp_hit and tp_go: HeroHit.By over 1 s (0 none, 1 a player's units, 2 a listed hero).
+- `th` num: grab_cast: 1 when the hero's `GetTarget` was a hero (what an engage branch reads); tp_hit and tp_go: HeroHit.By over 2 s (0 none, 1 a player's units, 2 a listed hero).
 - `ne` num: tp_hit and tp_go: enemy heroes within 1,200.
+- `ap` num: tp_ally: the human ally's pid.
 
 ## sustain_tp
 

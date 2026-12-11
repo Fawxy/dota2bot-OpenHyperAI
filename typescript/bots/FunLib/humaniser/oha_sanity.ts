@@ -28,8 +28,9 @@ export const SETTINGS = {
     AllyRange: 1500,
     /** How recently an enemy hero hit the human ally for it to count as fighting (judgement). */
     AllyHit: 3,
-    /** How recently an enemy hero hit the hero for a teleport to wait (judgement: a ranged attack's interval and a bit). */
-    HitWindow: 1,
+    /** How recently an enemy hero hit the hero for a teleport to wait (fitted, rc1: teleports started 1 s or less after a hit
+     *  were cancelled 22%, 1 to 2 s 15%, 2 to 3 s 4%, none in 6 s 1%; at 1 s the smoke sanity2_smoke2 refusals only waited 0.5 s). */
+    HitWindow: 2,
     /** An enemy hero within this keeps the teleport waiting: an attack range and about a second of its walk (judgement). */
     HitReach: 1200,
     /** Case 1's Slark rule: from this level Shadow Dance, not a teleport, is his escape. */
@@ -64,7 +65,7 @@ function startsRun(pid: number, kind: string): boolean {
     return last === undefined || now - last > SETTINGS.Gap;
 }
 
-function line(bot: Unit, kind: string, on: boolean, why: string, th?: number, ne?: number): void {
+function line(bot: Unit, kind: string, on: boolean, why: string, th?: number, ne?: number, ap?: number): void {
     Telemetry.Event("sanity", [
         ["pid", bot.GetPlayerID()],
         ["kind", kind],
@@ -73,6 +74,7 @@ function line(bot: Unit, kind: string, on: boolean, why: string, th?: number, ne
         ["hp", hpPct(bot)],
         ["th", th],
         ["ne", ne],
+        ["ap", ap],
     ]);
 }
 
@@ -116,25 +118,31 @@ export function GrabCreep(bot: Unit, creep: Unit): boolean {
     return !on;
 }
 
-function humanFighting(bot: Unit): boolean {
+/** The pid of a human ally hero fighting nearby, if any. A human is a player `IsPlayerBot` says is not a bot, as
+ *  `LaneConfig.IsAllyOfHuman` reads it: in a bots-only smoke game (sanity2_smoke2, 11:08) a unit near Sniper answered
+ *  `IsBot()` false. */
+function humanFighting(bot: Unit): number | undefined {
     for (const a of bot.GetNearbyHeroes(SETTINGS.AllyRange, false, BotMode.None) ?? []) {
-        if (a === bot || a.IsNull() || !a.IsAlive() || a.IsBot() || a.IsIllusion()) continue;
+        if (a.IsNull() || !a.IsAlive() || a.IsIllusion()) continue;
+        const pid = a.GetPlayerID();
+        if (pid === bot.GetPlayerID() || pid < 0 || IsPlayerBot(pid)) continue;
         const t = a.GetAttackTarget();
         if ((t !== null && t !== undefined && !t.IsNull() && t.IsHero() && t.GetTeam() !== bot.GetTeam()) || HeroHit.Recent(a, SETTINGS.AllyHit)) {
-            return true;
+            return pid;
         }
     }
-    return false;
+    return undefined;
 }
 
 /** Asked last in case 2 of the escape teleport (every other condition passed): true holds it, switch on. */
 export function HoldsCase2(bot: Unit): boolean {
     const name = bot.GetUnitName();
     const exempt = name === "npc_dota_hero_huskar" || (name === "npc_dota_hero_slark" && bot.GetLevel() >= SETTINGS.SlarkLevel);
-    const kind = exempt ? "tp_exempt" : humanFighting(bot) ? "tp_ally" : undefined;
-    if (kind === undefined) return false;
+    const human = exempt ? undefined : humanFighting(bot);
+    if (!exempt && human === undefined) return false;
+    const kind = exempt ? "tp_exempt" : "tp_ally";
     const on = Ours.On("EscapeTp");
-    if (startsRun(bot.GetPlayerID(), kind)) line(bot, kind, on, exempt ? name : "human");
+    if (startsRun(bot.GetPlayerID(), kind)) line(bot, kind, on, exempt ? name : "human", undefined, undefined, human);
     return on;
 }
 

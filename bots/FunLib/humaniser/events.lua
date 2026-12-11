@@ -2451,7 +2451,8 @@ ____exports.EVENTS = {
         why = "str",
         hp = "num",
         th = "num",
-        ne = "num"
+        ne = "num",
+        ap = "num"
     },
     sustain_tp = {pid = "num", why = "str", hp = "num"},
     burst_add = {

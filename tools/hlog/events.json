@@ -2610,7 +2610,8 @@
    "why": "str",
    "hp": "num",
    "th": "num",
-   "ne": "num"
+   "ne": "num",
+   "ap": "num"
   },
   "sustain_tp": {
    "pid": "num",

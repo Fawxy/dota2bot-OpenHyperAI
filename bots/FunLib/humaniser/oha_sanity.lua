@@ -167,7 +167,7 @@ ____exports.SETTINGS = {
     CastWindow = 1,
     AllyRange = 1500,
     AllyHit = 3,
-    HitWindow = 1,
+    HitWindow = 2,
     HitReach = 1200,
     SlarkLevel = 6
 }
@@ -196,7 +196,7 @@ local function startsRun(pid, kind)
     runs[key] = now
     return last == nil or now - last > ____exports.SETTINGS.Gap
 end
-local function line(bot, kind, on, why, th, ne)
+local function line(bot, kind, on, why, th, ne, ap)
     Telemetry.Event(
         "sanity",
         {
@@ -212,7 +212,8 @@ local function line(bot, kind, on, why, th, ne)
                 hpPct(bot)
             },
             {"th", th},
-            {"ne", ne}
+            {"ne", ne},
+            {"ap", ap}
         }
     )
 end
@@ -271,18 +272,26 @@ function ____exports.GrabCreep(bot, creep)
     end
     return not on
 end
+--- The pid of a human ally hero fighting nearby, if any. A human is a player `IsPlayerBot` says is not a bot, as
+-- `LaneConfig.IsAllyOfHuman` reads it: in a bots-only smoke game (sanity2_smoke2, 11:08) a unit near Sniper answered
+-- `IsBot()` false.
 local function humanFighting(bot)
     for ____, a in ipairs(bot:GetNearbyHeroes(____exports.SETTINGS.AllyRange, false, BotMode.None) or ({})) do
         do
             local __continue24
             repeat
-                if a == bot or a:IsNull() or not a:IsAlive() or a:IsBot() or a:IsIllusion() then
+                if a:IsNull() or not a:IsAlive() or a:IsIllusion() then
+                    __continue24 = true
+                    break
+                end
+                local pid = a:GetPlayerID()
+                if pid == bot:GetPlayerID() or pid < 0 or IsPlayerBot(pid) then
                     __continue24 = true
                     break
                 end
                 local t = a:GetAttackTarget()
                 if t ~= nil and t ~= nil and not t:IsNull() and t:IsHero() and t:GetTeam() ~= bot:GetTeam() or HeroHit.Recent(a, ____exports.SETTINGS.AllyHit) then
-                    return true
+                    return pid
                 end
                 __continue24 = true
             until true
@@ -291,22 +300,37 @@ local function humanFighting(bot)
             end
         end
     end
-    return false
+    return nil
 end
 --- Asked last in case 2 of the escape teleport (every other condition passed): true holds it, switch on.
 function ____exports.HoldsCase2(bot)
     local name = bot:GetUnitName()
     local exempt = name == "npc_dota_hero_huskar" or name == "npc_dota_hero_slark" and bot:GetLevel() >= ____exports.SETTINGS.SlarkLevel
-    local kind = exempt and "tp_exempt" or (humanFighting(bot) and "tp_ally" or nil)
-    if kind == nil then
+    local ____exempt_2
+    if exempt then
+        ____exempt_2 = nil
+    else
+        ____exempt_2 = humanFighting(bot)
+    end
+    local human = ____exempt_2
+    if not exempt and human == nil then
         return false
     end
+    local kind = exempt and "tp_exempt" or "tp_ally"
     local on = Ours.On("EscapeTp")
     if startsRun(
         bot:GetPlayerID(),
         kind
     ) then
-        line(bot, kind, on, exempt and name or "human")
+        line(
+            bot,
+            kind,
+            on,
+            exempt and name or "human",
+            nil,
+            nil,
+            human
+        )
     end
     return on
 end

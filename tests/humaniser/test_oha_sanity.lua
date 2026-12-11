@@ -84,11 +84,16 @@ human.hitByHero = true
 T = 102
 check("case 2 on: a human just hit by an enemy hero holds it", M.HoldsCase2(bot) == true)
 l = sanity("tp_ally")
-check("case 2: a line per run", #l == 2 and has(l[1], "why=human", "on=1"), #l)
+check("case 2: a line per run, naming the human", #l == 2 and has(l[1], "why=human", "on=1", "ap=1"), #l)
 human.hitByHero = false
 allies = { bot, mate }
 attacking(mate, enemy)
 check("case 2: a bot ally is left to OHA's own rule", M.HoldsCase2(bot) == false)
+-- A unit near the hero that answers IsBot() false but is no human player (a bots-only game did this) does not hold it.
+local odd = MakeUnit({ pid = -1, team = 2, bot = false })
+attacking(odd, enemy)
+allies = { bot, odd }
+check("case 2: a non-player unit answering IsBot() false does not hold it", M.HoldsCase2(bot) == false)
 Ours.EscapeTp = false
 allies = { bot, human }
 attacking(human, enemy)
