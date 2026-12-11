@@ -437,6 +437,19 @@ do
 	check("our armour halves the tower's hit: the row is 200", at(600, 1000, { held = true }).kill == 200)
 end
 
+-- A fogged enemy tower answers a wrong attack range, and TowerReach would cache it for every reader: the tower read never asks one.
+do
+	local _, G, bot = world()
+	local _, tw = next(TOWERS_W[3])
+	local fogged
+	for _, t in pairs(TOWERS_W[3]) do if t ~= tw then fogged = t break end end
+	local asked = 0
+	fogged.CanBeSeen = function() return false end
+	fogged.GetAttackRange = function() asked = asked + 1 return 200 end
+	G.At(bot, Vector(tw.loc.x - 600, tw.loc.y), { from = Vector(tw.loc.x - 600, tw.loc.y) })
+	check("a fogged enemy tower is never asked its range", asked == 0, asked)
+end
+
 -- The landing sampler is a Tick step, independent of telemetry.
 do
 	local H = LaneFresh({ Enable = true }, { skill = 0.9, telemetry = { Enable = false } })

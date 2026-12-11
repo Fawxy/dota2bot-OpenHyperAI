@@ -12,7 +12,9 @@ local function world(o)
 	CURRENT_TEAM, T = 2, 100
 	D = require("bots/FunLib/humaniser/danger_read")
 	D.ResetCache()
-	D.SetPositions(nil)
+	require("bots/FunLib/humaniser/fog_memory").ResetCache()
+	require("bots/FunLib/humaniser/threat").ResetCache()
+	require("bots/FunLib/humaniser/safe_gather").ResetCache()
 	lines = {}
 	require("bots/FunLib/humaniser/telemetry").SetSink(function(l) table.insert(lines, l) end)
 	TOWERS_W[2], TOWERS_W[3] = {}, {}
@@ -160,13 +162,112 @@ do -- a fogged enemy tower is never asked its attack range (the cache is shared 
 	check("fogged tower: etw 1 within the fallback reach", field(l, "etw") == 1, l)
 end
 
-do -- an unseen enemy feeds fog only
+do -- an enemy gone longer than FogWithin feeds fog only
 	world()
 	local e = foe(10, 1000)
 	e.CanBeSeen = function() return false end
-	LAST_SEEN[10] = { location = Vector(1000, 0), time_since_seen = 2 }
+	LAST_SEEN[10] = { location = Vector(1000, 0), time_since_seen = 4 }
 	local l = read()
-	check("unseen: fog counted, nothing in reach", field(l, "fog") == 1 and field(l, "vis") == 0 and field(l, "ne") == 0 and field(l, "eta") == nil, l)
+	check("unseen 4 s: fog counted, nothing in reach", field(l, "fog") == 1 and field(l, "vis") == 0 and field(l, "ne") == 0 and field(l, "fne") == 0 and field(l, "eta") == nil, l)
+end
+
+do -- a chaser that steps into the fog keeps its reach and its last estimate on this hero (the Windrunner case)
+	world({ hp = 100 })
+	local e = foe(10, 100, { range = 150, dps = 50 })
+	local l = read()
+	check("in sight: lethal on its own estimate (150 over 3 s against 100 HP)", field(l, "cls") == "lethal" and field(l, "dmg") == 150, l)
+	e.CanBeSeen = function() return false end
+	LAST_SEEN[10] = { location = Vector(100, 0), time_since_seen = 1 }
+	l = read()
+	check("unseen 1 s: still in reach, its kept estimate is the damage, still lethal",
+		field(l, "fne") == 1 and field(l, "ne") == 0 and field(l, "vis") == 0 and field(l, "fdmg") == 150 and field(l, "cls") == "lethal", l)
+	LAST_SEEN[10] = { location = Vector(100, 0), time_since_seen = 4 }
+	l = read()
+	check("unseen 4 s: dropped from reach", field(l, "fne") == 0 and field(l, "fdmg") == 0 and field(l, "fog") == 1, l)
+	world({ hp = 100 })
+	tower(-300)
+	e = foe(10, 400, { range = 150, dps = 50 })
+	e.CanBeSeen = function() return false end
+	LAST_SEEN[10] = { location = Vector(400, 0), time_since_seen = 1 }
+	l = read()
+	check("unseen before any estimate on this hero: in reach with no damage, chip", field(l, "fne") == 1 and field(l, "fdmg") == 0 and field(l, "cls") == "chip", l)
+end
+
+do -- a kept estimate is used as it was made: one made over a short window (a nuke inside it) is not scaled up when the foe comes closer in the fog
+	world({ hp = 1000 })
+	local e = foe(10, 1000, { range = 150, dps = 100 })
+	local l = read()
+	local d = field(l, "dmg")
+	check("in sight at 2.5 s: an estimate over the half second left", d == 50, l)
+	e.CanBeSeen = function() return false end
+	LAST_SEEN[10] = { location = Vector(300, 0), time_since_seen = 1 }
+	l = read()
+	check("unseen and in reach at once: the kept 50, not 300", field(l, "fne") == 1 and field(l, "fdmg") == d, l)
+end
+
+do -- a seen foe, an unseen one and a mate together: the trade reads the seen foe only
+	world()
+	H.GetEstimatedDamageToTarget = function(_, _, _, w) return 100 * w end
+	foe(10, 600, { range = 700, hp = 300 })
+	local g = foe(11, 200, { range = 150, hp = 50 })
+	g.CanBeSeen = function() return false end
+	LAST_SEEN[11] = { location = Vector(200, 0), time_since_seen = 1 }
+	ally(2, 500, 200, { bot = false })
+	local l = read()
+	check("one seen, one unseen in reach; the mate helps against the seen one: ottk from its 300 HP, not the unseen one's 50",
+		field(l, "ne") == 1 and field(l, "fne") == 1 and field(l, "na") == 1 and field(l, "ottk") == 1, l)
+end
+
+do -- enemy creeps and an enemy tower on the hero, with no enemy hero near (the Lich, Warlock and Tiny cases)
+	world({ hp = 100 })
+	local c = MakeCreep({ team = 3, x = 100, y = 0, target = H })
+	c.dmg, c.spa = 20, 1
+	local l = read()
+	check("one creep on us: 20 a second over 3 s, chip at 100 HP", field(l, "ncr") == 1 and field(l, "cdmg") == 60 and field(l, "cls") == "chip", l)
+	local c2 = MakeCreep({ team = 3, x = 120, y = 0, target = H })
+	c2.dmg, c2.spa = 20, 1
+	l = read()
+	check("two creeps on us: 120, lethal at 100 HP though no hero is near", field(l, "cdmg") == 120 and field(l, "dmg") == 0 and field(l, "cls") == "lethal", l)
+	c.target, c2.target = MakeUnit({ pid = 2, team = 2, loc = Vector(200, 0), hp = 100, maxhp = 100 }), nil
+	l = read()
+	check("creeps on someone else count nothing", field(l, "ncr") == 0 and field(l, "cdmg") == 0, l)
+
+	world({ hp = 250 })
+	local t = MakeLaneTowers()[3][dota.Tower.Top1]
+	t.loc, t.dmg, t.spa, t.target = Vector(500, 0), 100, 1, H
+	TOWERS_W[3][dota.Tower.Top1] = t
+	l = read()
+	check("an enemy tower on us: 300 over 3 s, lethal at 250 HP", field(l, "tdmg") == 300 and field(l, "etw") == 1 and field(l, "cls") == "lethal", l)
+end
+
+do -- damage already landing: a floor only when it repeats in both seconds (damage over time from a hero out of reach)
+	world({ hp = 100 })
+	local G = require("bots/FunLib/humaniser/safe_gather")
+	H.maxhp = 1000
+	-- one nuke of 60: one drop, flagged
+	H.hp = 160
+	G.Tick(H)
+	T = T + 0.1
+	H.hp, H.heroHitAt = 100, T
+	G.Tick(H)
+	local l = read()
+	check("one hit lands in one half: no floor", field(l, "sus") == 0 and field(l, "cls") == "safe", l)
+	world({ hp = 100 })
+	G = require("bots/FunLib/humaniser/safe_gather")
+	H.maxhp = 1000
+	-- 20 a second for 2 s, 10 every 0.5 s off the halves' edge, hero-flagged (a damage over time)
+	local hp = 140
+	H.hp = hp
+	for _ = 1, 20 do
+		T = T + 0.1
+		if math.floor(T * 10 + 0.5) % 5 == 3 then hp = hp - 10 H.heroHitAt = T end
+		H.hp = hp
+		G.Tick(H)
+	end
+	T = T - 1
+	l = read()
+	check("repeating 20 a second: a floor of about 60 over the window", math.abs(field(l, "sus") - 60) <= 1 and field(l, "tot") == field(l, "sus"), l)
+	check("with no hero in reach the class is lethal only if the floor reaches HP: chip at 100", field(l, "cls") == "chip", l)
 end
 
 finish()
