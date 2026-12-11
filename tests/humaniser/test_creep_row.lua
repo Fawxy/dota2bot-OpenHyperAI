@@ -52,7 +52,6 @@ local function world(o)
 	package.loaded["bots/FunLib/custom_loader"].Ours.TowerStay = o.stay == true
 	package.loaded["bots/FunLib/custom_loader"].Ours.FightFirst = o.fight == true
 	package.loaded["bots/FunLib/custom_loader"].Ours.AimedCasts = o.aimed == true
-	package.loaded["bots/FunLib/custom_loader"].Ours.CreepStand = o.stand == true
 	CURRENT_TEAM = 2
 	T = 100
 	TOWERS_W = { [2] = {}, [3] = {} }
@@ -160,43 +159,6 @@ do -- a near ranged creep about to come due, stock not on it: an attempt, the la
 	check("go: the creep's line reads go=1 src=own with the read's walk", #ch == 1 and field(ch[1], "go") == "1" and field(ch[1], "src") == "own"
 		and field(ch[1], "why") == nil and field(ch[1], "gw") == "0.300", table.concat(ch, " | "))
 	check("go: a job start and an end why=ok", #jobs == 2 and field(jobs[1], "phase") == "start" and field(jobs[2], "why") == "ok", table.concat(jobs, " | "))
-end
-
--- Ours.CreepStand: a plain last hit is given the leash's spot for its creep as `stand` (its `at` re-read each frame); off, a deny: none.
--- A melee enemy stands between the hero and the creep, so the straight walk arrives inside its reach and the leash goes round to the far side.
-local function standCase(o)
-	local w = world(o)
-	local foe = MakeUnit({ pid = 7, team = 3, bot = true, loc = Vector(o.fx or 500, -5000) })
-	foe.dmg, foe.range, foe.spa, foe.speed = 10, 150, 1.4, 300
-	local c = ranged(900)
-	w.targets = { target(c, { walk = 0.3, due = 2.2, dies = 4 }) }
-	local out = capture(function() w.CO.Shadow(w.core) holds(w) end)
-	if w.body == nil then io.stderr:write(w.starts .. " " .. table.concat(out, "\n") .. "\n") return w, c, nil end
-	return w, c, lastHitOpts(w)
-end
-do
-	local w, c, opts = standCase({ stand = true })
-	local s = opts ~= nil and opts.stand ~= nil and opts.stand.at() or nil
-	local reach = REAL_ENGINE.Verbs.attackReach(w.core, c)
-	local d = s and math.sqrt((s.x - 900) ^ 2 + (s.y + 5000) ^ 2)
-	check("stand: a last hit is given the leash's spot, inside our reach of the creep", s ~= nil and d <= reach, tostring(s and s.x) .. "," .. tostring(s and s.y) .. " d=" .. tostring(d) .. " reach=" .. tostring(reach))
-	-- The melee enemy reaches 150 + 48 + a step of 90 = 288 on the hero; the straight walk's arrival (x 310) is 190 from it.
-	local fd = s and math.sqrt((s.x - 500) ^ 2 + (s.y + 5000) ^ 2)
-	check("stand: the spot is outside the enemy's reach, which the straight walk's arrival is not", fd ~= nil and fd >= 288, tostring(fd))
-	T = T + 0.1
-	check("stand: asked a frame later it still answers", opts.stand.at() ~= nil)
-end
-do
-	local _, _, opts = standCase({ stand = false })
-	check("stand: switch off, the verb is given no stand", opts ~= nil and opts.stand == nil)
-	-- A deny of our own creep is not a last hit: the engine's deny gets no spot.
-	local w = world({ stand = true, deny = true, on = false, pos = 5 })
-	local c = MakeCreep({ team = 2, x = 300, y = -5000, hp = 60, name = "npc_dota_creep_goodguys_melee" })
-	w.targets = { target(c, { kind = "deny", walk = 0.3, due = 0.5 }) }
-	capture(function() w.CO.Shadow(w.core) holds(w) end)
-	local got
-	if w.starts == 1 then w.body({ deny = function(o) got = o return true end }) end
-	check("stand: a deny is given none", got ~= nil and got.stand == nil, tostring(w.starts))
 end
 
 do -- the attempt's lines: the creep, the walk at go, when the hero was first in the verb's range, the swing, HP at start and end

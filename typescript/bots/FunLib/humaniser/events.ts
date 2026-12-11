@@ -1462,10 +1462,6 @@ export const EVENTS = {
         tin: "num",
         /** `job=creep` end: 1 when the engine's lastHit ordered its swing, 0 when it ended before one (`why=ok` with 0: the hero's last-hit count rose from a swing ordered before the verb's, message `hit=other`); absent on a cut (`why=preempted`). */
         sw: "num",
-        /** `job=creep` end, `Ours.CreepStand`: `std` 1 when the verb was given the leash's stand spot (a plain last hit, switch on; the one test the row's `standGiven` makes), `st` the frames the verb ordered a move to it (0: offered and never walked to) and `sd` its distance (units) on the last frame the verb took it as a spot within reach; `st` and `sd` absent when the verb never took a spot (the message's `st sd sk`). */
-        st: "num",
-        sd: "num",
-        std: "num",
         /** `job=creep` end: the hero's HP (absolute) at the start and at the end. */
         hp0: "num",
         hp1: "num",

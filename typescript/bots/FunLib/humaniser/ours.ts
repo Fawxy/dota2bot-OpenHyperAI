@@ -141,11 +141,6 @@ export const DEFAULTS = {
      *  negative does not hand retreat to Valve's C++ desire; under 40% OHA's answer stands. Merged on
      *  (batch rc1 + rc1r, lobby user_lobby_rc_1). Off: OHA's answer; both arms log each run of negative answers (ev=clamp, on=0 the shadow). */
     RetreatClamp: true,
-    /** Leash use 2a (design 2026-12-11-leash-read.md s7 Q1; creep_row.ts, leash_shadow.ts `StandFor`): the creep row's last hit walks to the spot the leash read
-     *  chooses (the nearest one outside every enemy's reach that the hero reaches before the creep is due, else the least covered) instead of
-     *  straight at the creep, through the engine's `lastHit` `standAt`. It never refuses a creep. Off: the walk to the creep, and the
-     *  spot is only logged (`ev=leash use=creep`, `std=0`). */
-    CreepStand: false,
 };
 
 export type Feature = keyof typeof DEFAULTS;

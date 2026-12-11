@@ -681,7 +681,7 @@ stack_job: "?" where a phase never ran. Drills (humaniser/drill.ts): `ph=role` p
 
 Slice job-chooser: one start and one end per started job attempt, in both arms of Ours.JobChooser.
 
-`pid` num, `tT` num, `ts` num, `vd` str, `gd` num, `sp` num, `hm` str, `nw` num, `pq` num, `ps` num, `tks` num, `sd` num, `std` num, `hp1` num, `hofl` num, `rh` num, `nd` num, `xagp` str, `xago` num, `xcf` num, `xci` num, `xat` num, `xor` num, `xdh` num, `xag` num, `xmd` num, `xact` num
+`pid` num, `tT` num, `ts` num, `vd` str, `gd` num, `sp` num, `hm` str, `nw` num, `pq` num, `ps` num, `tks` num, `hp1` num, `hofl` num, `rh` num, `nd` num, `xagp` str, `xago` num, `xcf` num, `xci` num, `xat` num, `xor` num, `xdh` num, `xag` num, `xmd` num, `xact` num
 
 - `aid` num: The attempt id: a number unique per hero within a game, allocated when a decision goes (or the job starts with no decision line) and shared by the go `ev=choice` line of a decider row's attempt, this job's `start` and `end` lines and its result line (`ev=pull_job`, `ev=stack`, `ev=rune_job`; none for `rune_detour`, whose `end` line is its result). On `job=creep` it is allocated at the go (creep_row.ts) and is on the go `ev=choice kind=creep` line, the start and the end; absent on logs before oha-creep-swing, whose creep lines join by `cid`.
 - `tgt` str: On `start`: what the attempt acts on, `<kind>:<id>`: `camp:<spawner index>` (`job=pull`, `job=stack`: as the result line's `camp`) or `rune:<rune id>` (`job=rune_detour`: as its `ev=choice` `rune`) or `creep:<cid>` (`job=aggro`: our ranged creep the draw is for; its claim is keyed `draw:<cid>`). Absent for `job=rune`, whose lines log no rune id, and on `end`.
@@ -731,7 +731,6 @@ Slice job-chooser: one start and one end per started job attempt, in both arms o
 - `wt` num: `job=creep` end: seconds from the go to the row's first step (the wait for the host mode's next call); -1 when it never stepped. Not `tin`: that is the first step inside the verb's range.
 - `tin` num: `job=creep` end: seconds from the start to the first step that ended inside the verb's range (centre distance against the engine's attackReach); -1 never.
 - `sw` num: `job=creep` end: 1 when the engine's lastHit ordered its swing, 0 when it ended before one (`why=ok` with 0: the hero's last-hit count rose from a swing ordered before the verb's, message `hit=other`); absent on a cut (`why=preempted`).
-- `st` num: `job=creep` end, `Ours.CreepStand`: `std` 1 when the verb was given the leash's stand spot (a plain last hit, switch on; the one test the row's `standGiven` makes), `st` the frames the verb ordered a move to it (0: offered and never walked to) and `sd` its distance (units) on the last frame the verb took it as a spot within reach; `st` and `sd` absent when the verb never took a spot (the message's `st sd sk`).
 - `hp0` num: `job=creep` end: the hero's HP (absolute) at the start and at the end.
 - `hofw` str: `job=handsoff` end: why the hold ended (`died` the creep, `mate` the human no longer on it, `backstop` the 3 s timer) and the seconds it held.
 - `hofo` num: `job=handsoff` end with `hofw=died`: 1 when this hero's own last-hit count rose during the hold (its shot already out at the begin, or a spell), else 0.

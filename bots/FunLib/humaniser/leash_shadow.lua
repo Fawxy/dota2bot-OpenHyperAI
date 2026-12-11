@@ -130,12 +130,12 @@ end
 function sample(pid, hero, foes, now)
     for ____, f in ipairs(foes) do
         do
-            local __continue49
+            local __continue48
             repeat
                 local key = (tostring(pid) .. "|") .. tostring(f.pid)
                 local prev = gaps[key]
                 if prev ~= nil and prev.t == now then
-                    __continue49 = true
+                    __continue48 = true
                     break
                 end
                 local cur = {t = now, x = f.x, y = f.y}
@@ -148,9 +148,9 @@ function sample(pid, hero, foes, now)
                     end
                 end
                 gaps[key] = cur
-                __continue49 = true
+                __continue48 = true
             until true
-            if not __continue49 then
+            if not __continue48 then
                 break
             end
         end
@@ -369,48 +369,6 @@ local function homeOf(bot)
     local at = a ~= nil and a ~= nil and not a:IsNull() and a:GetLocation() or nil
     return at ~= nil and at ~= nil and ({x = at.x, y = at.y}) or nil
 end
---- The leash's answer for a request: one per hero, target, use and due time per frame (`Leash.Ask`).
-local function askOf(r, f)
-    local bot = r.bot
-    local me = bot:GetLocation()
-    local ____temp_1
-    if r.use == "creep" then
-        ____temp_1 = r.due
-    else
-        ____temp_1 = nil
-    end
-    local dueFor = ____temp_1
-    return Leash.Ask(
-        bot:GetPlayerID(),
-        r.tgt,
-        r.use,
-        dueFor,
-        function()
-            local ____temp_4 = {x = me.x, y = me.y}
-            local ____r_target_5 = r.target
-            local ____r_ourReach_6 = r.ourReach
-            local ____math_max_result_7 = math.max(
-                bot:GetCurrentMovementSpeed(),
-                Leash.SETTINGS.MinSpeed
-            )
-            local ____this_3
-            ____this_3 = bot
-            local ____opt_2 = ____this_3.GetAttackPoint
-            return {
-                hero = ____temp_4,
-                target = ____r_target_5,
-                ourReach = ____r_ourReach_6,
-                speed = ____math_max_result_7,
-                ap = ____opt_2 and ____opt_2(____this_3) or 0,
-                heroTarget = r.heroTarget,
-                enemies = f.foes,
-                ok = r.ok,
-                due = dueFor,
-                home = homeOf(bot)
-            }
-        end
-    )
-end
 local function write(r)
     local bot = r.bot
     local pid = bot:GetPlayerID()
@@ -421,7 +379,40 @@ local function write(r)
         Leash.SETTINGS.MinSpeed
     )
     local f = foesOf(bot)
-    local out = askOf(r, f)
+    local ____temp_1
+    if r.use == "creep" then
+        ____temp_1 = r.due
+    else
+        ____temp_1 = nil
+    end
+    local dueFor = ____temp_1
+    local out = Leash.Ask(
+        pid,
+        r.tgt,
+        r.use,
+        dueFor,
+        function()
+            local ____hero_4 = hero
+            local ____r_target_5 = r.target
+            local ____r_ourReach_6 = r.ourReach
+            local ____speed_7 = speed
+            local ____this_3
+            ____this_3 = bot
+            local ____opt_2 = ____this_3.GetAttackPoint
+            return {
+                hero = ____hero_4,
+                target = ____r_target_5,
+                ourReach = ____r_ourReach_6,
+                speed = ____speed_7,
+                ap = ____opt_2 and ____opt_2(____this_3) or 0,
+                heroTarget = r.heroTarget,
+                enemies = f.foes,
+                ok = r.ok,
+                due = dueFor,
+                home = homeOf(bot)
+            }
+        end
+    )
     local spot = r.spot or hero
     local cl0 = Leash.ClearanceAt(spot, f.foes).cl
     local cla = Leash.ClearanceAt(spot, f.attack).cl
@@ -599,31 +590,6 @@ function ____exports.Creep(bot, creep, cid, ph, aid, due)
         Telemetry.Failed("LeashShadow.Creep", err)
     end
 end
---- The spot `Ours.CreepStand` gives the engine's last hit on `creep` (`stand`): the leash's nearest clear spot the hero can walk to before the
--- creep is due (`due`, seconds from now), else the least covered one; the hero's own place when none is reachable in time, which the verb takes
--- as no spot. Works with telemetry off. Asked each frame, the read is cached for the frame (`Leash.Ask`).
-function ____exports.StandFor(bot, creep, cid, due)
-    local at = creep:GetLocation()
-    if at == nil or at == nil or not creep:IsAlive() then
-        return nil
-    end
-    local f = foesOf(bot)
-    local out = askOf(
-        {
-            use = "creep",
-            ph = "act",
-            bot = bot,
-            tgt = tostring(cid),
-            target = {x = at.x, y = at.y},
-            ourReach = EnemyReach.Attack(bot, creep),
-            heroTarget = false,
-            ok = ____exports.TowerOk(bot),
-            due = math.max(0, due)
-        },
-        f
-    )
-    return out.spot
-end
 --- Once a second for a melee hero in Valve's laning with no task of ours: the leash spot beside the hero's place, for the next creep to die. Both teams.
 function ____exports.Stand(bot)
     if not ____exports.On() or not bot:IsBot() or not bot:IsAlive() then
@@ -650,18 +616,18 @@ function ____exports.Stand(bot)
         local best
         for ____, t in ipairs(verbs.laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = ____exports.SETTINGS.StandWithin})) do
             do
-                local __continue87
+                local __continue84
                 repeat
                     if t.kind ~= "lasthit" then
-                        __continue87 = true
+                        __continue84 = true
                         break
                     end
                     if best == nil or t.due < best.due then
                         best = {creep = t.creep, due = t.due}
                     end
-                    __continue87 = true
+                    __continue84 = true
                 until true
-                if not __continue87 then
+                if not __continue84 then
                     break
                 end
             end
