@@ -118,7 +118,7 @@ export function Sample(bot: Unit, now: number): void {
     s.ring = keep;
     if (dt > SETTINGS.MaxGap || drop <= 0) return;
     const w = math.max(dt, 0.1);
-    const hero = Ours.On("DangerInputs") ? HeroHit.Recent(bot, w) : bot.WasRecentlyDamagedByAnyHero(w);
+    const hero = HeroHit.Recent(bot, w);
     const creeps = bot.WasRecentlyDamagedByCreep(w);
     const tower = bot.WasRecentlyDamagedByTower(w);
     const n = b01(hero) + b01(creeps) + b01(tower);
@@ -338,7 +338,7 @@ function pressed(bot: Unit, now: number): boolean {
     const pid = bot.GetPlayerID();
     const seen = pressSeen[pid];
     if (seen !== undefined && seen.t === now) return seen.on;
-    const on = Ours.On("DangerInputs") ? HeroHit.Recent(bot, SETTINGS.PressWindow) : bot.WasRecentlyDamagedByAnyHero(SETTINGS.PressWindow);
+    const on = HeroHit.Recent(bot, SETTINGS.PressWindow);
     pressSeen[pid] = { t: now, on };
     return on;
 }

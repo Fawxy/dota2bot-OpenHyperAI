@@ -253,7 +253,6 @@ local Tower = ____dota.Tower
 local UnitType = ____dota.UnitType
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local WorldFacts = require(GetScriptDirectory().."/FunLib/humaniser/world_facts")
-local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local RetreatState = require(GetScriptDirectory().."/FunLib/humaniser/retreat_state")
 local SpellReady = require(GetScriptDirectory().."/FunLib/humaniser/spell_ready")
 ____exports.SETTINGS = {
@@ -653,7 +652,6 @@ function ____exports.Reader(bot, horizon, opts)
     local enemyTowers = fixed.enemyTowers
     local enemyTowerAt = fixed.enemyTowerAt
     local enemyTowerReach = fixed.enemyTowerReach
-    local inputs = Ours.On("DangerInputs")
     local ownDepthAt = fixed.ownDepthAt
     local enemyDepthAt = fixed.enemyDepthAt
     local unseen = {}
@@ -800,7 +798,7 @@ function ____exports.Reader(bot, horizon, opts)
             while i < #enemyTowers and not tower do
                 local r = enemyTowerReach[i + 1]
                 if r == nil then
-                    r = inputs and WorldFacts.Reach(s.TowerReach) or WorldFacts.TowerReach(enemyTowers[i + 1], s.TowerReach)
+                    r = WorldFacts.Reach(s.TowerReach)
                     enemyTowerReach[i + 1] = r
                 end
                 tower = dist(enemyTowerAt[i + 1], place) <= r
