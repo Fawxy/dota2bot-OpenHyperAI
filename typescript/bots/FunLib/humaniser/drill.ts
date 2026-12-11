@@ -653,8 +653,10 @@ export const TABLE: Record<string, Entry> = {
     // and, for the reps' places (pid 4 the cast, 3 the actor, 9 the Dire pos3, 5-7 the dive's three; lineup A):
     // `--every "3:00@1:01 rig_rep 4 6300 -4800 3 6300 -4400" --every "3:00@1:02 rig_rep 9 6300 -3900 9 6300 -3900"`
     // `--every "3:00@2:01 rig_rep 4 6280 -3590 3 6280 -3190" --every "3:00@2:02 rig_rep 9 6280 -2690 9 6280 -2690"`
-    // `--every "3:00@3:01 rig_rep 4 6300 -4800 3 6300 -4400" --every "3:00@3:02 rig_rep 9 6300 -3900 5 6150 -3800"`
-    // `--every "3:00@3:03 rig_rep 6 6450 -3800 7 6300 -3700" --every "3:00@3:05 rig_hp_share 4 0.45"`.
+    // `--every "3:00@3:01 rig_rep 4 6300 -4800 3 6300 -4400" --every "3:00@3:02 rig_hp_share 4 0.45"`
+    // `--every "3:00@3:03 rig_rep 9 6300 -3900 5 6150 -3800" --every "3:00@3:04 rig_rep 6 6450 -3800 7 6300 -3700"`.
+    // The cast's HP is set before the last dive hero is placed: each console step lags about 2.5 s at 4x, and the rep is ready
+    // the moment all four are seen (rig3: set after, two of three dive reps were ready at full HP).
     "fight-join": {
         note: "rig: Radiant pos5 (actor) attacks the Dire pos3 from 500; the cast Radiant pos4 stands 900 off and is released to attack and idle; reps open, tower (the Dire pos3 in its T1's reach), dive (three more Dire heroes beside it, the cast at 45%); everyone else benched; 60 s reps from 1:00",
         cast: { r: [4] },
