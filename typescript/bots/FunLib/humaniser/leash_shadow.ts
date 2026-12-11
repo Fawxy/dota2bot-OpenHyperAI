@@ -36,6 +36,8 @@ export const SETTINGS = {
     TowerRadius: 2500,
     /** Seen enemies farther than this from the hero get no closing sample. */
     SampleRadius: 1600,
+    /** Seconds between the per-frame closing samples of a hero (a sample is also taken whenever `Check` runs). */
+    SampleEvery: 0.1,
 };
 
 interface Vec {
@@ -286,13 +288,14 @@ function closing(pid: number, epid: number, now: number): Leash.Closing | undefi
 }
 
 /**
- * The cheap per-frame part of `Check`: each seen enemy within `SampleRadius` of the hero gets its place sampled, once a frame per hero, so the
+ * The cheap per-frame part of `Check`: each seen enemy within `SampleRadius` of the hero gets its place sampled, at most every `SampleEvery` seconds per hero (and at every `Check`), so the
  * closing of `Check` has two samples within a second at the moment a line is written. No reach, spell or lure read happens here.
  */
-export function Sample(bot: Unit): void {
+export function Sample(bot: Unit, force = false): void {
     const pid = bot.GetPlayerID();
     const now = DotaTime();
-    if (sampledAt[pid] === now) return;
+    const last = sampledAt[pid];
+    if (last === now || (!force && last !== undefined && now - last < SETTINGS.SampleEvery)) return;
     sampledAt[pid] = now;
     const me = bot.GetLocation();
     const hero = { x: me.x, y: me.y };
@@ -311,7 +314,7 @@ export function Check(bot: Unit): Leash.Break {
     if (known !== undefined && known.t === now) return known.v;
     const me = bot.GetLocation();
     const hero = { x: me.x, y: me.y };
-    Sample(bot);
+    Sample(bot, true);
     const f = foesOf(bot);
     const v = Leash.BreakAt(
         hero,

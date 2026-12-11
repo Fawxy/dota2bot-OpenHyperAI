@@ -159,12 +159,16 @@ function closing(pid, epid, now)
     end
     return {ecl = g.ecl, cdur = g.since ~= nil and now - g.since or 0}
 end
---- The cheap per-frame part of `Check`: each seen enemy within `SampleRadius` of the hero gets its place sampled, once a frame per hero, so the
+--- The cheap per-frame part of `Check`: each seen enemy within `SampleRadius` of the hero gets its place sampled, at most every `SampleEvery` seconds per hero (and at every `Check`), so the
 -- closing of `Check` has two samples within a second at the moment a line is written. No reach, spell or lure read happens here.
-function ____exports.Sample(bot)
+function ____exports.Sample(bot, force)
+    if force == nil then
+        force = false
+    end
     local pid = bot:GetPlayerID()
     local now = DotaTime()
-    if sampledAt[pid] == now then
+    local last = sampledAt[pid]
+    if last == now or not force and last ~= nil and now - last < ____exports.SETTINGS.SampleEvery then
         return
     end
     sampledAt[pid] = now
@@ -193,7 +197,7 @@ function ____exports.Check(bot)
     end
     local me = bot:GetLocation()
     local hero = {x = me.x, y = me.y}
-    ____exports.Sample(bot)
+    ____exports.Sample(bot, true)
     local f = foesOf(bot)
     local v = Leash.BreakAt(
         hero,
@@ -258,7 +262,8 @@ ____exports.SETTINGS = {
     GateSlack = 200,
     StandWithin = 12,
     TowerRadius = 2500,
-    SampleRadius = 1600
+    SampleRadius = 1600,
+    SampleEvery = 0.1
 }
 foesBy = {}
 local standAt = {}
