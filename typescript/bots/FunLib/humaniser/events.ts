@@ -3507,6 +3507,18 @@ export const EVENTS = {
         hmv: "num",
         hlen: "num",
         /**
+         * Ours.HarassExit (harass_row.ts, harass_offer.ts `Refuse`; design 2026-12-11-leash-read.md s7 Q2): the step-back condition at the
+         * hero's place (`Leash.BreakAt`, the shadow's `sbk`). `kind=harass why=closing go=0` is a start refused for it (`src=own`, switch on) or
+         * one the off arm would have refused and went on with (`src=shadow`), at most a line a second a hero. `kind=harass_exit` is the exit in
+         * the window, at a swing: `go=1 why=closing src=own` when it ended the job (the job's end line has `why=closing`), `go=0 why=off
+         * src=shadow` once an attempt where the off arm would have. `hcl` the clearance at the hero's place (under 0), `hecl` units a second
+         * the binding enemy closes (absent without two frames in a second), `hbd` its pid; `hsw` on the exit line the swings so far.
+         */
+        hcl: "num",
+        hecl: "num",
+        hbd: "num",
+        hsw: "num",
+        /**
          * kind=assist (assist_offer.ts, slice oha-assist-shadow): one line per hero H and enemy hero E while an allied hero P attacks E
          * within H's reach, in the laning phase; always `src=shadow go=0`, `slot` the second the situation first held, `lane` H's, `hep`
          * E's pid, `mode` H's mode, `hhp` H's HP share. The slot is for the enemy nearest H of those under attack in reach: a second

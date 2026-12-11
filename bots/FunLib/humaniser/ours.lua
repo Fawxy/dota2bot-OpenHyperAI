@@ -101,6 +101,7 @@ ____exports.DEFAULTS = {
     AimedCasts = true,
     TowerStay = true,
     LaneHarass = true,
+    HarassExit = false,
     FightFirst = true,
     BusyFirst = true,
     FarmLoop = true,

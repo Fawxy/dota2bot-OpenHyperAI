@@ -101,12 +101,12 @@ do -- sbk: the step-back fires for an enemy inside its reach without the step, o
 		end)
 		return leashLines(out)[1]
 	end
-	T = 200 w.LS.Track(h, foe)
-	T = 200.1 w.LS.Track(h, foe)
+	T = 200 w.LS.Check(h)
+	T = 200.1 w.LS.Check(h)
 	local l = swing()
 	check("sbk: inside the reach only by the step and standing still, no step-back", num(l, "cl0") < 0 and num(l, "ecl") == 0 and num(l, "sbk") == 0 and num(l, "ebd") == 1, l)
 	foe.loc = Vector(480, -5000) -- 80 closer in a tenth of a second, now inside the attack reach (498) without the step
-	T = 200.2 w.LS.Track(h, foe)
+	T = 200.2 w.LS.Check(h)
 	l = swing()
 	check("sbk: closing and inside the reach, a step-back", num(l, "ecl") > 0 and num(l, "sbk") == 1, l)
 end

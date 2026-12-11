@@ -80,3 +80,81 @@ test('leash_stand: seconds with a creep due soon, uncovered and standing away fr
     s.db.close();
     assert.deepStrictEqual(out.map((r) => [r.secs, r.due6, r.uncovered, r.unused, r.unused_per_min]), [[4, 3, 2, 1, 15]]);
 });
+
+// Two games of one batch, arms `on` and `off`, each a file whose name carries the run label.
+function arms(files) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hlog-leash-arms-'));
+    const s = new Store(':memory:');
+    for (const [name, lines] of Object.entries(files)) {
+        const f = path.join(dir, `${name}.log`);
+        fs.writeFileSync(f, lines.sort((a, b) => Number(a.match(/t=([\d.]+)/)[1]) - Number(b.match(/t=([\d.]+)/)[1])).join('\n') + '\n');
+        s.ingest(f);
+    }
+    s.refreshViews();
+    return s;
+}
+
+// A hero's HP by second: 100 (percent) unless `loss` names a second and the points lost to a hero in it.
+const hp = (loss) => {
+    const out = [];
+    let h = 100;
+    for (let t = 5; t <= 40; t++) {
+        const l = loss[t] ?? 0;
+        h -= l;
+        out.push(line(t, `snap pid=1 x=0 y=-2500 alive=1 hp=${h} hv=${h * 6} deaths=0 hit=${l > 0 ? 1 : 0} hc=0 ht=0 ah=${l > 0 ? 1 : 0} ac=0 an=0 at=0`));
+    }
+    return out;
+};
+const swing = (t, sbk) => leash(t, 'swing', `pid=1 aid=1 tgt=hero:6 ph=act hx=0 hy=0 sx=0 sy=0 cl0=${sbk ? -30 : 20} wk0=0 ${base} bw=13 mb=135 ebd=${sbk} sbk=${sbk}`);
+const jobHarass = (t, phase, why) => line(t, `job pid=1 job=harass aid=1 phase=${phase} why=${why} host=17 tgt=hero:6`);
+const choice = (t, f) => line(t, `choice pid=1 kind=${f}`);
+
+test('leash_harm: swings split by sbk, and the HP lost in the 5 s after a harass exit, per arm', () => {
+    const s = arms({
+        lh1_A_on_1: [
+            line(0, 'bot pid=1 hero=ranged team=2 pos=2'), line(0, 'bot pid=6 hero=foe team=3 pos=1'),
+            ...hp({ 11: 20, 22: 5 }),
+            swing(10, 1), swing(12, 0),
+            jobHarass(20, 'end', 'closing'),
+        ],
+        lh1_A_off_1: [
+            line(0, 'bot pid=1 hero=ranged team=2 pos=2'), line(0, 'bot pid=6 hero=foe team=3 pos=1'),
+            ...hp({ 21: 20 }),
+            choice(20, 'harass_exit go=0 want=1 why=off src=shadow aid=1'),
+            // an exit line of the on arm (go=1) is the job's end and not counted twice
+            choice(30, 'harass_exit go=1 want=1 why=closing src=own aid=2'),
+        ],
+    });
+    const out = s.query(read('leash_harm'), { lbl: '%lh1%' });
+    s.db.close();
+    assert.deepStrictEqual(out.map((r) => [r.arm, r.use, r.cell, r.n, r.harmed, r.loss_pts]), [
+        ['off', 'exit', 'would', 1, 1, 20],
+        ['on', 'exit', 'closing', 1, 0, 5],
+        ['on', 'swing', 'clear', 1, 0, 0],
+        ['on', 'swing', 'sbk', 1, 1, 20],
+    ]);
+});
+
+test('leash_exit: per arm the starts, the exits taken and shadowed, and the starts refused and shadow-refused', () => {
+    const s = arms({
+        le1_A_on_1: [
+            line(0, 'bot pid=1 hero=ranged team=2 pos=2'),
+            jobHarass(10, 'start', 'go'), jobHarass(20, 'start', 'go'), jobHarass(30, 'start', 'go'),
+            jobHarass(14, 'end', 'closing'), jobHarass(24, 'end', 'ok'),
+            choice(15, 'harass go=0 want=1 why=closing src=own hep=6'), choice(16, 'harass go=0 want=1 why=closing src=own hep=6'),
+        ],
+        le1_A_off_1: [
+            line(0, 'bot pid=1 hero=ranged team=2 pos=2'),
+            jobHarass(10, 'start', 'go'), jobHarass(20, 'start', 'go'),
+            choice(12, 'harass_exit go=0 want=1 why=off src=shadow aid=1'),
+            choice(15, 'harass go=0 want=1 why=closing src=shadow hep=6'),
+            choice(25, 'harass go=0 want=1 why=off src=shadow hep=6'),
+        ],
+    });
+    const out = s.query(read('leash_exit'), { lbl: '%le1%', until: null });
+    s.db.close();
+    assert.deepStrictEqual(out.map((r) => [r.arm, r.starts, r.exits, r.would_exit, r.refused, r.would_refuse, r.exits_per_start, r.refused_per_start]), [
+        ['off', 2, 0, 1, 0, 1, 0, 0],
+        ['on', 3, 1, 0, 2, 0, 0.333, 0.667],
+    ]);
+});

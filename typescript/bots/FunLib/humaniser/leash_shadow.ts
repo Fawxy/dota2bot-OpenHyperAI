@@ -57,6 +57,7 @@ export function ResetCache(): void {
     for (const [k] of pairs(foesBy)) foesBy[k as number] = undefined;
     for (const [k] of pairs(standAt)) standAt[k as number] = undefined;
     for (const [k] of pairs(gaps)) gaps[k as string] = undefined;
+    for (const [k] of pairs(breaks)) breaks[k as number] = undefined;
     Leash.ResetCache();
 }
 
@@ -224,14 +225,11 @@ function write(r: Req): void {
         const la = b.GetLastAttackTime?.();
         const next = la !== undefined ? la + (b.GetSecondsPerAttack?.() ?? 1) - GameTime() : undefined;
         const step = SETTINGS.StepBack / speed;
-        const bind = Leash.ClearanceAt(hero, f.foes).bind;
-        const ecl = bind !== undefined ? closing(pid, bind.pid) : undefined;
-        // A step-back is for an enemy already inside its reach without the step, or one coming at us.
-        const inside = bind !== undefined && dist(hero, bind) < Leash.ReachOf(bind) - (bind.step ?? 0);
+        const brk = Check(bot);
         fields.push(["ebd", cl0 < 0 ? 1 : 0]);
         fields.push(["ebs", Leash.InSpell(hero, f.foes) ? 1 : 0]);
-        fields.push(["ecl", whole(ecl)]);
-        fields.push(["sbk", cl0 < 0 && (inside || (ecl !== undefined && ecl > 0)) ? 1 : 0]);
+        fields.push(["ecl", whole(brk.ecl)]);
+        fields.push(["sbk", brk.sbk ? 1 : 0]);
         if (next !== undefined) fields.push(["sdl", next <= step ? 1 : 0]);
         fields.push(["sgt", dist(hero, r.target) + SETTINGS.StepBack > bot.GetAttackRange() + SETTINGS.GateSlack ? 1 : 0]);
     }
@@ -247,23 +245,44 @@ interface Seen {
     d: number;
 }
 const gaps: Record<string, [Seen | undefined, Seen | undefined] | undefined> = {};
+const breaks: Record<number, { t: number; v: Leash.Break } | undefined> = {};
 
-/** Called each frame of a harass window for the hero's target: the last two distances, from which `ecl` reads how fast it closes. */
-export function Track(bot: Unit, enemy: Unit): void {
-    if (!on() || enemy.IsNull() || !enemy.CanBeSeen()) return;
-    const key = `${bot.GetPlayerID()}|${enemy.GetPlayerID()}`;
-    const now = GameTime();
-    const g = gaps[key] ?? [undefined, undefined];
-    if (g[1] !== undefined && g[1].t === now) return;
-    gaps[key] = [g[1], { t: now, d: GetUnitToUnitDistance(bot, enemy) }];
+/** Records each seen enemy's distance to the hero once a frame; the last two samples within a second give `ecl`. */
+function sample(pid: number, hero: Vec, foes: Leash.Foe[], now: number): void {
+    for (const f of foes) {
+        if (f.tss > 0) continue;
+        const key = `${pid}|${f.pid}`;
+        const g = gaps[key] ?? [undefined, undefined];
+        if (g[1] !== undefined && g[1].t === now) continue;
+        gaps[key] = [g[1], { t: now, d: dist(hero, f) }];
+    }
 }
 
-/** Units a second the enemy closes on the hero between the last two tracked frames (positive: closing); undefined with fewer than two within a second. */
+/** Units a second the enemy closes on the hero between its last two samples (positive: closing); undefined with fewer than two within a second. */
 function closing(pid: number, epid: number): number | undefined {
     const g = gaps[`${pid}|${epid}`];
     if (g === undefined || g[0] === undefined || g[1] === undefined) return undefined;
     const dt = g[1].t - g[0].t;
     return dt > 0 && dt <= 1 ? (g[0].d - g[1].d) / dt : undefined;
+}
+
+/**
+ * The step-back condition at the hero's place (`Leash.BreakAt`), the one read the shadow's `sbk`, the harass exit and its re-entry guard share.
+ * One answer per hero per frame (`DotaTime()`, rule 18). Asking it also takes the frame's distance samples, so `ecl` needs the hero asked in
+ * at least two frames within a second; telemetry need not be on.
+ */
+export function Check(bot: Unit): Leash.Break {
+    const pid = bot.GetPlayerID();
+    const now = DotaTime();
+    const known = breaks[pid];
+    if (known !== undefined && known.t === now) return known.v;
+    const me = bot.GetLocation();
+    const hero = { x: me.x, y: me.y };
+    const foes = foesOf(bot).foes;
+    sample(pid, hero, foes, now);
+    const v = Leash.BreakAt(hero, foes, (e) => closing(pid, e));
+    breaks[pid] = { t: now, v };
+    return v;
 }
 
 /** One line; an error is reported and swallowed. */

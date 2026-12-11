@@ -124,6 +124,28 @@ export function ClearanceAt(this: void, p: Vec, enemies: Foe[]): Clearance {
     return { cl, bind };
 }
 
+export interface Break {
+    /** A step-back would fire: inside someone's reach (`cl` under 0) and the binding enemy inside its reach without the step, or closing. */
+    sbk: boolean;
+    cl: number;
+    bind?: Foe;
+    /** Units a second the binding enemy closes on `p` (positive: closing); undefined with no reading. */
+    ecl?: number;
+}
+
+/**
+ * The step-back condition at `p`: the one definition the shadow's `sbk` and the harass exit and re-entry guard (Ours.HarassExit) share.
+ * `closing` answers how fast an enemy closes on `p` (leash_shadow's per-frame samples). The step is left out of the inside test so an enemy
+ * reaching us only by its step does not count unless it is coming.
+ */
+export function BreakAt(this: void, p: Vec, enemies: Foe[], closing: (this: void, pid: number) => number | undefined): Break {
+    const c = ClearanceAt(p, enemies);
+    const bind = c.bind;
+    const ecl = bind !== undefined ? closing(bind.pid) : undefined;
+    const inside = bind !== undefined && dist(p, bind) < ReachOf(bind) - (bind.step ?? 0);
+    return { sbk: c.cl < 0 && (inside || (ecl !== undefined && ecl > 0)), cl: c.cl, bind, ecl };
+}
+
 /** The leash spot for `i`: the nearest candidate with clearance of at least 0, then the one nearer our tower; with none clear, the highest clearance. */
 export function Spot(this: void, i: In): Out {
     const speed = math.max(i.speed, SETTINGS.MinSpeed);

@@ -75,6 +75,11 @@ export const DEFAULTS = {
      *  cooldown), hit it inside the cooldown and step back out. Off: the read logs every cycle as a shadow (harass_offer.ts) and
      *  stock plays. A small row (plan s5), on as provisional from 30/11/2026: its line (their HP lost per opening) is read at the next checkpoint batch and the row deleted there if it is not above zero. */
     LaneHarass: true,
+    /** Slice oha-harass-exit (leash-read s7 Q2), behaviour: on, the harass window ends (job fate `closing`, the hero handed back to Valve's
+     *  laning, no order of ours) at a swing where the leash's step-back condition holds for the binding enemy, and no harass start is
+     *  taken on any enemy while it holds at the hero's place (`ev=choice kind=harass why=closing`). Off: today's harass, with the same two
+     *  decisions logged as shadows (`src=shadow`). Default off until its per-switch batch passes. */
+    HarassExit: false,
     /** Slice oha-no-start-over-fight (offers-and-the-decider s10, slice A), a flag between two versions of our code: on, the decider
      *  refuses to begin any row while Valve has the hero in attack, roam or team roam (fights stay Valve's; a row already holding is not
      *  cut), and the refusal is the row's reason (the creep row reads `Decider.Refusal` and notes `fight`; for the pull and stack the decider keeps it as the slot's
