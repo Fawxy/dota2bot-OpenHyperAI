@@ -8,7 +8,6 @@
 import { Unit } from "bots/ts_libs/dota";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as SpellReady from "bots/FunLib/humaniser/spell_ready";
-import * as OhaSanity from "bots/FunLib/humaniser/oha_sanity";
 
 /** A dead hero has no tick to drain its queue; casts past this many are dropped. */
 const PENDING_MAX = 16;
@@ -60,7 +59,6 @@ function log(bot: Unit, p: Pending): void {
         ["x", hasLoc ? math.floor(loc.x) : undefined],
         ["y", hasLoc ? math.floor(loc.y) : undefined],
         ["lag", math.floor((DotaTime() - p.at) * 10) / 10],
-        ["trg", OhaSanity.GrabCast(pid, p.at)],
         ["ks", first ? keysOf(e) : undefined],
     ]);
 }

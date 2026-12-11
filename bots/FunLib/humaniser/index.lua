@@ -290,18 +290,7 @@ if Telemetry.GuardsEnabled() then
         RetreatClamp,
         {Apply = function(_bot, d) return d end}
     )
-    Telemetry.GuardModule(
-        "OhaSanity",
-        OhaSanity,
-        {
-            NoteGrab = none,
-            Engaged = function() return true end,
-            GrabCast = none,
-            HoldsCase2 = no,
-            HoldsChannel = no,
-            ResetCache = none
-        }
-    )
+    Telemetry.GuardModule("OhaSanity", OhaSanity, {HoldsCase2 = no, ResetCache = none})
     Telemetry.GuardModule("FightJoin", FightJoin, {
         Enabled = no,
         Desire = none,

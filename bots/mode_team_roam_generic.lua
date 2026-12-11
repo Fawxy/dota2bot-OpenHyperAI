@@ -83,7 +83,6 @@ end
 function GetDesireHelper()
     -- Think attacks hTargetCreep first, so only a creep this call returned the last-hit desire for may stay in it.
     hTargetCreep = nil
-    J.Humaniser.OhaSanity.NoteGrab(bot, false)
     if bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then
         return BOT_MODE_DESIRE_NONE
     end
@@ -131,8 +130,6 @@ function GetDesireHelper()
 	local hCreep = X.GetLastHitCreep()
 	if J.IsValid(hCreep) and J.CanBeAttacked(hCreep) then
 		hTargetCreep = hCreep
-		-- Ours.RoamGrab: the grab sets no target, so J.IsGoingOnSomeone asks whether this answer was it (oha_sanity.ts).
-		J.Humaniser.OhaSanity.NoteGrab(bot, true)
 		return 1.5
 	end
 

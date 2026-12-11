@@ -141,14 +141,6 @@ export const DEFAULTS = {
      *  negative does not hand retreat to Valve's C++ desire; under 40% OHA's answer stands. Merged on
      *  (batch rc1 + rc1r, lobby user_lobby_rc_1). Off: OHA's answer; both arms log each run of negative answers (ev=clamp, on=0 the shadow). */
     RetreatClamp: true,
-    /** Track B, BACKLOG [D11] (oha_sanity.ts): during team roam's last-hit grab `J.IsGoingOnSomeone` is false (the grab sets no
-     *  target, so engage branches cast at a stale hero). Off: OHA's answer; both arms log ev=sanity kind=grab_cast (on=0 the shadow). */
-    RoamGrab: false,
-    /** Track B, BACKLOG [D3] (oha_sanity.ts): the escape teleport's case 2 is held by a human ally hero fighting within 1,500
-     *  and exempts Huskar, and Slark from level 6; no teleport starts within 2 s of an enemy hero's hit while an enemy hero can
-     *  reach the hero with a ready interrupt. Off: OHA's answers; both arms log ev=sanity kind=tp_ally, tp_exempt and tp_hit
-     *  (on=0 the shadow), and tp_free for a hit with no interrupt in reach. */
-    EscapeTp: false,
     /** Track B ticket 4a (fight_join.ts, D10): a bot walks in to an ally's sustained fight that Valve's attack cannot see (beyond its
      *  attack range, the ally a human or a bot not in attack mode), through a Lua attack GetDesire and Think on the join window only.
      *  Off: Valve's attack mode untouched; the same lines logged as a shadow (ev=choice kind=join src=shadow). */

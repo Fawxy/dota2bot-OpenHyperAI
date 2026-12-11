@@ -2645,17 +2645,9 @@
   "sanity": {
    "pid": "num",
    "kind": "str",
-   "on": "num",
    "why": "str",
    "hp": "num",
-   "th": "num",
-   "ne": "num",
-   "ap": "num",
-   "thr": "str",
-   "tpid": "num",
-   "td": "num",
-   "tr": "num",
-   "its": "str"
+   "ap": "num"
   },
   "sustain_tp": {
    "pid": "num",
@@ -2683,7 +2675,6 @@
    "es": "num",
    "ed": "num",
    "lag": "num",
-   "trg": "num",
    "ks": "str"
   },
   "chase": {
@@ -3593,9 +3584,7 @@
   },
   "ev_sanity": {
    "kind": "text",
-   "why": "text",
-   "thr": "text",
-   "its": "text"
+   "why": "text"
   },
   "ev_sustain_tp": {
    "why": "text"

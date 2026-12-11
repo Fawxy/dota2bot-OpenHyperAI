@@ -4318,35 +4318,17 @@ export const EVENTS = {
         gs: "num",
         why: "str",
     },
-    /** OHA sanity bundle 2 (oha_sanity.ts; `on` 0 is the off arm's shadow): one run of refusals (asks under 1 s apart), at its
-     *  first ask. `kind`: grab_cast (`J.IsGoingOnSomeone` asked during team roam's last-hit grab, `Ours.RoamGrab`), grab_creep
-     *  (until oha-sanity-fixes merged the fix: team roam's Think about to attack a creep its latest desire call did not pick), tp_ally (case 2 of the escape teleport
-     *  with a human ally hero fighting within 1,500, `Ours.EscapeTp`), tp_exempt (case 2 for Huskar, or Slark from level 6),
-     *  tp_hit (a teleport OHA chose within 2 s of an enemy hero's hit with an enemy hero able to reach it with a ready
-     *  interrupt), tp_free (the same hit with no such enemy: let through on both arms), tp_go (a teleport OHA's Lua let
-     *  through, either arm: an `ev=tp` with none before it was Valve's C++). */
+    /** OHA sanity bundle 2 (oha_sanity.ts): case 2 of the escape teleport held, one line per run of holds (asks under 1 s apart),
+     *  at its first ask. `kind`: tp_ally (a human ally hero fighting within 1,500), tp_exempt (Huskar, or Slark from level 6, as
+     *  case 1). */
     sanity: {
         pid: "num",
         kind: "str",
-        on: "num",
-        /** grab, stale, human, the hero's name (tp_exempt), or the teleport's motive (tp_hit: escape1 to escape3, defend, help, ancient, heal, other). */
+        /** human (tp_ally) or the hero's name (tp_exempt). */
         why: "str",
         hp: "num",
-        /** grab_cast: 1 when the hero's `GetTarget` was a hero (what an engage branch reads); tp_hit and tp_go: HeroHit.By over 2 s (0 none, 1 a player's units, 2 a listed hero). */
-        th: "num",
-        /** tp_hit, tp_free and tp_go: visible enemy heroes within 3,000. */
-        ne: "num",
         /** tp_ally: the human ally's pid. */
         ap: "num",
-        /** tp_hit: the interrupt that reaches (a spell or item name) and its caster's pid. */
-        thr: "str",
-        tpid: "num",
-        /** tp_hit: the caster's distance and the interrupt's reach on the hero (cast range, radius, both hulls, 2 s of its walk). */
-        td: "num",
-        tr: "num",
-        /** tp_hit and tp_free: the ready interrupt items seen on those enemies, `name@pid` `,`-joined (the item read's probe:
-         *  an enemy's item cooldown, checked against its owner's casts). */
-        its: "str",
     },
     /** Sustain: OHA's retreat teleport home would have cast and sustain held it (SustainAct.HoldsTeleport), once per run of refusals; `why` is OHA's case (1: no enemy near, 3: level 9+ and at most one enemy), `hp` %. A refused case 1 may fall through to OHA's escape (case 2) in the same call, so a refusal followed by an `ev=cast ab=item_tpscroll` at the same `t` is an escape, not a held trip. */
     sustain_tp: {
@@ -4389,9 +4371,6 @@ export const EVENTS = {
         ed: "num",
         /** Seconds from the callback to this line. */
         lag: "num",
-        /** 1 when the cast came within 1 s of `J.IsGoingOnSomeone` answering during team roam's last-hit grab (oha_sanity.ts;
-         *  on the off arm, the casts `Ours.RoamGrab` would refuse, as an upper bound: another branch may have cast). */
-        trg: "num",
         /** The first cast per hero only: the callback table's keys as key:type, `|`-joined (its shape is unprobed). */
         ks: "str",
     },

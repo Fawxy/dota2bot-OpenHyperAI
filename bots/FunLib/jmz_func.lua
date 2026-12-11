@@ -1547,10 +1547,8 @@ function J.IsGoingOnSomeone( bot )
 
 	local mode = bot:GetActiveMode()
 
-	-- Ours.RoamGrab: team roam's last-hit grab is not going on anyone (oha_sanity.ts Engaged).
-	if mode == BOT_MODE_TEAM_ROAM then return J.Humaniser.OhaSanity.Engaged(bot) end
-
 	return mode == BOT_MODE_ROAM
+		or mode == BOT_MODE_TEAM_ROAM
 		or mode == BOT_MODE_GANK
 		or mode == BOT_MODE_ATTACK
 		or mode == BOT_MODE_DEFEND_ALLY
