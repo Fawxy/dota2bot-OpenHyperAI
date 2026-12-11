@@ -161,6 +161,8 @@ local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
 local HeroHit = require(GetScriptDirectory().."/FunLib/humaniser/hero_hit")
+local ____human_on = require(GetScriptDirectory().."/FunLib/humaniser/human_on")
+local IsHuman = ____human_on.IsHuman
 ____exports.SETTINGS = {Gap = 1, AllyRange = 1500, AllyHit = 3, SlarkLevel = 6}
 local runs = {}
 function ____exports.ResetCache()
@@ -176,20 +178,18 @@ local function startsRun(pid, kind)
     runs[key] = now
     return last == nil or now - last > ____exports.SETTINGS.Gap
 end
---- The pid of a human ally hero fighting nearby, if any. A human is a player `IsPlayerBot` says is not a bot, as
--- `LaneConfig.IsAllyOfHuman` reads it: in a bots-only smoke game (sanity2_smoke2, 11:08) a unit near Sniper answered
--- `IsBot()` false.
+--- The pid of a human ally hero fighting nearby, if any (`IsHuman`).
 local function humanFighting(bot)
     for ____, a in ipairs(bot:GetNearbyHeroes(____exports.SETTINGS.AllyRange, false, BotMode.None) or ({})) do
         do
             local __continue7
             repeat
-                if a:IsNull() or not a:IsAlive() or a:IsIllusion() then
+                if a:IsNull() or not a:IsAlive() or not IsHuman(a) then
                     __continue7 = true
                     break
                 end
                 local pid = a:GetPlayerID()
-                if pid == bot:GetPlayerID() or pid < 0 or IsPlayerBot(pid) then
+                if pid == bot:GetPlayerID() then
                     __continue7 = true
                     break
                 end

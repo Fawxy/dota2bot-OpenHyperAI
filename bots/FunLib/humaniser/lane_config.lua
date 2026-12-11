@@ -4,6 +4,8 @@ local isArray, merge, cached, phaseAt
 local GameRules = require(GetScriptDirectory().."/FunLib/humaniser/game_rules")
 local Config = require(GetScriptDirectory().."/FunLib/humaniser/config")
 local WorldFacts = require(GetScriptDirectory().."/FunLib/humaniser/world_facts")
+local ____human_on = require(GetScriptDirectory().."/FunLib/humaniser/human_on")
+local IsHumanPid = ____human_on.IsHumanPid
 function isArray(t)
     return t[1] ~= nil
 end
@@ -332,7 +334,7 @@ end
 --- True when the bot's team has at least one human player.
 function ____exports.IsAllyOfHuman(bot)
     for ____, pid in ipairs(GetTeamPlayers(bot:GetTeam())) do
-        if not IsPlayerBot(pid) then
+        if IsHumanPid(pid) then
             return true
         end
     end

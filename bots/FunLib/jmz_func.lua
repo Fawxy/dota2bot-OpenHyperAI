@@ -6676,7 +6676,7 @@ function J.GetBestRetreatTree(bot, nCastRange)
 		and J.GetDistance(nTreeLoc, dest) < 880
 		then
 			maxDist = GetUnitToLocationDistance(bot, nTreeLoc)
-			bestRetreatTree = loc
+			bestRetreatTree = nTreeLoc
 		end
 	end
 

@@ -8,6 +8,7 @@
 import { BotMode, Unit } from "bots/ts_libs/dota";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as HeroHit from "bots/FunLib/humaniser/hero_hit";
+import { IsHuman } from "bots/FunLib/humaniser/human_on";
 
 export const SETTINGS = {
     /** Asks further apart than this start a new run, and so a new line. */
@@ -35,14 +36,12 @@ function startsRun(pid: number, kind: string): boolean {
     return last === undefined || now - last > SETTINGS.Gap;
 }
 
-/** The pid of a human ally hero fighting nearby, if any. A human is a player `IsPlayerBot` says is not a bot, as
- *  `LaneConfig.IsAllyOfHuman` reads it: in a bots-only smoke game (sanity2_smoke2, 11:08) a unit near Sniper answered
- *  `IsBot()` false. */
+/** The pid of a human ally hero fighting nearby, if any (`IsHuman`). */
 function humanFighting(bot: Unit): number | undefined {
     for (const a of bot.GetNearbyHeroes(SETTINGS.AllyRange, false, BotMode.None) ?? []) {
-        if (a.IsNull() || !a.IsAlive() || a.IsIllusion()) continue;
+        if (a.IsNull() || !a.IsAlive() || !IsHuman(a)) continue;
         const pid = a.GetPlayerID();
-        if (pid === bot.GetPlayerID() || pid < 0 || IsPlayerBot(pid)) continue;
+        if (pid === bot.GetPlayerID()) continue;
         const t = a.GetAttackTarget();
         if ((t !== null && t !== undefined && !t.IsNull() && t.IsHero() && t.GetTeam() !== bot.GetTeam()) || HeroHit.Recent(a, SETTINGS.AllyHit)) {
             return pid;

@@ -159,6 +159,7 @@ local CreepGold = ____creep_gold.CreepGold
 local Claims = require(GetScriptDirectory().."/FunLib/humaniser/claims")
 local ____human_on = require(GetScriptDirectory().."/FunLib/humaniser/human_on")
 local HumanOn = ____human_on.HumanOn
+local IsHuman = ____human_on.IsHuman
 local CreepOffer = require(GetScriptDirectory().."/FunLib/humaniser/creep_offer")
 local Decider = require(GetScriptDirectory().."/FunLib/humaniser/decider")
 local Offer = require(GetScriptDirectory().."/FunLib/humaniser/offer")
@@ -440,7 +441,7 @@ function ____exports.FreeFor(bot, cid, now, creep)
                         __continue105 = true
                         break
                     end
-                    if not m:IsBot() then
+                    if IsHuman(m) then
                         if HumanOn(m, creep) then
                             return "human"
                         end
