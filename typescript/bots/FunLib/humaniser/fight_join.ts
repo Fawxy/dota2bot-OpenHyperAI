@@ -54,6 +54,8 @@ export type End = "gone" | "over" | "far" | "hp" | "retreat" | "busy" | "lethal"
 interface Seen1 {
     t: number;
     pid: number;
+    /** Which of `Via`'s signals held. */
+    via: string;
 }
 
 interface Exchange {
@@ -99,16 +101,17 @@ function dist(a: Vector, b: Vector): number {
 }
 
 /**
- * Whether A and E are trading now: either targets the other, or either damaged the other within `Recent`. The damage flags count
- * spells, so a human who opens with a spell is seen; `WasRecentlyDamagedByPlayer` on an enemy handle is checked live on the rig.
+ * Whether A and E are trading now, as the signals that hold (undefined for none): `a` A targets E, `e` E targets A, `h` A was
+ * damaged by E within `Recent`, `p` E was damaged by A's player. The damage flags count spells, so a human who opens with a spell
+ * is seen; `p` reads an enemy handle, and the join line's `jvia` shows it live.
  */
-export function Trading(a: Unit, e: Unit): boolean {
-    return (
-        a.GetAttackTarget() === e ||
-        e.GetAttackTarget() === a ||
-        a.WasRecentlyDamagedByHero(e, SETTINGS.Recent) ||
-        e.WasRecentlyDamagedByPlayer(a.GetPlayerID(), SETTINGS.Recent)
-    );
+export function Via(a: Unit, e: Unit): string | undefined {
+    const v =
+        (a.GetAttackTarget() === e ? "a" : "") +
+        (e.GetAttackTarget() === a ? "e" : "") +
+        (a.WasRecentlyDamagedByHero(e, SETTINGS.Recent) ? "h" : "") +
+        (e.WasRecentlyDamagedByPlayer(a.GetPlayerID(), SETTINGS.Recent) ? "p" : "");
+    return v === "" ? undefined : v;
 }
 
 /** The team's exchanges, read once a frame (one VM per team) and kept for `Window` seconds. */
@@ -131,11 +134,13 @@ function exchangeOf(team: number, now: number): Exchange {
         if (!sane(a)) continue;
         const at = a.GetLocation();
         for (const e of enemies) {
-            if (!sane(e) || e.IsIllusion() || dist(at, e.GetLocation()) > SETTINGS.Pair || !Trading(a, e)) continue;
+            if (!sane(e) || e.IsIllusion() || dist(at, e.GetLocation()) > SETTINGS.Pair) continue;
+            const via = Via(a, e);
+            if (via === undefined) continue;
             const epid = e.GetPlayerID();
             const list = x.obs[epid] ?? [];
             x.obs[epid] = list;
-            list.push({ t: now, pid: a.GetPlayerID() });
+            list.push({ t: now, pid: a.GetPlayerID(), via });
         }
     }
     return x;
@@ -156,15 +161,16 @@ export function TradeSpan(x: Exchange, epid: number, except?: number): number | 
     return first === undefined || last === undefined ? undefined : last - first;
 }
 
-/** The ally of `pid` seen trading with `epid` most recently, a human first. */
-function allyOf(x: Exchange, epid: number, pid: number): number | undefined {
+/** The latest sighting of an ally of `pid` trading with `epid`, a human's first. */
+function allyOf(x: Exchange, epid: number, pid: number): Seen1 | undefined {
+    let human: Seen1 | undefined;
     let best: Seen1 | undefined;
     for (const o of x.obs[epid] ?? []) {
         if (o.pid === pid) continue;
-        if (!IsPlayerBot(o.pid)) return o.pid;
+        if (!IsPlayerBot(o.pid) && (human === undefined || o.t > human.t)) human = o;
         if (best === undefined || o.t > best.t) best = o;
     }
-    return best?.pid;
+    return human ?? best;
 }
 
 /** Where B would stand to hit E: E's place, stepped back towards B by B's attack range. */
@@ -202,6 +208,7 @@ function checks(bot: Unit, e: Unit, holding: boolean): Why {
 interface Seen {
     e: Unit;
     ally: number;
+    via: string;
     ex: number;
     d: number;
     arr: number;
@@ -223,7 +230,7 @@ function situations(bot: Unit, now: number): Seen[] {
         if (arr > SETTINGS.Arrive) continue;
         const ally = allyOf(x, epid, pid);
         if (ally === undefined) continue;
-        out.push({ e, ally, ex, d, arr });
+        out.push({ e, ally: ally.pid, via: ally.via, ex, d, arr });
     }
     out.sort((a, b) => a.d - b.d);
     return out;
@@ -256,6 +263,7 @@ function line(bot: Unit, s: Seen, why: Why, on: boolean, slot: Slot, aid?: numbe
         ["jd", math.floor(s.d)],
         ["jar", r1(s.arr)],
         ["jex", r1(s.ex)],
+        ["jvia", s.via],
         ["hpp", math.floor((100 * bot.GetHealth()) / bot.GetMaxHealth())],
         ["mode", modeName(bot.GetActiveMode())],
         ["png", ping === true ? 1 : undefined],

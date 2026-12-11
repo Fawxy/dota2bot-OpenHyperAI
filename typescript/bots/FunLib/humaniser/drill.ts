@@ -645,7 +645,9 @@ export const TABLE: Record<string, Entry> = {
     // sees a human), attacks the Dire pos3 from 500; the cast, the Radiant pos4, stands 1,200 from it and is released to attack and
     // idle. `open`: in the bot lane 1,660 from the Dire T1, the join's case. `tower`: the Dire pos3 behind its own T1, so the spot
     // beside it is under the tower (the refusal). `dive`: as open with the Dire pos1, pos4 and pos5 beside it (the danger read's
-    // lethal at the spot, the refusal). 60 s reps from 1:00 (the walk from the fountain is about 40 s); full HP each rep (recipe).
+    // lethal at the spot, the refusal). The Radiant pos5 walks to 500 off the Dire pos3, waits for the cast to stand, then hits, and the
+    // rep is ready on its first hit (rig1: with the hit before a walk home as setup, ready came only after the trade). 60 s reps
+    // from 1:00 (the walk from the fountain is about 40 s); full HP each rep (recipe).
     // Run with `--set Overrides.Drill=fight-join --at "0:10 script_reload_code bots/rigs/setters" --every "1:00@0:55 rig_hp_all 1"`.
     "fight-join": {
         note: "rig: Radiant pos5 (actor) attacks the Dire pos3 from 500; the cast Radiant pos4 stands 1,200 off and is released to attack and idle; reps open, tower (the Dire pos3 behind its T1), dive (three more Dire heroes beside it); everyone else benched; 60 s reps from 1:00",
@@ -661,6 +663,8 @@ export const TABLE: Record<string, Entry> = {
                 cast: ["d:bot1", 31, -2860],
                 foeT: ["d:bot1", 11, 290],
                 castT: ["d:bot1", 11, -910],
+                ally: ["d:bot1", 31, -2160],
+                allyT: ["d:bot1", 11, -210],
                 w1: ["d:bot1", -119, -1560],
                 w2: ["d:bot1", 181, -1560],
                 w3: ["d:bot1", 31, -1460],
@@ -672,13 +676,13 @@ export const TABLE: Record<string, Entry> = {
             reps: [
                 {
                     name: "open",
-                    setup: { r4: ["stand cast"], d3: ["stand foe"], r5: ["attack d3 from 500 until hp 0.1", "leave"] },
-                    ready: { clear: 1000, near: 1500, hpAtLeast: 0.9 },
+                    setup: { r4: ["stand cast"], d3: ["stand foe"], r5: ["walk ally", "wait r4", "attack d3 from 500 until hp 0.1"] },
+                    ready: { clear: 1000, near: 1500, hpAtLeast: 0.9, sees: ["d3"] },
                 },
                 {
                     name: "tower",
-                    setup: { r4: ["stand castT"], d3: ["stand foeT"], r5: ["attack d3 from 500 until hp 0.1", "leave"] },
-                    ready: { clear: 1000, near: 1500, hpAtLeast: 0.9 },
+                    setup: { r4: ["stand castT"], d3: ["stand foeT"], r5: ["walk allyT", "wait r4", "attack d3 from 500 until hp 0.1"] },
+                    ready: { clear: 1000, near: 1500, hpAtLeast: 0.9, sees: ["d3"] },
                 },
                 {
                     name: "dive",
@@ -688,9 +692,9 @@ export const TABLE: Record<string, Entry> = {
                         d1: ["stand w1"],
                         d4: ["stand w2"],
                         d5: ["stand w3"],
-                        r5: ["attack d3 from 500 until hp 0.1", "leave"],
+                        r5: ["walk ally", "wait r4", "attack d3 from 500 until hp 0.1"],
                     },
-                    ready: { clear: 1000, near: 1500, hpAtLeast: 0.9 },
+                    ready: { clear: 1000, near: 1500, hpAtLeast: 0.9, sees: ["d3", "d1", "d4", "d5"] },
                 },
             ],
         },
@@ -2156,6 +2160,8 @@ function rigStep(bot: Unit, st: RigState, step: string, last: boolean): boolean 
         const target = kept !== undefined && !kept.IsNull() && kept.IsAlive() && kept.CanBeSeen() ? kept : attackTarget(bot, st, words[1]);
         if (target !== undefined) st.atk[pid] = target;
         if (target !== undefined && hpShare(target) <= share) return true;
+        // An attack as the last step is the rep's input itself (fight-join: the ally's trade the cast may join), so its actor
+        // counts as placed once it hits, not when the trade is over.
         if (target === undefined) {
             // Not seen at its spot yet (still walking there, or in fog): go to that spot (fix3, 12/11/2026: a respawned
             // attacker that stood waiting in its fountain never saw the cast again).
@@ -2178,6 +2184,7 @@ function rigStep(bot: Unit, st: RigState, step: string, last: boolean): boolean 
             st.inPlace[pid] = true;
         }
         bot.Action_AttackUnit(target, true);
+        if (last) st.placed[pid] = true;
         return false;
     }
     return false;

@@ -355,7 +355,7 @@ do
 	check("linger: a point inside our T1's reach is pulled out to its reach + 100 (844 + 100)", tb ~= nil and math.abs(dTw - 944) < 2, dTw)
 end
 
--- Rigs (slice drill-rig): every rig entry's setup lists end in a step that stands (a hero is placed only there), name only
+-- Rigs (slice drill-rig): every rig entry's setup lists end in a step that places its hero (a stand, or an attack that is the rep's input), name only
 -- spots the rig defines, and attack heroes the rep lists; rep kinds and release are non-empty.
 do
 	local H = world(nil)
@@ -369,7 +369,7 @@ do
 			for _, rr in ipairs(r.reps) do
 				for k, steps in pairs(rr.setup) do
 					local last = steps[#steps]:match("^(%a+)")
-					check(name .. "/" .. rr.name .. "/" .. k .. ": the last step stands", last == "stand" or last == "camp" or last == "leave" or last == "front" or last == "lasthit" or last == "hitback", steps[#steps])
+					check(name .. "/" .. rr.name .. "/" .. k .. ": the last step places the hero", last == "stand" or last == "attack" or last == "camp" or last == "leave" or last == "front" or last == "lasthit" or last == "hitback", steps[#steps])
 					for _, s in ipairs(steps) do
 						local verb, a = s:match("^(%a+)%s*(%S*)")
 						if verb == "stand" or verb == "walk" or (verb == "leave" and a ~= "") then
@@ -1215,6 +1215,33 @@ do
 		end
 	end
 	check("fountain wait: benched heroes and actors before rep 1 each walk to a slot of their own, 150+ apart, within 400 of the fountain", ok)
+end
+
+-- fight-join (rig1): the actor's attack is the rep's input, so the cast is ready on the actor's first hit, not after the trade.
+do
+	local H = world("fight-join")
+	local cast = hero(3, RAD, 4, 3)
+	local ally = hero(4, RAD, 5, 3)
+	local foe = hero(7, DIRE, 3, 3)
+	for _, u in ipairs({ cast, ally, foe }) do u.maxhp, u.hp = 100, 100 end
+	ACTIONS = {}
+	local function tick(...) for _, u in ipairs({ ... }) do CURRENT_TEAM = u.team H.Drill.Tick(u) if H.Drill.Held(u) then H.Drill.Hold(u) end end CURRENT_TEAM = 2 end
+	local function lastMoveTo(pid) local mv = ActionsOf(pid, "MoveToLocation") return mv[#mv] and mv[#mv].args[1] end
+	local function ready(ls) for _, l in ipairs(ls) do if field(l, "ph") == "ready" then return l end end end
+	T = 61
+	tick(cast, ally, foe)
+	local cs, as, fs = lastMoveTo(3), lastMoveTo(4), lastMoveTo(7)
+	foe.loc = Vector(fs.x, fs.y, 0)
+	ally.loc = Vector(as.x, as.y, 0)
+	tick(ally)
+	tick(ally)
+	check("fight-join rig: the ally at its spot does not hit before the cast stands", #ActionsOf(4, "AttackUnit") == 0)
+	cast.loc = Vector(cs.x, cs.y, 0)
+	local ls = capture(function() tick(cast, ally) tick(cast) end)
+	local hits = ActionsOf(4, "AttackUnit")
+	check("fight-join rig: once the cast stands the ally hits the Dire pos3", #hits > 0 and hits[1].args[1] == foe)
+	local r = ready(ls)
+	check("fight-join rig: the cast is ready on that first hit, the Dire pos3 still at full HP", r ~= nil and field(r, "ok") == "1" and foe.hp == 100, r)
 end
 
 finish()

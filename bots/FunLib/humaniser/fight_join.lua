@@ -247,13 +247,21 @@ end
 local function dist(a, b)
     return math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y))
 end
---- Whether A and E are trading now: either targets the other, or either damaged the other within `Recent`. The damage flags count
--- spells, so a human who opens with a spell is seen; `WasRecentlyDamagedByPlayer` on an enemy handle is checked live on the rig.
-function ____exports.Trading(a, e)
-    return a:GetAttackTarget() == e or e:GetAttackTarget() == a or a:WasRecentlyDamagedByHero(e, ____exports.SETTINGS.Recent) or e:WasRecentlyDamagedByPlayer(
+--- Whether A and E are trading now, as the signals that hold (undefined for none): `a` A targets E, `e` E targets A, `h` A was
+-- damaged by E within `Recent`, `p` E was damaged by A's player. The damage flags count spells, so a human who opens with a spell
+-- is seen; `p` reads an enemy handle, and the join line's `jvia` shows it live.
+function ____exports.Via(a, e)
+    local v = (((a:GetAttackTarget() == e and "a" or "") .. (e:GetAttackTarget() == a and "e" or "")) .. (a:WasRecentlyDamagedByHero(e, ____exports.SETTINGS.Recent) and "h" or "")) .. (e:WasRecentlyDamagedByPlayer(
         a:GetPlayerID(),
         ____exports.SETTINGS.Recent
-    )
+    ) and "p" or "")
+    local ____temp_0
+    if v == "" then
+        ____temp_0 = nil
+    else
+        ____temp_0 = v
+    end
+    return ____temp_0
 end
 --- The team's exchanges, read once a frame (one VM per team) and kept for `Window` seconds.
 local function exchangeOf(team, now)
@@ -295,7 +303,12 @@ local function exchangeOf(team, now)
                                 if not sane(e) or e:IsIllusion() or dist(
                                     at,
                                     e:GetLocation()
-                                ) > ____exports.SETTINGS.Pair or not ____exports.Trading(a, e) then
+                                ) > ____exports.SETTINGS.Pair then
+                                    __continue25 = true
+                                    break
+                                end
+                                local via = ____exports.Via(a, e)
+                                if via == nil then
                                     __continue25 = true
                                     break
                                 end
@@ -304,7 +317,8 @@ local function exchangeOf(team, now)
                                 x.obs[epid] = list
                                 list[#list + 1] = {
                                     t = now,
-                                    pid = a:GetPlayerID()
+                                    pid = a:GetPlayerID(),
+                                    via = via
                                 }
                                 __continue25 = true
                             until true
@@ -331,10 +345,10 @@ function ____exports.TradeSpan(x, epid, except)
     local last
     for ____, o in ipairs(x.obs[epid] or ({})) do
         do
-            local __continue29
+            local __continue30
             repeat
                 if o.pid == except then
-                    __continue29 = true
+                    __continue30 = true
                     break
                 end
                 if first == nil or o.t < first then
@@ -343,46 +357,47 @@ function ____exports.TradeSpan(x, epid, except)
                 if last == nil or o.t > last then
                     last = o.t
                 end
-                __continue29 = true
+                __continue30 = true
             until true
-            if not __continue29 then
+            if not __continue30 then
                 break
             end
         end
     end
-    local ____temp_0
+    local ____temp_1
     if first == nil or last == nil then
-        ____temp_0 = nil
+        ____temp_1 = nil
     else
-        ____temp_0 = last - first
+        ____temp_1 = last - first
     end
-    return ____temp_0
+    return ____temp_1
 end
---- The ally of `pid` seen trading with `epid` most recently, a human first.
+--- The latest sighting of an ally of `pid` trading with `epid`, a human's first.
 local function allyOf(x, epid, pid)
+    local human
     local best
     for ____, o in ipairs(x.obs[epid] or ({})) do
         do
-            local __continue35
+            local __continue36
             repeat
                 if o.pid == pid then
-                    __continue35 = true
+                    __continue36 = true
                     break
                 end
-                if not IsPlayerBot(o.pid) then
-                    return o.pid
+                if not IsPlayerBot(o.pid) and (human == nil or o.t > human.t) then
+                    human = o
                 end
                 if best == nil or o.t > best.t then
                     best = o
                 end
-                __continue35 = true
+                __continue36 = true
             until true
-            if not __continue35 then
+            if not __continue36 then
                 break
             end
         end
     end
-    return best and best.pid
+    return human or best
 end
 --- Where B would stand to hit E: E's place, stepped back towards B by B's attack range.
 local function spotOf(bot, e)
@@ -456,43 +471,44 @@ local function situations(bot, now)
     local out = {}
     for ____, e in ipairs(GetUnitList(UnitType.EnemyHeroes) or ({})) do
         do
-            local __continue54
+            local __continue55
             repeat
                 if not sane(e) or e:IsIllusion() or not e:CanBeSeen() then
-                    __continue54 = true
+                    __continue55 = true
                     break
                 end
                 local d = GetUnitToUnitDistance(bot, e)
                 if d > ____exports.SETTINGS.Reach then
-                    __continue54 = true
+                    __continue55 = true
                     break
                 end
                 local epid = e:GetPlayerID()
                 local ex = ____exports.TradeSpan(x, epid, pid)
                 if ex == nil or ex < ____exports.SETTINGS.Span then
-                    __continue54 = true
+                    __continue55 = true
                     break
                 end
                 local arr = arrival(bot, e)
                 if arr > ____exports.SETTINGS.Arrive then
-                    __continue54 = true
+                    __continue55 = true
                     break
                 end
                 local ally = allyOf(x, epid, pid)
                 if ally == nil then
-                    __continue54 = true
+                    __continue55 = true
                     break
                 end
                 out[#out + 1] = {
                     e = e,
-                    ally = ally,
+                    ally = ally.pid,
+                    via = ally.via,
                     ex = ex,
                     d = d,
                     arr = arr
                 }
-                __continue54 = true
+                __continue55 = true
             until true
-            if not __continue54 then
+            if not __continue55 then
                 break
             end
         end
@@ -520,8 +536,8 @@ local function r1(v)
     return math.floor(v * 10 + 0.5) / 10
 end
 local function line(bot, s, why, on, slot, aid, ping)
-    local ____Telemetry_Event_6 = Telemetry.Event
-    local ____array_5 = __TS__SparseArrayNew(
+    local ____Telemetry_Event_5 = Telemetry.Event
+    local ____array_4 = __TS__SparseArrayNew(
         {
             "pid",
             bot:GetPlayerID()
@@ -532,21 +548,21 @@ local function line(bot, s, why, on, slot, aid, ping)
         {"want", why == "go" and 1 or 0},
         {"go", on and why == "go" and 1 or 0}
     )
-    local ____temp_4
+    local ____temp_3
     if why == "go" then
-        local ____on_3
+        local ____on_2
         if on then
-            ____on_3 = nil
+            ____on_2 = nil
         else
-            ____on_3 = "off"
+            ____on_2 = "off"
         end
-        ____temp_4 = ____on_3
+        ____temp_3 = ____on_2
     else
-        ____temp_4 = why
+        ____temp_3 = why
     end
     __TS__SparseArrayPush(
-        ____array_5,
-        {"why", ____temp_4},
+        ____array_4,
+        {"why", ____temp_3},
         {
             "slot",
             r1(slot.t0)
@@ -576,6 +592,7 @@ local function line(bot, s, why, on, slot, aid, ping)
             "jex",
             r1(s.ex)
         },
+        {"jvia", s.via},
         {
             "hpp",
             math.floor(100 * bot:GetHealth() / bot:GetMaxHealth())
@@ -586,9 +603,9 @@ local function line(bot, s, why, on, slot, aid, ping)
         },
         {"png", ping == true and 1 or nil}
     )
-    ____Telemetry_Event_6(
+    ____Telemetry_Event_5(
         "choice",
-        {__TS__SparseArraySpread(____array_5)}
+        {__TS__SparseArraySpread(____array_4)}
     )
 end
 MODE_NAMES = {[BotMode.Laning] = "laning", [BotMode.Attack] = "attack", [BotMode.Retreat] = "retreat"}
@@ -667,13 +684,13 @@ local function keep(bot, h, now)
         return "over"
     end
     local why = checks(bot, e, true)
-    local ____temp_7
+    local ____temp_6
     if why == "go" then
-        ____temp_7 = nil
+        ____temp_6 = nil
     else
-        ____temp_7 = why
+        ____temp_6 = why
     end
-    return ____temp_7
+    return ____temp_6
 end
 --- Asked by mode_attack_generic's GetDesire, switch on, at every mode choice (0.2 to 0.4 s). The join's desire while B joins, else
 -- undefined: the file then returns Valve's (or the override hero's) answer and hands its Think back at the same call.
@@ -703,13 +720,13 @@ function ____exports.Desire(bot)
     end
     for ____, s in ipairs(situations(bot, now)) do
         do
-            local __continue84
+            local __continue85
             repeat
-                local ____opt_8 = slots[pid]
-                local open = ____opt_8 and ____opt_8[s.e:GetPlayerID()]
+                local ____opt_7 = slots[pid]
+                local open = ____opt_7 and ____opt_7[s.e:GetPlayerID()]
                 if open ~= nil and open.went and now - open.last <= ____exports.SETTINGS.Gap then
                     open.last = now
-                    __continue84 = true
+                    __continue85 = true
                     break
                 end
                 local why = checks(bot, s.e, false)
@@ -721,7 +738,7 @@ function ____exports.Desire(bot)
                         true,
                         now
                     )
-                    __continue84 = true
+                    __continue85 = true
                     break
                 end
                 local aid = Telemetry.NextAid(pid)
@@ -752,7 +769,7 @@ function ____exports.Desire(bot)
                 }
                 return ____exports.SETTINGS.Desire
             until true
-            if not __continue84 then
+            if not __continue85 then
                 break
             end
         end

@@ -1818,6 +1818,7 @@ ____exports.EVENTS = {
         jd = "num",
         jar = "num",
         jex = "num",
+        jvia = "str",
         png = "num",
         held = "str",
         hs = "str",
