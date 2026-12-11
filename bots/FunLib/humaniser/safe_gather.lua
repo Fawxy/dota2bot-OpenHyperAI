@@ -385,7 +385,7 @@ function enemyTowers(bot, now)
                     ____seen_towers_3[#____seen_towers_3 + 1] = {
                         unit = tw,
                         at = tw:GetLocation(),
-                        reach = WorldFacts.TowerReach(tw, Threat.SETTINGS.TowerReach),
+                        reach = WorldFacts.Reach(Threat.SETTINGS.TowerReach),
                         dmg = tw:GetAttackDamage(),
                         spa = spa ~= nil and spa > 0 and spa or 1,
                         target = tw:GetAttackTarget() or nil

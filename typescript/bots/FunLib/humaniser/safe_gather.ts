@@ -259,7 +259,8 @@ function enemyTowers(bot: Unit, now: number): TowerFact[] {
             const tw = GetTower(enemy, id);
             if (tw === undefined || tw === null || tw.IsNull() || !tw.IsAlive()) continue;
             const spa = (tw as Unit & { GetSecondsPerAttack?(): number }).GetSecondsPerAttack?.();
-            seen.towers.push({ unit: tw, at: tw.GetLocation(), reach: WorldFacts.TowerReach(tw, Threat.SETTINGS.TowerReach), dmg: tw.GetAttackDamage(), spa: spa !== undefined && spa > 0 ? spa : 1, target: tw.GetAttackTarget() ?? undefined });
+            // The game's reach, not TowerReach: a fogged enemy tower answers a wrong attack range and TowerReach caches it for every reader (danger_read towersOf).
+            seen.towers.push({ unit: tw, at: tw.GetLocation(), reach: WorldFacts.Reach(Threat.SETTINGS.TowerReach), dmg: tw.GetAttackDamage(), spa: spa !== undefined && spa > 0 ? spa : 1, target: tw.GetAttackTarget() ?? undefined });
         }
         towerFacts[team] = seen;
     }
