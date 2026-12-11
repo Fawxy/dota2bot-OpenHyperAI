@@ -32,6 +32,8 @@ function U:GetEstimatedDamageToTarget(_, _, duration) return duration >= 6 and (
 function U:WasRecentlyDamagedByHero(e) return e.eng == true end
 -- The safe read's `pressed`: the cut's own flag (bot.prs), or on a cut from before it was logged a hero with the 1 s `eng`.
 function U:WasRecentlyDamagedByAnyHero() return self.heroHit == true end
+-- HeroHit asks which enemy player: a logged `prs` was the any-hero flag, so any enemy player answers it.
+function U:WasRecentlyDamagedByPlayer() return self.heroHit == true end
 function U:WasRecentlyDamagedByTower() return self.dtower == true end
 -- Ours.TowerRead: a tower's hit (the cut_towers line's dmg and spa) on the bot through its armour (bot.arm, per mille); a creep takes it whole.
 function U:GetAttackDamage() return self.atk or 0 end
