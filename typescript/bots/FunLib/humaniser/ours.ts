@@ -145,6 +145,10 @@ export const DEFAULTS = {
      *  attack range, the ally a human or a bot not in attack mode), through a Lua attack GetDesire and Think on the join window only.
      *  Off: Valve's attack mode untouched; the same lines logged as a shadow (ev=choice kind=join src=shadow). */
     FightJoin: false,
+    /** Slice oha-danger-inputs (a flag between two versions of our reads, deleted once its batch is judged): the threat read's enemy
+     *  tower flag uses WorldFacts.Reach, and safe_gather's landing sampler and `pressed` ask HeroHit.Recent. Off: TowerReach on each
+     *  enemy tower (200 for a fogged one) and WasRecentlyDamagedByAnyHero (a hero's own damage too). */
+    DangerInputs: false,
 };
 
 export type Feature = keyof typeof DEFAULTS;

@@ -8,6 +8,7 @@
 import { Team, Tower, Unit, UnitType, Vector } from "bots/ts_libs/dota";
 import * as Telemetry from "bots/FunLib/humaniser/telemetry";
 import * as WorldFacts from "bots/FunLib/humaniser/world_facts";
+import * as Ours from "bots/FunLib/humaniser/ours";
 import * as RetreatState from "bots/FunLib/humaniser/retreat_state";
 import * as SpellReady from "bots/FunLib/humaniser/spell_ready";
 
@@ -457,6 +458,7 @@ export function Reader(bot: Unit, horizon: number, opts?: ReadOpts): (this: void
     const enemyTowers = fixed.enemyTowers;
     const enemyTowerAt = fixed.enemyTowerAt;
     const enemyTowerReach = fixed.enemyTowerReach;
+    const inputs = Ours.On("DangerInputs");
     const ownDepthAt = fixed.ownDepthAt;
     const enemyDepthAt = fixed.enemyDepthAt;
     const unseen: { pid: number; at: Vector; tss: number; r: number }[] = [];
@@ -532,7 +534,7 @@ export function Reader(bot: Unit, horizon: number, opts?: ReadOpts): (this: void
             let r = enemyTowerReach[i];
             if (r === undefined) {
                 // The game's reach, not TowerReach: a fogged enemy tower answers 200 for 700 and TowerReach caches it for the game.
-                r = WorldFacts.Reach(s.TowerReach);
+                r = inputs ? WorldFacts.Reach(s.TowerReach) : WorldFacts.TowerReach(enemyTowers[i], s.TowerReach);
                 enemyTowerReach[i] = r;
             }
             tower = dist(enemyTowerAt[i], place) <= r;

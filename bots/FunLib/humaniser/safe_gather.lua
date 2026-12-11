@@ -337,8 +337,8 @@ function towerOnMe(bot, now, place)
                         break
                     end
                     if tw:GetAttackTarget() == bot or bot:WasRecentlyDamagedByTower(0.5) then
-                        local ____seen_on_0 = seen.on
-                        ____seen_on_0[#____seen_on_0 + 1] = {at = at, reach = reach}
+                        local ____seen_on_1 = seen.on
+                        ____seen_on_1[#____seen_on_1 + 1] = {at = at, reach = reach}
                     end
                     __continue42 = true
                 until true
@@ -378,12 +378,12 @@ function enemyTowers(bot, now)
                         __continue53 = true
                         break
                     end
-                    local ____this_2
-                    ____this_2 = tw
-                    local ____opt_1 = ____this_2.GetSecondsPerAttack
-                    local spa = ____opt_1 and ____opt_1(____this_2)
-                    local ____seen_towers_3 = seen.towers
-                    ____seen_towers_3[#____seen_towers_3 + 1] = {
+                    local ____this_3
+                    ____this_3 = tw
+                    local ____opt_2 = ____this_3.GetSecondsPerAttack
+                    local spa = ____opt_2 and ____opt_2(____this_3)
+                    local ____seen_towers_4 = seen.towers
+                    ____seen_towers_4[#____seen_towers_4 + 1] = {
                         unit = tw,
                         at = tw:GetLocation(),
                         reach = WorldFacts.Reach(Threat.SETTINGS.TowerReach),
@@ -490,7 +490,13 @@ function pressed(bot, now)
     if seen ~= nil and seen.t == now then
         return seen.on
     end
-    local on = HeroHit.Recent(bot, ____exports.SETTINGS.PressWindow)
+    local ____Ours_On_result_5
+    if Ours.On("DangerInputs") then
+        ____Ours_On_result_5 = HeroHit.Recent(bot, ____exports.SETTINGS.PressWindow)
+    else
+        ____Ours_On_result_5 = bot:WasRecentlyDamagedByAnyHero(____exports.SETTINGS.PressWindow)
+    end
+    local on = ____Ours_On_result_5
     pressSeen[pid] = {t = now, on = on}
     return on
 end
@@ -566,41 +572,41 @@ function ____exports.FromRead(bot, r, opts)
     for ____, l in ipairs(lanerRows(bot, r, opts.remember ~= false)) do
         reach[#reach + 1] = l
     end
-    local ____temp_5 = bot:GetHealth()
-    local ____temp_6 = bot:GetMaxHealth()
-    local ____reach_7 = reach
-    local ____r_missing_8 = r.missing
-    local ____r_tower_9 = r.tower
-    local ____towerOnMe_result_10 = towerOnMe(
+    local ____temp_7 = bot:GetHealth()
+    local ____temp_8 = bot:GetMaxHealth()
+    local ____reach_9 = reach
+    local ____r_missing_10 = r.missing
+    local ____r_tower_11 = r.tower
+    local ____towerOnMe_result_12 = towerOnMe(
         bot,
         DotaTime(),
         r.place
     )
-    local ____exports_Landing_result_11 = ____exports.Landing(
+    local ____exports_Landing_result_13 = ____exports.Landing(
         bot,
         DotaTime()
     )
-    local ____temp_12 = #r.rows > 0 and exit or nil
-    local ____opts_away_13 = opts.away
-    local ____opts_held_14 = opts.held
-    local ____temp_4
+    local ____temp_14 = #r.rows > 0 and exit or nil
+    local ____opts_away_15 = opts.away
+    local ____opts_held_16 = opts.held
+    local ____temp_6
     if type(opts.hold) == "function" then
-        ____temp_4 = opts.hold()
+        ____temp_6 = opts.hold()
     else
-        ____temp_4 = opts.hold
+        ____temp_6 = opts.hold
     end
     return {
-        hp = ____temp_5,
-        hpMax = ____temp_6,
-        reach = ____reach_7,
-        missing = ____r_missing_8,
-        tower = ____r_tower_9,
-        towerOnMe = ____towerOnMe_result_10,
-        landing = ____exports_Landing_result_11,
-        exit = ____temp_12,
-        away = ____opts_away_13,
-        held = ____opts_held_14,
-        hold = ____temp_4,
+        hp = ____temp_7,
+        hpMax = ____temp_8,
+        reach = ____reach_9,
+        missing = ____r_missing_10,
+        tower = ____r_tower_11,
+        towerOnMe = ____towerOnMe_result_12,
+        landing = ____exports_Landing_result_13,
+        exit = ____temp_14,
+        away = ____opts_away_15,
+        held = ____opts_held_16,
+        hold = ____temp_6,
         pressed = not Ours.On("IdleBar") or pressed(
             bot,
             DotaTime()
@@ -629,7 +635,7 @@ function ____exports.CutFields(pid, who, place, i, a)
             ","
         )
     end
-    local ____array_16 = __TS__SparseArrayNew(
+    local ____array_18 = __TS__SparseArrayNew(
         {"pid", pid},
         {"kind", "safe"},
         {"who", who},
@@ -682,15 +688,15 @@ function ____exports.CutFields(pid, who, place, i, a)
             b01(i.pressed == true)
         }
     )
-    local ____temp_15
+    local ____temp_17
     if i.drawn == nil then
-        ____temp_15 = nil
+        ____temp_17 = nil
     else
-        ____temp_15 = #i.drawn == 0 and "-" or drawnField(i.drawn)
+        ____temp_17 = #i.drawn == 0 and "-" or drawnField(i.drawn)
     end
     __TS__SparseArrayPush(
-        ____array_16,
-        {"dr", ____temp_15},
+        ____array_18,
+        {"dr", ____temp_17},
         {"lv", a.level},
         {
             "kill",
@@ -706,7 +712,7 @@ function ____exports.CutFields(pid, who, place, i, a)
         },
         {"why", a.reason}
     )
-    return {__TS__SparseArraySpread(____array_16)}
+    return {__TS__SparseArraySpread(____array_18)}
 end
 function cutOn()
     return Telemetry.IsEnabled() and Telemetry.Get().Cut == true
@@ -762,19 +768,19 @@ function frameReader(bot, horizon, engaged, exclude, passive)
     local key = ((((tostring(horizon) .. ":") .. tostring(engaged and 1 or 0)) .. ":") .. tostring(exclude or "-")) .. (passive == true and ":p" or "")
     local rd = f.readers[key]
     if rd == nil then
-        local ____Threat_Reader_23 = Threat.Reader
-        local ____bot_21 = bot
-        local ____horizon_22 = horizon
-        local ____temp_18 = engaged and Threat.SETTINGS.StayEngaged or nil
-        local ____exclude_19 = exclude
-        local ____exports_SETTINGS_KillWindow_20 = ____exports.SETTINGS.KillWindow
-        local ____temp_17
+        local ____Threat_Reader_25 = Threat.Reader
+        local ____bot_23 = bot
+        local ____horizon_24 = horizon
+        local ____temp_20 = engaged and Threat.SETTINGS.StayEngaged or nil
+        local ____exclude_21 = exclude
+        local ____exports_SETTINGS_KillWindow_22 = ____exports.SETTINGS.KillWindow
+        local ____temp_19
         if passive == true then
-            ____temp_17 = true
+            ____temp_19 = true
         else
-            ____temp_17 = nil
+            ____temp_19 = nil
         end
-        rd = ____Threat_Reader_23(____bot_21, ____horizon_22, {engagedWindow = ____temp_18, exclude = ____exclude_19, window = ____exports_SETTINGS_KillWindow_20, passive = ____temp_17})
+        rd = ____Threat_Reader_25(____bot_23, ____horizon_24, {engagedWindow = ____temp_20, exclude = ____exclude_21, window = ____exports_SETTINGS_KillWindow_22, passive = ____temp_19})
         f.readers[key] = rd
     end
     return rd
@@ -782,34 +788,34 @@ end
 function ask(bot, place, opts)
     local horizon = opts and opts.horizon or (((opts and opts.held) == true or (opts and opts.hold) == true) and Threat.SETTINGS.StayHorizon or ____exports.SETTINGS.FreshHorizon)
     local from = opts and opts.from or bot:GetLocation()
-    local ____frameReader_40 = frameReader
-    local ____bot_39 = bot
-    local ____temp_34 = opts and opts.engaged
-    if ____temp_34 == nil then
-        ____temp_34 = true
+    local ____frameReader_42 = frameReader
+    local ____bot_41 = bot
+    local ____temp_36 = opts and opts.engaged
+    if ____temp_36 == nil then
+        ____temp_36 = true
     end
-    local r = ____frameReader_40(
-        ____bot_39,
+    local r = ____frameReader_42(
+        ____bot_41,
         horizon,
-        ____temp_34,
+        ____temp_36,
         opts and opts.exclude,
         opts and opts.passive
     )(from, place)
-    local ____exports_FromRead_53 = ____exports.FromRead
-    local ____bot_52 = bot
-    local ____temp_43 = opts and opts.away
-    if ____temp_43 == nil then
-        ____temp_43 = false
+    local ____exports_FromRead_55 = ____exports.FromRead
+    local ____bot_54 = bot
+    local ____temp_45 = opts and opts.away
+    if ____temp_45 == nil then
+        ____temp_45 = false
     end
-    local ____temp_46 = opts and opts.held
-    if ____temp_46 == nil then
-        ____temp_46 = false
+    local ____temp_48 = opts and opts.held
+    if ____temp_48 == nil then
+        ____temp_48 = false
     end
-    local ____temp_49 = opts and opts.hold
-    if ____temp_49 == nil then
-        ____temp_49 = false
+    local ____temp_51 = opts and opts.hold
+    if ____temp_51 == nil then
+        ____temp_51 = false
     end
-    local i = ____exports_FromRead_53(____bot_52, r, {away = ____temp_43, held = ____temp_46, hold = ____temp_49, remember = opts and opts.remember})
+    local i = ____exports_FromRead_55(____bot_54, r, {away = ____temp_45, held = ____temp_48, hold = ____temp_51, remember = opts and opts.remember})
     local a = Safe.Decide(i)
     local who = opts and opts.who
     if who ~= nil and cutOn() and bot:IsAlive() then
@@ -875,7 +881,13 @@ function ____exports.Sample(bot, now)
         return
     end
     local w = math.max(dt, 0.1)
-    local hero = HeroHit.Recent(bot, w)
+    local ____Ours_On_result_0
+    if Ours.On("DangerInputs") then
+        ____Ours_On_result_0 = HeroHit.Recent(bot, w)
+    else
+        ____Ours_On_result_0 = bot:WasRecentlyDamagedByAnyHero(w)
+    end
+    local hero = ____Ours_On_result_0
     local creeps = bot:WasRecentlyDamagedByCreep(w)
     local tower = bot:WasRecentlyDamagedByTower(w)
     local n = b01(hero) + b01(creeps) + b01(tower)
@@ -1007,13 +1019,13 @@ function ____exports.Note(bot, who, place, i, a)
 end
 --- `At` asked once for both bars of one place: without a hold (`who` logs this one) and with one, from one read.
 function ____exports.AtBoth(bot, place, opts)
-    local ____ask_result_58 = ask(
+    local ____ask_result_60 = ask(
         bot,
         place,
         __TS__ObjectAssign({}, opts, {hold = false})
     )
-    local a = ____ask_result_58.a
-    local i = ____ask_result_58.i
+    local a = ____ask_result_60.a
+    local i = ____ask_result_60.i
     return {
         plain = a,
         hold = Safe.Decide(__TS__ObjectAssign({}, i, {hold = true}))
@@ -1053,7 +1065,7 @@ end
 -- `place`, 4 s, `away`, not held, and no hold. Held on `deadly`, with the answer's reason (`kill`, `tower`, `unknown`). The read and its
 -- decision are logged as ev=threat for `consumer` (with the gate's cut for the fixtures), and as ev=cut kind=safe under the same name.
 function ____exports.TripGate(bot, place, consumer, from)
-    local ____ask_result_59 = ask(bot, place, {
+    local ____ask_result_61 = ask(bot, place, {
         from = from,
         horizon = ____exports.WalkHorizon,
         away = true,
@@ -1061,8 +1073,8 @@ function ____exports.TripGate(bot, place, consumer, from)
         hold = false,
         who = consumer
     })
-    local a = ____ask_result_59.a
-    local r = ____ask_result_59.r
+    local a = ____ask_result_61.a
+    local r = ____ask_result_61.r
     local why = a.level == "deadly" and a.reason or nil
     if Threat.Log(bot, consumer, r, why or "go") then
         Threat.NoteGateCut(bot, r.from, r.place, consumer)
