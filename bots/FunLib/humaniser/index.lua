@@ -68,6 +68,7 @@ local SustainAct = require(GetScriptDirectory().."/FunLib/humaniser/sustain_act"
 local SafeGather = require(GetScriptDirectory().."/FunLib/humaniser/safe_gather")
 local RetreatClamp = require(GetScriptDirectory().."/FunLib/humaniser/retreat_clamp")
 local OhaSanity = require(GetScriptDirectory().."/FunLib/humaniser/oha_sanity")
+local FightJoin = require(GetScriptDirectory().."/FunLib/humaniser/fight_join")
 local DangerRead = require(GetScriptDirectory().."/FunLib/humaniser/danger_read")
 local CastLog = require(GetScriptDirectory().."/FunLib/humaniser/cast_log")
 local FogMemory = require(GetScriptDirectory().."/FunLib/humaniser/fog_memory")
@@ -100,6 +101,7 @@ ____exports.SustainAct = SustainAct
 ____exports.SafeGather = SafeGather
 ____exports.RetreatClamp = RetreatClamp
 ____exports.OhaSanity = OhaSanity
+____exports.FightJoin = FightJoin
 ____exports.RetreatFall = RetreatFall
 function ____exports.IsEnabled()
     return Config.IsEnabled()
@@ -135,6 +137,7 @@ local steps = {
     creepOfferShadow = CreepOffer.Shadow,
     harassShadow = HarassOffer.Shadow,
     assistShadow = AssistOffer.Shadow,
+    fightJoinShadow = FightJoin.Shadow,
     dangerShadow = DangerRead.Tick,
     leashStand = LeashShadow.Stand,
     probe = ApiProbe.Tick,
@@ -214,6 +217,7 @@ local function tick(bot)
     pcall(steps.creepOfferShadow, bot)
     pcall(steps.harassShadow, bot)
     pcall(steps.assistShadow, bot)
+    pcall(steps.fightJoinShadow, bot)
     pcall(steps.dangerShadow, bot)
     pcall(steps.leashStand, bot)
     pcall(steps.probe, bot)
@@ -298,6 +302,13 @@ if Telemetry.GuardsEnabled() then
             ResetCache = none
         }
     )
+    Telemetry.GuardModule("FightJoin", FightJoin, {
+        Enabled = no,
+        Desire = none,
+        Joining = no,
+        Think = none,
+        Release = none
+    })
     Telemetry.GuardModule("Retreat", Retreat, {
         Desire = none,
         Think = none,
@@ -314,6 +325,7 @@ if Telemetry.GuardsEnabled() then
     steps.creepOfferShadow = Telemetry.Guard("CreepOffer.Shadow", steps.creepOfferShadow)
     steps.harassShadow = Telemetry.Guard("HarassOffer.Shadow", steps.harassShadow)
     steps.assistShadow = Telemetry.Guard("AssistOffer.Shadow", steps.assistShadow)
+    steps.fightJoinShadow = Telemetry.Guard("FightJoin.Shadow", steps.fightJoinShadow)
 end
 if Telemetry.GuardsEnabled() then
     for k, fn in pairs(steps) do

@@ -2481,6 +2481,58 @@ ____exports.TABLE = {
         others = "bench",
         rep = {every = 120, from = 30},
         forces = "pull"
+    },
+    ["fight-join"] = {
+        note = "rig: Radiant pos5 (actor) attacks the Dire pos3 from 500; the cast Radiant pos4 stands 900 off and is released to attack and idle; reps open, tower (the Dire pos3 in its T1's reach), dive (three more Dire heroes beside it, the cast at 45%); everyone else benched; 60 s reps from 1:00",
+        cast = {r = {4}},
+        others = "bench",
+        rep = {every = 60, from = 60},
+        rig = {
+            half = "execution",
+            switch = "FightJoin",
+            window = 1200,
+            spots = {
+                foe = {"d:bot1", 31, -1660},
+                cast = {"d:bot1", 31, -2560},
+                foeT = {"d:bot1", 11, -450},
+                castT = {"d:bot1", 11, -1350},
+                ally = {"d:bot1", 31, -2160},
+                allyT = {"d:bot1", 11, -950},
+                w1 = {"d:bot1", -119, -1560},
+                w2 = {"d:bot1", 181, -1560},
+                w3 = {"d:bot1", 31, -1460}
+            },
+            timeout = 45,
+            keeps = {"levelup"},
+            release = {modes = {"attack", "idle"}},
+            watch = true,
+            reps = {{name = "open", setup = {r4 = {"stand cast"}, d3 = {"stand foe"}, r5 = {"stand ally"}}, cue = {r5 = {"attack d3 from 500 until hp 0.1", "stand ally"}}, ready = {
+                clear = 800,
+                near = 1200,
+                hpAtLeast = 0.9,
+                sees = {"d3"},
+                after = 6
+            }}, {name = "tower", setup = {r4 = {"stand castT"}, d3 = {"stand foeT"}, r5 = {"stand allyT"}}, cue = {r5 = {"attack d3 from 500 until hp 0.1", "stand allyT"}}, ready = {
+                clear = 800,
+                near = 1200,
+                hpAtLeast = 0.9,
+                sees = {"d3"},
+                after = 6
+            }}, {name = "dive", setup = {
+                r4 = {"stand cast"},
+                d3 = {"stand foe"},
+                d1 = {"stand w1"},
+                d4 = {"stand w2"},
+                d5 = {"stand w3"},
+                r5 = {"stand ally"}
+            }, cue = {r5 = {"attack d3 from 500 until hp 0.1", "stand ally"}}, ready = {
+                clear = 800,
+                near = 1200,
+                hpAtLeast = 0.42,
+                sees = {"d3", "d1", "d4", "d5"},
+                after = 15
+            }}}
+        }
     }
 }
 --- Benched, a statue, a sentry or a chaser: the hero holds farm mode above every other mode, takes the drill's step and never casts.

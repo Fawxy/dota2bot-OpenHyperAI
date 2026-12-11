@@ -149,6 +149,10 @@ export const DEFAULTS = {
      *  reach the hero with a ready interrupt. Off: OHA's answers; both arms log ev=sanity kind=tp_ally, tp_exempt and tp_hit
      *  (on=0 the shadow), and tp_free for a hit with no interrupt in reach. */
     EscapeTp: false,
+    /** Track B ticket 4a (fight_join.ts, D10): a bot walks in to an ally's sustained fight that Valve's attack cannot see (beyond its
+     *  attack range, the ally a human or a bot not in attack mode), through a Lua attack GetDesire and Think on the join window only.
+     *  Off: Valve's attack mode untouched; the same lines logged as a shadow (ev=choice kind=join src=shadow). */
+    FightJoin: false,
 };
 
 export type Feature = keyof typeof DEFAULTS;

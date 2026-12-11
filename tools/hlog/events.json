@@ -1967,6 +1967,14 @@
    "pid": "num",
    "aid": "num",
    "kind": "str",
+   "jt": "num",
+   "ja": "num",
+   "jh": "num",
+   "jd": "num",
+   "jar": "num",
+   "jex": "num",
+   "jvia": "str",
+   "png": "num",
    "held": "str",
    "hs": "str",
    "let": "str",
@@ -2613,6 +2621,14 @@
    "st": "num",
    "dead": "num",
    "d": "num"
+  },
+  "join": {
+   "pid": "num",
+   "aid": "num",
+   "tgt": "num",
+   "secs": "num",
+   "hit": "num",
+   "why": "str"
   },
   "clamp": {
    "pid": "num",
@@ -3386,6 +3402,7 @@
   },
   "ev_choice": {
    "kind": "text",
+   "jvia": "text",
    "held": "text",
    "hs": "text",
    "let": "text",
@@ -3566,6 +3583,9 @@
   },
   "ev_sustain_buy": {
    "item": "text",
+   "why": "text"
+  },
+  "ev_join": {
    "why": "text"
   },
   "ev_clamp": {
