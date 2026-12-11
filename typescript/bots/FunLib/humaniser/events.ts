@@ -3068,6 +3068,21 @@ export const EVENTS = {
         aid: "num",
         /** The decision; `pull`, `rune_detour` (one line per pass; logs before the row's deletion, oha-rune-detour-delete), `stack` (the stack row, stack_job.ts: once a minute at its leave time, `want` the puller's record of the camp under the pull's bar, `slot` the hit second), `creep` (creep_offer.ts: one line per hero and lane creep, `src=shadow go=0 why=off` where the creep row (creep_row.ts, Ours.LaneCreeps) is off, else `src=own` with the row's `go`, its first reason `why` and its latest `lw`, written when the creep leaves the hero's nearby lists; `want` 1 when arriving in time was ever possible, `slot` the second it was first offered; the fields below marked kind=creep hold the offer's answers as they stood when arriving first became possible, else at the largest slack), `shadow` (Ours.ChoiceShadow) or `decider` (decider.ts, every hero of both teams: one line per change of `held`, `let`, `win` or `hs`, and one per begin (`beg`), the creep row's at its read's moment; and one per refused begin (`ref`), once per row and target while it repeats). */
         kind: "str",
+        /** kind=join (fight_join.ts, `src=own` with Ours.FightJoin on, else `src=shadow`; one line when the (hero, enemy) slot opens and one more
+         *  if its answer turns to go): `jt` the enemy hero's pid, `ja` the ally trading with it (a human first), `jh` 1 when that ally is human,
+         *  `jd` the hero's distance to it, `jar` seconds to stand in attack range, `jex` seconds from the first to the last sighting of an ally
+         *  trading with it within the last 3, `jvia` every signal seen for that ally and enemy in those 3 s (`a` the ally targets it, `e` it
+         *  targets the ally, `h` the ally was damaged by it, `p` it was damaged by the ally's player), `png` 1 when the go pinged it. `why` the first failing check: `stock` (Valve's attack already has it), `hp`, `retreat`, `busy` (channelling), `hit` (in
+         *  its own exchange), `drill`, `lethal` (the danger read where it stands), `tower`, `lethal_there` (at the spot beside the enemy); `off` on
+         *  a wanted shadow line. */
+        jt: "num",
+        ja: "num",
+        jh: "num",
+        jd: "num",
+        jar: "num",
+        jex: "num",
+        jvia: "str",
+        png: "num",
         /** kind=decider: the row the decider holds the hero with, `-` when it yields to the host's own code. */
         held: "str",
         /** kind=decider, while a row holds: its strength as asked this round, `hard` (Decider.HARD) or `soft` (Decider.SOFT, OHA's Lua modes capped under it); a row's strength may change while it holds (no row does today: all are hard). */
@@ -4279,6 +4294,18 @@ export const EVENTS = {
      *  under the guard), or Valve still kept a retreat OHA's own positive desire chose before the run (up to about 1.4 s, both arms), `gn` asks in the run with HP under the guard (`SETTINGS.MinHp`, 40% raw: the clamp withheld on, would be
      *  withheld off) and `gs` the seconds after them; `why` rose (OHA answered 0 or more, from the formula or an earlier branch)
      *  or gap (not asked for 2 s: died, or `Ours.Retreat` answered instead). */
+    /** The fight join's result (fight_join.ts, Ours.FightJoin): one line at the end of each join, `aid` its go line's (`ev=choice
+     *  kind=join go=1`), `tgt` the enemy hero's pid, `secs` how long it held, `hit` 1 when the hero damaged it, `why` how it ended:
+     *  `gone` (dead, unseen), `over` (no hero of ours traded with it for 3 s), `far`, `lost` (another mode took the hero), or the
+     *  check that failed (`hp`, `retreat`, `busy`, `lethal`, `tower`, `lethal_there`, `drill`). */
+    join: {
+        pid: "num",
+        aid: "num",
+        tgt: "num",
+        secs: "num",
+        hit: "num",
+        why: "str",
+    },
     clamp: {
         pid: "num",
         on: "num",

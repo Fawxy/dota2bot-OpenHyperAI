@@ -602,6 +602,14 @@ function inputOf(f: Frame, bot: Unit, at: Vector): AssessIn {
     };
 }
 
+/**
+ * The read for this hero standing at `place` instead of where it is (the fight join's spot beside its target), from the same team
+ * frame as the logged line. Runs with telemetry off; nothing is logged.
+ */
+export function At(bot: Unit, place: Vector): Danger {
+    return Assess(inputOf(frameOf(bot.GetTeam(), DotaTime()), bot, place));
+}
+
 // -------------------------------------------------------------------------------------------------------------- the step
 
 const r1 = (x: number): number => math.floor(x * 10 + 0.5) / 10;

@@ -1,7 +1,8 @@
 -- Drills (bot humaniser/drill.ts; master docs/proposals/2026-11-08-drills.md): one row per rep and cast hero, in drill games
 -- whose file matches :like (and drill :name when given). A rep runs from its `ev=drill ph=rep` start to the next rep's start
 -- (the last ends at the hero's last snapshot; a rep cut to under 5 s by the game's end is dropped). Per rep: input (on, or off for a control rep), the cast hero's last hits,
--- denies and deaths gained, HP-% lost (the sum of drops between 1 s snapshots, so a heal does not hide a hit), and the
+-- denies and deaths gained, HP-% lost (the sum of drops between 1 s snapshots, so a heal does not hide a hit), `cue` (seconds
+-- from the release to the rep's first `ph=cue` line: the event the cast answers starts there; null with no cue), and the
 -- forced context's own result lines inside the rep: `results` (ev=stack lines for drill `stack`) and `ok` (those with
 -- res=stacked). A context with no join here reads its own lines over the rep window (`start`, `stop`).
 -- A rig's rep (an entry with `rig`, slice drill-rig) is kept only when its cast reached ready (`ev=drill ph=ready ok=1`): its
@@ -52,6 +53,8 @@ SELECT rc.game_id, g.file, rc.name, rc.team, rc.pid, rc.pos, rc.rep, rc.input, r
     (SELECT max(deaths) - min(deaths) FROM sn WHERE sn.game_id = rc.game_id AND sn.pid = rc.pid AND sn.t >= rc.g0 AND sn.t <= rc.stop) AS deaths,
     (SELECT coalesce(sum(CASE WHEN php > hp THEN php - hp ELSE 0 END), 0) FROM sn
         WHERE sn.game_id = rc.game_id AND sn.pid = rc.pid AND sn.t > rc.g0 AND sn.t <= rc.stop) AS hp_lost,
+    (SELECT min(q.t) - rc.g0 FROM ev_drill q WHERE q.game_id = rc.game_id AND q.ph = 'cue' AND q.rep = rc.rep
+        AND q.t >= rc.start AND (rc.next IS NULL OR q.t < rc.next)) AS cue,
     CASE WHEN rc.forces = 'stack' THEN (SELECT count(*) FROM ev_stack s WHERE s.game_id = rc.game_id AND s.pid = rc.pid
         AND s.t >= rc.g0 AND s.t < rc.stop) END AS results,
     CASE WHEN rc.forces = 'stack' THEN (SELECT count(*) FROM ev_stack s WHERE s.game_id = rc.game_id AND s.pid = rc.pid

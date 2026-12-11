@@ -55,6 +55,8 @@ import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
 export { SafeGather };
 import * as RetreatClamp from "bots/FunLib/humaniser/retreat_clamp";
 export { RetreatClamp };
+import * as FightJoin from "bots/FunLib/humaniser/fight_join";
+export { FightJoin };
 import * as DangerRead from "bots/FunLib/humaniser/danger_read";
 import * as CastLog from "bots/FunLib/humaniser/cast_log";
 import * as FogMemory from "bots/FunLib/humaniser/fog_memory";
@@ -87,6 +89,7 @@ const steps = {
     creepOfferShadow: CreepOffer.Shadow,
     harassShadow: HarassOffer.Shadow,
     assistShadow: AssistOffer.Shadow,
+    fightJoinShadow: FightJoin.Shadow,
     dangerShadow: DangerRead.Tick,
     leashStand: LeashShadow.Stand,
     probe: ApiProbe.Tick,
@@ -185,6 +188,8 @@ function tick(this: void, bot: Unit): void {
     pcall(steps.harassShadow, bot);
     // The chance to add a spell to a partner's attack on an enemy hero (ev=choice kind=assist src=shadow, slice oha-assist-shadow): reads and logs, no order.
     pcall(steps.assistShadow, bot);
+    // The fight join's situations with Ours.FightJoin off (ev=choice kind=join src=shadow): reads and logs, no order.
+    pcall(steps.fightJoinShadow, bot);
     // The danger read for every bot hero (ev=danger, shadow): reads and logs, no order.
     pcall(steps.dangerShadow, bot);
     // The leash spot beside a melee hero's place in Valve's laning (ev=leash use=stand): reads and logs, no order.
@@ -216,6 +221,8 @@ if (Telemetry.GuardsEnabled()) {
     Telemetry.GuardModule("SustainAct", SustainAct, { ItemThink: none, Holds: no, HoldsItem: no, HoldsBuy: no, OwnsCourier: no, Walking: no, Step: no, ResetCache: none });
     // An error gives OHA's own retreat desire back for that call.
     Telemetry.GuardModule("RetreatClamp", RetreatClamp, { Apply: (_bot: unknown, d: number) => d });
+    // An error hands the hero to Valve's attack for that call (no join) and a Think that orders nothing.
+    Telemetry.GuardModule("FightJoin", FightJoin, { Enabled: no, Desire: none, Joining: no, Think: none, Release: none });
     Telemetry.GuardModule("Retreat", Retreat, { Desire: none, Think: none, Tick: none, Running: no, Owns: no, On: no, Fountain: none, TowerOnUs: none, ResetCache: none });
 }
 if (Telemetry.GuardsEnabled()) {
@@ -223,6 +230,7 @@ if (Telemetry.GuardsEnabled()) {
     steps.creepOfferShadow = Telemetry.Guard("CreepOffer.Shadow", steps.creepOfferShadow);
     steps.harassShadow = Telemetry.Guard("HarassOffer.Shadow", steps.harassShadow);
     steps.assistShadow = Telemetry.Guard("AssistOffer.Shadow", steps.assistShadow);
+    steps.fightJoinShadow = Telemetry.Guard("FightJoin.Shadow", steps.fightJoinShadow);
 }
 if (Telemetry.GuardsEnabled()) {
     for (const [k, fn] of pairs(steps as Record<string, (this: void, ...args: any[]) => any>)) (steps as any)[k] = Telemetry.PerfStep(`Tick:${k}`, fn);
