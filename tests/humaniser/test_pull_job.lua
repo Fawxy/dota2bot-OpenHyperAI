@@ -42,7 +42,7 @@ local function world(o)
 	o = o or {}
 	package.loaded["bots/FunLib/engine/tasks"] = nil
 	local H = LaneFresh({ Enable = true, PullTiming = { LanePaths = { radiant_bot = PATH }, NeutralSpeed = { small = 300 }, LiveEvery = o.liveEvery } },
-		{ skill = 1, telemetry = { Enable = true }, supportPull = o.on ~= false })
+		{ skill = 1, telemetry = { Enable = o.telemetry ~= false }, supportPull = o.on ~= false })
 	T = o.t or 61
 	for k in pairs(NEUTRALS) do NEUTRALS[k] = nil end
 	FOGGED = not o.visible and campFog or nil
@@ -995,6 +995,18 @@ do
 	check("arrival: the look at the camp cancels it weak", #pulls == 1 and field(pulls[1], "res") == "fail" and (field(pulls[1], "why") or ""):find("weak", 1, true) ~= nil
 		and field(pulls[1], "hit") == "0", pulls[1])
 	check("arrival: the record now holds the look", w.H.CampRead.Known(require("bots/FunLib/humaniser/camps").SpawnerByIdx(1)).n == 3)
+end
+
+-- A switched-off puller still looks at its camp with telemetry off: the farm loop prices camps from this shared record, so
+-- a released game (telemetry off) farms on the same record as a test game.
+do
+	for _, tel in ipairs({ true, false }) do
+		local w = world({ reading = OUT, on = false, visible = true, telemetry = tel, supAt = SMALL })
+		for i = 1, 3 do MakeNeutral({ x = SMALL.x + 20 * i, y = SMALL.y }) end
+		run(w, 63)
+		local n = w.H.CampRead.Known(require("bots/FunLib/humaniser/camps").SpawnerByIdx(1)).n
+		check("switched off, telemetry " .. tostring(tel) .. ": the look replaces the record of 6 with 3", n == 3, n)
+	end
 end
 
 finish()

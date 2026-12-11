@@ -1463,8 +1463,8 @@ function ____exports.LogSeeds()
     end
 end
 --- The row's upkeep each decider round, for the lane's puller (`rowWho`), before `wants` (the seed line is `LogSeeds`, from the tick): the runner's tick, the hero-hit mark on a
--- running pull, the trail of the last one, and the record's look at the camp. Switched off (`on` false) only the look, and only with
--- telemetry on, so the shadow line carries the same record.
+-- running pull, the trail of the last one, and the record's look at the camp. Switched off (`on` false) only the look, so the shadow
+-- line carries the same record; with telemetry on or off, since the farm loop prices camps from this shared record.
 local function rowTick(bot, reads, on)
     if on then
         Tasks.Tick(bot)
@@ -1479,8 +1479,6 @@ local function rowTick(bot, reads, on)
         if Tasks.Jobs() == nil then
             return
         end
-    elseif not Telemetry.IsEnabled() then
-        return
     end
     if not LaneConfig.InLaningPhase() or not bot:IsAlive() then
         return
