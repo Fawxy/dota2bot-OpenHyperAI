@@ -1,7 +1,8 @@
 -- Ours.HarassExit's decisions per arm (design 2026-12-11-leash-read.md s7 Q2; harass_row.ts, harass_offer.ts `Refuse`): the row's harass starts
 -- (`ev=job job=harass phase=start`), the attempts ended `closing` (the exit, switch on), the exits the off arm would have taken (`ev=choice
 -- kind=harass_exit src=shadow`, one a attempt), and the starts the guard refused (`kind=harass why=closing src=own`) or would have (`src=shadow`).
--- `refused_per_start` is refusals over starts; `exits_per_start` the closing ends over starts. The off arm shows `would_exit` and
+-- `would_refuse` also counts, with the switch on, a shadow cycle's start refused for a hero the row does not serve (it only keeps that cycle
+-- from being logged). `refused_per_start` is refusals over starts; `exits_per_start` the closing ends over starts. The off arm shows `would_exit` and
 -- `would_refuse`; the on arm shows `exits` and `refused`.
 -- Params: lbl (LIKE pattern on games.label), until (default 600; the line's t).
 -- ensure: ev_job(job, phase, why)
