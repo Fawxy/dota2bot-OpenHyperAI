@@ -67,6 +67,8 @@ import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import * as SpellSecure from "bots/FunLib/humaniser/spell_secure";
 
 export const SETTINGS = {
+    /** `Ours.CreepStand`: the verb's tolerance (units) for the leash's stand spot. Taste: in the smoke pair 17 of the 18 last hits that were ordered to it ended within 30. */
+    StandTolerance: 30,
     /** The longest walk (s) in the near cell; past it a covered stand spot is refused (step 2's table split, proposal s5). */
     NearWalk: 1.0,
     /** The wait for the creep to come due, after its eta: laneFarm's own (`maxWait` eta + 1.5 s, engine/docs/API.md). `judgement`. */
@@ -450,6 +452,8 @@ function dueNow(bot: Unit, c: CreepOffer.Candidate, r: Seen, lead: number, now: 
 
 interface Attempt {
     cid: number;
+    /** The verb was given the leash's stand spot (`standGiven`). */
+    std?: boolean;
     creep: Unit;
     t0: number;
     hp0: number;
@@ -792,6 +796,7 @@ function endLine(bot: Unit, a: Attempt | undefined, r: Lib.Result, cut: string |
         ["wt", a === undefined ? undefined : a.wt !== undefined ? r2(a.wt) : -1],
         ["tin", a === undefined ? undefined : a.tin !== undefined ? r2(a.tin) : -1],
         ["sw", sw],
+        ["std", a?.std === true ? 1 : undefined],
         ["st", st === undefined ? undefined : tonumber(st)],
         ["sd", sd === undefined ? undefined : tonumber(sd)],
         ["aq", a?.turn === undefined ? undefined : a.turn.aq !== undefined ? r2(a.turn.aq) : -1],
@@ -1224,15 +1229,23 @@ function* castOn(ctx: Lib.Ctx, bot: Unit, ability: Lib.TaskAbility, cast: SpellS
     return yield* ctx.cast(ability, { timeout });
 }
 
+/** `Ours.CreepStand` gives the verb a stand spot to a plain last hit only (not a deny, a cast or a tower creep): the one test `standOf` and the end line's `std` share. */
+function standGiven(k: "lh" | "dn" | "sp", tr: TowerRead | undefined): boolean {
+    return k === "lh" && tr === undefined && Ours.On("CreepStand");
+}
+
 /**
- * `Ours.CreepStand`: the verb's `standAt` for a plain last hit (not a deny, a cast or a tower creep): the leash's spot for the creep, asked each
- * frame with the seconds left to its due (`due` at `t0`). Absent with the switch off, so the verb's walk is today's.
+ * The verb's `stand` for a plain last hit (`standGiven`): the leash's spot for the creep, asked each frame with the seconds left to its due
+ * (`due` at `t0`). Absent with the switch off, so the verb's walk is today's.
  */
-function standOf(bot: Unit, k: "lh" | "dn" | "sp", tr: TowerRead | undefined, creep: Unit, cid: number, due: number, t0: number): (() => Lib.Vec | undefined) | undefined {
-    if (k !== "lh" || tr !== undefined || !Ours.On("CreepStand")) return undefined;
-    return () => {
-        const s = LeashShadow.StandFor(bot, creep, cid, due - (DotaTime() - t0));
-        return s === undefined ? undefined : (Vector(s.x, s.y, bot.GetLocation().z) as unknown as Lib.Vec);
+function standOf(bot: Unit, k: "lh" | "dn" | "sp", tr: TowerRead | undefined, creep: Unit, cid: number, due: number, t0: number): Lib.Verbs.LastHitOpts["stand"] {
+    if (!standGiven(k, tr)) return undefined;
+    return {
+        tolerance: SETTINGS.StandTolerance,
+        at: () => {
+            const s = LeashShadow.StandFor(bot, creep, cid, due - (DotaTime() - t0));
+            return s === undefined ? undefined : (Vector(s.x, s.y, bot.GetLocation().z) as unknown as Lib.Vec);
+        },
     };
 }
 
@@ -1256,8 +1269,8 @@ function rowBegin(bot: Unit): boolean {
     const turn: Turn | undefined = k === "sp" && SpellSecure.Turns(cast!.spell) ? {} : undefined;
     const ok = Tasks.Start(bot, { name: "creep", host: HOST, preemptAfter: 1, stallAfter: 4, onEnd: (r) => finish(bot, r) }, (ctx: Lib.Ctx) => {
         if (k === "sp") return castOn(ctx, bot, ability as unknown as Lib.TaskAbility, cast!, creep as unknown as Unit, turn ?? {});
-        const standAt = standOf(bot, k, tr, creep as unknown as Unit, best.cid, t.due - age, DotaTime());
-        const opts = { target: creep, maxWait: math.max(0, t.eta - age) + SETTINGS.WaitSlack, standAt, interruptIf: () => mateTakes(bot, creep) || yieldNow(pid, best.cid) || towerLost(bot, pid), onPhase: (p: Lib.Verbs.LastHitPhase, at: number) => onPhase(pid, p, at) };
+        const stand = standOf(bot, k, tr, creep as unknown as Unit, best.cid, t.due - age, DotaTime());
+        const opts = { target: creep, maxWait: math.max(0, t.eta - age) + SETTINGS.WaitSlack, stand, interruptIf: () => mateTakes(bot, creep) || yieldNow(pid, best.cid) || towerLost(bot, pid), onPhase: (p: Lib.Verbs.LastHitPhase, at: number) => onPhase(pid, p, at) };
         if (k === "dn") return ctx.deny(opts);
         if (tr === undefined) return ctx.lastHit(opts);
         return towerAttempt(ctx, bot, pid, creep as unknown as Unit, opts);
@@ -1290,6 +1303,7 @@ function rowBegin(bot: Unit): boolean {
         tower: tr?.tower,
         ph: 0,
         turn,
+        std: standGiven(k, tr),
     };
     running[pid] = a;
     lastCid[pid] = best.cid;

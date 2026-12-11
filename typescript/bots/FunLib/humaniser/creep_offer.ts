@@ -16,7 +16,6 @@ import * as Drill from "bots/FunLib/humaniser/drill";
 import * as EnemyReach from "bots/FunLib/humaniser/enemy_reach";
 import * as HDebug from "bots/FunLib/humaniser/debug";
 import * as LeashShadow from "bots/FunLib/humaniser/leash_shadow";
-import * as Ours from "bots/FunLib/humaniser/ours";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import * as LaneHits from "bots/FunLib/humaniser/lane_hits";
 import * as LaneOffers from "bots/FunLib/humaniser/lane_offers";
@@ -820,7 +819,7 @@ export function Shadow(bot: Unit): void {
                 atk: false,
             };
             m[cid] = o;
-            LeashShadow.Creep(bot, creep, cid, "offer", undefined, o.snap.due, t.kind === "lasthit" && Ours.On("CreepStand"));
+            LeashShadow.Creep(bot, creep, cid, "offer", undefined, o.snap.due);
         } else if (o.okFrom === undefined && (a.ok || a.slack > o.snap.slk + SETTINGS.SlackStep)) {
             o.snap = P.snapshot(bot, f, t, a.slack, others);
         }

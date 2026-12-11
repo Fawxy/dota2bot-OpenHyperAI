@@ -148,13 +148,17 @@ export interface LastHitOpts {
     hold?: string;
     interruptIf?: (this: void) => boolean;
     /**
-     * Where to stand to hit the creep, re-read each frame (as `holdAt`'s point). A spot within `attackReach` of the creep replaces the
-     * creep as the walk's destination, and in `wait` the bot steps to it when it is more than STAND_TOLERANCE away, no wind-up of its own is
-     * under way and the walk ends before the creep could be due; a spot beyond reach, or none, leaves today's walk to the creep. Never
-     * ordered once the swing is. The message carries `st` (move orders to the spot), `sd` (distance to it on the last frame it was
-     * offered within reach) and `sk` (frames in `wait` it was not walked to because the walk would not fit).
+     * Where to stand to hit the creep. `at` is re-read each frame (as `holdAt`'s point). A spot within `attackReach` of the creep replaces
+     * the creep as the walk's destination (ordered each frame, as the walk to the creep is), and in `wait` the bot is ordered to it when it
+     * is more than `tolerance` away, no wind-up of its own is under way and the walk ends before the creep could be due; a spot beyond
+     * reach, or none, leaves today's walk to the creep. Never ordered once the swing is. The message carries `st` (frames a move to the
+     * spot was ordered), `sd` (distance to it on the last frame it was offered within reach) and `sk` (frames in `wait` it was not walked
+     * to because the walk would not fit). The engine holds no value for `tolerance`; the caller names it.
      */
-    standAt?: (this: void) => Vec | undefined;
+    stand?: {
+        at: (this: void) => Vec | undefined;
+        tolerance: number;
+    };
     /**
      * Called once on each change of the verb's phase, with the time it was entered: `walk` (outside attack reach, moving in),
      * `wait` (in reach, no swing ordered yet), `swing` (the attack is ordered, not yet confirmed). Called on the frame of the change,

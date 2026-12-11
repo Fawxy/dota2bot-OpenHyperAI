@@ -162,7 +162,7 @@ do -- a near ranged creep about to come due, stock not on it: an attempt, the la
 	check("go: a job start and an end why=ok", #jobs == 2 and field(jobs[1], "phase") == "start" and field(jobs[2], "why") == "ok", table.concat(jobs, " | "))
 end
 
--- Ours.CreepStand: a plain last hit is given the leash's spot for its creep as `standAt` (re-read each frame); off, a deny: none.
+-- Ours.CreepStand: a plain last hit is given the leash's spot for its creep as `stand` (its `at` re-read each frame); off, a deny: none.
 -- A melee enemy stands between the hero and the creep, so the straight walk arrives inside its reach and the leash goes round to the far side.
 local function standCase(o)
 	local w = world(o)
@@ -176,7 +176,7 @@ local function standCase(o)
 end
 do
 	local w, c, opts = standCase({ stand = true })
-	local s = opts ~= nil and opts.standAt ~= nil and opts.standAt() or nil
+	local s = opts ~= nil and opts.stand ~= nil and opts.stand.at() or nil
 	local reach = REAL_ENGINE.Verbs.attackReach(w.core, c)
 	local d = s and math.sqrt((s.x - 900) ^ 2 + (s.y + 5000) ^ 2)
 	check("stand: a last hit is given the leash's spot, inside our reach of the creep", s ~= nil and d <= reach, tostring(s and s.x) .. "," .. tostring(s and s.y) .. " d=" .. tostring(d) .. " reach=" .. tostring(reach))
@@ -184,11 +184,11 @@ do
 	local fd = s and math.sqrt((s.x - 500) ^ 2 + (s.y + 5000) ^ 2)
 	check("stand: the spot is outside the enemy's reach, which the straight walk's arrival is not", fd ~= nil and fd >= 288, tostring(fd))
 	T = T + 0.1
-	check("stand: asked a frame later it still answers", opts.standAt() ~= nil)
+	check("stand: asked a frame later it still answers", opts.stand.at() ~= nil)
 end
 do
 	local _, _, opts = standCase({ stand = false })
-	check("stand: switch off, the verb is given no standAt", opts ~= nil and opts.standAt == nil)
+	check("stand: switch off, the verb is given no stand", opts ~= nil and opts.stand == nil)
 	-- A deny of our own creep is not a last hit: the engine's deny gets no spot.
 	local w = world({ stand = true, deny = true, on = false, pos = 5 })
 	local c = MakeCreep({ team = 2, x = 300, y = -5000, hp = 60, name = "npc_dota_creep_goodguys_melee" })
@@ -196,7 +196,7 @@ do
 	capture(function() w.CO.Shadow(w.core) holds(w) end)
 	local got
 	if w.starts == 1 then w.body({ deny = function(o) got = o return true end }) end
-	check("stand: a deny is given none", got ~= nil and got.standAt == nil, tostring(w.starts))
+	check("stand: a deny is given none", got ~= nil and got.stand == nil, tostring(w.starts))
 end
 
 do -- the attempt's lines: the creep, the walk at go, when the hero was first in the verb's range, the swing, HP at start and end

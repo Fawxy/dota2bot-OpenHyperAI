@@ -1,4 +1,4 @@
--- lastHit `standAt`: the walk ends at the spot the caller names, within reach and only while the walk fits before the swing.
+-- lastHit `stand`: the walk ends at the spot the caller names, within reach and only while the walk fits before the swing.
 local T = dofile("test/helpers.lua")
 local Sim = dofile("test/sim.lua")
 local tasks = dofile("../bots/FunLib/engine/tasks.lua")
@@ -42,7 +42,7 @@ local SPOT = { x = 110, y = 80 }
 -- The walk ends at the spot: the first order is to it, the hero is on it when the swing comes, and it never heads for the creep.
 do
     local sim, bot, creep = scene{ hp = 100, drain = 25 }
-    local r = run(sim, V.lastHit(bot, { target = creep, maxWait = 5, standAt = function() return SPOT end }))
+    local r = run(sim, V.lastHit(bot, { target = creep, maxWait = 5, stand = { tolerance = 30, at = function() return SPOT end } }))
     T.eq("walk to the spot: ok", r.reason, "ok")
     local m = moves(bot)
     T.check("walk to the spot: the first order is the spot, not the creep", #m > 0 and dist(m[1].loc, SPOT) < 1 and dist(m[1].loc, { x = 200, y = 0 }) > 50)
@@ -55,7 +55,7 @@ end
 -- A spot beyond the reach is ignored: the walk is today's, to the creep.
 do
     local sim, bot, creep = scene{ hp = 100, drain = 25 }
-    local r = run(sim, V.lastHit(bot, { target = creep, maxWait = 5, standAt = function() return { x = 200, y = 260 } end }))
+    local r = run(sim, V.lastHit(bot, { target = creep, maxWait = 5, stand = { tolerance = 30, at = function() return { x = 200, y = 260 } end } }))
     local m = moves(bot)
     T.check("spot out of reach: walks to the creep", #m > 0 and dist(m[1].loc, { x = 200, y = 0 }) < 1)
     T.check("spot out of reach: no stand report", not (r.message or ""):find(" st=", 1, true), r.message)
@@ -64,7 +64,7 @@ end
 -- In reach and the creep due in 0.5 s, the spot 180 away (1.8 s): the hero stays and swings.
 do
     local sim, bot, creep = scene{ x = 100, hp = 60, drain = 30 }
-    local r = run(sim, V.lastHit(bot, { target = creep, maxWait = 5, standAt = function() return { x = 200, y = 150 } end }))
+    local r = run(sim, V.lastHit(bot, { target = creep, maxWait = 5, stand = { tolerance = 30, at = function() return { x = 200, y = 150 } end } }))
     T.eq("walk does not fit: ok", r.reason, "ok")
     T.eq("walk does not fit: no move order", #moves(bot), 0)
     T.check("walk does not fit: the skips are reported", (r.message or ""):match("sk=[1-9]") ~= nil, r.message)
@@ -73,7 +73,7 @@ end
 -- In reach and the creep due in about 2.7 s: the hero walks to the spot (1.8 s) first, once, and never moves after the swing is ordered.
 do
     local sim, bot, creep = scene{ x = 100, hp = 100, drain = 20 }
-    local r = run(sim, V.lastHit(bot, { target = creep, maxWait = 6, standAt = function() return { x = 200, y = 150 } end }))
+    local r = run(sim, V.lastHit(bot, { target = creep, maxWait = 6, stand = { tolerance = 30, at = function() return { x = 200, y = 150 } end } }))
     T.eq("walk fits: ok", r.reason, "ok")
     local m = moves(bot)
     T.check("walk fits: moves to the spot", #m >= 1 and dist(m[1].loc, { x = 200, y = 150 }) < 1)
@@ -85,17 +85,20 @@ end
 do
     local sim, bot, creep = scene{ x = 100, hp = 100, drain = 20 }
     bot.lastAttackTime = -0.2
-    local g = V.lastHit(bot, { target = creep, maxWait = 6, standAt = function() return { x = 200, y = 150 } end })
+    local g = V.lastHit(bot, { target = creep, maxWait = 6, stand = { tolerance = 30, at = function() return { x = 200, y = 150 } end } })
     g:next()
     T.eq("in its own wind-up: no move order yet", #moves(bot), 0)
 end
 
--- A spot that jitters inside 50 units does not bring an order every frame.
+-- The tolerance is the caller's: a hero 180 from the spot, with time to walk it, stays put when the caller allows 200 and walks when it allows 30.
 do
-    local sim, bot, creep = scene{ hp = 100, drain = 25 }
-    local k = 0
-    run(sim, V.lastHit(bot, { target = creep, maxWait = 5, standAt = function() k = k + 1; return { x = SPOT.x + (k % 2) * 20, y = SPOT.y } end }))
-    T.check("jittering spot: few orders (" .. #moves(bot) .. ")", #moves(bot) <= 6)
+    local function moved(tol)
+        local sim, bot, creep = scene{ x = 100, hp = 100, drain = 20 }
+        run(sim, V.lastHit(bot, { target = creep, maxWait = 6, stand = { tolerance = tol, at = function() return { x = 200, y = 150 } end } }))
+        return #moves(bot)
+    end
+    T.eq("tolerance 200: no move order", moved(200), 0)
+    T.check("tolerance 30: walks to the spot", moved(30) >= 1)
 end
 
 -- No option, or one that answers nothing: the same orders at the same times, and no stand report.
@@ -110,7 +113,7 @@ do
         return table.concat(s, ";"), r
     end
     local a, ra = trace({})
-    local b = trace({ standAt = function() return nil end })
+    local b = trace({ stand = { tolerance = 30, at = function() return nil end } })
     T.eq("no spot: the same orders as no option", b, a)
     T.check("no option: no stand report", not (ra.message or ""):find(" st=", 1, true), ra.message)
 end

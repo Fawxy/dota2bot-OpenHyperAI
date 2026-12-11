@@ -130,12 +130,12 @@ end
 function sample(pid, hero, foes, now)
     for ____, f in ipairs(foes) do
         do
-            local __continue50
+            local __continue49
             repeat
                 local key = (tostring(pid) .. "|") .. tostring(f.pid)
                 local prev = gaps[key]
                 if prev ~= nil and prev.t == now then
-                    __continue50 = true
+                    __continue49 = true
                     break
                 end
                 local cur = {t = now, x = f.x, y = f.y}
@@ -148,9 +148,9 @@ function sample(pid, hero, foes, now)
                     end
                 end
                 gaps[key] = cur
-                __continue50 = true
+                __continue49 = true
             until true
-            if not __continue50 then
+            if not __continue49 then
                 break
             end
         end
@@ -533,9 +533,6 @@ local function write(r)
             dist(hero, r.target) + ____exports.SETTINGS.StepBack > bot:GetAttackRange() + ____exports.SETTINGS.GateSlack and 1 or 0
         }
     end
-    if r.std ~= nil then
-        fields[#fields + 1] = {"std", r.std and 1 or 0}
-    end
     if r.use == "stand" then
         fields[#fields + 1] = {
             "due",
@@ -559,7 +556,7 @@ function ____exports.Line(r)
     end
 end
 --- The creep read's line for `creep` at `ph`: the row's spot is the engine's stand spot at our reach.
-function ____exports.Creep(bot, creep, cid, ph, aid, due, std)
+function ____exports.Creep(bot, creep, cid, ph, aid, due)
     if not ____exports.On() then
         return
     end
@@ -570,46 +567,39 @@ function ____exports.Creep(bot, creep, cid, ph, aid, due, std)
         end
         local me = bot:GetLocation()
         local reach = EnemyReach.Attack(bot, creep)
-        local ____write_23 = write
-        local ____ph_16 = ph
-        local ____bot_17 = bot
-        local ____tostring_result_18 = tostring(cid)
-        local ____temp_19 = {x = at.x, y = at.y}
-        local ____temp_20 = ph == "offer" and Offer.StandSpot({x = me.x, y = me.y}, {x = at.x, y = at.y}, reach) or nil
-        local ____aid_21 = aid
-        local ____exports_TowerOk_result_22 = ____exports.TowerOk(bot)
+        local ____write_22 = write
+        local ____ph_15 = ph
+        local ____bot_16 = bot
+        local ____tostring_result_17 = tostring(cid)
+        local ____temp_18 = {x = at.x, y = at.y}
+        local ____temp_19 = ph == "offer" and Offer.StandSpot({x = me.x, y = me.y}, {x = at.x, y = at.y}, reach) or nil
+        local ____aid_20 = aid
+        local ____exports_TowerOk_result_21 = ____exports.TowerOk(bot)
         local ____temp_14
         if ph == "offer" then
             ____temp_14 = due
         else
             ____temp_14 = nil
         end
-        local ____temp_15
-        if ph == "offer" then
-            ____temp_15 = std == true
-        else
-            ____temp_15 = nil
-        end
-        ____write_23({
+        ____write_22({
             use = "creep",
-            ph = ____ph_16,
-            bot = ____bot_17,
-            tgt = ____tostring_result_18,
-            target = ____temp_19,
+            ph = ____ph_15,
+            bot = ____bot_16,
+            tgt = ____tostring_result_17,
+            target = ____temp_18,
             ourReach = reach,
             heroTarget = false,
-            spot = ____temp_20,
-            aid = ____aid_21,
-            ok = ____exports_TowerOk_result_22,
-            due = ____temp_14,
-            std = ____temp_15
+            spot = ____temp_19,
+            aid = ____aid_20,
+            ok = ____exports_TowerOk_result_21,
+            due = ____temp_14
         })
     end)
     if not ok then
         Telemetry.Failed("LeashShadow.Creep", err)
     end
 end
---- The spot `Ours.CreepStand` gives the engine's last hit on `creep` (`standAt`): the leash's nearest clear spot the hero can walk to before the
+--- The spot `Ours.CreepStand` gives the engine's last hit on `creep` (`stand`): the leash's nearest clear spot the hero can walk to before the
 -- creep is due (`due`, seconds from now), else the least covered one; the hero's own place when none is reachable in time, which the verb takes
 -- as no spot. Works with telemetry off. Asked each frame, the read is cached for the frame (`Leash.Ask`).
 function ____exports.StandFor(bot, creep, cid, due)
@@ -660,18 +650,18 @@ function ____exports.Stand(bot)
         local best
         for ____, t in ipairs(verbs.laneTargets(bot, {radius = LaneHits.READER_RADIUS, within = ____exports.SETTINGS.StandWithin})) do
             do
-                local __continue88
+                local __continue87
                 repeat
                     if t.kind ~= "lasthit" then
-                        __continue88 = true
+                        __continue87 = true
                         break
                     end
                     if best == nil or t.due < best.due then
                         best = {creep = t.creep, due = t.due}
                     end
-                    __continue88 = true
+                    __continue87 = true
                 until true
-                if not __continue88 then
+                if not __continue87 then
                     break
                 end
             end

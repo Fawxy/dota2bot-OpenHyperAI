@@ -173,8 +173,6 @@ export interface Req {
     spot?: Vec;
     aid?: number;
     ok?: (this: void, p: Vec) => boolean;
-    /** `creep`, `offer`: the row gives the verb the leash's spot (logged as `std`). */
-    std?: boolean;
     /** `creep`: the seconds until the creep is due, which bounds the leash candidates by the walk; `stand`: seconds to the next creep's death, logged only. */
     due?: number;
 }
@@ -253,7 +251,6 @@ function write(r: Req): void {
         if (next !== undefined) fields.push(["sdl", next <= step ? 1 : 0]);
         fields.push(["sgt", dist(hero, r.target) + SETTINGS.StepBack > bot.GetAttackRange() + SETTINGS.GateSlack ? 1 : 0]);
     }
-    if (r.std !== undefined) fields.push(["std", r.std ? 1 : 0]);
     if (r.use === "stand") {
         fields.push(["due", r.due !== undefined ? r2(r.due) : undefined]);
         fields.push(["cov", out.cl < 0 ? 1 : 0]);
@@ -371,7 +368,7 @@ export function Line(r: Req): void {
 }
 
 /** The creep read's line for `creep` at `ph`: the row's spot is the engine's stand spot at our reach. */
-export function Creep(bot: Unit, creep: Unit, cid: number, ph: "offer" | "act", aid: number | undefined, due?: number, std?: boolean): void {
+export function Creep(bot: Unit, creep: Unit, cid: number, ph: "offer" | "act", aid: number | undefined, due?: number): void {
     if (!On()) return;
     const [ok, err] = pcall(() => {
         const at = creep.GetLocation();
@@ -390,14 +387,13 @@ export function Creep(bot: Unit, creep: Unit, cid: number, ph: "offer" | "act", 
             aid,
             ok: TowerOk(bot),
             due: ph === "offer" ? due : undefined,
-            std: ph === "offer" ? std === true : undefined,
         });
     });
     if (!ok) Telemetry.Failed("LeashShadow.Creep", err);
 }
 
 /**
- * The spot `Ours.CreepStand` gives the engine's last hit on `creep` (`standAt`): the leash's nearest clear spot the hero can walk to before the
+ * The spot `Ours.CreepStand` gives the engine's last hit on `creep` (`stand`): the leash's nearest clear spot the hero can walk to before the
  * creep is due (`due`, seconds from now), else the least covered one; the hero's own place when none is reachable in time, which the verb takes
  * as no spot. Works with telemetry off. Asked each frame, the read is cached for the frame (`Leash.Ask`).
  */
