@@ -688,13 +688,17 @@ export const TABLE: Record<string, Entry> = {
                     name: "open",
                     setup: { r4: ["stand cast"], d3: ["stand foe"], r5: ["stand ally"] },
                     cue: { r5: ["attack d3 from 500 until hp 0.1", "stand ally"] },
-                    ready: { clear: 800, near: 1200, hpAtLeast: 0.9, sees: ["d3"] },
+                    // `after`: the recipe's placing lands first (cue smoke: a rep whose heroes already stood there was ready at 0 s
+                    // and re-placed after release).
+                    ready: { clear: 800, near: 1200, hpAtLeast: 0.9, sees: ["d3"], after: 6 },
                 },
                 {
                     name: "tower",
                     setup: { r4: ["stand castT"], d3: ["stand foeT"], r5: ["stand allyT"] },
                     cue: { r5: ["attack d3 from 500 until hp 0.1", "stand allyT"] },
-                    ready: { clear: 800, near: 1200, hpAtLeast: 0.9, sees: ["d3"] },
+                    // `after`: the recipe's placing lands first (cue smoke: a rep whose heroes already stood there was ready at 0 s
+                    // and re-placed after release).
+                    ready: { clear: 800, near: 1200, hpAtLeast: 0.9, sees: ["d3"], after: 6 },
                 },
                 {
                     name: "dive",

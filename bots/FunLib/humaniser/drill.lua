@@ -2506,7 +2506,19 @@ ____exports.TABLE = {
             keeps = {"levelup"},
             release = {modes = {"attack", "idle"}},
             watch = true,
-            reps = {{name = "open", setup = {r4 = {"stand cast"}, d3 = {"stand foe"}, r5 = {"stand ally"}}, cue = {r5 = {"attack d3 from 500 until hp 0.1", "stand ally"}}, ready = {clear = 800, near = 1200, hpAtLeast = 0.9, sees = {"d3"}}}, {name = "tower", setup = {r4 = {"stand castT"}, d3 = {"stand foeT"}, r5 = {"stand allyT"}}, cue = {r5 = {"attack d3 from 500 until hp 0.1", "stand allyT"}}, ready = {clear = 800, near = 1200, hpAtLeast = 0.9, sees = {"d3"}}}, {name = "dive", setup = {
+            reps = {{name = "open", setup = {r4 = {"stand cast"}, d3 = {"stand foe"}, r5 = {"stand ally"}}, cue = {r5 = {"attack d3 from 500 until hp 0.1", "stand ally"}}, ready = {
+                clear = 800,
+                near = 1200,
+                hpAtLeast = 0.9,
+                sees = {"d3"},
+                after = 6
+            }}, {name = "tower", setup = {r4 = {"stand castT"}, d3 = {"stand foeT"}, r5 = {"stand allyT"}}, cue = {r5 = {"attack d3 from 500 until hp 0.1", "stand allyT"}}, ready = {
+                clear = 800,
+                near = 1200,
+                hpAtLeast = 0.9,
+                sees = {"d3"},
+                after = 6
+            }}, {name = "dive", setup = {
                 r4 = {"stand cast"},
                 d3 = {"stand foe"},
                 d1 = {"stand w1"},
