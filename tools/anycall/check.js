@@ -69,5 +69,5 @@ function main(argv) {
     }
 }
 
-module.exports = { findAnyCalls };
+module.exports = { findAnyCalls, loadProgram };
 if (require.main === module) main(process.argv.slice(2));

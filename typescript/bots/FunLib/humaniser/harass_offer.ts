@@ -29,6 +29,7 @@ import * as Leash from "bots/FunLib/humaniser/leash";
 import * as LeashShadow from "bots/FunLib/humaniser/leash_shadow";
 import * as LaneConfig from "bots/FunLib/humaniser/lane_config";
 import * as LaneHits from "bots/FunLib/humaniser/lane_hits";
+import * as Lure from "bots/FunLib/humaniser/lure";
 import * as LaneOffers from "bots/FunLib/humaniser/lane_offers";
 import * as Ours from "bots/FunLib/humaniser/ours";
 import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
@@ -83,9 +84,6 @@ export const SETTINGS = {
     Arrive: 50,
     /** No last hit or deny of the hero's own due within this (s; judgement: the creep row's work comes first). */
     Quiet: 3,
-    /** Their hero is "coming for" our creep under `LureHp` of its HP within its reach plus this (judgement). */
-    Lure: 300,
-    LureHp: 0.5,
     /** Enemy heroes and creeps are read this far from the hero. */
     Radius: 1600,
 };
@@ -224,11 +222,13 @@ interface Cycle {
 
 const open: Record<number, Cycle | undefined> = {};
 const readAt: Record<number, number | undefined> = {};
+const refusedAt: Record<number, number | undefined> = {};
 
 export function ResetCache(): void {
     for (const [k] of pairs(open)) open[k as number] = undefined;
     for (const [k] of pairs(readAt)) readAt[k as number] = undefined;
     for (const [k] of pairs(wins)) wins[k as number] = undefined;
+    for (const [k] of pairs(refusedAt)) refusedAt[k as number] = undefined;
 }
 
 function due(pid: number, now: number): boolean {
@@ -403,6 +403,36 @@ export function MayOffer(bot: Unit): boolean {
     return bot.IsBot() && TripTable.Does("harass", LaneConfig.PositionOf(bot));
 }
 
+/**
+ * The would-be refusal, shadow only: a start (the row's, or the shadow cycle's) while the step-back condition holds at the hero's place is
+ * written as `ev=choice kind=harass go=0 why=closing src=shadow` (a line a second a hero at most) and goes on. Nothing is refused.
+ */
+export function RefuseShadow(bot: Unit, p: Plan): void {
+    if (!LeashShadow.On()) return;
+    const brk = LeashShadow.Check(bot);
+    if (!brk.sbk) return;
+    const pid = bot.GetPlayerID();
+    const now = DotaTime();
+    const last = refusedAt[pid];
+    if (last !== undefined && now - last < 1) return;
+    refusedAt[pid] = now;
+    Telemetry.Event("choice", [
+        ["pid", pid],
+        ["kind", "harass"],
+        ["go", 0],
+        ["want", 1],
+        ["why", "closing"],
+        ["src", "shadow"],
+        ["lane", p.lane],
+        ["slot", r1(p.t0)],
+        ["hep", p.epid],
+        ["hcl", whole(brk.cl)],
+        ["hecl", whole(brk.ecl)],
+        ["hbd", brk.bind?.pid],
+        ...LeashShadow.Detail(bot, brk),
+    ]);
+}
+
 /** Stage 1: a fresh cycle when the hero's situation and a spot pass, else undefined. */
 function start(bot: Unit, now: number): Cycle | undefined {
     if (!FROM[bot.GetActiveMode()] || Tasks.Running(bot) !== undefined || onHero(bot)) return undefined;
@@ -420,6 +450,7 @@ function start(bot: Unit, now: number): Cycle | undefined {
         }
     }
     if (enemy === undefined) return undefined;
+    LeashShadow.Sample(bot);
     const reach = reachOn(bot, enemy);
     const theirReach = reachOn(enemy, bot);
     if (ed > reach + SETTINGS.WalkIn + SETTINGS.Step) return undefined;
@@ -433,7 +464,7 @@ function start(bot: Unit, now: number): Cycle | undefined {
         const at = c.GetLocation();
         if (at === null || at === undefined) continue;
         own.push({ x: at.x, y: at.y });
-        if (c.GetHealth() < SETTINGS.LureHp * c.GetMaxHealth() && dist(at, eAt) <= reachOn(enemy, c) + SETTINGS.Lure) lure = true;
+        if (Lure.Near(c, enemy, eAt)) lure = true;
     }
     const hull = bot.GetBoundingRadius();
     const towers: Tower[] = [];
@@ -489,6 +520,7 @@ function start(bot: Unit, now: number): Cycle | undefined {
 
 /** Stages 2 and 3 for an open cycle, each frame the shadow runs; closes it with its fate. */
 function advance(bot: Unit, pid: number, c: Cycle, now: number): void {
+    LeashShadow.Sample(bot);
     if (onHero(bot)) c.realHit = true;
     if (!bot.IsAlive()) return close(bot, pid, "dead");
     if (bot.GetActiveMode() === BotMode.Retreat) return close(bot, pid, "retreat");
@@ -599,8 +631,9 @@ export function Shadow(bot: Unit): void {
     if (!due(pid, now) || !bot.IsAlive() || Drill.Held(bot) || !LaneConfig.InLaningPhase() || Tasks.Verbs() === undefined) return;
     const n = start(bot, now);
     if (n !== undefined) {
-        open[pid] = n;
         OpenWindow(bot, n, "shadow");
+        RefuseShadow(bot, n);
+        open[pid] = n;
         LeashLine(bot, n.enemy, "harass", "offer", undefined, n.spot);
     }
 }

@@ -1,0 +1,10 @@
+{
+"rows": {
+"creep_row.ts": ["creep_offer.ts", "creep_claim.ts", "creep_gold.ts"],
+"harass_row.ts": ["harass_offer.ts"],
+"farm_loop.ts": ["neutral_gold.ts"],
+"hands_off.ts": [],
+"pull_job.ts": ["pull_timing.ts"],
+"stack_job.ts": ["stacking.ts"]
+}
+}

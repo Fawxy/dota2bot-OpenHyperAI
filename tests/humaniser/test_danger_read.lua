@@ -12,7 +12,9 @@ local function world(o)
 	CURRENT_TEAM, T = 2, 100
 	D = require("bots/FunLib/humaniser/danger_read")
 	D.ResetCache()
-	D.SetPositions(nil)
+	require("bots/FunLib/humaniser/fog_memory").ResetCache()
+	require("bots/FunLib/humaniser/threat").ResetCache()
+	require("bots/FunLib/humaniser/safe_gather").ResetCache()
 	lines = {}
 	require("bots/FunLib/humaniser/telemetry").SetSink(function(l) table.insert(lines, l) end)
 	TOWERS_W[2], TOWERS_W[3] = {}, {}
@@ -114,6 +116,49 @@ do -- a human ally (not a bot) is in the balance
 	check("a human out of reach is not counted", field(l, "na") == 0 and field(l, "ottk") == 3, l)
 end
 
+local function spell(name, cast, dmg)
+	return {
+		IsNull = function() return false end, GetName = function() return name end, GetLevel = function() return 1 end,
+		IsHidden = function() return false end, IsPassive = function() return false end, IsFullyCastable = function() return true end,
+		GetAbilityDamage = function() return dmg end, GetCastRange = function() return cast end, GetCastPoint = function() return 0.3 end,
+		GetBehavior = function() return 0 end, GetSpecialValueFloat = function() return 0 end,
+	}
+end
+
+do -- an enemy's reach is EnemyReach.Of's: any spell it can cast now, however far, and a disable with no damage
+	-- Melee at 1500: 1302 to walk, 4.3 s, out of the 3 s window on its attack alone.
+	world()
+	foe(10, 1500)
+	check("far melee alone is out of reach", field(read(), "ne") == 0)
+	world()
+	foe(10, 1500).abilities = { [0] = spell("sniper_assassinate", 2000, 300) }
+	local l = read()
+	check("a spell reaching past 1,200 (the old cast cap) puts its caster in reach", field(l, "ne") == 1 and field(l, "eta") == 0, l)
+	-- 1150 away with a 700-range disable: (1150 - 724) / 300 = 1.4 s, so the stun counts and widens the margin.
+	world()
+	foe(10, 1150, { stun = 2 }).abilities = { [0] = spell("bane_nightmare", 700, 0) }
+	l = read()
+	check("a no-damage disable puts its caster in reach", field(l, "ne") == 1 and math.abs(field(l, "eta") - 1.4) < 0.06, l)
+	check("and its stun widens the margin", field(l, "stm") == 2 and math.abs(field(l, "mg") - (field(l, "eta") - field(l, "wc") - 2)) < 0.11, l)
+end
+
+do -- an unseen foe keeps the reach this hero last read on it in sight, for EstimateKept; then its attack reach
+	-- In sight at 900 with a 700-range spell: reach 724, 0.6 s to arrive.
+	world()
+	local e = foe(10, 900)
+	e.abilities = { [0] = spell("lina_dragon_slave", 700, 50) }
+	local l = read()
+	check("in sight: the spell's reach binds", math.abs(field(l, "eta") - 0.6) < 0.06, l)
+	-- Unseen 1 s: 724 + 300 run reaches it now; on its attack alone (198 + 300) it would take 1.3 s.
+	e.CanBeSeen = function() return false end
+	LAST_SEEN[10] = { location = Vector(900, 0), time_since_seen = 1 }
+	l = read()
+	check("unseen 1 s: the kept spell reach, grown by its run", field(l, "fne") == 1 and field(l, "eta") == 0, l)
+	T = T + 7
+	l = read()
+	check("read in sight more than EstimateKept ago: its attack reach, grown by its run", field(l, "fne") == 1 and math.abs(field(l, "eta") - 1.3) < 0.06, l)
+end
+
 do -- the cadence: one line per hero per second, nothing after Until
 	world()
 	local H2 = MakeUnit({ pid = 2, team = 2, loc = Vector(100, 0), hp = 100, maxhp = 100 })
@@ -160,13 +205,112 @@ do -- a fogged enemy tower is never asked its attack range (the cache is shared 
 	check("fogged tower: etw 1 within the fallback reach", field(l, "etw") == 1, l)
 end
 
-do -- an unseen enemy feeds fog only
+do -- an enemy gone longer than RunFor feeds fog only
 	world()
 	local e = foe(10, 1000)
 	e.CanBeSeen = function() return false end
-	LAST_SEEN[10] = { location = Vector(1000, 0), time_since_seen = 2 }
+	LAST_SEEN[10] = { location = Vector(1000, 0), time_since_seen = 4 }
 	local l = read()
-	check("unseen: fog counted, nothing in reach", field(l, "fog") == 1 and field(l, "vis") == 0 and field(l, "ne") == 0 and field(l, "eta") == nil, l)
+	check("unseen 4 s: fog counted, nothing in reach", field(l, "fog") == 1 and field(l, "vis") == 0 and field(l, "ne") == 0 and field(l, "fne") == 0 and field(l, "eta") == nil, l)
+end
+
+do -- a chaser that steps into the fog keeps its reach and its last estimate on this hero (the Windrunner case)
+	world({ hp = 100 })
+	local e = foe(10, 100, { range = 150, dps = 50 })
+	local l = read()
+	check("in sight: lethal on its own estimate (150 over 3 s against 100 HP)", field(l, "cls") == "lethal" and field(l, "dmg") == 150, l)
+	e.CanBeSeen = function() return false end
+	LAST_SEEN[10] = { location = Vector(100, 0), time_since_seen = 1 }
+	l = read()
+	check("unseen 1 s: still in reach, its kept estimate is the damage, still lethal",
+		field(l, "fne") == 1 and field(l, "ne") == 0 and field(l, "vis") == 0 and field(l, "fdmg") == 150 and field(l, "cls") == "lethal", l)
+	LAST_SEEN[10] = { location = Vector(100, 0), time_since_seen = 4 }
+	l = read()
+	check("unseen 4 s: dropped from reach", field(l, "fne") == 0 and field(l, "fdmg") == 0 and field(l, "fog") == 1, l)
+	world({ hp = 100 })
+	tower(-300)
+	e = foe(10, 400, { range = 150, dps = 50 })
+	e.CanBeSeen = function() return false end
+	LAST_SEEN[10] = { location = Vector(400, 0), time_since_seen = 1 }
+	l = read()
+	check("unseen before any estimate on this hero: in reach with no damage, chip", field(l, "fne") == 1 and field(l, "fdmg") == 0 and field(l, "cls") == "chip", l)
+end
+
+do -- a kept estimate is used as it was made: one made over a short window (a nuke inside it) is not scaled up when the foe comes closer in the fog
+	world({ hp = 1000 })
+	local e = foe(10, 1000, { range = 150, dps = 100 })
+	local l = read()
+	local d = field(l, "dmg")
+	check("in sight at 2.5 s: an estimate over the half second left", d == 50, l)
+	e.CanBeSeen = function() return false end
+	LAST_SEEN[10] = { location = Vector(300, 0), time_since_seen = 1 }
+	l = read()
+	check("unseen and in reach at once: the kept 50, not 300", field(l, "fne") == 1 and field(l, "fdmg") == d, l)
+end
+
+do -- a seen foe, an unseen one and a mate together: the trade reads the seen foe only
+	world()
+	H.GetEstimatedDamageToTarget = function(_, _, _, w) return 100 * w end
+	foe(10, 600, { range = 700, hp = 300 })
+	local g = foe(11, 200, { range = 150, hp = 50 })
+	g.CanBeSeen = function() return false end
+	LAST_SEEN[11] = { location = Vector(200, 0), time_since_seen = 1 }
+	ally(2, 500, 200, { bot = false })
+	local l = read()
+	check("one seen, one unseen in reach; the mate helps against the seen one: ottk from its 300 HP, not the unseen one's 50",
+		field(l, "ne") == 1 and field(l, "fne") == 1 and field(l, "na") == 1 and field(l, "ottk") == 1, l)
+end
+
+do -- enemy creeps and an enemy tower on the hero, with no enemy hero near (the Lich, Warlock and Tiny cases)
+	world({ hp = 100 })
+	local c = MakeCreep({ team = 3, x = 100, y = 0, target = H })
+	c.dmg, c.spa = 20, 1
+	local l = read()
+	check("one creep on us: 20 a second over 3 s, chip at 100 HP", field(l, "ncr") == 1 and field(l, "cdmg") == 60 and field(l, "cls") == "chip", l)
+	local c2 = MakeCreep({ team = 3, x = 120, y = 0, target = H })
+	c2.dmg, c2.spa = 20, 1
+	l = read()
+	check("two creeps on us: 120, lethal at 100 HP though no hero is near", field(l, "cdmg") == 120 and field(l, "dmg") == 0 and field(l, "cls") == "lethal", l)
+	c.target, c2.target = MakeUnit({ pid = 2, team = 2, loc = Vector(200, 0), hp = 100, maxhp = 100 }), nil
+	l = read()
+	check("creeps on someone else count nothing", field(l, "ncr") == 0 and field(l, "cdmg") == 0, l)
+
+	world({ hp = 250 })
+	local t = MakeLaneTowers()[3][dota.Tower.Top1]
+	t.loc, t.dmg, t.spa, t.target = Vector(500, 0), 100, 1, H
+	TOWERS_W[3][dota.Tower.Top1] = t
+	l = read()
+	check("an enemy tower on us: 300 over 3 s, lethal at 250 HP", field(l, "tdmg") == 300 and field(l, "etw") == 1 and field(l, "cls") == "lethal", l)
+end
+
+do -- damage already landing: a floor only when it repeats in both seconds (damage over time from a hero out of reach)
+	world({ hp = 100 })
+	local G = require("bots/FunLib/humaniser/safe_gather")
+	H.maxhp = 1000
+	-- one nuke of 60: one drop, flagged
+	H.hp = 160
+	G.Tick(H)
+	T = T + 0.1
+	H.hp, H.heroHitAt = 100, T
+	G.Tick(H)
+	local l = read()
+	check("one hit lands in one half: no floor", field(l, "sus") == 0 and field(l, "cls") == "safe", l)
+	world({ hp = 100 })
+	G = require("bots/FunLib/humaniser/safe_gather")
+	H.maxhp = 1000
+	-- 20 a second for 2 s, 10 every 0.5 s off the halves' edge, hero-flagged (a damage over time)
+	local hp = 140
+	H.hp = hp
+	for _ = 1, 20 do
+		T = T + 0.1
+		if math.floor(T * 10 + 0.5) % 5 == 3 then hp = hp - 10 H.heroHitAt = T end
+		H.hp = hp
+		G.Tick(H)
+	end
+	T = T - 1
+	l = read()
+	check("repeating 20 a second: a floor of about 60 over the window", math.abs(field(l, "sus") - 60) <= 1 and field(l, "tot") == field(l, "sus"), l)
+	check("with no hero in reach the class is lethal only if the floor reaches HP: chip at 100", field(l, "cls") == "chip", l)
 end
 
 finish()

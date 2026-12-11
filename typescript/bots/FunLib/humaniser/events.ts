@@ -1291,6 +1291,9 @@ export const EVENTS = {
         rel: "str",
         i: "num",
         step: "str",
+        /** ph=cue: an actor `pid` starts its rep's cue (`step` its first) `secs` into the rep, its team's casts released; ph=step
+         *  carries `cue` 1 for a cue's steps. */
+        cue: "num",
         ok: "num",
         fail: "str",
         hp: "num",
@@ -3526,6 +3529,29 @@ export const EVENTS = {
         hmv: "num",
         hlen: "num",
         /**
+         * The harass's step-back shadow (leash_shadow.ts `Check`, `Leash.BreakAt`; design 2026-12-11-leash-read.md s7 Q2), writing and ordering nothing:
+         * `kind=harass_exit go=0 why=off src=shadow` at a swing of the hit phase where the step-back condition holds (the window would have ended),
+         * once an attempt; `kind=harass go=0 why=closing src=shadow` at a start, row or shadow cycle, where it holds at the hero's place (the start
+         * would have been refused), at most a line a second a hero. `hcl` the clearance at the hero's place (under 0), `hecl` units a second the
+         * binding enemy itself moves towards the hero (absent without two samples in a second), `hbd` its pid, `hsw` on the exit line the swings so far.
+         */
+        hcl: "num",
+        hecl: "num",
+        hbd: "num",
+        hsw: "num",
+        /**
+         * The step-back detail (leash_shadow.ts `Detail`; on `ev=leash` swings and the `kind=harass_exit` and `kind=harass why=closing` choice lines): `cdur` seconds the binding enemy has come at us without a break (its own motion, not ours), `lure` 1 when
+         * one of our lane creeps under the lure HP stands within that enemy's reach of it plus the lure margin (lure.ts, the harass read's), `ldue` that
+         * creep's due when the lane read has it, `ein` 1 when the enemy is inside its own reach on us without its step, `epos` the enemy's lane position
+         * by OHA's `GetPosition` helper (an estimate for an enemy hero), `eat` its `GetAttackTarget()`: `me`, `creep`, `hero`, `other` or `none` (logged
+         * only: the API may not answer truthfully for an enemy hero).
+         */
+        cdur: "num",
+        lure: "num",
+        ldue: "num",
+        epos: "num",
+        eat: "str",
+        /**
          * kind=assist (assist_offer.ts, slice oha-assist-shadow): one line per hero H and enemy hero E while an allied hero P attacks E
          * within H's reach, in the laning phase; always `src=shadow go=0`, `slot` the second the situation first held, `lane` H's, `hep`
          * E's pid, `mode` H's mode, `hhp` H's HP share. The slot is for the enemy nearest H of those under attack in reach: a second
@@ -3677,25 +3703,37 @@ export const EVENTS = {
      * at the end (0 dead; the last seen while out of sight), `ehm` its max HP last seen, `edead` 1 when it died in it, `eunseen` 1 when out of sight at the end, `wlen` the
      * window's seconds (shorter when it died).
      */
-    /** The danger read (danger_read.ts), shadow: one line a second per living bot hero up to 20:00. What the enemy heroes that can reach the hero within 3 s would do, and its walk to cover. Decides nothing. Absent fields are absent. */
+    /** The danger read (danger_read.ts), shadow: one line a second per living bot hero up to 20:00. What the enemy heroes that can reach the hero within 3 s would do, what enemy creeps and towers add, and its walk to cover. Decides nothing. Absent fields are absent; `fne` to `tot` on logs from oha-danger-gaps. */
     danger: {
         pid: "num",
         /** The hero's HP and HP percent (integer). */
         hp: "num",
         hpp: "num",
-        /** Estimated damage on the hero over the window from the enemies in reach (SpellReady.DamageOn, each over the time left after it arrives). */
+        /** Estimated damage on the hero over the window from the enemies in sight in reach (SpellReady.DamageOn, each over the time left after it arrives). */
         dmg: "num",
         /** Their ready stun seconds summed and the longest; their ready slow seconds summed. */
         stn: "num",
         stm: "num",
         slw: "num",
-        /** Enemy heroes in reach within the window. */
+        /** Enemy heroes in sight in reach within the window. */
         ne: "num",
-        /** Visible enemy heroes within 1,600. */
+        /** Enemy heroes in sight within 1,600. */
         vis: "num",
         /** Unseen enemy positions within 1,600 plus their run since the sighting (350 a second, capped 1,200). */
         fog: "num",
-        /** Seconds until the nearest visible enemy within 1,600 is in reach (absent if none). */
+        /** Unseen enemy heroes last seen within 3 s that reach the hero within the window (from their last place, reach grown by their run since), and their damage: each one's last estimate on this hero made within 6 s, as it was made (0 without one). Their stun counts in stn/stm and their arrival in eta and mg. */
+        fne: "num",
+        fdmg: "num",
+        /** Enemy creeps (lane and neutral) attacking the hero now, and their damage on it over the window (armour read). */
+        ncr: "num",
+        cdmg: "num",
+        /** Enemy towers' damage on the hero over the window from when each would be on it (SafeGather.TowersOn: now if it targets the hero, else after our lane creeps in its reach die). */
+        tdmg: "num",
+        /** Damage already landing that repeats: the lesser of the landing sampler's two 1 s halves (SafeGather.Steady), over the window. One hit reads 0. */
+        sus: "num",
+        /** The damage the class reads: dmg + fdmg + cdmg + tdmg, or sus when that is more. */
+        tot: "num",
+        /** Seconds until the nearest enemy within 1,600 is in reach, in sight or unseen within 3 s (absent if none; before oha-danger-gaps in sight only). Reach is EnemyReach.Of's from oha-danger-reach: both hulls, every damage spell and no-damage disable castable now at any range; before it, attack range or the longest cast range up to 1,200, no radius. */
         eta: "num",
         /** Seconds to walk inside the nearest allied tower's reach (0 inside; absent with no tower), to within 1,200 of our fountain, and the lesser of the two. */
         wt: "num",
@@ -3708,10 +3746,10 @@ export const EVENTS = {
         etw: "num",
         /** Our other heroes (humans too) that reach some enemy in reach within the window. */
         na: "num",
-        /** Seconds for our heroes in reach to kill the enemy that dies soonest, and for the enemies to kill this hero; capped 30 (tttk absent with no damage). */
+        /** Seconds for our heroes in reach to kill the enemy that dies soonest, and for this hero to die at `tot`; capped 30 (tttk absent with no damage). */
         ottk: "num",
         tttk: "num",
-        /** `lethal` (dmg at least HP), else `zone` (mg under 0), else `chip` (an enemy in reach), else `safe`. */
+        /** `lethal` (tot at least HP; dmg before oha-danger-gaps), else `zone` (mg under 0), else `chip` (an enemy hero in reach, seen or unseen, or tot over 0), else `safe`. */
         cls: "str",
     },
     /**
@@ -3754,7 +3792,7 @@ export const EVENTS = {
         ebd: "num",
         /** `swing` only: 1 when the hero stands inside a counted spell's reach (step included). */
         ebs: "num",
-        /** `swing` only: units a second the binding enemy closes on the hero since the previous frame (positive: closing); absent without two frames. */
+        /** `swing` only: units a second the binding enemy itself moves towards the hero since its previous sample, along the enemy-to-hero line (positive: coming at us; the hero's own movement is not in it); absent without two samples within a second or for an unseen enemy. */
         ecl: "num",
         /** Clearance at the row's spot on attack reach alone (today's view; the leash's `cl0` also counts spells and the enemy's step). */
         cla: "num",
@@ -3767,6 +3805,19 @@ export const EVENTS = {
         sbk: "num",
         sdl: "num",
         sgt: "num",
+        /**
+         * The step-back detail (leash_shadow.ts `Detail`; on `ev=leash` swings and the `kind=harass_exit` and `kind=harass why=closing` choice lines): `cdur` seconds the binding enemy has come at us without a break (its own motion, not ours), `lure` 1 when
+         * one of our lane creeps under the lure HP stands within that enemy's reach of it plus the lure margin (lure.ts, the harass read's), `ldue` that
+         * creep's due when the lane read has it, `ein` 1 when the enemy is inside its own reach on us without its step, `epos` the enemy's lane position
+         * by OHA's `GetPosition` helper (an estimate for an enemy hero), `eat` its `GetAttackTarget()`: `me`, `creep`, `hero`, `other` or `none` (logged
+         * only: the API may not answer truthfully for an enemy hero).
+         */
+        cdur: "num",
+        lure: "num",
+        ldue: "num",
+        epos: "num",
+        eat: "str",
+        ein: "num",
         /** `stand` only: seconds to the next creep's death in the lane; 1 when any enemy reach covers the leash spot (`cl1` under 0). */
         due: "num",
         cov: "num",
