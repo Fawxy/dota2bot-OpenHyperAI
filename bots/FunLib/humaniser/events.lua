@@ -2424,6 +2424,18 @@ ____exports.EVENTS = {
         mp = "num"
     },
     sustain_courier = {pid = "num", st = "num", dead = "num", d = "num"},
+    clamp = {
+        pid = "num",
+        on = "num",
+        secs = "num",
+        min = "num",
+        hp = "num",
+        hpl = "num",
+        ret = "num",
+        gn = "num",
+        gs = "num",
+        why = "str"
+    },
     sustain_tp = {pid = "num", why = "str", hp = "num"},
     burst_add = {
         pid = "num",

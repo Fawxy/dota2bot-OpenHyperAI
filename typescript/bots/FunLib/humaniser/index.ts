@@ -52,6 +52,8 @@ import * as SustainAct from "bots/FunLib/humaniser/sustain_act";
 export { SustainAct };
 import * as SafeGather from "bots/FunLib/humaniser/safe_gather";
 export { SafeGather };
+import * as RetreatClamp from "bots/FunLib/humaniser/retreat_clamp";
+export { RetreatClamp };
 import * as DangerRead from "bots/FunLib/humaniser/danger_read";
 import * as CastLog from "bots/FunLib/humaniser/cast_log";
 import * as FogMemory from "bots/FunLib/humaniser/fog_memory";
@@ -211,6 +213,8 @@ if (Telemetry.GuardsEnabled()) {
     // An error in sustain's executor gives no order that frame and lets OHA's item loop have the items (HoldsItem false);
     // the lane row and the supply step take no frame.
     Telemetry.GuardModule("SustainAct", SustainAct, { ItemThink: none, Holds: no, HoldsItem: no, HoldsBuy: no, OwnsCourier: no, Walking: no, Step: no, ResetCache: none });
+    // An error gives OHA's own retreat desire back for that call.
+    Telemetry.GuardModule("RetreatClamp", RetreatClamp, { Apply: (_bot: unknown, d: number) => d });
     Telemetry.GuardModule("Retreat", Retreat, { Desire: none, Think: none, Tick: none, Running: no, Owns: no, On: no, Fountain: none, TowerOnUs: none, ResetCache: none });
 }
 if (Telemetry.GuardsEnabled()) {

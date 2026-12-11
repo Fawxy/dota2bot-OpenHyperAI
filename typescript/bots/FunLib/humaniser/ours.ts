@@ -131,6 +131,10 @@ export const DEFAULTS = {
      *  active mode: each OHA mode's own desire as the one real call returned it, OHA's argmax, the mode Valve picked and the module of
      *  ours that made the difference. Logging only: the gate's return values and OHA's calls are unchanged. Off: no line. */
     ChoiceShadow: false,
+    /** Track B, BACKLOG [D2] (retreat_clamp.ts): OHA's retreat desire is at least 0 while the hero has 40% HP or more, so a
+     *  negative does not hand retreat to Valve's C++ desire; under 40% OHA's answer stands. Merged on
+     *  (batch rc1 + rc1r, lobby user_lobby_rc_1). Off: OHA's answer; both arms log each run of negative answers (ev=clamp, on=0 the shadow). */
+    RetreatClamp: true,
 };
 
 export type Feature = keyof typeof DEFAULTS;

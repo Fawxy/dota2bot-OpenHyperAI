@@ -2583,6 +2583,18 @@
    "dead": "num",
    "d": "num"
   },
+  "clamp": {
+   "pid": "num",
+   "on": "num",
+   "secs": "num",
+   "min": "num",
+   "hp": "num",
+   "hpl": "num",
+   "ret": "num",
+   "gn": "num",
+   "gs": "num",
+   "why": "str"
+  },
   "sustain_tp": {
    "pid": "num",
    "why": "str",
@@ -3503,6 +3515,9 @@
   },
   "ev_sustain_buy": {
    "item": "text",
+   "why": "text"
+  },
+  "ev_clamp": {
    "why": "text"
   },
   "ev_sustain_tp": {

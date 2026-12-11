@@ -131,8 +131,11 @@ function GetDesire()
     -- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.35 * (1 + Customize.ThinkLess))
     -- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
     bFallDrop, nFallUnseen = false, nil
-    local res = GetDesireHelper()
+    -- Ours.RetreatClamp: at least 0 at 40% HP or more, so the formula's negative does not hand retreat to Valve's C++
+    -- desire; under 40% HP, or off, OHA's answer. Asked with every answer, so a run of negatives ends when an earlier branch answers.
+    local res = J.Humaniser.RetreatClamp.Apply(bot, GetDesireHelper())
     -- A negative return runs Valve's C++ retreat desire instead (master docs/team/VALVE-MODES-ENGINE.md s2): logged, not changed.
+    -- Noted after the clamp, so an episode is a real hand-off; OHA's own negatives the clamp met are ev=clamp's.
     J.Humaniser.RetreatFall.Note(bot, res, bFallDrop, nFallUnseen, nFallUnseen ~= nil and #nEnemyHeroes or nil)
     -- J.Utils.SetCachedVars(cacheKey, res)
     return res
