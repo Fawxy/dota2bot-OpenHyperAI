@@ -117,7 +117,7 @@ ____exports.DEFAULTS = {
     ChoiceShadow = false,
     RetreatClamp = true,
     FightJoin = false,
-    HelpGate = false
+    HelpGate = true
 }
 --- Every switch's value as `Name:1|0` in name order (telemetry: which arm a game ran when no --set shows it).
 function ____exports.Describe()

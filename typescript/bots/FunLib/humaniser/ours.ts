@@ -148,7 +148,7 @@ export const DEFAULTS = {
     /** Track B, BACKLOG [D3] (help_gate.ts, D1): team roam's two help bids (help an ally, help a targeted core) stand down while the
      *  danger read where the hero stands is lethal, so a retreating hero is not turned back for one round and handed back. Off: OHA's
      *  bids; both arms log each run of bids (ev=choice kind=help_gate, src=shadow off). */
-    HelpGate: false,
+    HelpGate: true,
 };
 
 export type Feature = keyof typeof DEFAULTS;
