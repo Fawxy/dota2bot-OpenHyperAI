@@ -630,7 +630,9 @@ class Store {
             try {
                 // Another process may have filled these while this one waited for the lock.
                 const todo = pending().slice(0, BATCH);
-                this.db.exec('CREATE TEMP TABLE IF NOT EXISTS hs_todo (game_id INTEGER PRIMARY KEY); DELETE FROM hs_todo');
+                // Untyped like the ev_* tables' game_id: an INTEGER column here gives the join numeric affinity, so SQLite cannot use
+                // ev_snap_pid and scans all of ev_snap for each game (7 s a game against 0.5 s on a 21 GB store).
+                this.db.exec('CREATE TEMP TABLE IF NOT EXISTS hs_todo (game_id PRIMARY KEY); DELETE FROM hs_todo');
                 const ins = this.db.prepare('INSERT INTO hs_todo VALUES (?)');
                 for (const id of todo) ins.run(id);
                 this.db.exec(`DELETE FROM hero_sec WHERE game_id IN (SELECT game_id FROM hs_todo);
