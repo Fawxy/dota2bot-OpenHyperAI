@@ -186,7 +186,7 @@ local DangerRead = require(GetScriptDirectory().."/FunLib/humaniser/danger_read"
 local HDebug = require(GetScriptDirectory().."/FunLib/humaniser/debug")
 local Ours = require(GetScriptDirectory().."/FunLib/humaniser/ours")
 local Telemetry = require(GetScriptDirectory().."/FunLib/humaniser/telemetry")
-____exports.SETTINGS = {Gap = 1, Fresh = 0.25}
+____exports.SETTINGS = {Gap = 1, Fresh = 0.25, Hold = 1}
 local runs = {}
 local reads = {}
 --- By pid: when the gate last read the hero lethal.
@@ -295,7 +295,7 @@ function ____exports.Allow(bot, br, bid, target)
     local now = DotaTime()
     local d = readOf(bot, now)
     local last = lethalAt[bot:GetPlayerID()]
-    local want = d.cls == "lethal" or last ~= nil and now - last >= 0 and now - last <= DangerRead.SETTINGS.Every
+    local want = d.cls == "lethal" or last ~= nil and now - last >= 0 and now - last <= ____exports.SETTINGS.Hold
     local on = Ours.On("HelpGate")
     local key = (tostring(bot:GetPlayerID()) .. ":") .. br
     local run = runs[key]

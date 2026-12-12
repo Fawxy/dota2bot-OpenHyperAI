@@ -4,10 +4,11 @@
  * while team roam holds the hero (`not J.IsGoingOnSomeone`), so a bid wins one round and drops to 0, and the mode it took the
  * hero from takes it back: a retreating hero turns, stalls and turns again. On, a bid stands down while the danger read where
  * the hero stands says it would die (`cls` lethal: enemy damage over the read's window at least its HP), and team roam goes on
- * to its next branch as stock does when the bid is false. A lethal read stands for one period of the danger line
- * (`DangerRead.SETTINGS.Every`): near the line the read flickers between lethal and zone or chip within a second (smoke on
- * 2e12eeb0: 4 retreat turns let through, each 0.3 to 0.8 s after a lethal line, damage within 1 to 15% of the hero's HP).
- * Off, OHA's answer stands.
+ * to its next branch as stock does when the bid is false. A lethal read of the gate's own stands for `Hold` seconds: near the
+ * line the read flickers between lethal and zone or chip within a second. Only the gate's reads count (they are taken at a
+ * bid), never the `ev=danger` line, which runs only with telemetry on; so a bid that comes with no gate read in the second
+ * before it and reads zone or chip passes, even 0.8 s after a lethal line (batch hg1: 3 such bids, 1 turn).
+ * Off, OHA's answer stands; the shadow read still fills DangerRead's caches (unseen-enemy estimates, reach), as on.
  *
  * Both arms write one `ev=choice kind=help_gate` line when a run of one branch's bids opens (no bid of it for `Gap` seconds) and
  * again when its answer changes (wanted or not): `src` own with the switch on, else shadow; `want` 1 at lethal; `go` 1 when the
@@ -24,6 +25,8 @@ export const SETTINGS = {
     Gap: 1,
     /** A hero's danger read is reused for this long between bids (s): the read is a team frame and a walk per enemy. judgement. */
     Fresh: 0.25,
+    /** A lethal read of the gate's own still stands down a bid this long after it (s). judgement: the read's flicker. */
+    Hold: 1,
 };
 
 export type Branch = "ally" | "core";
@@ -86,7 +89,7 @@ export function Allow(bot: Unit, br: Branch, bid: number, target?: Unit): boolea
     const now = DotaTime();
     const d = readOf(bot, now);
     const last = lethalAt[bot.GetPlayerID()];
-    const want = d.cls === "lethal" || (last !== undefined && now - last >= 0 && now - last <= DangerRead.SETTINGS.Every);
+    const want = d.cls === "lethal" || (last !== undefined && now - last >= 0 && now - last <= SETTINGS.Hold);
     const on = Ours.On("HelpGate");
     const key = `${bot.GetPlayerID()}:${br}`;
     const run = runs[key];
