@@ -3710,6 +3710,20 @@ export const EVENTS = {
         cthpgw: "num",
         ctawayw: "num",
         ctmgw: "num",
+        /**
+         * kind=help_gate (help_gate.ts, Ours.HelpGate; `src=own` on, else `src=shadow`): one line when a run of one of team roam's help
+         * bids opens (none for 1 s before) and again when its answer changes. `want` 1 when the danger read where the hero stands is
+         * lethal or was within the last second (`dcls` the read's class at the bid: a wanted line with another class is that hold), `go` 1 when the gate made the bid stand down, `why` the read's class when not wanted (`zone`, `chip`, `safe`), `off`
+         * on a wanted shadow line; `mode` the hero's active mode (the bid's source), `hpp` its HP share. `hbr` the branch (`ally`:
+         * ConsiderHelpAlly; `core`: X.ConsiderHelpWhenCoreIsTargeted), `hbid` the desire it bid, `htgt` its enemy hero's pid, `dtot`
+         * and `dttk` the read's total damage over its window and seconds to kill the hero. Read by `q @help_gate`.
+         */
+        hbr: "str",
+        dcls: "str",
+        hbid: "num",
+        htgt: "num",
+        dtot: "num",
+        dttk: "num",
     },
     /**
      * The harass opening's window (harass_offer.ts, slice oha-harass; the batch's line): one line `WINDOW` (4 s) after each opening, a

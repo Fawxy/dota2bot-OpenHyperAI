@@ -111,6 +111,11 @@ function GetDesireHelper()
 
     local target
     target, ShouldHelpWhenCoreIsTargeted = X.ConsiderHelpWhenCoreIsTargeted()
+    -- Ours.HelpGate (help_gate.ts): the bid stands down while the danger read says the hero would die; off, OHA's answer.
+    if ShouldHelpWhenCoreIsTargeted
+    and not J.Humaniser.HelpGate.Allow(bot, "core", RemapValClamped(J.GetHP(bot), 0, 0.5, BOT_MODE_DESIRE_NONE, 0.98), target) then
+        ShouldHelpWhenCoreIsTargeted = false
+    end
     if ShouldHelpWhenCoreIsTargeted then
         SetStickyTarget(target)
         targetUnit = target
@@ -121,6 +126,10 @@ function GetDesireHelper()
     nearbyEnemies = J.GetEnemiesNearLoc(bot:GetLocation(), 2000)
 
     target, ShouldHelpAlly = ConsiderHelpAlly()
+    if ShouldHelpAlly
+    and not J.Humaniser.HelpGate.Allow(bot, "ally", RemapValClamped(J.GetHP(bot), 0, 0.6, BOT_MODE_DESIRE_NONE, 0.98), target) then
+        ShouldHelpAlly = false
+    end
     if ShouldHelpAlly then
         SetStickyTarget(target)
         targetUnit = target
